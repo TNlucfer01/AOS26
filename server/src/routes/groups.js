@@ -8,6 +8,7 @@
 
 import { Router } from 'express';
 import { requireRole } from '../middleware/requireRole.js';
+import { packagesRouter } from './packages.js';
 
 export const publicRouter = Router();
 
@@ -15,6 +16,7 @@ export const publicRouter = Router();
 // /api/owner/auth, mounted before this group (see app.js).
 export const ownerRouter = Router();
 ownerRouter.use(requireRole('owner'));
+ownerRouter.use(packagesRouter); // M05: /packages, /addons
 
 export const academyRouter = Router();
 academyRouter.use(requireRole('academy'));

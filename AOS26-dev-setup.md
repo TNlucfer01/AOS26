@@ -139,7 +139,27 @@ mistake in a migration should never take the live site down by surprise.
 - When the provider is chosen, add it in `server/src/mail/mailer.js` and set
   `MAIL_PROVIDER` to its name. Nothing else changes.
 
-## 6. Where things are
+## 6. Packages and assessment credits (M05)
+
+- The Packages page shows the 3 packages and the add-ons as data tables.
+  The owner edits a package's name, price per month, student limit and
+  assessment credits per month, and adds, edits or hides add-ons.
+- **Credits** (agreed on the 11 Dec call): each academy has one pool of
+  credits. Each student who takes an assessment uses 1 credit, so an
+  assessment taken by 20 students uses 20. Credits last the whole plan and
+  end with it; unused ones don't carry over. A top-up add-on gives more.
+- **Assumption to check:** a plan of N months gets N times the package's
+  monthly credits, all at the start. (`academies.credits_total` is the pool,
+  `academies.credits_used` is what's gone, and `subscriptions.credits_granted`
+  records what each plan gave.)
+- Changing a price doesn't change what academies already paid: each plan
+  keeps its own copy of the price until the academy renews (D-27). The page
+  says how many academies that is.
+- Add-ons are never deleted once made (D-34). Untick "Offered" to hide one.
+- Migration `004_assessment_credits.sql` renames the old "assessments per
+  month" columns to credits. Run `npm run db:migrate` to add it.
+
+## 7. Where things are
 
 | Path | What it is |
 |------|-----------|
@@ -152,13 +172,17 @@ mistake in a migration should never take the live site down by surprise.
 | `server/src/mail/mailer.js` | Sends email (for now: prints it to the log) |
 | `web/src/lib/auth.jsx` | Asks the API who is logged in on every load |
 | `web/src/pages/LoginPage.jsx` | Login and forgot password screens |
+| `server/src/routes/packages.js` | Packages and add-ons API, with the input checks |
+| `server/src/packages/packageStore.js` | The SQL for packages and add-ons |
+| `web/src/pages/packages/` | Packages page and its two edit dialogs |
+| `web/src/lib/money.js` | Paise to "₹1,999" and back |
 | `server/db/migrations/` | The SQL files, applied in order by `db/migrate.js` |
 | `web/src/styles/tokens.css` | Figma design tokens (colours, type, spacing, shadows) |
 | `web/src/styles/theme.css` | Tailwind set-up: turns the tokens into classes like `bg-brand` |
 | `web/src/components/` | The Figma components in React |
 | `web/src/layout/` | Sidebar, top bar and page header (the owner shell, S-00) |
 
-## 7. Notes on choices
+## 8. Notes on choices
 
 - **Plain SQL migrations** instead of Prisma (which the plan suggested): the
   tables use Postgres features (arrays, partial unique indexes, checks) that

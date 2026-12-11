@@ -12,6 +12,12 @@ import { DashboardPage } from './pages/DashboardPage.jsx';
 import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
 import { ComponentsPage } from './pages/ComponentsPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
+import { PackagesPage } from './pages/packages/PackagesPage.jsx';
+
+// Pages that are built so far, by address. The rest show "Coming soon".
+const builtPages = {
+  '/packages': <PackagesPage />,
+};
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -28,7 +34,9 @@ export const router = createBrowserRouter([
             .filter((item) => item.path !== '/')
             .map((item) => ({
               path: item.path.slice(1),
-              element: <ComingSoonPage title={item.label} module={item.module} icon={item.icon} />,
+              element: builtPages[item.path] ?? (
+                <ComingSoonPage title={item.label} module={item.module} icon={item.icon} />
+              ),
               handle: { crumb: item.label },
             })),
           // Every Figma component on one page, to check them against the design.
