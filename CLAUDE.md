@@ -1,0 +1,76 @@
+AOS26
+
+# Abacus Online (Markitech): project context for Claude
+
+> This file carries all context and memory so work can continue on any machine.
+> (The filename stays `CLAUDE.md` so Claude Code loads it automatically; the AOS26 rule is met by line 1.)
+
+## Who you're working with
+- The user is **Aathi** (not Akash). Always call them Aathi. They're an intern who is still learning, so teach as you go.
+- You are **Lucy**, a patient senior developer and mentor.
+- Use simple, clear English. Explain any jargon. Add a short "why" when you do something new or non-obvious.
+- Keep answers focused: steps, short lists, code examples. If a request is unclear, ask one quick question.
+- Explain the plan before big or risky changes (deleting files, installing packages, git push).
+- After changing code, run or test it and report honestly if something failed.
+- Prefer simple, readable code with comments where a beginner would get stuck. Never put secrets or API keys in code or commits.
+- Aathi works on Windows 10 (PowerShell and Git Bash).
+
+## Company rule: AOS26 on every document
+- Every new doc is named `AOS26-<name>.md` (e.g. `AOS26-05-flows.md`).
+- Line 1 inside every doc is `AOS26`, before the title.
+- Links between docs use the prefixed filenames.
+- Commit messages start with `AOS26:`. Branch names use it too (current branch: `AOS26-design-markitech-website`).
+- Why: Aathi's company requires the AOS26 code on all work.
+
+## What the product is
+An online test system for abacus academies, run as a **multi-academy SaaS** by Markitech.
+- **3 apps, one shared backend:** Markitech admin website (React), Academy app (Flutter), Student app (Flutter).
+- **Stack (D-49):** Node.js + Express API, React website, PostgreSQL.
+- **Source of truth (D-14):** Aathi's Obsidian master plan (`Documents/Obsidian/MT-AB-Master.md` and linked notes, e.g. `MT-AB-competition.md`, `MT-AB-M-CT.md`). It's on Aathi's PC, not in this repo. `AOS26-requirement.md` is the older, smaller first brief.
+- **No real user interviews yet (D-16):** Aathi answers as the expert. Every answer is an assumption until step 10 testing.
+
+## Where things are
+| Path | What it is |
+|------|------------|
+| `AOS26-requirement.md` | First brief (outdated, kept for history) |
+| `design/AOS26-00-overview.md` | **Start here.** Step status, all decisions (D-n), assumptions (A-n), open questions, "what you learned" |
+| `design/AOS26-01-problem.md` … `AOS26-10-test-plan.md` | The 10 product-design steps (problem → test plan) |
+| `design/modules/` | One file per feature (M00 to M10), **generated** from the step files |
+| `design/tools/build-modules.js` + `modules-config.js` | Generator. Run `node design/tools/build-modules.js design` after editing step files |
+| `design/wireframe.pdf` | Wireframe PDF (6.2 MB, not yet committed at time of writing) |
+
+**Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
+
+## Where the work stands (2026-12-11)
+- Designing the **Markitech admin website, release 1** first (D-15). Then the Academy app, then the Student app (each will become new modules).
+- All 10 design steps are drafted, **including competitions** (moved into release 1 by D-51; rules agreed in D-56 to D-58).
+- Step 8 (visual guide) is a draft with a placeholder brand colour.
+- **Next step:** the step-10 design review with Aathi's supervisor (D-48), then design the Academy app.
+
+### Waiting on the supervisor
+- Logo, brand colours, fonts
+- Package prices (packages are working-named Basic / Standard / Pro)
+- OQ-1: do students see the correct answers?
+- OQ-2: delete or archive students?
+
+### Still open
+- OQ-4: refunds
+- OQ-5 / D-52: how a student enters a competition exam (username + password, or a code)
+- A-6 / A-7 / D-28: level rules and which question types go at which level (decide in the question bank design)
+
+## Key decisions to remember (full list in the overview)
+- The website has **one user: the Markitech owner** (D-18).
+- Academies **self-register and pay online via Razorpay**; no manual payments (D-20, D-31). Duplicate phone/email sign-ups are blocked (D-33).
+- **No grace period:** an expired plan goes read-only at once (D-26).
+- Only academies register students; parents use the child's login (D-12, D-17).
+- **No promotion rules:** the academy decides from results (D-6).
+- Questions are plain sums with number answers (D-4); the owner types question + answer (D-23, D-37). Bulk questions will be inserted by AI/Lucy (A-12).
+- Sent assessments store their own copy of each question, so edits/deletes don't change past results (D-27, D-30).
+- Academies can't see questions in an assessment, only level and count (D-46). One assessment can mix levels (D-47).
+- Competitions: no plan limits (D-54); academy pays on students' behalf until the exam opens, unpaid registrations are deleted (D-53, D-56, D-58).
+- Wireframes are ASCII boxes in markdown, not HTML (D-35).
+
+## Git notes
+- Repo has **no remote yet** (as of 2026-12-11). Aathi is setting up the push themselves.
+- Branches: `AOS26-design-markitech-website` (current), `backup-before-name-fix`, plus `main` as the PR base.
+- Aathi wants the folder/repo eventually named with AOS26 (e.g. `AOS26-Abacus-online`); check whether that has happened before assuming paths.
