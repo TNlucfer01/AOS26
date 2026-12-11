@@ -1,0 +1,159 @@
+/*
+ * AOS26: Tailwind CSS set-up for the owner website.
+ *
+ * How the pieces fit:
+ *   tokens.css  = the Figma design tokens, with the same names as in Figma
+ *                 (--color-bg-brand, --color-text-primary ...). Change values there.
+ *   this file   = tells Tailwind to build its class names from those tokens.
+ *
+ * Why the odd-looking names below: Tailwind reads "--background-color-brand"
+ * and makes the class `bg-brand`; "--text-color-primary" makes `text-primary`;
+ * "--border-color-input" makes `border-input`. So a class name always says
+ * which Figma role it uses, exactly like the Figma variable list:
+ *   Figma  color/bg/brand       ->  class bg-brand
+ *   Figma  color/text/secondary ->  class text-secondary
+ *   Figma  color/border/subtle  ->  class border-subtle
+ *
+ * `--color-*: initial` switches off Tailwind's own colour palette (red-500,
+ * blue-600 ...). That way nobody can use a colour that isn't in the design.
+ * `inline` makes each class point straight at the token variable.
+ */
+@import 'tailwindcss';
+
+@theme inline {
+  /* Switch off Tailwind's defaults first (must come before our own values). */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  /* ---- Backgrounds: bg-* ---- */
+  --background-color-page: var(--color-bg-page);
+  --background-color-surface: var(--color-bg-surface);
+  --background-color-subtle: var(--color-bg-subtle);
+  --background-color-brand: var(--color-bg-brand);
+  --background-color-brand-hover: var(--color-bg-brand-hover);
+  --background-color-brand-subtle: var(--color-bg-brand-subtle);
+  --background-color-brand-muted: var(--color-bg-brand-muted);
+  --background-color-sidebar: var(--color-bg-sidebar);
+  --background-color-sidebar-active: var(--color-bg-sidebar-active);
+  --background-color-accent: var(--color-bg-accent);
+  --background-color-accent-subtle: var(--color-bg-accent-subtle);
+  --background-color-success-subtle: var(--color-bg-success-subtle);
+  --background-color-warning-subtle: var(--color-bg-warning-subtle);
+  --background-color-danger-subtle: var(--color-bg-danger-subtle);
+  --background-color-danger: var(--color-bg-danger);
+  --background-color-overlay: var(--color-bg-overlay);
+  --background-color-transparent: transparent;
+  /* Progress bars (U-11) */
+  --background-color-progress-track: var(--color-progress-track);
+  --background-color-progress-normal: var(--color-progress-normal);
+  --background-color-progress-warning: var(--color-progress-warning);
+  --background-color-progress-full: var(--color-progress-full);
+  --background-color-progress-done: var(--color-progress-done);
+
+  /* ---- Text: text-* ---- */
+  --text-color-primary: var(--color-text-primary);
+  --text-color-secondary: var(--color-text-secondary);
+  --text-color-muted: var(--color-text-muted);
+  --text-color-disabled: var(--color-text-disabled);
+  --text-color-on-brand: var(--color-text-on-brand);
+  --text-color-brand: var(--color-text-brand);
+  --text-color-accent: var(--color-text-accent);
+  --text-color-success: var(--color-text-success);
+  --text-color-success-strong: var(--color-text-success-strong);
+  --text-color-warning: var(--color-text-warning);
+  --text-color-warning-strong: var(--color-text-warning-strong);
+  --text-color-danger: var(--color-text-danger);
+  --text-color-danger-strong: var(--color-text-danger-strong);
+  --text-color-on-sidebar: var(--color-text-on-sidebar);
+  --text-color-on-sidebar-active: var(--color-text-on-sidebar-active);
+  --text-color-sidebar-accent: var(--color-text-sidebar-accent);
+  /* Icons are drawn with the text colour (currentColor), so they share text-*. */
+  --text-color-icon: var(--color-icon-default);
+  --text-color-icon-muted: var(--color-icon-muted);
+  --text-color-icon-brand: var(--color-icon-brand);
+  --text-color-icon-on-sidebar: var(--color-icon-on-sidebar);
+  --text-color-icon-sidebar-active: var(--color-icon-sidebar-active);
+  --text-color-icon-success: var(--color-icon-success);
+  --text-color-icon-warning: var(--color-icon-warning);
+  --text-color-icon-danger: var(--color-icon-danger);
+
+  /* ---- Borders: border-* ---- */
+  --border-color-subtle: var(--color-border-subtle);
+  --border-color-default: var(--color-border-default);
+  --border-color-input: var(--color-border-input);
+  --border-color-focus: var(--color-border-focus);
+  --border-color-danger: var(--color-border-danger);
+  --border-color-brand: var(--color-border-brand);
+  --border-color-success: var(--color-border-success);
+  --border-color-warning: var(--color-border-warning);
+  --border-color-accent: var(--color-border-accent);
+  --border-color-transparent: transparent;
+
+  /* ---- Fonts: font-sans, font-brand ---- */
+  --font-sans: var(--font-sans);
+  --font-brand: var(--font-brand);
+
+  /* ---- Type scale from Figma text styles (size / line height) ----
+     text-xs  = Caption/xs 12/16      text-sm = Body/sm 14/20
+     text-base= Body/base 16/24       text-lg = Heading/lg 20/28
+     text-xl  = Heading/xl 24/32      text-2xl= Display/2xl 30/38 */
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 24px;
+  --text-xl--line-height: 32px;
+  --text-2xl: 30px;
+  --text-2xl--line-height: 38px;
+  /* Label/overline (0.72px) and Brand/wordmark (letter spacing 2%) */
+  --tracking-overline: 0.06em;
+  --tracking-brand: 0.02em;
+
+  /* ---- Shapes and shadows ---- */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-full: var(--radius-full);
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-dialog: var(--shadow-dialog);
+  --shadow-focus: var(--focus-ring);
+
+  /* Spacing stays Tailwind's 4px steps: p-2 = 8px, p-4 = 16px, gap-3 = 12px.
+     The design only uses 4 8 12 16 20 24 32 48 64, so stick to those. */
+}
+
+/* ---- Base styles for the whole website (in Tailwind's "base" layer, so any
+   utility class on an element still wins over these defaults) ---- */
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-page font-sans text-base text-primary antialiased;
+    /* Every digit the same width, so marks, money and sums line up (visual guide). */
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A clear focus ring for keyboard users, on everything that can be focused. */
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  /* Tailwind's reset makes every button look like plain text; the pointer
+     cursor tells the user it can be clicked. */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}

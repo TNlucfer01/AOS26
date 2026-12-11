@@ -1,0 +1,143 @@
+AOS26
+
+# Developer set-up: run it on your PC, then put it online
+
+This guide covers module M00 (Foundation): the Express API in `server/`, the
+React website in `web/`, the database tables, and hosting on Render with the
+database on Supabase.
+
+## 1. How the pieces fit
+
+```
+ Browser ──> aos26-web (Render static site, React)
+               │  /api/* is passed on to the API (same address, so the login cookie works)
+               ▼
+             aos26-api (Render web service, Express on Node 22)
+               │  one database user, through Supabase's Session pooler
+               ▼
+             Supabase Postgres, schema "aos26"
+```
+
+- **Supabase is only the database host.** Login is done by our own Express code
+  (bcrypt password hashes and a signed token in a cookie), not Supabase Auth.
+- **All our tables live in the `aos26` schema**, not `public`. Why: it keeps
+  them apart from anything else in the same Supabase project, and Supabase's
+  automatic public API only looks at `public`, so our tables are not exposed
+  through it.
+
+### Who can see what (authorization)
+
+| Role | Logs in with | Can use | Sees |
+|------|-------------|---------|------|
+| owner (Markitech) | email + password (M01) | `/api/owner/*` | everything |
+| academy | username + password (Academy app) | `/api/academy/*` | only rows with its own `academy_id` |
+| student | username + password (Student app) | `/api/student/*` | only their own exams and results |
+
+- The login token holds the role and the academy or student ID. Routes read
+  those **only from the token**, never from the request, so nobody can ask for
+  another academy's data by changing a number.
+- Every academy-owned table has an `academy_id` column, and every academy query
+  filters by it.
+- A token made before the owner's last password change is refused, so a
+  password reset logs out every old session (`owners.password_changed_at`).
+- `/api/public` is for the Razorpay webhook only. **There is no public sign-up
+  page:** the owner adds each academy with "Add academy" (M04) and marks the
+  payment as paid by hand (`payments.method = 'manual'`). Razorpay payments
+  (`method = 'razorpay'`) stay possible too, because whether renewals,
+  add-ons and competition fees are paid online is still being decided.
+
+## 2. Run it on your PC (Windows)
+
+You need **Node 22** and **PostgreSQL** (or a Supabase project, see step 3).
+
+```powershell
+# In PowerShell or Git Bash, in the repo folder
+npm run setup
+copy server\.env.example server\.env      # Git Bash: cp server/.env.example server/.env
+```
+
+Fill in `server/.env`:
+
+| Name | What to put |
+|------|------------|
+| `DATABASE_URL` | Local: `postgresql://postgres:<password>@localhost:5432/aos26`. Supabase: the Session pooler string (step 3) |
+| `DATABASE_SSL` | `false` for a local Postgres, `true` for Supabase |
+| `JWT_SECRET` | A long random text. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `CORS_ORIGIN` | `http://localhost:5173` |
+| `OWNER_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` | The first owner login, used once by the seed (password 10+ characters) |
+
+Then:
+
+```powershell
+npm run db:migrate   # creates the aos26 schema and all tables (safe to run again)
+npm run db:seed      # adds the owner and the 3 packages (no prices yet)
+npm run dev          # API on :4000, website on :5173
+```
+
+Open http://localhost:5173. The Dashboard's **System check** card should show
+API and Database as Connected. http://localhost:5173/components shows every
+Figma component.
+
+Other commands: `npm test` (API tests), `npm run lint` (finds code mistakes),
+`npm run format` (tidies spacing), `npm run build` (builds the website).
+
+**Never commit `.env` files.** They hold passwords; `.gitignore` already skips them.
+
+## 3. Database on Supabase
+
+1. In Supabase, pick the project (a new free project, or an existing one; our
+   tables stay in their own `aos26` schema either way).
+2. Project → **Connect** → copy the **Session pooler** connection string
+   (port 5432). Why not the "Direct connection": it only works over IPv6, and
+   Render can't reach IPv6 addresses. Why not "Transaction pooler": our code
+   sets the schema once per connection, which needs Session mode.
+3. Put that string in `server/.env` as `DATABASE_URL` (with your database
+   password in it), set `DATABASE_SSL=true`, and run `npm run db:migrate` and
+   `npm run db:seed` from your PC.
+
+## 4. Put it online with Render
+
+`render.yaml` describes both services:
+
+- **aos26-api**: Node web service, free plan, Singapore region, health check
+  `/api/health`.
+- **aos26-web**: static site built from `web/`, passes `/api/*` on to the API.
+
+Steps:
+
+1. Render → **New** → **Blueprint** → pick this repository → **Apply**.
+2. Render asks for `DATABASE_URL`: paste the Supabase Session pooler string.
+   `JWT_SECRET` is made for you.
+3. When both are live, open the website address. If Render gave the API a
+   different address than `aos26-api.onrender.com`, update the `/api/*` rule in
+   `render.yaml` and the `CORS_ORIGIN` value.
+
+Good to know about the free plan: the API goes to sleep after about 15 minutes
+with no visits, and the first visit after that takes up to a minute to wake it.
+
+Migrations are **not** run on deploy. Run `npm run db:migrate` from your PC
+against the Supabase string whenever a new migration file is added. Why: a
+mistake in a migration should never take the live site down by surprise.
+
+## 5. Where things are
+
+| Path | What it is |
+|------|-----------|
+| `server/src/app.js` | Builds the Express app: security headers, CORS, routes, errors |
+| `server/src/routes/groups.js` | The four route groups, each with its role check |
+| `server/src/middleware/requireRole.js` | Reads and checks the login token |
+| `server/src/auth/sessions.js` | Refuses tokens made before a password change |
+| `server/db/migrations/` | The SQL files, applied in order by `db/migrate.js` |
+| `web/src/styles/tokens.css` | Figma design tokens (colours, type, spacing, shadows) |
+| `web/src/styles/theme.css` | Tailwind set-up: turns the tokens into classes like `bg-brand` |
+| `web/src/components/` | The Figma components in React |
+| `web/src/layout/` | Sidebar, top bar and page header (the owner shell, S-00) |
+
+## 6. Notes on choices
+
+- **Plain SQL migrations** instead of Prisma (which the plan suggested): the
+  tables use Postgres features (arrays, partial unique indexes, checks) that
+  read most clearly as SQL, and there is one less tool to learn.
+- **Icons:** the Figma icons are drawn with the matching icons from
+  `lucide-react`, by the same names as in Figma (see `web/src/components/icons.js`).
+- **Tailwind's own colours are switched off**, so only Figma colours can be used.

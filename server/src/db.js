@@ -1,0 +1,70 @@
+// AOS26: the database connection (PostgreSQL on Supabase).
+//
+// A "pool" keeps a few connections open and lends them out, which is much
+// faster than opening a new connection for every request.
+
+import pg from 'pg';
+import { config } from './config.js';
+
+// All our tables live in their own Postgres schema called "aos26".
+// Why: the same Supabase project may already hold other tables in "public",
+// and Supabase's auto-generated Data API only exposes "public". Keeping our
+// tables in "aos26" means no name clashes and no accidental public access:
+// only this backend (which holds the password) can read them.
+export const SCHEMA = 'aos26';
+
+export const pool = config.databaseUrl
+  ? new pg.Pool({
+      connectionString: config.databaseUrl,
+      // Supabase's certificate isn't in Node's default list, so we keep the
+      // connection encrypted but skip the certificate-name check. To verify
+      // fully, download Supabase's CA cert and pass it as `ca` here.
+      ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
+      max: 5,
+    })
+  : null;
+
+if (pool) {
+  pool.on('error', (err) => console.error('Postgres pool error:', err.message));
+}
+
+// Connections we have already pointed at the "aos26" schema.
+const prepared = new WeakSet();
+
+/**
+ * Borrow a connection that looks in "aos26" first, so queries can say
+ * `SELECT * FROM academies` instead of `aos26.academies`.
+ * Use it directly for transactions, and always call client.release() after.
+ * Needs Supabase's *Session* pooler (port 5432), not Transaction mode,
+ * because the setting must stay on the connection.
+ */
+export async function getClient() {
+  if (!pool) throw new Error('DATABASE_URL is not set, so there is no database.');
+  const client = await pool.connect();
+  if (!prepared.has(client)) {
+    await client.query(`SET search_path TO ${SCHEMA}, public`);
+    prepared.add(client);
+  }
+  return client;
+}
+
+/** Run one SQL query. Always pass values as $1, $2... never glue them into the string. */
+export async function query(text, params) {
+  const client = await getClient();
+  try {
+    return await client.query(text, params);
+  } finally {
+    client.release();
+  }
+}
+
+/** True if the database answers. Used by the health check. */
+export async function pingDatabase() {
+  if (!pool) return { ok: false, reason: 'DATABASE_URL not set' };
+  try {
+    await query('SELECT 1');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: err.code || 'unreachable' };
+  }
+}

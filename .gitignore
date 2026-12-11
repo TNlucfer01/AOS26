@@ -1,0 +1,15 @@
+# AOS26
+node_modules/
+dist/
+
+# Secrets: never commit real .env files (the .env.example files are fine).
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

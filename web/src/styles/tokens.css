@@ -1,0 +1,148 @@
+/*
+ * AOS26 design tokens: the ONE place for colours, type, spacing and shapes.
+ *
+ * Values come from the Figma design system "Admin portal" (Foundations page),
+ * which follows the visual guide (design/AOS26-08-visual-guide.md) with the
+ * Markitech logo colours. Screens use the role names (--color-text-primary,
+ * --color-bg-brand...), never raw hex codes, so a brand change later means
+ * editing this file only.
+ */
+:root {
+  /* ---- Primitive palette (only used below, not in components) ---- */
+  --navy-950: #071430;
+  --navy-900: #0a1b3d;
+  --navy-800: #102a5c;
+  --blue-700: #163f94;
+  --blue-600: #1b4db1;
+  --blue-200: #c7d6f4;
+  --blue-100: #e3ebfa;
+  --blue-50: #f1f5fd;
+  --gold-600: #8a5e22;
+  --gold-500: #c9972f;
+  --gold-400: #d9b15a;
+  --gold-50: #fcf7ec;
+  --slate-900: #0f172a;
+  --slate-600: #475569;
+  --slate-500: #64748b;
+  --slate-400: #94a3b8;
+  --slate-300: #cbd5e1;
+  --slate-200: #e2e8f0;
+  --slate-100: #f1f5f9;
+  --slate-50: #f8fafc;
+  --green-800: #166534;
+  --green-700: #15803d;
+  --green-50: #ecfdf3;
+  --amber-800: #92400e;
+  --amber-700: #b45309;
+  --amber-50: #fff7ed;
+  --red-800: #991b1b;
+  --red-700: #b91c1c;
+  --red-50: #fef2f2;
+
+  /* ---- Colour roles: backgrounds ---- */
+  --color-bg-page: var(--slate-50);
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: var(--slate-100);
+  --color-bg-brand: var(--blue-600);
+  --color-bg-brand-hover: var(--blue-700);
+  --color-bg-brand-subtle: var(--blue-50);
+  --color-bg-brand-muted: var(--blue-100);
+  --color-bg-sidebar: var(--navy-900);
+  --color-bg-sidebar-active: var(--navy-800);
+  --color-bg-accent: var(--gold-500);
+  --color-bg-accent-subtle: var(--gold-50);
+  --color-bg-success-subtle: var(--green-50);
+  --color-bg-warning-subtle: var(--amber-50);
+  --color-bg-danger-subtle: var(--red-50);
+  --color-bg-danger: var(--red-700);
+  --color-bg-overlay: rgb(7 20 48 / 0.5);
+
+  /* ---- Colour roles: text (all pass 4.5:1 on white) ---- */
+  --color-text-primary: var(--slate-900);
+  --color-text-secondary: var(--slate-600);
+  --color-text-muted: var(--slate-500);
+  --color-text-disabled: var(--slate-400);
+  --color-text-on-brand: #ffffff;
+  --color-text-brand: var(--blue-600);
+  --color-text-accent: var(--gold-600);
+  --color-text-success: var(--green-700);
+  --color-text-warning: var(--amber-700);
+  --color-text-danger: var(--red-700);
+  --color-text-success-strong: var(--green-800); /* badge text on a pale background */
+  --color-text-warning-strong: var(--amber-800);
+  --color-text-danger-strong: var(--red-800);
+  --color-text-on-sidebar: var(--slate-300);
+  --color-text-on-sidebar-active: #ffffff;
+  --color-text-sidebar-accent: var(--gold-400);
+
+  /* ---- Colour roles: borders ---- */
+  --color-border-subtle: var(--slate-200); /* row dividers only, never inputs */
+  --color-border-default: var(--slate-300);
+  --color-border-input: var(--slate-500); /* inputs need 3:1 contrast */
+  --color-border-focus: var(--blue-600);
+  --color-border-danger: var(--red-700);
+  --color-border-brand: var(--blue-600);
+  --color-border-success: var(--green-700);
+  --color-border-warning: var(--amber-700);
+  --color-border-accent: var(--gold-500);
+
+  /* ---- Icons (20px stroke icons take their colour from these) ---- */
+  --color-icon-default: var(--slate-600);
+  --color-icon-muted: var(--slate-500);
+  --color-icon-brand: var(--blue-600);
+  --color-icon-on-brand: #ffffff;
+  --color-icon-on-sidebar: var(--slate-300);
+  --color-icon-sidebar-active: var(--gold-400);
+  --color-icon-success: var(--green-700);
+  --color-icon-warning: var(--amber-700);
+  --color-icon-danger: var(--red-700);
+
+  /* ---- Progress bars (U-11): brand < 80%, warning 80-99%, danger at 100% ---- */
+  --color-progress-track: var(--slate-200);
+  --color-progress-normal: var(--blue-600);
+  --color-progress-warning: var(--amber-700);
+  --color-progress-full: var(--red-700);
+  --color-progress-done: var(--green-700);
+
+  /* ---- Type scale (website: xs 12, sm 14, base 16, lg 20, xl 24, 2xl 30) ---- */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-brand: 'Cinzel', Georgia, serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.875rem;
+  --leading-xs: 1rem;
+  --leading-sm: 1.25rem;
+  --leading-base: 1.5rem;
+  --leading-lg: 1.75rem;
+  --leading-xl: 2rem;
+  --leading-2xl: 2.375rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* ---- Spacing: only these gaps (4 8 12 16 24 32 48 64) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---- Shapes and shadows ---- */
+  --radius-sm: 4px;
+  --radius-md: 8px; /* buttons, inputs, alerts, nav items */
+  --radius-lg: 12px; /* cards and dialogs */
+  --radius-full: 999px;
+  --shadow-card: 0 1px 2px rgb(10 27 61 / 0.06), 0 1px 3px rgb(10 27 61 / 0.04);
+  --shadow-raised: 0 4px 12px -2px rgb(10 27 61 / 0.08);
+  --shadow-dialog: 0 20px 40px -8px rgb(10 27 61 / 0.18);
+  --focus-ring: 0 0 0 3px rgb(27 77 177 / 0.35);
+
+  --control-height: 40px; /* minimum button/input height on the website */
+  --sidebar-width: 240px;
+}
