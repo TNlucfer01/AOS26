@@ -3,11 +3,10 @@
 // the owner spots who is near a limit or an expiry.
 // "Add academy" is the main action: there is no public sign-up.
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '../../layout/PageHeader.jsx';
 import { Table } from '../../components/Table.jsx';
 import { Button } from '../../components/Button.jsx';
-import { Badge } from '../../components/Badge.jsx';
 import { Alert } from '../../components/Alert.jsx';
 import { ProgressBar } from '../../components/ProgressBar.jsx';
 import { SearchField } from '../../components/SearchField.jsx';
@@ -17,6 +16,7 @@ import { EmptyState } from '../../components/EmptyState.jsx';
 import { api } from '../../lib/api.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { MarkPaidDialog } from './MarkPaidDialog.jsx';
+import { StatusBadge } from './StatusBadge.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -25,17 +25,6 @@ const STATUS_OPTIONS = [
   { value: 'expired', label: 'Expired' },
   { value: 'pending_payment', label: 'Not paid yet' },
 ];
-
-// Badge: always a word, never colour alone (Figma rule).
-function StatusBadge({ status }) {
-  if (status === 'active') return <Badge tone="success">Active</Badge>;
-  if (status === 'expired') return <Badge tone="danger">Expired</Badge>;
-  return (
-    <Badge tone="warning" icon="circle">
-      Not paid yet
-    </Badge>
-  );
-}
 
 /** Waits until typing stops for `ms`, so the list isn't reloaded on every key. */
 function useDebounced(value, ms = 300) {
@@ -90,10 +79,10 @@ export function AcademiesPage() {
       key: 'name',
       header: 'Academy',
       render: (a) => (
-        <div className="flex flex-col">
-          <span className="font-semibold">{a.name}</span>
-          <span className="text-xs text-secondary">{a.ownerName}</span>
-        </div>
+        <Link to={`/academies/${a.id}`} className="flex flex-col font-semibold text-brand hover:underline">
+          {a.name}
+          <span className="text-xs font-normal text-secondary">{a.ownerName}</span>
+        </Link>
       ),
     },
     {

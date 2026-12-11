@@ -15,6 +15,8 @@ import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { PackagesPage } from './pages/packages/PackagesPage.jsx';
 import { AcademiesPage } from './pages/academies/AcademiesPage.jsx';
 import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
+import { AcademyDetailPage } from './pages/academies/AcademyDetailPage.jsx';
+import { AssessmentResultsPage } from './pages/academies/AssessmentResultsPage.jsx';
 
 // Pages that are built so far, by address. The rest show "Coming soon".
 const builtPages = {
@@ -43,6 +45,12 @@ export const router = createBrowserRouter([
               handle: { crumb: item.label },
             })),
           { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
+          { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
+          {
+            path: 'academies/:id/assessments/:assessmentId',
+            element: <AssessmentResultsPage />,
+            handle: { crumb: 'Assessment results' },
+          },
           {
             path: 'academies/:id/edit',
             element: <AcademyFormPage key="edit" />,

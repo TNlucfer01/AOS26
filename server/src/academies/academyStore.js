@@ -16,6 +16,8 @@ const LIST_SQL = `
          a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
            WHERE s.academy_id = a.id AND s.status <> 'archived') AS students_used,
+         (SELECT count(*) FROM assessments t
+           WHERE t.academy_id = a.id AND t.status <> 'draft') AS assessments_run,
          latest.package_id, p.name AS package_name, latest.months
     FROM academies a
     LEFT JOIN LATERAL (

@@ -10,6 +10,7 @@ import { sessionLookups } from '../src/auth/sessions.js';
 import { academyStore } from '../src/academies/academyStore.js';
 import { packageStore } from '../src/packages/packageStore.js';
 import { mailer } from '../src/mail/mailer.js';
+import { assessmentStore } from '../src/academies/assessmentStore.js';
 
 const OWNER = '66666666-6666-4666-8666-666666666666';
 sessionLookups.owner = async (id) => (id === OWNER ? new Date('2026-01-01T00:00:00Z') : undefined);
@@ -231,5 +232,91 @@ test('Mark first payment as paid, once', async () => {
 
 test('an unknown academy is 404', async () => {
   const res = await asOwner(request(app).put('/api/owner/academies/42').send(sri));
+  assert.equal(res.status, 404);
+});
+
+// ---- Assessments tab ------------------------------------------------------
+
+// Academy 1 ran one assessment; academy 2's assessment must stay out of reach.
+const TESTS = [
+  {
+    academy: 1,
+    row: {
+      id: 10,
+      public_code: 'A-0010',
+      name: 'Weekly test 1',
+      status: 'closed',
+      sent_at: '2026-12-01T04:30:00Z',
+      closed_at: '2026-12-02T04:30:00Z',
+      levels: [1, 2],
+      out_of: '20',
+      students_took: '2',
+      students_assigned: '3',
+      average_score: '16.5',
+      created_by: 'office@sriabacus.in',
+    },
+  },
+  { academy: 2, row: { id: 20, name: 'Other academy test' } },
+];
+Object.assign(assessmentStore, {
+  async listForAcademy(academyId) {
+    return TESTS.filter((t) => t.academy === academyId).map((t) => t.row);
+  },
+  async find(academyId, id) {
+    return TESTS.find((t) => t.academy === academyId && t.row.id === id)?.row;
+  },
+  async studentsWhoTook() {
+    return [
+      {
+        student_id: 5,
+        name: 'Anu',
+        roll_no: 'R5',
+        level: 2,
+        status: 'submitted',
+        score: 18,
+        time_taken_seconds: 540,
+      },
+      {
+        student_id: 6,
+        name: 'Bala',
+        roll_no: 'R6',
+        level: 1,
+        status: 'auto_submitted',
+        score: 15,
+        time_taken_seconds: 600,
+      },
+    ];
+  },
+});
+
+test('Assessments tab lists what the academy ran, without who made it', async () => {
+  await asOwner(request(app).post('/api/owner/academies').send(sri));
+  const res = await asOwner(request(app).get('/api/owner/academies/1/assessments'));
+  assert.equal(res.status, 200);
+  assert.equal(res.body.assessments.length, 1);
+  const [a] = res.body.assessments;
+  assert.equal(a.name, 'Weekly test 1');
+  assert.equal(a.studentsTook, 2);
+  assert.equal(a.averageScore, 16.5);
+  assert.equal(a.outOf, 20);
+  assert.equal('createdBy' in a || 'created_by' in a, false); // stored, not shown
+});
+
+test('one assessment shows the students who wrote it', async () => {
+  await asOwner(request(app).post('/api/owner/academies').send(sri));
+  const res = await asOwner(request(app).get('/api/owner/academies/1/assessments/10'));
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.body.students.map((s) => [s.name, s.score, s.timeTakenSeconds, s.autoSubmitted]),
+    [
+      ['Anu', 18, 540, false],
+      ['Bala', 15, 600, true],
+    ],
+  );
+});
+
+test("another academy's assessment is not found", async () => {
+  await asOwner(request(app).post('/api/owner/academies').send(sri));
+  const res = await asOwner(request(app).get('/api/owner/academies/1/assessments/20'));
   assert.equal(res.status, 404);
 });

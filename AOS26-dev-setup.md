@@ -157,7 +157,8 @@ mistake in a migration should never take the live site down by surprise.
   says how many academies that is.
 - Add-ons are never deleted once made (D-34). Untick "Offered" to hide one.
 - Migration `004_assessment_credits.sql` renames the old "assessments per
-  month" columns to credits. Run `npm run db:migrate` to add it.
+  month" columns to credits. Run `npm run db:migrate` to add it (it adds
+  005 too).
 
 ## 7. Academies (M04)
 
@@ -179,6 +180,17 @@ mistake in a migration should never take the live site down by surprise.
 - The table shows students and credits as bars (amber at 80%, red at
   100%) and filters by Active, Expiring in 7 days, Expired and Not paid yet.
   An academy counts as expired as soon as its plan end passes (D-26).
+- **Academy page** (click a name): contact details, an expired banner,
+  and two tabs. **Overview** shows bars for students and credits used
+  against the plan, plus package, plan end and assessments run.
+  **Assessments** is a data table of every assessment the academy has run
+  (name, date, students who took it, average mark, open or closed). Click
+  one to see the students who wrote it: name, marks and time taken.
+- Who made each assessment is stored (`assessments.created_by`, migration
+  005) but not shown: it's kept for a later Reports tab.
+- Each student's answers and time per question are already stored
+  (`answers` table). The screen that shows them is version 2.
+- Payments and History tabs, and Change limits with a reason, come next.
 
 ## 8. Where things are
 
@@ -196,7 +208,8 @@ mistake in a migration should never take the live site down by surprise.
 | `server/src/routes/academies.js` | Academies API: list, Add academy, Edit academy, first payment |
 | `server/src/academies/academyStore.js` | The SQL for academies, and the first-plan transaction |
 | `server/src/lib/validate.js` | Shared input checks (phone, email, dates, numbers) |
-| `web/src/pages/academies/` | Academies table, Add/Edit academy, Mark as paid |
+| `server/src/academies/assessmentStore.js` | The SQL for the Assessments tab (read only) |
+| `web/src/pages/academies/` | Academies table, Add/Edit academy, Mark as paid, academy page, results |
 | `server/src/routes/packages.js` | Packages and add-ons API, with the input checks |
 | `server/src/packages/packageStore.js` | The SQL for packages and add-ons |
 | `web/src/pages/packages/` | Packages page and its two edit dialogs |

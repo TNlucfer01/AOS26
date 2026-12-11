@@ -5,6 +5,10 @@
 //   POST /api/owner/academies                   "Add academy"
 //   PUT  /api/owner/academies/:id               "Edit academy" (contact details)
 //   POST /api/owner/academies/:id/first-payment mark the first payment as paid
+//   GET  /api/owner/academies/:id/assessments   Assessments tab: all it has run
+//   GET  /api/owner/academies/:id/assessments/:assessmentId
+//                                               one assessment and the students
+//                                               who wrote it (name, marks, time)
 //
 // There is no public sign-up (11 Dec call): the owner adds every academy.
 // The owner takes the first payment outside the system (cash, UPI, bank)
@@ -28,6 +32,7 @@ import {
 } from '../lib/validate.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../academies/academyStore.js';
 import { packageStore } from '../packages/packageStore.js';
+import { assessmentStore } from '../academies/assessmentStore.js';
 import { hashPassword } from '../auth/passwords.js';
 import { mailer } from '../mail/mailer.js';
 import { config } from '../config.js';
@@ -160,6 +165,7 @@ export function academyOut(row) {
     packageName: row.package_name ?? null,
     months: row.months ?? null,
     studentsUsed: Number(row.students_used ?? 0),
+    assessmentsRun: Number(row.assessments_run ?? 0),
     studentLimit: row.student_limit,
     creditsUsed: row.credits_used,
     creditsTotal: row.credits_total,
@@ -230,4 +236,65 @@ academiesRouter.post('/academies/:id/first-payment', async (req, res) => {
   const login = await newLogin({ email: existing.email });
   const academy = await academyStore.recordFirstPayment(id, plan, login);
   await planStarted(res, 200, academy, login);
+});
+
+// ---- academy detail: Assessments tab (read only) --------------------------
+
+function assessmentOut(row) {
+  const average = row.average_score === null ? null : Number(row.average_score);
+  return {
+    id: Number(row.id),
+    code: row.public_code,
+    name: row.name,
+    // sent = open for students now; closed = finished
+    status: row.status,
+    sentAt: row.sent_at,
+    closedAt: row.closed_at,
+    levels: row.levels,
+    outOf: Number(row.out_of),
+    studentsTook: Number(row.students_took),
+    studentsAssigned: Number(row.students_assigned),
+    averageScore: average,
+    // Who made it is stored (created_by) but not sent: it is kept for a
+    // future Reports tab (11 Dec call).
+  };
+}
+
+async function academyOr404(id) {
+  const academy = await academyStore.findById(id);
+  if (!academy) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  return academy;
+}
+
+academiesRouter.get('/academies/:id/assessments', async (req, res) => {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  const rows = await assessmentStore.listForAcademy(id);
+  res.json({ assessments: rows.map(assessmentOut) });
+});
+
+academiesRouter.get('/academies/:id/assessments/:assessmentId', async (req, res) => {
+  const id = idParam(req.params.id, 'academy');
+  const assessmentId = idParam(req.params.assessmentId, 'assessment');
+  const academy = await academyOr404(id);
+  const assessment = await assessmentStore.find(id, assessmentId);
+  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  const students = await assessmentStore.studentsWhoTook(id, assessmentId);
+  res.json({
+    academy: { id: Number(academy.id), name: academy.name },
+    assessment: assessmentOut(assessment),
+    // Each student's answers and time per question are stored too; the
+    // screen that shows them is planned for version 2.
+    students: students.map((s) => ({
+      id: Number(s.student_id),
+      name: s.name,
+      rollNo: s.roll_no,
+      level: s.level,
+      score: s.score,
+      timeTakenSeconds: s.time_taken_seconds,
+      submittedAt: s.submitted_at,
+      // auto_submitted = time ran out and the app handed it in
+      autoSubmitted: s.status === 'auto_submitted',
+    })),
+  });
 });
