@@ -2,21 +2,21 @@
   "name": "aos26-abacus-online",
   "version": "0.1.0",
   "private": true,
-  "description": "AOS26 Abacus Online (Markitech): root scripts for the API (server/) and the website (web/)",
+  "description": "AOS26 Abacus Online (Markitech): root scripts for the API (back/) and the website (front/)",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "setup": "npm install && npm install --prefix server && npm install --prefix web",
-    "dev": "concurrently -n api,web -c blue,yellow \"npm run dev --prefix server\" \"npm run dev --prefix web\"",
-    "build": "npm run build --prefix web",
-    "test": "npm test --prefix server",
+    "setup": "npm install && npm install --prefix back && npm install --prefix front",
+    "dev": "concurrently -n api,web -c blue,yellow \"npm run dev --prefix back\" \"npm run dev --prefix front\"",
+    "build": "npm run build --prefix front",
+    "test": "npm test --prefix back",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "db:migrate": "npm run db:migrate --prefix server",
-    "db:seed": "npm run db:seed --prefix server"
+    "db:migrate": "npm run db:migrate --prefix back",
+    "db:seed": "npm run db:seed --prefix back"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
