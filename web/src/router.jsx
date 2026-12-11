@@ -1,0 +1,66 @@
+// AOS26: every page address of the owner website.
+// `handle.crumb` is the name the top bar shows for the page.
+// Every owner page sits behind RequireOwner (login check, M01). Only the
+// login and new-password pages are open without a login.
+import { createBrowserRouter } from 'react-router';
+import { OwnerShell } from './layout/OwnerShell.jsx';
+import { RequireOwner } from './layout/RequireOwner.jsx';
+import { LoginPage } from './pages/LoginPage.jsx';
+import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx';
+import { navItems } from './layout/navItems.js';
+import { DashboardPage } from './pages/DashboardPage.jsx';
+import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
+import { ComponentsPage } from './pages/ComponentsPage.jsx';
+import { NotFoundPage } from './pages/NotFoundPage.jsx';
+import { PackagesPage } from './pages/packages/PackagesPage.jsx';
+import { AcademiesPage } from './pages/academies/AcademiesPage.jsx';
+import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
+import { AcademyDetailPage } from './pages/academies/AcademyDetailPage.jsx';
+import { AssessmentResultsPage } from './pages/academies/AssessmentResultsPage.jsx';
+
+// Pages that are built so far, by address. The rest show "Coming soon".
+const builtPages = {
+  '/academies': <AcademiesPage />,
+  '/packages': <PackagesPage />,
+};
+
+export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
+  {
+    element: <RequireOwner />,
+    children: [
+      {
+        path: '/',
+        element: <OwnerShell />,
+        children: [
+          { index: true, element: <DashboardPage />, handle: { crumb: 'Dashboard' } },
+          ...navItems
+            .filter((item) => item.path !== '/')
+            .map((item) => ({
+              path: item.path.slice(1),
+              element: builtPages[item.path] ?? (
+                <ComingSoonPage title={item.label} module={item.module} icon={item.icon} />
+              ),
+              handle: { crumb: item.label },
+            })),
+          { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
+          { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
+          {
+            path: 'academies/:id/assessments/:assessmentId',
+            element: <AssessmentResultsPage />,
+            handle: { crumb: 'Assessment results' },
+          },
+          {
+            path: 'academies/:id/edit',
+            element: <AcademyFormPage key="edit" />,
+            handle: { crumb: 'Edit academy' },
+          },
+          // Every Figma component on one page, to check them against the design.
+          { path: 'components', element: <ComponentsPage />, handle: { crumb: 'Components' } },
+          { path: '*', element: <NotFoundPage />, handle: { crumb: 'Not found' } },
+        ],
+      },
+    ],
+  },
+]);

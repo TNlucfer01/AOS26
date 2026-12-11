@@ -1,1 +1,23 @@
-# AOS26
+AOS26
+
+# Abacus Online (Markitech)
+
+An online test system for abacus academies, run by Markitech. This repo holds
+the design (`design/`) and the code for the **Markitech owner website**:
+
+| Folder | What it is |
+|--------|-----------|
+| `server/` | Express API (Node 22), talks to PostgreSQL on Supabase |
+| `web/` | React website (Vite + Tailwind CSS), built from the Figma design |
+| `design/` | The 10 design steps and the modules. Start at `design/AOS26-00-overview.md` |
+| `render.yaml` | Render Blueprint: creates the API and the website on Render |
+
+**How to run it on your PC, and how to put it online:** see
+[AOS26-dev-setup.md](AOS26-dev-setup.md).
+
+Quick start (after the one-time set-up in that guide):
+
+```bash
+npm run setup      # install everything
+npm run dev        # API on http://localhost:4000, website on http://localhost:5173
+```

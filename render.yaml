@@ -1,0 +1,55 @@
+# AOS26: Render Blueprint. Render reads this file and creates both services.
+# Nothing is created until you open Render > New > Blueprint, pick this repo
+# and press Apply. Both services use Render's free plan.
+#
+# sync: false means "ask me for the value when I apply the Blueprint". Those
+# values are secrets or addresses, so they never live in this file.
+services:
+  # The Express API (server/).
+  - type: web
+    name: aos26-api
+    runtime: node
+    plan: free
+    region: singapore # closest Render region to India
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL # Supabase "Session pooler" connection string
+        sync: false
+      - key: DATABASE_SSL
+        value: 'true'
+      - key: JWT_SECRET # Render makes a long random value for you
+        generateValue: true
+      - key: CORS_ORIGIN # the website address (only needed if it calls the API directly)
+        value: https://aos26-web.onrender.com
+      - key: APP_URL # the website address, used in the password reset link
+        value: https://aos26-web.onrender.com
+      - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
+        value: log
+
+  # The React website (web/), built once and served as plain files.
+  - type: web
+    name: aos26-web
+    runtime: static
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      # 1. Calls to /api go on to the API. Why: the browser then sees ONE
+      #    address, so the login cookie counts as "same site" and just works
+      #    (two different onrender.com addresses would count as two sites).
+      #    If Render gives the API another address, change it here.
+      - type: rewrite
+        source: /api/*
+        destination: https://aos26-api.onrender.com/api/*
+      # 2. Every other address (like /academies) loads index.html, then React
+      #    picks the page.
+      - type: rewrite
+        source: /*
+        destination: /index.html
