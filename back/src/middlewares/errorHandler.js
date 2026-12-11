@@ -1,0 +1,34 @@
+// AOS26: turns every error into the shared format from M00 (see
+// utils/httpError.js for the shape and the AppError class).
+
+import { AppError } from '../utils/httpError.js';
+
+// Turn any error into the shared format. Express 5 sends errors thrown in
+// async routes here automatically, so routes can simply `throw new AppError(...)`.
+// eslint-disable-next-line no-unused-vars -- Express needs all 4 arguments to know this is an error handler
+export function errorHandler(err, req, res, next) {
+  if (err instanceof AppError) {
+    return res.status(err.status).json({
+      error: { code: err.code, message: err.message, field: err.field, ...err.details },
+    });
+  }
+
+  // Bad JSON in the request body.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: { code: 'BAD_JSON', message: 'The request body is not valid JSON.', field: null },
+    });
+  }
+
+  // Anything else is a bug: log the details, but never send them to the browser.
+  console.error(err);
+  return res.status(500).json({
+    error: { code: 'SERVER_ERROR', message: 'Something went wrong on our side.', field: null },
+  });
+}
+
+export function notFound(req, res) {
+  res.status(404).json({
+    error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${req.path}`, field: null },
+  });
+}

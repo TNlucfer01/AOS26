@@ -2,7 +2,7 @@ AOS26
 
 # Developer set-up: run it on your PC, then put it online
 
-This guide covers module M00 (Foundation): the Express API in `server/`, the
+This guide covers module M00 (Foundation): the Express API in `back/`, the
 React website in `web/`, the database tables, and hosting on Render with the
 database on Supabase.
 
@@ -53,10 +53,10 @@ You need **Node 22** and **PostgreSQL** (or a Supabase project, see step 3).
 ```powershell
 # In PowerShell or Git Bash, in the repo folder
 npm run setup
-copy server\.env.example server\.env      # Git Bash: cp server/.env.example server/.env
+copy back\.env.example back\.env          # Git Bash: cp back/.env.example back/.env
 ```
 
-Fill in `server/.env`:
+Fill in `back/.env`:
 
 | Name | What to put |
 |------|------------|
@@ -93,7 +93,7 @@ Other commands: `npm test` (API tests), `npm run lint` (finds code mistakes),
    (port 5432). Why not the "Direct connection": it only works over IPv6, and
    Render can't reach IPv6 addresses. Why not "Transaction pooler": our code
    sets the schema once per connection, which needs Session mode.
-3. Put that string in `server/.env` as `DATABASE_URL` (with your database
+3. Put that string in `back/.env` as `DATABASE_URL` (with your database
    password in it), set `DATABASE_SSL=true`, and run `npm run db:migrate` and
    `npm run db:seed` from your PC.
 
@@ -103,7 +103,7 @@ Other commands: `npm test` (API tests), `npm run lint` (finds code mistakes),
 
 - **aos26-api**: Node web service, free plan, Singapore region, health check
   `/api/health`.
-- **aos26-web**: static site built from `web/`, passes `/api/*` on to the API.
+- **aos26-web**: static site built from `front/`, passes `/api/*` on to the API.
 
 Steps:
 
@@ -136,7 +136,7 @@ mistake in a migration should never take the live site down by surprise.
   password changes. No table of tokens is needed.
 - Setting a new password logs the owner out everywhere
   (`owners.password_changed_at`).
-- When the provider is chosen, add it in `server/src/mail/mailer.js` and set
+- When the provider is chosen, add it in `back/src/services/mail.service.js` and set
   `MAIL_PROVIDER` to its name. Nothing else changes.
 
 ## 6. Packages and assessment credits (M05)
@@ -194,31 +194,47 @@ mistake in a migration should never take the live site down by surprise.
 
 ## 8. Where things are
 
+Both folders follow the layout of the team's Abacus repo, so moving between
+the two projects feels the same. A request travels
+`routes/` -> `controllers/` -> `services/` and `models/` -> the database.
+
+**API (`back/`)**
+
 | Path | What it is |
 |------|-----------|
-| `server/src/app.js` | Builds the Express app: security headers, CORS, routes, errors |
-| `server/src/routes/groups.js` | The four route groups, each with its role check |
-| `server/src/middleware/requireRole.js` | Reads and checks the login token |
-| `server/src/auth/sessions.js` | Refuses tokens made before a password change |
-| `server/src/routes/ownerAuth.js` | Login, logout, "who am I", forgot and reset password |
-| `server/src/auth/ownerStore.js` | The SQL for login: lockout, last login, new password |
-| `server/src/mail/mailer.js` | Sends email (for now: prints it to the log) |
-| `web/src/lib/auth.jsx` | Asks the API who is logged in on every load |
-| `web/src/pages/LoginPage.jsx` | Login and forgot password screens |
-| `server/src/routes/academies.js` | Academies API: list, Add academy, Edit academy, first payment |
-| `server/src/academies/academyStore.js` | The SQL for academies, and the first-plan transaction |
-| `server/src/lib/validate.js` | Shared input checks (phone, email, dates, numbers) |
-| `server/src/academies/assessmentStore.js` | The SQL for the Assessments tab (read only) |
-| `web/src/pages/academies/` | Academies table, Add/Edit academy, Mark as paid, academy page, results |
-| `server/src/routes/packages.js` | Packages and add-ons API, with the input checks |
-| `server/src/packages/packageStore.js` | The SQL for packages and add-ons |
-| `web/src/pages/packages/` | Packages page and its two edit dialogs |
-| `web/src/lib/money.js` | Paise to "₹1,999" and back |
-| `server/db/migrations/` | The SQL files, applied in order by `db/migrate.js` |
-| `web/src/styles/tokens.css` | Figma design tokens (colours, type, spacing, shadows) |
-| `web/src/styles/theme.css` | Tailwind set-up: turns the tokens into classes like `bg-brand` |
-| `web/src/components/` | The Figma components in React |
-| `web/src/layout/` | Sidebar, top bar and page header (the owner shell, S-00) |
+| `back/src/index.js` | Starts the server |
+| `back/src/app.js` | Builds the Express app: security headers, CORS, routes, errors |
+| `back/src/config/` | `env.js` (settings from `.env`) and `db.js` (the Postgres pool) |
+| `back/src/routes/index.js` | Every route, and the four route groups with their role checks |
+| `back/src/routes/*.routes.js` | Which URL goes to which controller function |
+| `back/src/controllers/auth.controller.js` | Login, logout, "who am I", forgot and reset password |
+| `back/src/controllers/academy.controller.js` | Academies: list, Add academy, Edit academy, first payment, Assessments tab |
+| `back/src/controllers/package.controller.js` | Packages and add-ons, with the input checks |
+| `back/src/models/` | The SQL, one file per table group (owner, academy, assessment, package) |
+| `back/src/services/` | Passwords, session checks, sending email (for now: prints it to the log) |
+| `back/src/middlewares/auth.js` | Reads and checks the login token, and the role check |
+| `back/src/middlewares/errorHandler.js` | Turns every error into the shared format |
+| `back/src/utils/` | `httpError.js` (AppError), `validate.js` (input checks), `migrateDb.js`, `seedOwner.js` |
+| `back/src/__tests__/` | The API tests (`npm test`) |
+| `back/migrations/` | The SQL files, applied in order by `npm run db:migrate` |
+
+**Website (`front/`)**
+
+| Path | What it is |
+|------|-----------|
+| `front/src/main.jsx` | Starts the website |
+| `front/src/App.jsx` | Every page and its address |
+| `front/src/api/client.js` | Calls the API and reads its errors |
+| `front/src/context/` | Asks the API who is logged in on every load (`useAuth`) |
+| `front/src/components/` | The owner shell: sidebar, top bar, page header, logo (S-00) |
+| `front/src/components/ui/` | The Figma components in React (buttons, fields, tables...) |
+| `front/src/pages/LoginPage.jsx` | Login and forgot password screens |
+| `front/src/pages/dashboard/` | Dashboard |
+| `front/src/pages/academies/` | Academies table, Add/Edit academy, academy page, results (dialogs in `components/`) |
+| `front/src/pages/packages/` | Packages page (its two edit dialogs in `components/`) |
+| `front/src/lib/` | Small helpers: money (paise to "₹1,999"), dates, number formats |
+| `front/src/tokens.css` | Figma design tokens (colours, type, spacing, shadows) |
+| `front/src/index.css` | Tailwind set-up: turns the tokens into classes like `bg-brand` |
 
 ## 9. Notes on choices
 
@@ -226,5 +242,5 @@ mistake in a migration should never take the live site down by surprise.
   tables use Postgres features (arrays, partial unique indexes, checks) that
   read most clearly as SQL, and there is one less tool to learn.
 - **Icons:** the Figma icons are drawn with the matching icons from
-  `lucide-react`, by the same names as in Figma (see `web/src/components/icons.js`).
+  `lucide-react`, by the same names as in Figma (see `front/src/components/ui/icons.js`).
 - **Tailwind's own colours are switched off**, so only Figma colours can be used.

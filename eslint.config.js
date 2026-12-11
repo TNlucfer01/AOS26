@@ -12,13 +12,13 @@ export default [
 
   // API and scripts: Node.js
   {
-    files: ['server/**/*.js', '*.js'],
+    files: ['back/**/*.js', '*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node },
   },
 
   // Website: React in the browser
   {
-    files: ['web/**/*.{js,jsx}'],
+    files: ['front/**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -32,7 +32,7 @@ export default [
     },
   },
   {
-    files: ['web/vite.config.js'],
+    files: ['front/vite.config.js'],
     languageOptions: { globals: globals.node },
   },
 

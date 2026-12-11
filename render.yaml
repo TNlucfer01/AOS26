@@ -5,13 +5,13 @@
 # sync: false means "ask me for the value when I apply the Blueprint". Those
 # values are secrets or addresses, so they never live in this file.
 services:
-  # The Express API (server/).
+  # The Express API (back/).
   - type: web
     name: aos26-api
     runtime: node
     plan: free
     region: singapore # closest Render region to India
-    rootDir: server
+    rootDir: back
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /api/health
@@ -33,11 +33,11 @@ services:
       - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
         value: log
 
-  # The React website (web/), built once and served as plain files.
+  # The React website (front/), built once and served as plain files.
   - type: web
     name: aos26-web
     runtime: static
-    rootDir: web
+    rootDir: front
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
