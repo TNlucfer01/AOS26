@@ -9,6 +9,7 @@ import { config } from './config.js';
 import { errorHandler, notFound } from './lib/errors.js';
 import { healthRouter } from './routes/health.js';
 import { publicRouter, ownerRouter, academyRouter, studentRouter } from './routes/groups.js';
+import { ownerAuthRouter } from './routes/ownerAuth.js';
 
 export function createApp() {
   const app = express();
@@ -28,6 +29,8 @@ export function createApp() {
 
   app.use('/api/health', healthRouter);
   app.use('/api/public', publicRouter);
+  // Login routes first: they must work without a login.
+  app.use('/api/owner/auth', ownerAuthRouter);
   app.use('/api/owner', ownerRouter);
   app.use('/api/academy', academyRouter);
   app.use('/api/student', studentRouter);

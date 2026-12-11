@@ -6,6 +6,7 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { signToken } from '../src/middleware/requireRole.js';
 import { sessionLookups } from '../src/auth/sessions.js';
+import { ownerStore } from '../src/auth/ownerStore.js';
 
 // Pretend database for the owner check, so these tests need no Postgres:
 // owner A changed the password long ago; owner B changed it just now.
@@ -13,6 +14,9 @@ const OWNER_A = '11111111-1111-4111-8111-111111111111';
 const OWNER_B = '22222222-2222-4222-8222-222222222222';
 sessionLookups.owner = async (id) =>
   ({ [OWNER_A]: new Date('2026-01-01T00:00:00Z'), [OWNER_B]: new Date() })[id];
+
+ownerStore.findById = async (id) =>
+  id === OWNER_A ? { id, name: 'Owner A', email: 'a@example.com', last_login_at: null } : undefined;
 
 const app = createApp();
 
@@ -30,34 +34,35 @@ test('unknown route uses the shared error format', async () => {
 });
 
 test('owner routes need a login', async () => {
-  const res = await request(app).get('/api/owner/me');
+  const res = await request(app).get('/api/owner/auth/me');
   assert.equal(res.status, 401);
   assert.equal(res.body.error.code, 'NOT_LOGGED_IN');
 });
 
 test('an academy token cannot open owner routes', async () => {
   const token = signToken({ sub: '7', role: 'academy', academyId: '7' });
-  const res = await request(app).get('/api/owner/me').set('Authorization', `Bearer ${token}`);
+  const res = await request(app).get('/api/owner/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(res.status, 403);
 });
 
 test('an owner token can open owner routes', async () => {
   const token = signToken({ sub: OWNER_A, role: 'owner' });
-  const res = await request(app).get('/api/owner/me').set('Authorization', `Bearer ${token}`);
+  const res = await request(app).get('/api/owner/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(res.status, 200);
-  assert.equal(res.body.role, 'owner');
+  assert.equal(res.body.owner.id, OWNER_A);
+  assert.equal(res.body.owner.password_hash, undefined, 'never send the hash');
 });
 
 test('a token made before the last password change is refused', async () => {
   // iat = when the token was made; here one hour ago, before owner B's change.
   const token = signToken({ sub: OWNER_B, role: 'owner', iat: Math.floor(Date.now() / 1000) - 3600 });
-  const res = await request(app).get('/api/owner/me').set('Authorization', `Bearer ${token}`);
+  const res = await request(app).get('/api/owner/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(res.status, 401);
   assert.equal(res.body.error.code, 'SESSION_EXPIRED');
 });
 
 test('a token for an owner who no longer exists is refused', async () => {
   const token = signToken({ sub: '33333333-3333-4333-8333-333333333333', role: 'owner' });
-  const res = await request(app).get('/api/owner/me').set('Authorization', `Bearer ${token}`);
+  const res = await request(app).get('/api/owner/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(res.status, 401);
 });

@@ -28,6 +28,10 @@ services:
         generateValue: true
       - key: CORS_ORIGIN # the website address (only needed if it calls the API directly)
         value: https://aos26-web.onrender.com
+      - key: APP_URL # the website address, used in the password reset link
+        value: https://aos26-web.onrender.com
+      - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
+        value: log
 
   # The React website (web/), built once and served as plain files.
   - type: web

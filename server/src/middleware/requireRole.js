@@ -1,7 +1,7 @@
 // AOS26: login and role check, shared by every protected route group (M00).
 //
 // How it works:
-// 1. The login route (built in M01) signs a token (a JWT) that says who you
+// 1. The login route (routes/ownerAuth.js) signs a token (a JWT) that says who you
 //    are and your role, e.g. { sub: "<owner uuid>", role: "owner" }.
 // 2. The website keeps it in an httpOnly cookie (JavaScript can't read it,
 //    which protects it from stolen-script attacks). The Flutter apps will
@@ -27,7 +27,7 @@ function readToken(req) {
   return req.cookies?.[SESSION_COOKIE] || null;
 }
 
-/** Make a login token. M01 calls this after checking the password. */
+/** Make a login token. The login route calls this after checking the password. */
 export function signToken(payload, expiresIn = '12h') {
   return jwt.sign(payload, config.jwtSecret, { expiresIn });
 }

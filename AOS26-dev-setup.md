@@ -64,6 +64,8 @@ Fill in `server/.env`:
 | `DATABASE_SSL` | `false` for a local Postgres, `true` for Supabase |
 | `JWT_SECRET` | A long random text. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `CORS_ORIGIN` | `http://localhost:5173` |
+| `APP_URL` | `http://localhost:5173` (the website address, used in the reset link) |
+| `MAIL_PROVIDER` | `log` (see "Login and password reset" below) |
 | `OWNER_NAME`, `OWNER_EMAIL`, `OWNER_PASSWORD` | The first owner login, used once by the seed (password 10+ characters) |
 
 Then:
@@ -119,7 +121,25 @@ Migrations are **not** run on deploy. Run `npm run db:migrate` from your PC
 against the Supabase string whenever a new migration file is added. Why: a
 mistake in a migration should never take the live site down by surprise.
 
-## 5. Where things are
+## 5. Login and password reset (M01)
+
+- Open the website: you get the login page. Log in with the owner email and
+  password from the seed. Log out is at the bottom of the menu.
+- Five wrong passwords in a row lock the login for 15 minutes.
+- **Forgot password:** the owner types the email, and a reset link is
+  "emailed". The email provider isn't chosen yet, so for now
+  `MAIL_PROVIDER=log` **prints the email in the API's log** instead of sending
+  it. On your PC it shows in the terminal running `npm run dev`; on Render, in
+  the API service's Logs page. Copy the link from there.
+- A reset link works once and only for 15 minutes. Why once: it is signed
+  with the owner's current password hash, so it stops working as soon as the
+  password changes. No table of tokens is needed.
+- Setting a new password logs the owner out everywhere
+  (`owners.password_changed_at`).
+- When the provider is chosen, add it in `server/src/mail/mailer.js` and set
+  `MAIL_PROVIDER` to its name. Nothing else changes.
+
+## 6. Where things are
 
 | Path | What it is |
 |------|-----------|
@@ -127,13 +147,18 @@ mistake in a migration should never take the live site down by surprise.
 | `server/src/routes/groups.js` | The four route groups, each with its role check |
 | `server/src/middleware/requireRole.js` | Reads and checks the login token |
 | `server/src/auth/sessions.js` | Refuses tokens made before a password change |
+| `server/src/routes/ownerAuth.js` | Login, logout, "who am I", forgot and reset password |
+| `server/src/auth/ownerStore.js` | The SQL for login: lockout, last login, new password |
+| `server/src/mail/mailer.js` | Sends email (for now: prints it to the log) |
+| `web/src/lib/auth.jsx` | Asks the API who is logged in on every load |
+| `web/src/pages/LoginPage.jsx` | Login and forgot password screens |
 | `server/db/migrations/` | The SQL files, applied in order by `db/migrate.js` |
 | `web/src/styles/tokens.css` | Figma design tokens (colours, type, spacing, shadows) |
 | `web/src/styles/theme.css` | Tailwind set-up: turns the tokens into classes like `bg-brand` |
 | `web/src/components/` | The Figma components in React |
 | `web/src/layout/` | Sidebar, top bar and page header (the owner shell, S-00) |
 
-## 6. Notes on choices
+## 7. Notes on choices
 
 - **Plain SQL migrations** instead of Prisma (which the plan suggested): the
   tables use Postgres features (arrays, partial unique indexes, checks) that

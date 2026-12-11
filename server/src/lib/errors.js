@@ -10,12 +10,14 @@ export class AppError extends Error {
    * @param {string} code    Short machine code in CAPS, e.g. "NOT_FOUND"
    * @param {string} message Plain English the owner can read
    * @param {string|null} field  Which form field is wrong, if any
+   * @param {object} [details] Extra facts the screen needs, e.g. { lockedUntil }
    */
-  constructor(status, code, message, field = null) {
+  constructor(status, code, message, field = null, details = undefined) {
     super(message);
     this.status = status;
     this.code = code;
     this.field = field;
+    this.details = details;
   }
 }
 
@@ -25,7 +27,7 @@ export class AppError extends Error {
 export function errorHandler(err, req, res, next) {
   if (err instanceof AppError) {
     return res.status(err.status).json({
-      error: { code: err.code, message: err.message, field: err.field },
+      error: { code: err.code, message: err.message, field: err.field, ...err.details },
     });
   }
 

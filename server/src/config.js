@@ -28,6 +28,15 @@ export const config = {
   // Secret used to sign login tokens (M01). Long and random in production.
   jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me'),
 
+  // The website's own address, used to build links in emails, e.g. the
+  // password reset link: <appUrl>/reset-password?token=...
+  appUrl: required('APP_URL', 'http://localhost:5173').replace(/\/+$/, ''),
+
+  // How emails are sent. Only "log" exists for now: the email is printed in
+  // the server log instead of being sent. The real provider is still being
+  // decided with the manager, so it plugs in later (see src/mail/mailer.js).
+  mailProvider: process.env.MAIL_PROVIDER || 'log',
+
   // The website address allowed to call this API from a browser (CORS).
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')

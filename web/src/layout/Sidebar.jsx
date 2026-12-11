@@ -3,8 +3,10 @@ import { Logo } from '../components/Logo.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { NavItem } from './NavItem.jsx';
 import { navItems } from './navItems.js';
+import { useAuth } from '../lib/auth.jsx';
 
 export function Sidebar() {
+  const { logout } = useAuth();
   return (
     <aside className="flex flex-col gap-6 bg-sidebar px-3 py-5 md:min-h-full">
       <div className="px-2">
@@ -19,12 +21,11 @@ export function Sidebar() {
           ))}
         </ul>
       </nav>
-      {/* Log out is wired up in M01 (owner login). */}
+      {/* Clears the login cookie; RequireOwner then shows the login page. */}
       <button
         type="button"
-        disabled
-        title="Comes with M01"
-        className="flex h-10 items-center gap-3 rounded-md pr-3 pl-3.5 text-sm font-medium text-on-sidebar disabled:opacity-45"
+        onClick={logout}
+        className="flex h-10 items-center gap-3 rounded-md pr-3 pl-3.5 text-sm font-medium text-on-sidebar hover:bg-sidebar-active/60"
       >
         <Icon name="log-out" className="text-icon-on-sidebar" />
         Log out

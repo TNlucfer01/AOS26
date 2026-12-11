@@ -19,6 +19,7 @@ export function Button({
   icon,
   type = 'button',
   busy = false,
+  busyLabel = 'Saving…',
   disabled = false,
   className = '',
   children,
@@ -34,7 +35,7 @@ export function Button({
       {...rest}
     >
       {icon && <Icon name={icon} />}
-      {busy ? 'Saving…' : children}
+      {busy ? busyLabel : children}
     </button>
   );
 }

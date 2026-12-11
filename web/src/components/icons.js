@@ -3,6 +3,7 @@
 // the gallery page can show them all.
 import {
   BookOpen,
+  EyeOff,
   Building2,
   Calendar,
   Check,
@@ -58,6 +59,8 @@ export const icons = {
   whatsapp: MessageCircle,
   link: Link,
   eye: Eye,
+  // Not in the Figma frame: the "hide password" state of the eye button (S-01).
+  'eye-off': EyeOff,
   check: Check,
   'check-circle': CircleCheck,
   alert: TriangleAlert,

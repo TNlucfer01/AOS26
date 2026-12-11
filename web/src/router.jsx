@@ -1,8 +1,12 @@
 // AOS26: every page address of the owner website.
 // `handle.crumb` is the name the top bar shows for the page.
-// M01 will wrap the shell in a login check and add /login (S-01).
+// Every owner page sits behind RequireOwner (login check, M01). Only the
+// login and new-password pages are open without a login.
 import { createBrowserRouter } from 'react-router';
 import { OwnerShell } from './layout/OwnerShell.jsx';
+import { RequireOwner } from './layout/RequireOwner.jsx';
+import { LoginPage } from './pages/LoginPage.jsx';
+import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx';
 import { navItems } from './layout/navItems.js';
 import { DashboardPage } from './pages/DashboardPage.jsx';
 import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
@@ -10,21 +14,28 @@ import { ComponentsPage } from './pages/ComponentsPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  { path: '/reset-password', element: <ResetPasswordPage /> },
   {
-    path: '/',
-    element: <OwnerShell />,
+    element: <RequireOwner />,
     children: [
-      { index: true, element: <DashboardPage />, handle: { crumb: 'Dashboard' } },
-      ...navItems
-        .filter((item) => item.path !== '/')
-        .map((item) => ({
-          path: item.path.slice(1),
-          element: <ComingSoonPage title={item.label} module={item.module} icon={item.icon} />,
-          handle: { crumb: item.label },
-        })),
-      // Every Figma component on one page, to check them against the design.
-      { path: 'components', element: <ComponentsPage />, handle: { crumb: 'Components' } },
-      { path: '*', element: <NotFoundPage />, handle: { crumb: 'Not found' } },
+      {
+        path: '/',
+        element: <OwnerShell />,
+        children: [
+          { index: true, element: <DashboardPage />, handle: { crumb: 'Dashboard' } },
+          ...navItems
+            .filter((item) => item.path !== '/')
+            .map((item) => ({
+              path: item.path.slice(1),
+              element: <ComingSoonPage title={item.label} module={item.module} icon={item.icon} />,
+              handle: { crumb: item.label },
+            })),
+          // Every Figma component on one page, to check them against the design.
+          { path: 'components', element: <ComponentsPage />, handle: { crumb: 'Components' } },
+          { path: '*', element: <NotFoundPage />, handle: { crumb: 'Not found' } },
+        ],
+      },
     ],
   },
 ]);

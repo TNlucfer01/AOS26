@@ -2,6 +2,7 @@
 // the left, help and the owner menu on the right.
 import { useMatches } from 'react-router';
 import { Icon } from '../components/Icon.jsx';
+import { useAuth } from '../lib/auth.jsx';
 
 export function TopBar() {
   // Each route can name itself with handle: { crumb: 'Academies' } (see router.jsx).
@@ -9,6 +10,9 @@ export function TopBar() {
     .map((m) => m.handle?.crumb)
     .filter(Boolean)
     .at(-1);
+
+  const { owner } = useAuth();
+  const name = owner?.name || 'Owner';
 
   return (
     <header className="flex h-16 items-center gap-4 border-b border-subtle bg-surface px-4 md:px-8">
@@ -20,9 +24,9 @@ export function TopBar() {
       </span>
       <span className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-full bg-sidebar text-xs font-semibold text-on-sidebar">
-          O
+          {name.charAt(0).toUpperCase()}
         </span>
-        <span className="text-sm font-medium text-primary">Owner</span>
+        <span className="max-w-40 truncate text-sm font-medium text-primary">{name}</span>
         <Icon name="chevron-down" size={16} className="text-icon" />
       </span>
     </header>

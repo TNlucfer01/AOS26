@@ -11,15 +11,10 @@ import { requireRole } from '../middleware/requireRole.js';
 
 export const publicRouter = Router();
 
+// Login, logout, "who am I" and password reset are in ownerAuth.js, on
+// /api/owner/auth, mounted before this group (see app.js).
 export const ownerRouter = Router();
-// M01 puts POST /api/owner/login here, BEFORE this line, because login
-// itself can't need a login.
 ownerRouter.use(requireRole('owner'));
-
-// "Who am I?" The website calls this on load to know if the owner is logged in.
-ownerRouter.get('/me', (req, res) => {
-  res.json({ id: req.user.id, role: req.user.role });
-});
 
 export const academyRouter = Router();
 academyRouter.use(requireRole('academy'));

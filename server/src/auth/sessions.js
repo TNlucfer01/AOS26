@@ -5,8 +5,8 @@
 // example, a laptop that was left logged in). So for each request we look
 // up when the password last changed, and refuse tokens made before that.
 //
-// One lookup per role. Only the owner has one now; M01 can add academy and
-// student the same way. Tests replace these functions so they run without
+// One lookup per role. Only the owner has one now; academy and student get
+// theirs the same way when their apps are built. Tests replace these functions so they run without
 // a database.
 import { query } from '../db.js';
 
@@ -29,7 +29,7 @@ export const sessionLookups = {
  */
 export async function isSessionCurrent(payload) {
   const lookup = sessionLookups[payload.role];
-  if (!lookup) return true; // no lookup for this role yet (academy, student: M01)
+  if (!lookup) return true; // no lookup for this role yet (academy, student: later)
   const changedAt = await lookup(payload.sub);
   if (!changedAt) return false; // the account was deleted
   return payload.iat >= Math.floor(changedAt.getTime() / 1000);
