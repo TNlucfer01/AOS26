@@ -1,0 +1,134 @@
+AOS26
+
+# Abacus Online — Design Overview
+
+**Idea:** An online test system for an abacus academy. One admin creates tests from a question bank, students take them on a mobile phone, marking is automatic, and the admin promotes students through levels 0–8.
+
+**Source:** ~~`AOS26-requirement.md`~~ → now the **Obsidian master plan** (`Documents/Obsidian/MT-AB-Master.md` and its linked notes), decision D-14.
+**Current step:** All 10 steps drafted for the Markitech website, **including competitions** (D-51) with all competition rules agreed (D-56 to D-58). Next: the supervisor review (step 10), then design the Academy app. Still open: OQ-4 (refunds) and OQ-5 (how students enter the exam).
+**Modules:** feature-by-feature view in [modules/AOS26-modules-index.md](modules/AOS26-modules-index.md) (generated from the step files; edit the step files, then regenerate).
+**Waiting on the supervisor:** logo + brand colours, fonts, package prices, OQ-1 (correct answers), OQ-2 (delete vs archive). for the **Markitech admin website** (D-15). Steps 1–4 were rewritten on 2026-12-10/11.
+
+> **Change log (2026-12-11):** Competitions moved into release 1 (D-51). Added US-23 to US-30 (step 3), S-15 to S-17 + D-3 (steps 4, 6), FL-10 to FL-13 (step 5), U-14 to U-18 (step 7), status badges (step 8), 6 entities + OQ-4/OQ-5 (step 9), T8–T9 (step 10) and module M10.
+>
+> **Change log (2026-12-10):** Steps 1–4 were built from `AOS26-requirement.md` (one academy, one web app). The Obsidian plan is bigger: a multi-academy SaaS with 3 apps (Markitech website, Academy Flutter app, Student Flutter app), one shared backend, and competitions. D-1 to D-13 below must be re-checked against it.
+
+## Steps
+
+| # | Step | File | Status |
+|---|------|------|--------|
+| 1 | Problem | [AOS26-01-problem.md](AOS26-01-problem.md) | ✅ Rewritten for Obsidian plan, sentence agreed (provisional) |
+| 2 | Users and personas | [AOS26-02-users-and-personas.md](AOS26-02-users-and-personas.md) | ✅ Rewritten: P-1 Markitech owner, P-2 Academy owner, P-3 Student (provisional) |
+| 3 | Scope (versions) | [AOS26-03-scope.md](AOS26-03-scope.md) | ✅ Rewritten for Markitech website R1: 23 Must / 3 Should / 3 Could (incl. 8 competition stories) |
+| 4 | Sitemap (pages) | [AOS26-04-sitemap.md](AOS26-04-sitemap.md) | ✅ Rewritten: 17 screens + 3 dialogs, all Must stories have a home |
+| 5 | User flows | [AOS26-05-flows.md](AOS26-05-flows.md) | ✅ 13 flows with edge cases (FL-10 to FL-13 = competitions) |
+| 6 | Wireframes | [AOS26-06-wireframes.md](AOS26-06-wireframes.md) | ✅ ASCII wireframes for all 17 screens + 3 dialogs |
+| 7 | Usability review | [AOS26-07-usability-review.md](AOS26-07-usability-review.md) | ✅ 18 findings (1 blocker, 3 major). Fixes approved |
+| 8 | Visual guide | [AOS26-08-visual-guide.md](AOS26-08-visual-guide.md) | 🟡 Draft with placeholder brand colour; waiting for logo/colours (supervisor) and fonts. Decisions D-41 to D-45 are in that file |
+| 9 | Data and roles | [AOS26-09-data-and-roles.md](AOS26-09-data-and-roles.md) | ✅ 22 entities, 5 roles, permission table. Open: OQ-1, OQ-2, OQ-4, OQ-5 |
+| 10 | Test plan | [AOS26-10-test-plan.md](AOS26-10-test-plan.md) | ✅ Plan ready: design review with the supervisor (9 tasks). Results to fill in after the session |
+
+## Decisions made (2026-12-10)
+
+| ID | Decision |
+|----|----------|
+| D-1 | Students are 4–12 years old and take tests on a **mobile phone**. |
+| D-2 | Getting into a test needs **both** a unique test link **and** a username + password. |
+| D-3 | ~~Question bank import uses Excel.~~ Outdated: questions are typed by hand (D-19); Excel import is a "Could" (US-21). |
+| D-4 | Questions are **plain sums with number answers** only. Flash anzan is not implemented  |
+| D-5 | Speed = **time taken for the whole test**. |
+| D-6 | ~~Promotion: the system suggests, the admin promotes.~~ **Replaced (2026-12-11): there are no promotion rules at all.** The academy looks at each student's results on the **Promote** tab and decides who moves up. The system never suggests or decides. |
+| D-7 | A certificate is **made automatically** after a promotion. *(Details, e.g. what it shows, to be discussed when we design certificates.)* |
+| D-8 | One parent login per student. A parent with 2 children has 2 logins. |
+| D-9 | Start fresh: no old paper records are moved into the system. |
+| D-10 | Anti-cheating means: detect tab or app switching. "Cheating" = using AI or a calculator on another phone. for now we need to hold this                 |
+| D-11 | Flow 3 ("student portfolio page") belongs to the **admin**.    |
+| D-12 | **Only the academy registers students.** Students and parents never sign up themselves. Each academy creates its own students in the system, and that creates the student login (also used by the parent, D-17). Updated 2026-12-11. |
+| D-13 | Version 1 = admin workflow + student test. Version 2 = parent view. Version 3 = batches. *(to re-check after D-14)* |
+| D-14 | The **Obsidian master plan** is the real product. Steps 1–4 get reworked to match it. |
+| D-15 | Design the **Markitech admin website** first. Then the Academy app, then the Student app. |
+| D-16 | No real user conversations for now. It's Markitech's own idea, so Aathi answers as the expert. Every answer is an assumption until step 10 testing. |
+| D-17 | Parents see progress by **using their child's student login**. No separate parent login or app. Replaces D-8 and the V2 parent view. |
+| D-18 | The Markitech website has **one user: the owner/admin**. No staff roles inside Markitech. |
+| D-19 | Questions are **typed in by hand** on the website (target ~1000 per level × 9 levels). Risk: slow, so the add-question screen must be very fast to use (keyboard-first, "save and add next"). **Risk accepted (2026-12-11): typing by hand is temporary.** |
+| D-20 | Academies **self-register and pay online** in version 1. This makes pricing (parked) and a payment gateway **blockers** for release 1. |
+| D-21 | ~~Website release 1 = SaaS first; competitions come in release 2.~~ **Replaced by D-51.** |
+| D-22 | Plans = **fixed packages + add-on packs** on top. |
+| D-23 | When adding a question, the **owner types the answer** too. |
+| D-24 | The owner **can change one academy's limits by hand**. Every change is logged. |
+| D-25 | ~~"Money this month" = Razorpay payments + manual entries.~~ Replaced by D-31. |
+| D-26 | **No grace period.** When a plan expires, the account becomes read-only at once. This replaces the 7-day grace rule in the Obsidian SaaS note (rule 7). "Renewals pending" = plans ending within the next 7 days, plus plans already expired. |
+| D-27 | Agreed (2026-12-11): 5 wrong passwords pause login for 15 min; active = paid and not expired; package price changes apply to current academies only at renewal; editing a question never changes assessments already sent. |
+| D-28 | ~~Any question type can be used at any level.~~ **On hold (2026-12-11):** which types are allowed at which level will be decided when we design the question bank part. |
+| D-31 | **No manual payments for now.** "Money this month" and Payments = Razorpay only. Replaces D-25. |
+| D-32 | The WhatsApp button on "Renewals pending" **sends a ready-made reminder through the WhatsApp API in one click**, and it's logged in the academy's History tab. |
+| D-33 | **Duplicate sign-up is blocked.** If the phone or email is already registered: "Already registered, log in instead." One academy per phone/email. |
+| D-34 | All "(proposed)" rules in step 5 agreed (2026-12-11): logo optional JPG/PNG under 2 MB; WhatsApp retried 3 times then marked failed; reset link expires in 1 hour; reminder button shows "Sent today" but stays clickable; lowering a limit below use only warns; bought add-ons are hidden, not deleted; duplicate-question warning. |
+| D-35 | Wireframes as **ASCII boxes in markdown**, not HTML. |
+| D-36 | Sign-up length: **1, 3, 6 or 12 months**. The owner may see the parent's name and phone on the student portfolio. Package names: no names decided yet, so **Basic / Standard / Pro** are working names (easy to rename later). |
+| D-37 | **V1: no answer check.** The owner just enters the question and its answer (keeps D-23). Usability finding U-01 is an accepted risk; revisit in V2. |
+| D-38 | Usability fixes U-02, 03, 04, 05, 07, 09, 10, 11, 12, 13 approved and added to the wireframes. U-06 and U-08 waiting. |
+| D-39 | U-06 ("Wrong number? WhatsApp us") is **deferred** until the sign-up pages get their detailed design. |
+| D-40 | U-08 (Alt+1/2/3 type shortcuts) **left out for now**. Step 7 closed. |
+| D-46 | Academies **can't see the questions** in an assessment, only level and count (stops leaks). Correct answers for students: open (OQ-1). |
+| D-47 | One assessment can include students of **different levels**; each student automatically gets a paper for **their own level**. (OQ-2, delete vs archive students, waits for the supervisor.) |
+| D-48 | Step 10 tester = **Aathi's supervisor** (design review). A real test with 3–5 academy owners comes later. |
+| D-49 | **Tech stack:** Node.js + Express (backend API), React (Markitech website), PostgreSQL (database). Academy and Student apps stay Flutter (Obsidian plan). |
+| D-50 | Design is now also split into **feature modules** in `design/modules/` (one file per feature). Academy and Student apps will be designed later as new modules. |
+| D-51 | **Competitions are in website release 1** (2026-12-11), together with the SaaS part. Source: Obsidian `MT-AB-competition.md` and `MT-AB-M-CT.md`. Steps 3–9 and the modules need a competition update. |
+| D-52 | **How a student gets into a competition exam** (username + password, or a code) is **open**, to discuss later. |
+| D-53 | **Competition fees:** the academy collects the money from its students, then registers and pays Markitech on their behalf. It can **pay at registration** or **register now and pay later**, before the exam. Paid → the student is allowed in and gets their exam details. Not paid by the exam → the registration is **deleted from the database**. |
+| D-54 | **Competitions have no plan limits.** They don't count against an academy's student or assessment limits, and a student can join any number of competitions. |
+| D-56 | Agreed (2026-12-11): academies can **pay until the exam opens** (no separate pay-by date); when unpaid registrations are deleted, **no message** goes to the academy; releasing results **asks to confirm and can't be undone**. |
+| D-57 | (2026-12-11) **No paper preview or re-pick** for competitions, and **no "level at registration" rule**. The exam screen works like an online assessment: **one question at a time**, one answer box, **Save & next**. Nothing more. |
+| D-58 | Agreed (2026-12-11): an unpaid registration **holds its seat** until the exam opens; the **fee locks** once anyone has paid (seats can't go below registered, a level with students can't be removed); paid students who never start show as **"Absent"**, no rank; a **₹0 fee** counts as paid at once; usability fixes **U-14 to U-18** approved. |
+| D-55 | **Certificate placeholder** (until certificates are designed): student name, level, rank, competition name, date. |
+| D-30 | **Deleting a question removes it from the bank for good**, but past results still show it as the student saw it. Works because sent assessments store their own copy of each question (D-27). |
+| D-29 | **3 packages** + add-on packs (extra students, extra assessments). Sign-up form = academy name, owner name, phone, WhatsApp, email, address, logo, short description. Academy starts **instantly** after payment. Menu = Dashboard · Academies · Packages · Payments · Question bank · Students (Competitions in R2). *(Lucy's suggestions, accepted as "everything else is fine")* |
+
+## Assumptions to check (A-n)
+
+| ID | Assumption | Check by |
+|----|------------|----------|
+| A-1 | Marking paper tests takes the admin several hours each test cycle. | ✅ Confirmed by Aathi (2026-12-11) |
+| A-2 | Children aged 4–7 usually take the test on a **parent's** phone, with the parent nearby. | ✅ Confirmed (2026-12-11) |
+| A-3 | Children aged 4–7 can't reliably type a username and password alone. | ✅ Confirmed (2026-12-11): the **parent or the academy** logs the child in |
+| A-4 | Families have an email address the academy can use. | ✅ Resolved (2026-12-11): the **academy enters** the email. It can be the parent's or the academy's own, so student emails **don't need to be unique** |
+| A-5 | Tests are taken at home, not at the academy. | ❌ Wrong (2026-12-11): tests are taken **both at home and at the academy** |
+| A-6 | There are about 9 levels (0–8). The rules for each level aren't decided yet. | ⏸ Decide when we design the question bank part |
+| A-7 | Higher levels have more digits, more rows, and later multiplication and division. | ⏸ To be confirmed in the question bank part (Obsidian QB note says multiply at 5–7, divide at 8) |
+| A-8 | Year 1 = 5–6 academies with 50–100 students each. | Track real sign-ups |
+| A-9 | Academy owners are comfortable doing all their work in a phone app (incl. bulk promote). | Watch 2–3 owners use the prototype |
+| A-10 | Academy owners will self-register and pay online without help. | Usability test of the sign-up flow |
+| A-11 | The Markitech owner uses the website on a laptop/desktop. | Ask Aathi |
+| A-12 | Typing ~9,000 questions by hand is doable before launch (~50 hours). | 🔄 Changed (2026-12-11): the bulk of the questions will be **inserted by AI (or by Lucy)**, not typed one by one. Hand typing stays for fixes and extras |
+
+*Updated 2026-12-11: A-1 to A-5 answered. A-6 and A-7 wait for the question bank part.*
+
+## Open questions for the client
+
+1. ~~What's the promotion rule for each level?~~ Answered: no rules, the academy decides from results (D-6).
+2. ~~Are tests taken at home, at the academy, or both?~~ Answered: both (A-5).
+3. How many students, and how many tests a month? (Needed for success measures.)
+4. What should a certificate show? *Placeholder for competitions agreed (D-55); full design later.*
+5. How does a student enter a competition exam: username + password, or a code? (D-52)
+
+## What you learned
+
+- Step 1: A problem statement describes the **pain**, not the features. Features come later.
+- Step 2: The user's age changes everything. A 5-year-old on a phone needs a very different screen from an adult on a laptop.
+- Step 3: Splitting into versions lets you ship something useful early and learn before building more.
+- Step 4: Pages should be named in the users' words, and every feature needs a page to live on.
+- Rework: When the source of truth changes, go back and fix the early steps first. Building flows on an outdated problem makes every later step drift.
+- Step 1 (v2): One system can have several problem statements, one per app or user. Design the one you're building first in detail.
+- Step 2 (v2): Personas follow goals, not job titles. The Markitech owner mainly *watches* the business, so most of their screens are view-only.
+- Step 4 (v2): Small tasks (record a payment, change a limit) work best as dialogs. Every number on a dashboard should link to the list behind it.
+- Modules: Steps answer "why"; modules answer "what to build". Generating modules from one source keeps them from drifting apart. Build order follows dependencies, and also follows real-world time needs (start the question bank early).
+- Step 10: Write test tasks as situations ("find who needs a renewal call"), not instructions ("click Renewals"), and don't help the tester. Being stuck *is* the finding. End by asking for a commitment, not compliments.
+- Step 9: In a multi-academy system, the backend gets the academy from the login, never from what the app sends, so one academy can never read another's data.
+- Step 8: Use colour *roles* (brand, danger, success…), not raw colours, so a brand change is one edit. Always calculate contrast, don't guess it.
+- Step 7: Rate each problem by harm, not by how easy it is to spot. A tiny unchecked box (the answer field) can be the biggest risk in the whole product.
+- Step 6: Give every screen one main action in a predictable place, and every empty list a "what to do next" message.
+- Step 5: Flows show what screens alone hide: payment webhooks, empty states, failed messages, and "what if they click twice?".
+- Scope change: when a big feature moves into a release, walk it through **every** step (stories → pages → flows → screens → data → tests), not just the scope list. Each step catches something the others miss (e.g. step 5 found the "last seat" race between two academies).
+- Step 3 (v2): Acceptance criteria ("Given… when… then…") turn vague features into checkable rules, and they show hidden questions (e.g. what happens to old tests when a question is edited?).
