@@ -159,7 +159,28 @@ mistake in a migration should never take the live site down by surprise.
 - Migration `004_assessment_credits.sql` renames the old "assessments per
   month" columns to credits. Run `npm run db:migrate` to add it.
 
-## 7. Where things are
+## 7. Academies (M04)
+
+- There is no public sign-up. **Add academy** takes the academy's details and
+  its first payment. Phone and email must be new: two academies can't share
+  one (D-33). Phones are stored as 10 digits, emails in lower case.
+- **First payment, marked by hand:** the owner takes the money (cash, UPI,
+  bank) and records the package, plan length (1, 3, 6 or 12 months), amount
+  received, date paid and an optional reference. That starts the plan: the
+  limits and credit pool are set, and the academy's login is made.
+- **"Not paid yet"** adds the academy with no plan and no login. **Mark as
+  paid** in the Academies table records the payment later.
+- **The login** is the academy's email and a random 12-letter password. The
+  owner sees the password once, on screen, to pass on; only its hash is
+  stored. It is also emailed, but with `MAIL_PROVIDER=log` the email is only
+  printed to the log, with the password hidden.
+- **Edit academy** changes the contact details only. Limits will change from
+  the academy's page with a reason, so every change is logged (D-24).
+- The table shows students and credits as bars (amber at 80%, red at
+  100%) and filters by Active, Expiring in 7 days, Expired and Not paid yet.
+  An academy counts as expired as soon as its plan end passes (D-26).
+
+## 8. Where things are
 
 | Path | What it is |
 |------|-----------|
@@ -172,6 +193,10 @@ mistake in a migration should never take the live site down by surprise.
 | `server/src/mail/mailer.js` | Sends email (for now: prints it to the log) |
 | `web/src/lib/auth.jsx` | Asks the API who is logged in on every load |
 | `web/src/pages/LoginPage.jsx` | Login and forgot password screens |
+| `server/src/routes/academies.js` | Academies API: list, Add academy, Edit academy, first payment |
+| `server/src/academies/academyStore.js` | The SQL for academies, and the first-plan transaction |
+| `server/src/lib/validate.js` | Shared input checks (phone, email, dates, numbers) |
+| `web/src/pages/academies/` | Academies table, Add/Edit academy, Mark as paid |
 | `server/src/routes/packages.js` | Packages and add-ons API, with the input checks |
 | `server/src/packages/packageStore.js` | The SQL for packages and add-ons |
 | `web/src/pages/packages/` | Packages page and its two edit dialogs |
@@ -182,7 +207,7 @@ mistake in a migration should never take the live site down by surprise.
 | `web/src/components/` | The Figma components in React |
 | `web/src/layout/` | Sidebar, top bar and page header (the owner shell, S-00) |
 
-## 8. Notes on choices
+## 9. Notes on choices
 
 - **Plain SQL migrations** instead of Prisma (which the plan suggested): the
   tables use Postgres features (arrays, partial unique indexes, checks) that

@@ -13,9 +13,12 @@ import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
 import { ComponentsPage } from './pages/ComponentsPage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { PackagesPage } from './pages/packages/PackagesPage.jsx';
+import { AcademiesPage } from './pages/academies/AcademiesPage.jsx';
+import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
 
 // Pages that are built so far, by address. The rest show "Coming soon".
 const builtPages = {
+  '/academies': <AcademiesPage />,
   '/packages': <PackagesPage />,
 };
 
@@ -39,6 +42,12 @@ export const router = createBrowserRouter([
               ),
               handle: { crumb: item.label },
             })),
+          { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
+          {
+            path: 'academies/:id/edit',
+            element: <AcademyFormPage key="edit" />,
+            handle: { crumb: 'Edit academy' },
+          },
           // Every Figma component on one page, to check them against the design.
           { path: 'components', element: <ComponentsPage />, handle: { crumb: 'Components' } },
           { path: '*', element: <NotFoundPage />, handle: { crumb: 'Not found' } },

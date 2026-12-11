@@ -17,49 +17,33 @@
 
 import { Router } from 'express';
 import { AppError } from '../lib/errors.js';
+import { idParam, requiredText, wholeNumber } from '../lib/validate.js';
 import { packageStore } from '../packages/packageStore.js';
 
 export const packagesRouter = Router();
 
-// ---- input checks; each error names the form field it is about ----------
+// ---- input checks (each error names the form field it is about) --------
 
-function cleanName(value) {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new AppError(400, 'REQUIRED', 'Enter a name.', 'name');
-  }
-  const name = value.trim();
-  if (name.length > 40) throw new AppError(400, 'TOO_LONG', 'Use 40 characters or fewer.', 'name');
-  return name;
-}
-
-function wholeNumber(value, field, label, min = 0) {
-  if (!Number.isInteger(value) || value < min || value > 1_000_000_000) {
-    throw new AppError(400, 'INVALID_NUMBER', `${label} must be a whole number of ${min} or more.`, field);
-  }
-  return value;
-}
-
-function cleanId(value) {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw new AppError(404, 'NOT_FOUND', 'No such item.');
-  return n;
-}
+const cleanName = (value) => requiredText(value, 'name', { label: 'Name', max: 40 });
 
 function packageInput(body = {}) {
   return {
     name: cleanName(body.name),
-    pricePerMonthPaise: wholeNumber(body.pricePerMonthPaise, 'pricePerMonthPaise', 'Price'),
-    studentLimit: wholeNumber(body.studentLimit, 'studentLimit', 'Students', 1),
-    creditsPerMonth: wholeNumber(body.creditsPerMonth, 'creditsPerMonth', 'Assessment credits', 1),
+    pricePerMonthPaise: wholeNumber(body.pricePerMonthPaise, 'pricePerMonthPaise', { label: 'Price' }),
+    studentLimit: wholeNumber(body.studentLimit, 'studentLimit', { label: 'Students', min: 1 }),
+    creditsPerMonth: wholeNumber(body.creditsPerMonth, 'creditsPerMonth', {
+      label: 'Assessment credits',
+      min: 1,
+    }),
   };
 }
 
 function addonInput(body = {}) {
   const input = {
     name: cleanName(body.name),
-    pricePaise: wholeNumber(body.pricePaise, 'pricePaise', 'Price'),
-    extraStudents: wholeNumber(body.extraStudents ?? 0, 'extraStudents', 'Extra students'),
-    extraCredits: wholeNumber(body.extraCredits ?? 0, 'extraCredits', 'Extra credits'),
+    pricePaise: wholeNumber(body.pricePaise, 'pricePaise', { label: 'Price' }),
+    extraStudents: wholeNumber(body.extraStudents ?? 0, 'extraStudents', { label: 'Extra students' }),
+    extraCredits: wholeNumber(body.extraCredits ?? 0, 'extraCredits', { label: 'Extra credits' }),
     isOffered: body.isOffered !== false, // offered unless told otherwise
   };
   if (input.extraStudents === 0 && input.extraCredits === 0) {
@@ -109,7 +93,7 @@ packagesRouter.get('/packages', async (req, res) => {
 });
 
 packagesRouter.put('/packages/:id', async (req, res) => {
-  const id = cleanId(req.params.id);
+  const id = idParam(req.params.id, 'package');
   const input = packageInput(req.body);
 
   const before = await packageStore.findPackage(id);
@@ -134,7 +118,7 @@ packagesRouter.post('/addons', async (req, res) => {
 });
 
 packagesRouter.put('/addons/:id', async (req, res) => {
-  const id = cleanId(req.params.id);
+  const id = idParam(req.params.id, 'add-on');
   const addon = await packageStore.updateAddon(id, addonInput(req.body));
   if (!addon) throw new AppError(404, 'NOT_FOUND', 'No such add-on.');
   res.json({ addon: addonOut(addon) });
