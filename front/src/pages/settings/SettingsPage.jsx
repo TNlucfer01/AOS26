@@ -8,7 +8,6 @@
 import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { Card } from '../../components/ui/Card.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -133,7 +132,7 @@ export function SettingsPage() {
   return (
     <>
       {header}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {notReady.length > 0 && (
           <Alert
             tone="warning"
@@ -148,12 +147,12 @@ export function SettingsPage() {
             The hourly check is switched off on the server, so reminders go only when you press Check now.
           </Alert>
         )}
-        <Card title="Automatic reminders">
-          <Table columns={columns} rows={data.reminders} rowKey="trigger" caption="Automatic reminders" />
-          <p className="mt-3 text-xs text-muted">
-            Ticking or unticking saves at once. Login details and messages you write yourself always go out.
-          </p>
-        </Card>
+        {/* Figma S-21: a section title, the table, then a caption (no card around it). */}
+        <h2 className="text-xl leading-7 font-semibold text-primary">Automatic reminders</h2>
+        <Table columns={columns} rows={data.reminders} rowKey="trigger" caption="Automatic reminders" />
+        <p className="text-xs text-muted">
+          Ticking or unticking saves at once. Login details and messages you write yourself always go out.
+        </p>
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>
