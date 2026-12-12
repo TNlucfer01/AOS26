@@ -1,6 +1,7 @@
 // AOS26: revenue chart on the Payments page (Figma S-09).
 // Money received (paid payments) per day, or per month for long ranges.
-// Ranges: 7 days, 30 days (default), 3 months, 12 months, or custom dates.
+// Ranges: 7 days, 30 days (default), 3 months, 12 months. (Custom dates
+// were removed, owner's ask 12 Dec.)
 // It follows the page's Academy filter.
 //
 // How it's drawn: plain SVG, no chart library (nothing extra to install).
@@ -9,7 +10,6 @@
 // removed, owner's ask 12 Dec.)
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../../components/ui/Card.jsx';
-import { TextField } from '../../../components/ui/TextField.jsx';
 import { LoadFailed } from '../../../components/LoadState.jsx';
 import { useApi } from '../../../lib/useApi.js';
 import { formatPaise } from '../../../lib/money.js';
@@ -19,7 +19,6 @@ const RANGES = [
   { id: '30d', label: '30 days' },
   { id: '3m', label: '3 months' },
   { id: '12m', label: '12 months' },
-  { id: 'custom', label: 'Custom' },
 ];
 
 // Long and low (owner's ask, 12 Dec): the chart stretches across the row
@@ -164,15 +163,9 @@ function Bars({ data }) {
 
 export function RevenueChart({ academyId, refreshKey }) {
   const [range, setRange] = useState('30d');
-  const [custom, setCustom] = useState({ from: '', to: '' });
   const q = new URLSearchParams({ range });
-  if (range === 'custom') {
-    q.set('from', custom.from);
-    q.set('to', custom.to);
-  }
   if (academyId) q.set('academyId', academyId);
-  const customReady = range !== 'custom' || (custom.from && custom.to);
-  const { data, error, reload } = useApi(customReady ? `/api/owner/payments/revenue?${q}` : null);
+  const { data, error, reload } = useApi(`/api/owner/payments/revenue?${q}`);
 
   // The page's Refresh button reloads the chart too.
   useEffect(() => {
@@ -202,25 +195,8 @@ export function RevenueChart({ academyId, refreshKey }) {
         </div>
       }
     >
-      {range === 'custom' && (
-        <div className="mb-4 flex flex-wrap gap-3">
-          <TextField
-            label="From"
-            type="date"
-            value={custom.from}
-            onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))}
-          />
-          <TextField
-            label="To"
-            type="date"
-            value={custom.to}
-            onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))}
-          />
-        </div>
-      )}
-      {!customReady && <p className="text-sm text-secondary">Choose both dates to see the chart.</p>}
       {error && <LoadFailed what="the revenue chart" error={error} onRetry={reload} />}
-      {customReady && !data && !error && <p className="text-sm text-secondary">Loading…</p>}
+      {!data && !error && <p className="text-sm text-secondary">Loading…</p>}
       {data && (
         <>
           <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
