@@ -2,13 +2,13 @@
 // or WhatsApp. Each message gets a row in the message log
 // (notification_logs) with who it went to, its subject and whether it went.
 //
-// Email goes through mail.service.js. With MAIL_PROVIDER=log it is only
-// printed in the server log, so it is logged here as "not sent".
-// WhatsApp is not set up yet (the provider is still being chosen), so a
-// WhatsApp message is logged as "not sent" too. When a provider is chosen,
-// only sendWhatsApp() below changes.
+// Email goes through mail.service.js, WhatsApp through whatsapp.service.js.
+// While a channel has no real provider set (MAIL_PROVIDER=log or
+// WHATSAPP_PROVIDER=none) the message is logged as "not sent", so nobody is
+// told a message went when it didn't.
 
 import { mailer } from './mail.service.js';
+import { whatsapp } from './whatsapp.service.js';
 import { notificationStore } from '../models/notification.model.js';
 import { config } from '../config/env.js';
 
@@ -24,9 +24,17 @@ async function logStep(fn) {
   }
 }
 
-async function sendWhatsApp() {
-  // Stub until a WhatsApp provider is chosen. Never pretend it was sent.
-  return { status: 'failed', error: "Not sent: WhatsApp isn't set up yet." };
+async function sendWhatsApp({ to, text, whatsappTemplate }) {
+  if (!whatsapp.isOn()) {
+    return { status: 'failed', error: "Not sent: WhatsApp isn't set up yet." };
+  }
+  try {
+    await whatsapp.send({ to, text, template: whatsappTemplate });
+    return { status: 'sent' };
+  } catch (err) {
+    console.error('WhatsApp failed:', err.message);
+    return { status: 'failed', error: err.message };
+  }
 }
 
 async function sendEmail(message) {
@@ -43,9 +51,11 @@ async function sendEmail(message) {
 
 /**
  * Sends one message on one channel and logs it.
- * msg = { channel, to, subject, text, secrets?, trigger, academyId?, studentId? }
+ * msg = { channel, to, subject, text, secrets?, trigger, academyId?, studentId?,
+ *         whatsappTemplate?: { name, params } }
  * `secrets` (e.g. a new password) are never written to a log.
  * The log keeps who it went to and the subject, never the text.
+ * whatsappTemplate is used only on WhatsApp, when its name is set.
  * Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
  */
 export async function sendMessage(msg) {

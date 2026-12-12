@@ -1,7 +1,8 @@
 // AOS26: shows a new login once (academy or student). The password is never
 // shown again (only its hash is stored), so the owner copies it here.
-// `login.sent` says what happened on each channel: email and WhatsApp aren't
-// set up yet, so it says plainly when nothing really went out.
+// `login.sent` says what happened on each channel. Until the email and
+// WhatsApp services are set up on the API, it says plainly that nothing
+// really went out.
 import { useState } from 'react';
 import { Button } from './ui/Button.jsx';
 

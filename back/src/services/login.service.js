@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { hashPassword } from './password.service.js';
 import { sendMessage, CHANNELS } from './messaging.service.js';
 import { AppError } from '../utils/httpError.js';
+import { config } from '../config/env.js';
 
 // No 0/O or 1/l/I, so it can be read out over the phone without mistakes.
 const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -55,6 +56,11 @@ export async function sendLogin(who, login, channels) {
         trigger: 'login_details',
         academyId: who.academyId,
         studentId: who.studentId,
+        // WhatsApp template gaps: {{1}} who it's for, {{2}} username, {{3}} password.
+        whatsappTemplate: {
+          name: config.whatsapp.loginTemplate,
+          params: [who.label, login.username, login.password],
+        },
       }),
     );
   }

@@ -11,6 +11,7 @@ import { dashboardStore } from '../models/dashboard.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { sendMessage } from '../services/messaging.service.js';
+import { config } from '../config/env.js';
 import { assessmentOut } from './academy.controller.js';
 
 const PAGE_SIZE = 25;
@@ -59,6 +60,11 @@ export async function remindAcademy(req, res) {
       'Please renew to keep running assessments. Markitech',
     trigger: 'manual_whatsapp',
     academyId: id,
+    // WhatsApp template gaps: {{1}} owner name, {{2}} academy name, {{3}} plan end date.
+    whatsappTemplate: {
+      name: config.whatsapp.reminderTemplate,
+      params: [academy.owner_name, academy.name, ends],
+    },
   });
   res.json({
     sent: { channel: result.channel, to: result.to, status: result.status, error: result.error ?? null },
