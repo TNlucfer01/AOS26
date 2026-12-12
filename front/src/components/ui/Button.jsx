@@ -31,7 +31,7 @@ export function Button({
       disabled={disabled || busy}
       // aria-busy tells screen readers the button is working.
       aria-busy={busy || undefined}
-      className={`inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${className}`}
+      className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45 ${variants[variant]} ${className}`}
       {...rest}
     >
       {icon && <Icon name={icon} />}

@@ -48,7 +48,7 @@ export function TextField({ label, hint, error, id, className = '', ...inputProp
         // aria-invalid + aria-describedby make screen readers read the error.
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? messageId : undefined}
-        className={`${fieldBox} h-10 ${error ? 'border-danger shadow-[0_0_0_1px_var(--color-border-danger)]' : 'border-input'}`}
+        className={`${fieldBox} h-9 ${error ? 'border-danger shadow-[0_0_0_1px_var(--color-border-danger)]' : 'border-input'}`}
         {...inputProps}
       />
       <FieldMessage id={messageId} error={error} hint={hint} />

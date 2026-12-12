@@ -21,7 +21,7 @@ export function PasswordField({ label = 'Password', hint, error, id, className =
           type={shown ? 'text' : 'password'}
           aria-invalid={error ? true : undefined}
           aria-describedby={error || hint ? messageId : undefined}
-          className={`${fieldBox} h-10 pr-11 ${error ? 'border-danger shadow-[0_0_0_1px_var(--color-border-danger)]' : 'border-input'}`}
+          className={`${fieldBox} h-9 pr-11 ${error ? 'border-danger shadow-[0_0_0_1px_var(--color-border-danger)]' : 'border-input'}`}
           {...inputProps}
         />
         <button

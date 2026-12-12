@@ -95,22 +95,23 @@
   --font-sans: var(--font-sans);
   --font-brand: var(--font-brand);
 
-  /* ---- Type scale from Figma text styles (size / line height) ----
-     text-xs  = Caption/xs 12/16      text-sm = Body/sm 14/20
-     text-base= Body/base 16/24       text-lg = Heading/lg 20/28
-     text-xl  = Heading/xl 24/32      text-2xl= Display/2xl 30/38 */
-  --text-xs: 12px;
-  --text-xs--line-height: 16px;
-  --text-sm: 14px;
-  --text-sm--line-height: 20px;
-  --text-base: 16px;
-  --text-base--line-height: 24px;
-  --text-lg: 20px;
-  --text-lg--line-height: 28px;
-  --text-xl: 24px;
-  --text-xl--line-height: 32px;
-  --text-2xl: 30px;
-  --text-2xl--line-height: 38px;
+  /* ---- Type scale: one step smaller than the Figma text styles, for a
+     denser screen (owner's ask, 12 Dec). Figma values in brackets.
+     text-xs  = 11/14 (12/16)     text-sm = 13/18 (14/20)
+     text-base= 14/20 (16/24)     text-lg = 16/24 (20/28)
+     text-xl  = 20/28 (24/32)     text-2xl= 24/32 (30/38) */
+  --text-xs: 11px;
+  --text-xs--line-height: 14px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 16px;
+  --text-lg--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
   /* Label/overline (0.72px) and Brand/wordmark (letter spacing 2%) */
   --tracking-overline: 0.06em;
   --tracking-brand: 0.02em;

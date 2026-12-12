@@ -21,7 +21,7 @@ export function Table({ caption, columns, rows, rowKey = 'id', empty }) {
               <th
                 key={c.key}
                 scope="col"
-                className={`h-10 px-4 text-xs font-semibold text-secondary ${align(c)}`}
+                className={`h-8 px-3 text-xs font-semibold text-secondary ${align(c)}`}
               >
                 {c.header}
               </th>
@@ -32,7 +32,7 @@ export function Table({ caption, columns, rows, rowKey = 'id', empty }) {
           {rows.map((row, index) => (
             <tr key={row[rowKey]} className="border-t border-subtle">
               {columns.map((c) => (
-                <td key={c.key} className={`h-13 px-4 text-sm text-primary ${align(c)}`}>
+                <td key={c.key} className={`h-10 px-3 text-sm text-primary ${align(c)}`}>
                   {c.render ? c.render(row, index) : row[c.key]}
                 </td>
               ))}

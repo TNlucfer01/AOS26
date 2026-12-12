@@ -15,7 +15,7 @@ export function SearchField({
       <input
         type="search"
         placeholder={placeholder}
-        className={`${fieldBox} h-10 border-input pl-9 text-sm`}
+        className={`${fieldBox} h-9 border-input pl-9 text-sm`}
         {...inputProps}
       />
     </label>

@@ -49,7 +49,7 @@ export function Sidebar({ folded = false, onToggleFolded }) {
         type="button"
         onClick={logout}
         title={folded ? 'Log out' : undefined}
-        className={`flex h-10 items-center gap-3 rounded-md text-sm font-medium text-on-sidebar hover:bg-sidebar-active/60 ${
+        className={`flex h-9 items-center gap-3 rounded-md text-sm font-medium text-on-sidebar hover:bg-sidebar-active/60 ${
           folded ? 'justify-center' : 'pr-3 pl-3.5'
         }`}
       >

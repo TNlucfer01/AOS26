@@ -16,7 +16,7 @@ export function TopBar() {
   const name = owner?.name || 'Owner';
 
   return (
-    <header className="flex h-16 items-center gap-4 border-b border-subtle bg-surface px-4 md:px-8">
+    <header className="flex h-12 items-center gap-4 border-b border-subtle bg-surface px-4 md:px-8">
       <p className="flex-1 truncate text-sm font-medium text-secondary">{crumb}</p>
       {/* The support WhatsApp number is still to come from the supervisor. */}
       <span className="hidden items-center gap-1.5 text-sm text-secondary sm:flex">

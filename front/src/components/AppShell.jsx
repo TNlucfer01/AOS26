@@ -40,7 +40,7 @@ export function AppShell() {
       <Sidebar folded={folded} onToggleFolded={toggleFolded} />
       <div className="flex min-w-0 flex-col">
         <TopBar />
-        <main className="flex-1 p-4 md:p-8">
+        <main className="flex-1 p-4 md:px-6 md:py-5">
           <Outlet />
         </main>
       </div>

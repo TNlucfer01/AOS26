@@ -24,8 +24,10 @@ const RANGES = [
   { id: 'custom', label: 'Custom' },
 ];
 
-const HEIGHT = 140; // small: it sits in one row with the 30-day card
-const PAD = { top: 12, right: 8, bottom: 28, left: 64 };
+// Long and low (owner's ask, 12 Dec): the chart stretches across the row
+// but is only 96px tall, so the payments table stays near the top.
+const HEIGHT = 96;
+const PAD = { top: 8, right: 8, bottom: 22, left: 56 };
 
 /** "2026-12-05" -> "5 Dec" (days) or "Dec 2026" (months). */
 function bucketLabel(start, bucket, long = false) {
@@ -78,7 +80,7 @@ function Bars({ data }) {
   // Thin bars: at most 24px wide, with at least a 2px gap between them.
   const barW = Math.max(2, Math.min(24, slot * 0.7, slot - 2));
   const y = (paise) => PAD.top + plotH - (paise / max) * plotH;
-  const ticks = [0, 0.5, 1].map((f) => f * max);
+  const ticks = [0, 1].map((f) => f * max); // only 0 and the top: there is no room for more
   // Label only some days so the words never crowd: about every 70px.
   const every = Math.max(1, Math.ceil(70 / slot));
   const shown = hover === null ? null : points[hover];
@@ -120,7 +122,7 @@ function Bars({ data }) {
               {i % every === 0 && (
                 <text
                   x={PAD.left + i * slot + slot / 2}
-                  y={HEIGHT - 8}
+                  y={HEIGHT - 6}
                   textAnchor="middle"
                   fontSize={12}
                   fill="var(--color-text-muted)"
@@ -184,20 +186,27 @@ export function RevenueChart({ academyId, refreshKey }) {
     <Card
       title="Revenue"
       actions={
-        <div role="group" aria-label="Time range" className="flex flex-wrap gap-1">
-          {RANGES.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={range === r.id}
-              onClick={() => setRange(r.id)}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                range === r.id ? 'bg-brand-subtle text-brand' : 'text-secondary hover:text-primary'
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1">
+          <div role="group" aria-label="Time range" className="flex flex-wrap gap-1">
+            {RANGES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={range === r.id}
+                onClick={() => setRange(r.id)}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+                  range === r.id ? 'bg-brand-subtle text-brand' : 'text-secondary hover:text-primary'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          {data && (
+            <Button variant="tertiary" onClick={() => setAsTable((t) => !t)}>
+              {asTable ? 'Show as chart' : 'Show as table'}
+            </Button>
+          )}
         </div>
       }
     >
@@ -222,8 +231,8 @@ export function RevenueChart({ academyId, refreshKey }) {
       {customReady && !data && !error && <p className="text-sm text-secondary">Loading…</p>}
       {data && (
         <>
-          <div className="mb-3 flex items-baseline gap-3">
-            <p className="text-2xl font-semibold text-primary">{formatPaise(data.totalPaise)}</p>
+          <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
+            <p className="text-xl font-semibold text-primary">{formatPaise(data.totalPaise)}</p>
             <p className="text-sm text-secondary">
               from {data.count} payment{data.count === 1 ? '' : 's'}, {bucketLabel(data.from, 'day', true)} to{' '}
               {bucketLabel(data.to, 'day', true)}
@@ -247,11 +256,6 @@ export function RevenueChart({ academyId, refreshKey }) {
           ) : (
             <Bars data={data} />
           )}
-          <div className="mt-2 flex justify-end">
-            <Button variant="tertiary" onClick={() => setAsTable((t) => !t)}>
-              {asTable ? 'Show as chart' : 'Show as table'}
-            </Button>
-          </div>
         </>
       )}
     </Card>

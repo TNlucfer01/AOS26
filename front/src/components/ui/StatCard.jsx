@@ -3,7 +3,7 @@
 // helper link, the whole card is clickable.
 import { Link } from 'react-router';
 
-export function StatCard({ label, value, helper, to }) {
+export function StatCard({ label, value, helper, to, className = '' }) {
   const body = (
     <>
       <span className="text-xs font-semibold tracking-overline text-secondary uppercase">{label}</span>
@@ -11,7 +11,7 @@ export function StatCard({ label, value, helper, to }) {
       {helper && <span className="text-xs text-brand">{helper}</span>}
     </>
   );
-  const box = 'flex flex-col gap-2 rounded-lg border border-subtle bg-surface p-5 shadow-card';
+  const box = `flex flex-col gap-2 rounded-lg border border-subtle bg-surface p-4 shadow-card ${className}`;
 
   return to ? (
     <Link to={to} className={`${box} no-underline transition-shadow hover:shadow-raised`}>

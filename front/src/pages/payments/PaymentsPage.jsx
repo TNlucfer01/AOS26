@@ -117,13 +117,14 @@ export function PaymentsPage() {
             works now.
           </Alert>
         )}
-        {/* The chart and the 30-day total sit side by side, each half the row. */}
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        {/* One row: a long, low chart, and the 30-day total in a narrow card on the right. */}
+        <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
           <RevenueChart academyId={academyId} refreshKey={refreshKey} />
           {data && (
             <StatCard
               label="Received in the last 30 days"
               value={formatPaise(data.receivedLast30DaysPaise)}
+              className="justify-center"
             />
           )}
         </div>

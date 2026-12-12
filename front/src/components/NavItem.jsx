@@ -13,7 +13,7 @@ export function NavItem({ to, icon, label, end, folded = false }) {
       end={end}
       title={folded ? label : undefined}
       className={({ isActive }) =>
-        `relative flex h-10 items-center gap-3 rounded-md text-sm no-underline ${
+        `relative flex h-9 items-center gap-3 rounded-md text-sm no-underline ${
           folded ? 'justify-center' : 'pr-3 pl-3.5'
         } ${
           isActive
@@ -25,7 +25,7 @@ export function NavItem({ to, icon, label, end, folded = false }) {
       {({ isActive }) => (
         <>
           {isActive && (
-            <span aria-hidden="true" className="absolute top-2.5 left-0 h-5 w-0.75 rounded-[2px] bg-accent" />
+            <span aria-hidden="true" className="absolute top-2 left-0 h-5 w-0.75 rounded-[2px] bg-accent" />
           )}
           <Icon name={icon} className={isActive ? 'text-icon-sidebar-active' : 'text-icon-on-sidebar'} />
           <span className={folded ? 'sr-only' : ''}>{label}</span>
