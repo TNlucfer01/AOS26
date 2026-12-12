@@ -17,11 +17,20 @@ import { AcademiesPage } from './pages/academies/AcademiesPage.jsx';
 import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
 import { AcademyDetailPage } from './pages/academies/AcademyDetailPage.jsx';
 import { AssessmentResultsPage } from './pages/academies/AssessmentResultsPage.jsx';
+import { PaymentsPage } from './pages/payments/PaymentsPage.jsx';
+import { QuestionBankPage } from './pages/questions/QuestionBankPage.jsx';
+import { QuestionLevelPage } from './pages/questions/QuestionLevelPage.jsx';
+import { AllAssessmentsPage } from './pages/assessments/AllAssessmentsPage.jsx';
+import { StudentsPage } from './pages/students/StudentsPage.jsx';
 
 // Pages that are built so far, by address. The rest show "Coming soon".
 const builtPages = {
   '/academies': <AcademiesPage />,
   '/packages': <PackagesPage />,
+  '/payments': <PaymentsPage />,
+  '/questions': <QuestionBankPage />,
+  '/assessments': <AllAssessmentsPage />,
+  '/students': <StudentsPage />,
 };
 
 export const router = createBrowserRouter([
@@ -45,6 +54,7 @@ export const router = createBrowserRouter([
               handle: { crumb: item.label },
             })),
           { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
+          { path: 'questions/:level', element: <QuestionLevelPage />, handle: { crumb: 'Level' } },
           { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
           {
             path: 'academies/:id/assessments/:assessmentId',

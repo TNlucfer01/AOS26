@@ -6,6 +6,7 @@ export const navItems = [
   { path: '/packages', label: 'Packages', icon: 'package', module: 'M05' },
   { path: '/payments', label: 'Payments', icon: 'rupee', module: 'M06' },
   { path: '/questions', label: 'Question bank', icon: 'book', module: 'M08' },
+  { path: '/assessments', label: 'Assessments', icon: 'eye', module: 'M08' },
   { path: '/students', label: 'Students', icon: 'users', module: 'M09' },
   { path: '/competitions', label: 'Competitions', icon: 'trophy', module: 'M10' },
 ];

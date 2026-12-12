@@ -13,7 +13,8 @@ import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
-import { api } from '../../api/client.js';
+import { api, download } from '../../api/client.js';
+import { useDebounced } from '../../lib/useDebounced.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
 import { StatusBadge } from './components/StatusBadge.jsx';
@@ -24,17 +25,8 @@ const STATUS_OPTIONS = [
   { value: 'expiring', label: 'Expiring in 7 days' },
   { value: 'expired', label: 'Expired' },
   { value: 'pending_payment', label: 'Not paid yet' },
+  { value: 'paused', label: 'Login paused' },
 ];
-
-/** Waits until typing stops for `ms`, so the list isn't reloaded on every key. */
-function useDebounced(value, ms = 300) {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
 
 export function AcademiesPage() {
   const navigate = useNavigate();
@@ -115,7 +107,11 @@ export function AcademiesPage() {
           '—'
         ),
     },
-    { key: 'status', header: 'Status', render: (a) => <StatusBadge status={a.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (a) => <StatusBadge status={a.status} paused={Boolean(a.loginPausedAt)} />,
+    },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
@@ -152,9 +148,25 @@ export function AcademiesPage() {
         title={result && !filtered ? `Academies (${result.academies.length})` : 'Academies'}
         subtitle="Every academy, with how much of its plan it has used."
         actions={
-          <Button icon="plus" onClick={() => navigate('/academies/new')}>
-            Add academy
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => {
+                const params = new URLSearchParams();
+                if (settledSearch) params.set('search', settledSearch);
+                if (status) params.set('status', status);
+                download(`/api/owner/academies/export.csv?${params}`, 'academies.csv').catch((err) =>
+                  setToast(err.message),
+                );
+              }}
+            >
+              Export CSV
+            </Button>
+            <Button icon="plus" onClick={() => navigate('/academies/new')}>
+              Add academy
+            </Button>
+          </>
         }
       />
 

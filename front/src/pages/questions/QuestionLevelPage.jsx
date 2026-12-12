@@ -1,0 +1,290 @@
+// AOS26: one level of the question bank (M08). The form on top adds a
+// question ("Save & next" keeps the form open for the next one). Addition is
+// in columns: 2 to 20 numbers, a minus number subtracts. Multiply and divide
+// are always 2 numbers. The owner types the answer (D-37); the API checks it
+// against the sum so a typing mistake can't reach a student.
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader.jsx';
+import { Button } from '../../components/ui/Button.jsx';
+import { Alert } from '../../components/ui/Alert.jsx';
+import { Icon } from '../../components/ui/Icon.jsx';
+import { Radio } from '../../components/ui/Radio.jsx';
+import { Select } from '../../components/ui/Select.jsx';
+import { SearchField } from '../../components/ui/SearchField.jsx';
+import { Table } from '../../components/ui/Table.jsx';
+import { TextField } from '../../components/ui/TextField.jsx';
+import { Toast } from '../../components/ui/Toast.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { api } from '../../api/client.js';
+import { useApi } from '../../lib/useApi.js';
+import { useDebounced } from '../../lib/useDebounced.js';
+import { LEVELS, levelName } from '../../lib/levels.js';
+import { TYPE_OPTIONS, TYPE_WORDS, questionText } from './questionText.js';
+
+function emptyForm(type = 'add_sub') {
+  return { type, numbers: ['', ''], answer: '' };
+}
+
+function fromQuestion(q) {
+  return { type: q.type, numbers: q.numbers.map(String), answer: String(q.answer) };
+}
+
+const isWhole = (v) => /^-?\d{1,9}$/.test(v.trim());
+
+/** The add / edit form. `editing` is the question being edited, or null. */
+function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
+  const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm()));
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  function setType(type) {
+    // Multiply and divide take exactly 2 numbers.
+    setForm({ ...form, type, numbers: type === 'add_sub' ? form.numbers : form.numbers.slice(0, 2) });
+  }
+  function setNumber(i, value) {
+    setForm({ ...form, numbers: form.numbers.map((n, j) => (j === i ? value : n)) });
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    const found = {};
+    if (!form.numbers.every(isWhole)) found.numbers = 'Every box needs a whole number.';
+    if (form.type === 'divide' && form.numbers[1]?.trim() === '0') found.numbers = "You can't divide by 0.";
+    if (!form.answer.trim()) found.answer = 'Enter the answer.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    const body = { level, type: form.type, numbers: form.numbers.map(Number), answer: Number(form.answer) };
+    setSaving(true);
+    try {
+      const d = editing
+        ? await api(`/api/owner/questions/${editing.id}`, { method: 'PUT', body })
+        : await api('/api/owner/questions', { method: 'POST', body });
+      onSaved(d.question, Boolean(editing));
+      // Save & next: keep the type, clear the numbers.
+      if (!editing) setForm(emptyForm(form.type));
+    } catch (err) {
+      setErrors({ [err.field ?? 'answer']: err.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={save}
+      noValidate
+      className="flex flex-col gap-4 rounded-lg border border-subtle bg-surface p-6"
+    >
+      <h2 className="text-lg font-semibold text-primary">{editing ? 'Edit question' : 'Add a question'}</h2>
+      <fieldset className="flex flex-wrap gap-6">
+        <legend className="mb-2 text-sm font-medium text-primary">Type</legend>
+        {TYPE_OPTIONS.map((o) => (
+          <Radio
+            key={o.value}
+            name="type"
+            label={o.label}
+            checked={form.type === o.value}
+            onChange={() => setType(o.value)}
+          />
+        ))}
+      </fieldset>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium text-primary">
+          {form.type === 'add_sub' ? 'Numbers (top to bottom, use − for minus)' : 'Numbers'}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {form.numbers.map((n, i) => (
+            <div key={i} className="flex items-center gap-1">
+              {i > 0 && form.type !== 'add_sub' && (
+                <span className="px-1 text-lg text-secondary">{form.type === 'multiply' ? '×' : '÷'}</span>
+              )}
+              <input
+                aria-label={`Number ${i + 1}`}
+                inputMode="numeric"
+                value={n}
+                onChange={(e) => setNumber(i, e.target.value)}
+                className="h-10 w-28 rounded-md border border-input bg-surface px-3 text-right text-sm tabular-nums text-primary"
+              />
+              {form.type === 'add_sub' && form.numbers.length > 2 && (
+                <Button
+                  variant="tertiary"
+                  icon="x"
+                  aria-label={`Remove number ${i + 1}`}
+                  onClick={() => setForm({ ...form, numbers: form.numbers.filter((_, j) => j !== i) })}
+                />
+              )}
+            </div>
+          ))}
+          {form.type === 'add_sub' && form.numbers.length < 20 && (
+            <Button
+              variant="tertiary"
+              icon="plus"
+              onClick={() => setForm({ ...form, numbers: [...form.numbers, ''] })}
+            >
+              Add number
+            </Button>
+          )}
+        </div>
+        {errors.numbers && <p className="text-sm text-danger-strong">{errors.numbers}</p>}
+      </div>
+      <TextField
+        label="Answer"
+        inputMode="decimal"
+        className="max-w-48"
+        value={form.answer}
+        onChange={(e) => setForm({ ...form, answer: e.target.value })}
+        error={errors.answer}
+      />
+      <div className="flex gap-2">
+        <Button type="submit" busy={saving}>
+          {editing ? 'Save changes' : 'Save & next'}
+        </Button>
+        {editing && (
+          <Button variant="secondary" onClick={onCancelEdit}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function QuestionLevelPage() {
+  const level = Number(useParams().level);
+  const [type, setType] = useState('');
+  const [search, setSearch] = useState('');
+  const query = useDebounced(search.trim(), 300);
+  const [editing, setEditing] = useState(null);
+  const [toast, setToast] = useState(null); // { message, undo? }
+  const [problem, setProblem] = useState(null);
+
+  const filters = new URLSearchParams({ level: String(level) });
+  if (type) filters.set('type', type);
+  if (/^-?\d+(\.\d+)?$/.test(query)) filters.set('search', query);
+  const valid = LEVELS.includes(level);
+  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
+
+  if (!valid) return <Alert tone="danger" title="No such level." />;
+
+  async function remove(q) {
+    setProblem(null);
+    try {
+      const d = await api(`/api/owner/questions/${q.id}`, { method: 'DELETE' });
+      reload();
+      setToast({ message: 'Question deleted.', undo: d.question });
+    } catch (err) {
+      setProblem(err.message);
+    }
+  }
+  async function undo(q) {
+    setToast(null);
+    try {
+      await api('/api/owner/questions', {
+        method: 'POST',
+        body: { level: q.level, type: q.type, numbers: q.numbers, answer: q.answer },
+      });
+      reload();
+    } catch (err) {
+      setProblem(err.message);
+    }
+  }
+
+  const columns = [
+    {
+      key: 'n',
+      header: '#',
+      render: (q, i) => <span className="tabular-nums text-secondary">{(i ?? 0) + 1}</span>,
+    },
+    {
+      key: 'question',
+      header: 'Question',
+      render: (q) => <span className="font-mono tabular-nums">{questionText(q)}</span>,
+    },
+    {
+      key: 'answer',
+      header: 'Answer',
+      align: 'right',
+      render: (q) => <span className="font-mono tabular-nums">{q.answer}</span>,
+    },
+    { key: 'type', header: 'Type', render: (q) => TYPE_WORDS[q.type] },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'right',
+      render: (q) => (
+        <div className="flex justify-end gap-1">
+          <Button variant="tertiary" icon="edit" aria-label="Edit question" onClick={() => setEditing(q)} />
+          <Button variant="tertiary" icon="trash" aria-label="Delete question" onClick={() => remove(q)} />
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <Link
+        to="/questions"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+      >
+        <Icon name="chevron-left" size={16} />
+        Question bank
+      </Link>
+      <PageHeader
+        title={levelName(level)}
+        subtitle={
+          data
+            ? `${data.questions.length} question${data.questions.length === 1 ? '' : 's'}${type || query ? ' match' : ''}`
+            : ''
+        }
+      />
+      <div className="flex flex-col gap-6">
+        <QuestionForm
+          key={editing?.id ?? 'new'}
+          level={level}
+          editing={editing}
+          onCancelEdit={() => setEditing(null)}
+          onSaved={(q, wasEdit) => {
+            reload();
+            if (wasEdit) setEditing(null);
+            setToast({ message: wasEdit ? 'Question saved.' : 'Question added.' });
+          }}
+        />
+        {problem && <Alert tone="danger" title={problem} />}
+        <div className="flex flex-wrap items-end gap-3">
+          <SearchField
+            label="Search by number or answer"
+            placeholder="e.g. 45"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="min-w-64 flex-1"
+          />
+          <Select
+            prefix="Type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+            options={[{ value: '', label: 'All' }, ...TYPE_OPTIONS]}
+          />
+        </div>
+        {error && <LoadFailed what="questions" error={error} onRetry={reload} />}
+        {!data && !error && <Loading what="questions" />}
+        {data && (
+          <Table
+            caption={`${levelName(level)} questions`}
+            columns={columns}
+            rows={data.questions}
+            empty={{ icon: 'book', title: 'No questions here yet', message: 'Add the first one above.' }}
+          />
+        )}
+      </div>
+      {toast && (
+        <Toast
+          message={toast.message}
+          actionLabel={toast.undo ? 'Undo' : undefined}
+          onAction={toast.undo ? () => undo(toast.undo) : undefined}
+          onClose={() => setToast(null)}
+        />
+      )}
+    </>
+  );
+}

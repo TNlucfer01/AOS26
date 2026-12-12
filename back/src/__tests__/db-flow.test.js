@@ -3,7 +3,7 @@
 // normal `npm test` needs no database.
 //
 // Run it against a throwaway local database, never the live one:
-//   AOS26_DB_TEST=1 DATABASE_URL=postgres://postgres@localhost:5433/aos26dev \
+//   AOS26_DB_TEST=1 DATABASE_URL="postgres://postgres@localhost:5433/aos26dev?sslmode=disable" \
 //   DATABASE_SSL=false node --test src/__tests__/db-flow.test.js
 
 import { test, after } from 'node:test';
