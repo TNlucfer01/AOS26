@@ -5,7 +5,7 @@
 //   POST /api/owner/academies/:id/change-package   D-23 change package
 //   POST /api/owner/academies/:id/addons           buy an add-on (e.g. +500 credits)
 //   GET  /api/owner/academies/:id/payments         Payments tab
-//   GET  /api/owner/academies/:id/limits           Limits and usage tab
+//   GET  /api/owner/academies/:id/limits           Limits and usage tab (?reason=&from=&to=)
 //   POST /api/owner/academies/:id/limits           D-1 change limits (with a reason)
 //   POST /api/owner/academies/:id/limits/:changeId/undo   D-35 undo a change
 //   GET  /api/owner/payments                       Payments page (filters, pages)
@@ -25,7 +25,7 @@ import { sendCsv } from '../utils/csv.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { changeQuote, planStore } from '../models/plan.model.js';
-import { creditHistoryStore } from '../models/creditHistory.model.js';
+import { CREDIT_REASONS, creditHistoryStore } from '../models/creditHistory.model.js';
 import { razorpay, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import { PLAN_MONTHS } from './academy.controller.js';
 
@@ -334,10 +334,45 @@ export async function listAcademyPayments(req, res) {
   });
 }
 
+/**
+ * The receipt number of a paid payment: MT-R- and the payment's id, padded
+ * to 6 digits (MT-R-000042). The id never changes and is never reused, so
+ * the same payment always prints the same number. Waiting or failed
+ * payments have no receipt.
+ */
+export function receiptNumber(payment) {
+  if (payment.status !== 'paid') return null;
+  return `MT-R-${String(payment.id).padStart(6, '0')}`;
+}
+
 export async function getPayment(req, res) {
-  const payment = await planStore.findPayment(idParam(req.params.id, 'payment'));
-  if (!payment) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
-  res.json({ payment: paymentOut(payment) });
+  const detail = await planStore.findPaymentDetail(idParam(req.params.id, 'payment'));
+  if (!detail) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
+  const p = detail.payment;
+  res.json({
+    payment: {
+      ...paymentOut(p),
+      receiptNo: receiptNumber(p),
+      recordedBy: p.recorded_by_name ?? null,
+      updatedAt: p.updated_at,
+    },
+    academy: {
+      id: Number(p.academy_id),
+      name: p.academy_name,
+      ownerName: p.academy_owner_name,
+      phone: p.academy_phone,
+      email: p.academy_email,
+      address: p.academy_address,
+    },
+    // What the payment gave the academy, once applied.
+    plan: detail.plan && {
+      packageName: detail.plan.package_name,
+      months: detail.plan.months,
+      startsAt: detail.plan.starts_at,
+      endsAt: detail.plan.ends_at,
+    },
+    creditsAdded: detail.creditsAdded,
+  });
 }
 
 /** If a Razorpay link was made for it, cancel the link first, so it can't also be paid online. */
@@ -453,11 +488,32 @@ const REASON_WORDS = {
   assessment: 'Assessment',
 };
 
+/**
+ * ?reason=&from=&to= on the credit history table (Figma D-35 filters).
+ * A reason outside the list, a bad date or from after to is refused.
+ */
+export function creditFilters(q = {}) {
+  const f = {};
+  if (q.reason) {
+    if (!CREDIT_REASONS.includes(q.reason)) {
+      throw new AppError(400, 'INVALID', 'Choose a reason from the list.', 'reason');
+    }
+    f.reason = q.reason;
+  }
+  if (q.from) f.from = isoDate(q.from, 'from', { label: 'From' });
+  if (q.to) f.to = isoDate(q.to, 'to', { label: 'To' });
+  if (f.from && f.to && f.from > f.to) {
+    throw new AppError(400, 'INVALID_DATE', "'From' must be on or before 'To'.", 'from');
+  }
+  return f;
+}
+
 export async function getLimits(req, res) {
   const id = idParam(req.params.id, 'academy');
   await academyOr404(id);
+  const filters = creditFilters(req.query);
   const [history, overrides] = await Promise.all([
-    creditHistoryStore.listForAcademy(id),
+    creditHistoryStore.listForAcademy(id, filters),
     planStore.listOverrides(id),
   ]);
   // Which changes can still be undone: the latest change of each field,

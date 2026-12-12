@@ -1,21 +1,37 @@
 // AOS26: Delete student (a hard delete, agreed with Aathi on 12 Dec: the
-// student, their answers and results are removed for good) and the student's
-// History (level changes and messages sent).
+// student, their answers and results are removed for good). Before deleting,
+// the dialog loads the student and says exactly what goes, with counts, so the
+// owner isn't surprised. (Their history now lives on the portfolio page, S-14.)
 import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
-import { Table } from '../../../components/ui/Table.jsx';
-import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
-import { formatDate } from '../../../lib/dates.js';
-import { levelName } from '../../../lib/levels.js';
-import { MessagesTable } from './MessagesTable.jsx';
+
+// "3 results", "1 result", or null when there are none.
+function count(n, one, many) {
+  if (!n) return null;
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** What a delete removes, as short phrases. Empty when only the login goes. */
+function deleteParts(willDelete) {
+  if (!willDelete) return [];
+  return [
+    count(willDelete.results, 'test result', 'test results'),
+    count(willDelete.openAssessments, 'test not taken yet', 'tests not taken yet'),
+    count(willDelete.competitionEntries, 'competition entry', 'competition entries'),
+    count(willDelete.levelChanges, 'level change', 'level changes'),
+  ].filter(Boolean);
+}
 
 export function DeleteStudentDialog({ student, onClose, onDeleted }) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
+  // The counts are a help, not a must: if they don't load, deleting still works.
+  const { data } = useApi(`/api/owner/students/${student.id}`);
+  const parts = deleteParts(data?.willDelete);
 
   async function remove() {
     setSaving(true);
@@ -45,47 +61,21 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
       }
     >
       {problem && <Alert tone="danger" title={problem} />}
-      <p>
-        This removes {student.name}, their login, answers and results for good. It can’t be undone. Credits
-        already used are not given back.
-      </p>
-    </Dialog>
-  );
-}
-
-export function StudentHistoryDialog({ student, onClose }) {
-  const { data, error, reload } = useApi(`/api/owner/students/${student.id}`);
-  return (
-    <Dialog
-      open
-      title={`${student.name}: history`}
-      onClose={onClose}
-      actions={<Button onClick={onClose}>Close</Button>}
-    >
-      {error && <LoadFailed what="the history" error={error} onRetry={reload} />}
-      {!data && !error && <Loading what="the history" />}
-      {data && (
-        <div className="flex flex-col gap-6">
-          <Table
-            caption="Level changes"
-            columns={[
-              { key: 'date', header: 'Date', render: (h) => formatDate(h.createdAt) },
-              {
-                key: 'change',
-                header: 'Change',
-                render: (h) =>
-                  h.fromLevel === null
-                    ? `Started at ${levelName(h.toLevel)}`
-                    : `${levelName(h.fromLevel)} → ${levelName(h.toLevel)}`,
-              },
-              { key: 'note', header: 'Note', render: (h) => h.note || '—' },
-            ]}
-            rows={data.levelHistory}
-            empty={{ icon: 'clock', title: 'No level changes yet' }}
-          />
-          <MessagesTable messages={data.messages} showStudent={false} />
-        </div>
+      <p>This removes {student.name} and their login for good. It can’t be undone.</p>
+      {parts.length > 0 && (
+        <>
+          <p className="mt-3">These go too:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {parts.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </>
       )}
+      <p className="mt-3">
+        Credits already used are not given back. Messages already sent stay in the academy’s “Emails and
+        history” tab.
+      </p>
     </Dialog>
   );
 }

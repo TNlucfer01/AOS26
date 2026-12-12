@@ -44,16 +44,29 @@ export async function recordCreditChange(client, entry) {
 }
 
 export const creditHistoryStore = {
-  /** An academy's credit changes, newest first (for the Limits and usage tab). */
-  async listForAcademy(academyId) {
+  /**
+   * An academy's credit changes, newest first (for the Limits and usage tab).
+   * f = { reason, from, to } filters the table (Figma D-35: filters on the
+   * credit history). from/to are YYYY-MM-DD days in India time, both included.
+   */
+  async listForAcademy(academyId, f = {}) {
+    const where = ['h.academy_id = $1'];
+    const params = [academyId];
+    const add = (sql, value) => {
+      params.push(value);
+      where.push(sql.replaceAll('?', `$${params.length}`));
+    };
+    if (f.reason) add('h.reason = ?', f.reason);
+    if (f.from) add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date`, f.from);
+    if (f.to) add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date`, f.to);
     const { rows } = await query(
       `SELECT h.id, h.change, h.reason, h.balance_after, h.note, h.created_at, h.limit_override_id,
               h.assessment_id, t.name AS assessment_name
          FROM credit_history h
          LEFT JOIN assessments t ON t.id = h.assessment_id
-        WHERE h.academy_id = $1
+        WHERE ${where.join(' AND ')}
         ORDER BY h.created_at DESC, h.id DESC`,
-      [academyId],
+      params,
     );
     return rows;
   },

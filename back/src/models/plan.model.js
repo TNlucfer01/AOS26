@@ -238,6 +238,52 @@ export const planStore = {
   },
 
   /**
+   * D-26 payment details and its receipt: the payment, who it is from
+   * (the academy's contact details), who recorded it by hand, and what it
+   * gave the academy (the plan it started, the credits it added).
+   */
+  async findPaymentDetail(id) {
+    const payment = (
+      await query(
+        `SELECT pm.*, a.name AS academy_name, p.name AS package_name, ad.name AS addon_name,
+                c.name AS competition_name,
+                a.owner_name AS academy_owner_name, a.phone AS academy_phone,
+                a.email AS academy_email, a.address AS academy_address,
+                o.name AS recorded_by_name
+           FROM payments pm
+           JOIN academies a ON a.id = pm.academy_id
+           LEFT JOIN packages p ON p.id = pm.package_id
+           LEFT JOIN addons ad ON ad.id = pm.addon_id
+           LEFT JOIN competitions c ON c.id = pm.competition_id
+           LEFT JOIN owners o ON o.id = pm.recorded_by_owner_id
+          WHERE pm.id = $1`,
+        [id],
+      )
+    ).rows[0];
+    if (!payment) return undefined;
+    const [plan, credits] = await Promise.all([
+      query(
+        `SELECT s.starts_at, s.ends_at, s.months, p.name AS package_name
+           FROM subscriptions s JOIN packages p ON p.id = s.package_id
+          WHERE s.payment_id = $1
+          ORDER BY s.starts_at DESC, s.id DESC LIMIT 1`,
+        [id],
+      ),
+      // Credits it added: a top-up names the payment; a plan start names
+      // the subscription the payment made.
+      query(
+        `SELECT coalesce(sum(h.change), 0)::int AS added
+           FROM credit_history h
+          WHERE h.change > 0
+            AND (h.payment_id = $1
+                 OR h.subscription_id IN (SELECT id FROM subscriptions WHERE payment_id = $1))`,
+        [id],
+      ),
+    ]);
+    return { payment, plan: plan.rows[0] ?? null, creditsAdded: credits.rows[0].added };
+  },
+
+  /**
    * Payments page and the academy's Payments tab.
    * f = { search, academyId, method, status, limit, offset }
    */

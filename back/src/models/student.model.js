@@ -142,6 +142,40 @@ export const studentStore = {
     ).rows;
   },
 
+  /**
+   * S-14 portfolio: every assessment the student finished, oldest first (the
+   * growth graph reads left to right). out_of is the questions per paper.
+   */
+  async results(id) {
+    return (
+      await query(
+        `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code, t.levels,
+                at.status, at.score, at.accuracy_percent, at.time_taken_seconds,
+                coalesce(at.submitted_at, at.started_at, at.created_at) AS taken_at,
+                (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of
+           FROM attempts at
+           JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
+          WHERE at.student_id = $1 AND at.status IN ('submitted', 'auto_submitted')
+          ORDER BY coalesce(at.submitted_at, at.started_at, at.created_at), at.id`,
+        [id],
+      )
+    ).rows;
+  },
+
+  /** What a delete would remove, so the dialog can say it (risk 5 in the plan). */
+  async deleteCounts(id) {
+    const { rows } = await query(
+      `SELECT (SELECT count(*)::int FROM attempts WHERE student_id = $1
+                 AND status IN ('submitted', 'auto_submitted')) AS results,
+              (SELECT count(*)::int FROM attempts WHERE student_id = $1
+                 AND status NOT IN ('submitted', 'auto_submitted')) AS open_assessments,
+              (SELECT count(*)::int FROM registrations WHERE student_id = $1) AS competition_entries,
+              (SELECT count(*)::int FROM promotions WHERE student_id = $1) AS level_changes`,
+      [id],
+    );
+    return rows[0];
+  },
+
   async setLogin(id, login) {
     await query(
       `UPDATE students SET login_username = $2, password_hash = $3, updated_at = now() WHERE id = $1`,

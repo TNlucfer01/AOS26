@@ -18,10 +18,12 @@ import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
 import { AcademyDetailPage } from './pages/academies/AcademyDetailPage.jsx';
 import { AssessmentResultsPage } from './pages/academies/AssessmentResultsPage.jsx';
 import { PaymentsPage } from './pages/payments/PaymentsPage.jsx';
+import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 import { QuestionBankPage } from './pages/questions/QuestionBankPage.jsx';
 import { QuestionLevelPage } from './pages/questions/QuestionLevelPage.jsx';
 import { AllAssessmentsPage } from './pages/assessments/AllAssessmentsPage.jsx';
 import { StudentsPage } from './pages/students/StudentsPage.jsx';
+import { StudentPortfolioPage } from './pages/students/StudentPortfolioPage.jsx';
 import { SettingsPage } from './pages/settings/SettingsPage.jsx';
 import { AccountPage } from './pages/account/AccountPage.jsx';
 
@@ -42,6 +44,8 @@ export const router = createBrowserRouter([
   {
     element: <RequireOwner />,
     children: [
+      // The printable receipt opens in its own tab, without the sidebar.
+      { path: '/payments/:id/receipt', element: <ReceiptPage /> },
       {
         path: '/',
         element: <AppShell />,
@@ -60,6 +64,7 @@ export const router = createBrowserRouter([
           { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
           { path: 'questions/:level', element: <QuestionLevelPage />, handle: { crumb: 'Level' } },
           { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
+          { path: 'students/:id', element: <StudentPortfolioPage />, handle: { crumb: 'Student' } },
           {
             path: 'academies/:id/assessments/:assessmentId',
             element: <AssessmentResultsPage />,

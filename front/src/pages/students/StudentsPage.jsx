@@ -1,5 +1,5 @@
 // AOS26: S-12 Students (M09). Every student in every academy, in a data table.
-// The owner can add, edit, send a new login, see a student's history, and
+// The owner can add, edit, send a new login, open a student's portfolio, and
 // delete a student for good (agreed with Aathi on 12 Dec: hard delete).
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -17,7 +17,7 @@ import { useDebounced } from '../../lib/useDebounced.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog, StudentHistoryDialog } from './components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
   const [params, setParams] = useSearchParams();
@@ -106,7 +106,6 @@ export function StudentsPage() {
               students={data.students}
               onLogin={(s) => setDialog({ kind: 'login', student: s })}
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
-              onHistory={(s) => setDialog({ kind: 'history', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
               empty={{
                 icon: 'users',
@@ -148,7 +147,6 @@ export function StudentsPage() {
           onClose={close}
         />
       )}
-      {dialog?.kind === 'history' && <StudentHistoryDialog student={dialog.student} onClose={close} />}
       {dialog?.kind === 'delete' && (
         <DeleteStudentDialog
           student={dialog.student}
