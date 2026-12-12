@@ -11,6 +11,7 @@ import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { mailer } from '../services/mail.service.js';
 import { assessmentStore } from '../models/assessment.model.js';
+import { notificationStore } from '../models/notification.model.js';
 
 const OWNER = '66666666-6666-4666-8666-666666666666';
 sessionLookups.owner = async (id) => (id === OWNER ? new Date('2026-01-01T00:00:00Z') : undefined);
@@ -20,6 +21,7 @@ const asOwner = (req) => req.set('Authorization', `Bearer ${token}`);
 let academies; // pretend table
 let plansStarted; // what startFirstPlan was given
 let mails;
+let messageLog; // pretend notification_logs table
 
 const PACKAGES = {
   1: { id: 1, name: 'Basic', price_per_month_paise: 99900, student_limit: 50, credits_per_month: 500 },
@@ -31,11 +33,22 @@ beforeEach(() => {
   academies = [];
   plansStarted = [];
   mails = [];
+  messageLog = [];
 });
 
 mailer.send = async (message) => {
   mails.push(message);
 };
+
+Object.assign(notificationStore, {
+  async start(entry) {
+    messageLog.push({ ...entry, status: 'sending' });
+    return messageLog.length;
+  },
+  async finish(id, result) {
+    Object.assign(messageLog[id - 1], result);
+  },
+});
 
 function row(profile, id) {
   return {
@@ -148,6 +161,34 @@ test('Add academy marked as paid: plan, credits and login start', async () => {
   assert.equal(res.body.login.emailed, false); // MAIL_PROVIDER=log: not really sent
   assert.equal(mails[0].to, 'office@sriabacus.in');
   assert.deepEqual(mails[0].secrets, [res.body.login.password]);
+
+  // The message log keeps who it went to and the subject (migration 006),
+  // and says plainly that it wasn't really sent.
+  assert.equal(messageLog.length, 1);
+  assert.equal(messageLog[0].trigger, 'login_details');
+  assert.equal(messageLog[0].channel, 'email');
+  assert.equal(messageLog[0].recipient, 'office@sriabacus.in');
+  assert.equal(messageLog[0].subject, 'Your Abacus Online login');
+  assert.equal(messageLog[0].status, 'failed');
+  assert.equal(JSON.stringify(messageLog).includes(res.body.login.password), false);
+});
+
+test('a failing message log never stops the academy being added', async () => {
+  const realStart = notificationStore.start;
+  notificationStore.start = async () => {
+    throw new Error('log table missing');
+  };
+  try {
+    const res = await asOwner(
+      request(app)
+        .post('/api/owner/academies')
+        .send({ ...sri, plan: paid }),
+    );
+    assert.equal(res.status, 201);
+    assert.equal(mails.length, 1);
+  } finally {
+    notificationStore.start = realStart;
+  }
 });
 
 test('a duplicate phone or email is refused (D-33)', async () => {

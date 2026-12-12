@@ -34,6 +34,7 @@ import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { hashPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
+import { notificationStore } from '../models/notification.model.js';
 import { config } from '../config/env.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12]; // D-36
@@ -125,22 +126,50 @@ async function newLogin(profile) {
  * Returns true only when it really went out.
  */
 async function sendLogin(academy, login) {
+  const message = {
+    to: academy.email,
+    subject: 'Your Abacus Online login',
+    text:
+      `Hello ${academy.owner_name},\n\n${academy.name} is set up on Abacus Online.\n\n` +
+      `Login: ${login.username}\nPassword: ${login.password}\n\n` +
+      `Please change the password after you first log in.\n\nMarkitech`,
+    secrets: [login.password],
+  };
+  // The message log keeps who it went to and its subject, never the text,
+  // because the text holds the password.
+  const logId = await logStep(() =>
+    notificationStore.start({
+      academyId: academy.id,
+      trigger: 'login_details',
+      channel: 'email',
+      recipient: message.to,
+      subject: message.subject,
+    }),
+  );
+  let result;
   try {
     // With no email provider yet (MAIL_PROVIDER=log) this only prints the
     // email to the log, with the password hidden.
-    await mailer.send({
-      to: academy.email,
-      subject: 'Your Abacus Online login',
-      text:
-        `Hello ${academy.owner_name},\n\n${academy.name} is set up on Abacus Online.\n\n` +
-        `Login: ${login.username}\nPassword: ${login.password}\n\n` +
-        `Please change the password after you first log in.\n\nMarkitech`,
-      secrets: [login.password],
-    });
-    return config.mailProvider !== 'log';
+    await mailer.send(message);
+    result =
+      config.mailProvider === 'log'
+        ? { status: 'failed', error: 'Not sent: no email provider set up yet.' }
+        : { status: 'sent' };
   } catch (err) {
     console.error('Login email failed:', err.message);
-    return false;
+    result = { status: 'failed', error: err.message };
+  }
+  if (logId) await logStep(() => notificationStore.finish(logId, result));
+  return result.status === 'sent';
+}
+
+/** Runs a message-log write. If the log fails, the email still goes. */
+async function logStep(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    console.error('Message log failed:', err.message);
+    return undefined;
   }
 }
 

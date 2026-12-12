@@ -210,7 +210,7 @@ the two projects feels the same. A request travels
 | `back/src/controllers/auth.controller.js` | Login, logout, "who am I", forgot and reset password |
 | `back/src/controllers/academy.controller.js` | Academies: list, Add academy, Edit academy, first payment, Assessments tab |
 | `back/src/controllers/package.controller.js` | Packages and add-ons, with the input checks |
-| `back/src/models/` | The SQL, one file per table group (owner, academy, assessment, package) |
+| `back/src/models/` | The SQL, one file per table group (owner, academy, assessment, package, credit history, message log) |
 | `back/src/services/` | Passwords, session checks, sending email (for now: prints it to the log) |
 | `back/src/middlewares/auth.js` | Reads and checks the login token, and the role check |
 | `back/src/middlewares/errorHandler.js` | Turns every error into the shared format |

@@ -3,6 +3,7 @@
 
 import { getClient, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { recordCreditChange } from './creditHistory.model.js';
 
 // One row per academy with what the Academies table shows:
 // * status: "expired" as soon as the plan end has passed (D-26), even before
@@ -76,10 +77,11 @@ async function startFirstPlan(client, academyId, plan, login) {
      RETURNING id`,
     [academyId, plan.amountPaise, plan.ownerId, plan.reference, plan.note, plan.paidOn],
   );
-  await client.query(
+  const subscription = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
                                 total_paise, starts_at, ends_at, credits_granted)
-     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)`,
+     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)
+     RETURNING id`,
     [
       academyId,
       plan.packageId,
@@ -91,6 +93,16 @@ async function startFirstPlan(client, academyId, plan, login) {
       credits,
     ],
   );
+  // The plan's credits go into the credit history (migration 006).
+  if (credits > 0) {
+    await recordCreditChange(client, {
+      academyId,
+      change: credits,
+      reason: 'plan_grant',
+      subscriptionId: subscription.rows[0].id,
+      paymentId: payment.rows[0].id,
+    });
+  }
 }
 
 /** Runs fn(client) in one transaction: all of it is saved, or none of it. */
