@@ -35,6 +35,7 @@ export const config = {
   // How emails are sent (see services/mail.service.js):
   //   log = print in the server log, send nothing (default for local work)
   //   resend / brevo = really send, using that service's API key below.
+  //   smtp = really send through a mail server (e.g. Gmail), settings below.
   mailProvider: process.env.MAIL_PROVIDER || 'log',
   mail: {
     // Who the email comes from, e.g. "Markitech <login@markitech.in>".
@@ -42,6 +43,14 @@ export const config = {
     from: process.env.MAIL_FROM || '',
     resendApiKey: process.env.RESEND_API_KEY || '',
     brevoApiKey: process.env.BREVO_API_KEY || '',
+    smtp: {
+      host: process.env.SMTP_HOST || '',
+      // 587 = start plain, then switch to encryption (STARTTLS). 465 = encrypted from the start.
+      port: Number(process.env.SMTP_PORT) || 587,
+      user: process.env.SMTP_USER || '',
+      // For Gmail this is an App Password, not the account's normal password.
+      pass: process.env.SMTP_PASS || '',
+    },
   },
 
   // How WhatsApp messages are sent (see services/whatsapp.service.js):

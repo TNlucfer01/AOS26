@@ -9,7 +9,7 @@ import { config } from '../config/env.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { sendLogin } from '../services/login.service.js';
-import { parseFrom } from '../services/mail.service.js';
+import { parseFrom, smtp } from '../services/mail.service.js';
 import { whatsappNumber } from '../services/whatsapp.service.js';
 
 const saved = {
@@ -18,6 +18,7 @@ const saved = {
   whatsapp: { ...config.whatsapp },
 };
 const realFetch = globalThis.fetch;
+const realCreateTransport = smtp.createTransport;
 let calls; // every fetch the code made
 let logs; // every message-log row
 let reply; // what the fake fetch answers
@@ -41,6 +42,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+  smtp.createTransport = realCreateTransport;
   config.mailProvider = saved.mailProvider;
   Object.assign(config.mail, saved.mail);
   Object.assign(config.whatsapp, saved.whatsapp);
@@ -92,6 +94,44 @@ test('Brevo: sender is split into name and address', async () => {
   assert.equal(calls[0].headers['api-key'], 'test-key');
   assert.deepEqual(calls[0].body.sender, { name: 'Markitech', email: 'login@example.com' });
   assert.deepEqual(calls[0].body.to, [{ email: 'owner@example.com' }]);
+});
+
+test('SMTP: logs in with the settings and sends from MAIL_FROM', async () => {
+  config.mailProvider = 'smtp';
+  Object.assign(config.mail, {
+    from: 'Markitech <login@example.com>',
+    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'test-pass' },
+  });
+  const sent = [];
+  let options;
+  smtp.createTransport = (o) => {
+    options = o;
+    return { sendMail: async (mail) => sent.push(mail) };
+  };
+  const [result] = await sendLogin(who, login, ['email']);
+  assert.equal(result.status, 'sent');
+  assert.equal(options.host, 'smtp.example.com');
+  assert.equal(options.secure, false); // port 587 upgrades with STARTTLS
+  assert.deepEqual(options.auth, { user: 'login@example.com', pass: 'test-pass' });
+  assert.equal(sent[0].to, 'owner@example.com');
+  assert.equal(sent[0].from, 'Markitech <login@example.com>');
+  assert.match(sent[0].text, /Username: sunrise-academy/);
+});
+
+test('SMTP: a wrong password is logged as failed with the reason', async () => {
+  config.mailProvider = 'smtp';
+  Object.assign(config.mail, {
+    from: 'login@example.com',
+    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'wrong' },
+  });
+  smtp.createTransport = () => ({
+    sendMail: async () => {
+      throw new Error('Invalid login');
+    },
+  });
+  const result = await sendMessage({ channel: 'email', to: 'a@example.com', subject: 'Hi', text: 'Hi', trigger: 't' });
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /SMTP refused the email: Invalid login/);
 });
 
 test('a missing key is logged as failed with a clear reason, not sent', async () => {

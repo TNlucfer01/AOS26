@@ -8,11 +8,20 @@
 //   log    = print the email in the server log, send nothing (the default)
 //   resend = send through Resend (https://resend.com), needs RESEND_API_KEY
 //   brevo  = send through Brevo (https://www.brevo.com), needs BREVO_API_KEY
-// Both real providers are plain HTTPS calls with fetch, so no extra npm
-// package is needed. Keys live only in environment variables (Render's
-// Environment page), never in code.
+//   smtp   = send through a mail server such as Gmail, needs SMTP_HOST,
+//            SMTP_USER and SMTP_PASS. Uses the nodemailer package.
+// Resend and Brevo are plain HTTPS calls with fetch. Keys live only in
+// environment variables (Render's Environment page), never in code.
+// Note: Render's free plan blocks the SMTP ports (25, 465, 587), so smtp
+// only works there on a paid plan.
 
+import nodemailer from 'nodemailer';
 import { config } from '../config/env.js';
+
+// Tests replace smtp.createTransport with a fake, so no real email is sent.
+export const smtp = {
+  createTransport: (options) => nodemailer.createTransport(options),
+};
 
 /** Fails with a clear message when a setting the provider needs is empty. */
 function need(value, name) {
@@ -72,6 +81,25 @@ const providers = {
       body: JSON.stringify({ sender: from, to: [{ email: to }], subject, textContent: text }),
     });
     if (!res.ok) throw await failure('Brevo', res);
+  },
+
+  // SMTP: log in to the mail server and hand it the email.
+  // For Gmail: SMTP_HOST=smtp.gmail.com, SMTP_PORT=587, and MAIL_FROM must
+  // use the same address as SMTP_USER (Gmail rewrites any other sender).
+  async smtp({ to, subject, text }) {
+    const { host, port, user, pass } = config.mail.smtp;
+    const transport = smtp.createTransport({
+      host: need(host, 'SMTP_HOST'),
+      port,
+      secure: port === 465, // false on 587: nodemailer upgrades with STARTTLS
+      auth: { user: need(user, 'SMTP_USER'), pass: need(pass, 'SMTP_PASS') },
+    });
+    try {
+      await transport.sendMail({ from: need(config.mail.from, 'MAIL_FROM'), to, subject, text });
+    } catch (err) {
+      // e.g. "Invalid login" when the App Password is wrong.
+      throw new Error(`SMTP refused the email: ${err.message}`);
+    }
   },
 };
 
