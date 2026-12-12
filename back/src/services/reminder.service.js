@@ -1,0 +1,199 @@
+// AOS26: automatic reminders (M07, FL-09).
+//
+// runReminders() looks at every academy with a plan and sends what is due:
+//   usage_80 / usage_100  students or credits reach 80% / 100% of the limit
+//   days_7 / days_3 / days_1  the plan ends in 7, 3 or 1 days
+//   expired               the plan has ended (read-only at once, D-26)
+// Each one goes once per plan: the message log's period_key holds the plan
+// end date, and the database refuses a second row with the same key.
+//
+// Rules:
+// * A reminder switched off on the Settings page is skipped.
+// * A channel with no real provider set up (MAIL_PROVIDER=log,
+//   WHATSAPP_PROVIDER=none) is skipped WITHOUT a log row. Why: the row would
+//   block the real reminder once the provider is set up.
+// * A failed reminder is tried again on the next check, up to 3 tries (D-34).
+//
+// When does it run? See startReminderTimer() below and the "Check now"
+// button on the Settings page.
+
+import { config } from '../config/env.js';
+import { reminderStore } from '../models/reminder.model.js';
+import { notificationStore } from '../models/notification.model.js';
+import { sendMessage, resendMessage, channelReady } from './messaging.service.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function dateText(date) {
+  return new Date(date).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+/** The plan end date as 2026-12-31 (India time): one reminder of each kind per plan. */
+function planKey(planEndsAt) {
+  return new Date(planEndsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/** Which plan reminder is due now, or null. Only the latest step is sent. */
+export function planTriggerDue(planEndsAt, now = new Date()) {
+  const msLeft = new Date(planEndsAt).getTime() - now.getTime();
+  if (msLeft <= 0) return 'expired';
+  if (msLeft <= DAY_MS) return 'days_1';
+  if (msLeft <= 3 * DAY_MS) return 'days_3';
+  if (msLeft <= 7 * DAY_MS) return 'days_7';
+  return null;
+}
+
+/** usage_100 at or over the limit, usage_80 from 80%, else null. A limit of 0 means not set. */
+export function usageTriggerDue(used, limit) {
+  if (!limit || limit <= 0) return null;
+  if (used >= limit) return 'usage_100';
+  if (used >= Math.ceil(limit * 0.8)) return 'usage_80';
+  return null;
+}
+
+/** The words for one reminder: { subject, text, template } for email and WhatsApp. */
+export function reminderMessage(trigger, academy, detail = {}) {
+  const ends = dateText(academy.plan_ends_at);
+  const hello = `Hello ${academy.owner_name},\n\n`;
+  const sign = '\n\nMarkitech';
+  if (trigger.startsWith('usage_')) {
+    const what = detail.kind === 'students' ? 'students' : 'assessment credits';
+    const full = trigger === 'usage_100';
+    const usage = `${detail.used} of ${detail.limit} ${what}`;
+    return {
+      subject: full
+        ? `${academy.name} has used all its ${what}`
+        : `${academy.name} has used 80% of its ${what}`,
+      text:
+        hello +
+        `${academy.name} has used ${usage} on its Abacus Online plan. ` +
+        (full
+          ? `You can't add more until you upgrade or buy an add-on.`
+          : `Upgrade or buy an add-on before you run out.`) +
+        sign,
+      template: { name: config.whatsapp.usageTemplate, params: [academy.owner_name, academy.name, usage] },
+    };
+  }
+  const days = { days_7: 7, days_3: 3, days_1: 1 }[trigger];
+  const subject = days
+    ? `Your Abacus Online plan ends in ${days} day${days === 1 ? '' : 's'}`
+    : 'Your Abacus Online plan has ended';
+  const text = days
+    ? hello +
+      `${academy.name}'s Abacus Online plan ends on ${ends}. ` +
+      'Please renew before then to keep adding students and running assessments.' +
+      sign
+    : hello +
+      `${academy.name}'s Abacus Online plan ended on ${ends}. ` +
+      'Your data is safe, but you can only view it until you renew.' +
+      sign;
+  return {
+    subject,
+    text,
+    template: { name: config.whatsapp.reminderTemplate, params: [academy.owner_name, academy.name, ends] },
+  };
+}
+
+/**
+ * Checks every academy once and sends what is due.
+ * Returns a summary: { sent, failed, retried, skippedChannels }.
+ */
+export async function runReminders(now = new Date()) {
+  const summary = { sent: 0, failed: 0, retried: 0, skippedChannels: [] };
+  const ready = ['email', 'whatsapp'].filter(channelReady);
+  summary.skippedChannels = ['email', 'whatsapp'].filter((c) => !ready.includes(c));
+  if (ready.length === 0) return summary;
+
+  const settings = new Map((await reminderStore.listSettings()).map((s) => [s.trigger, s]));
+  const count = (r) => {
+    if (r.status === 'sent') summary.sent += 1;
+    if (r.status === 'failed') summary.failed += 1;
+  };
+
+  async function send(academy, trigger, periodKey, detail) {
+    const setting = settings.get(trigger);
+    if (!setting?.enabled) return;
+    const words = reminderMessage(trigger, academy, detail);
+    for (const channel of setting.channels.filter((c) => ready.includes(c))) {
+      count(
+        await sendMessage({
+          channel,
+          to: channel === 'email' ? academy.email : (academy.whatsapp ?? academy.phone),
+          subject: words.subject,
+          text: words.text,
+          whatsappTemplate: words.template,
+          trigger,
+          academyId: Number(academy.id),
+          periodKey,
+        }),
+      );
+    }
+  }
+
+  for (const academy of await reminderStore.listForCheck()) {
+    const key = planKey(academy.plan_ends_at);
+    const planTrigger = planTriggerDue(academy.plan_ends_at, now);
+    if (planTrigger) await send(academy, planTrigger, key);
+    if (planTrigger === 'expired') continue; // no usage alerts on an ended plan
+    const usage = [
+      { kind: 'students', used: academy.student_count, limit: academy.student_limit },
+      { kind: 'credits', used: academy.credits_used, limit: academy.credits_total },
+    ];
+    for (const u of usage) {
+      const trigger = usageTriggerDue(u.used, u.limit);
+      if (trigger) await send(academy, trigger, `${u.kind}:${key}`, u);
+    }
+  }
+
+  // Try failed reminders again, up to 3 tries in all.
+  for (const id of await notificationStore.listToRetry()) {
+    try {
+      const r = await resendMessage(id);
+      summary.retried += 1;
+      count(r);
+    } catch (err) {
+      console.error(`Reminder ${id} retry failed:`, err.message);
+    }
+  }
+  return summary;
+}
+
+let running = false;
+
+/** Runs a check unless one is already running. Never throws. */
+export async function runRemindersSafely() {
+  if (running) return { busy: true };
+  running = true;
+  try {
+    return await runReminders();
+  } catch (err) {
+    console.error('Reminder check failed:', err.message);
+    return { error: err.message };
+  } finally {
+    running = false;
+  }
+}
+
+/**
+ * Checks once a minute after the server starts, then every hour.
+ * Why hourly, not daily: Render's free plan puts the API to sleep when nobody
+ * uses it, so a once-a-day timer could be asleep at its time. Each reminder
+ * still goes only once. For a check even while asleep, an outside timer
+ * can call POST /api/public/reminders/run with the CRON_SECRET.
+ */
+export function startReminderTimer() {
+  if (!config.reminders.autoCheck) return undefined;
+  const first = setTimeout(runRemindersSafely, 60 * 1000);
+  const every = setInterval(runRemindersSafely, 60 * 60 * 1000);
+  first.unref();
+  every.unref();
+  return () => {
+    clearTimeout(first);
+    clearInterval(every);
+  };
+}

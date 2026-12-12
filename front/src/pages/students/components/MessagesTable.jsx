@@ -1,15 +1,19 @@
-// AOS26: messages we sent (logins, reminders), on the academy's "Emails and
-// history" tab and in a student's history. WhatsApp is not connected yet, so
-// those show as Not sent.
+// AOS26: messages we sent (logins, reminders, the owner's own messages), on
+// the academy's "Emails and history" tab and in a student's history. Until the
+// email and WhatsApp services are set up on the API, they show as Not sent.
+// Pass onResend to show a Resend button on failed messages that can be sent
+// again (a login can't: its password is never stored).
 import { Table } from '../../../components/ui/Table.jsx';
 import { Badge } from '../../../components/ui/Badge.jsx';
+import { Button } from '../../../components/ui/Button.jsx';
 import { formatDate } from '../../../lib/dates.js';
 
 const TRIGGER_WORDS = {
   login_details: 'Login details',
   manual_whatsapp: 'Renewal reminder',
-  usage_80: 'Credits 80% used',
-  usage_100: 'Credits used up',
+  owner_message: 'Message from you',
+  usage_80: 'Usage at 80%',
+  usage_100: 'Usage at 100%',
   days_7: 'Plan ends in 7 days',
   days_3: 'Plan ends in 3 days',
   days_1: 'Plan ends tomorrow',
@@ -28,7 +32,7 @@ function StatusOf({ m }) {
   );
 }
 
-export function MessagesTable({ messages, showStudent = true }) {
+export function MessagesTable({ messages, showStudent = true, onResend, resending }) {
   const columns = [
     {
       key: 'date',
@@ -40,6 +44,25 @@ export function MessagesTable({ messages, showStudent = true }) {
     { key: 'to', header: 'Sent to', render: (m) => m.recipient || '—' },
     ...(showStudent ? [{ key: 'student', header: 'Student', render: (m) => m.studentName || '—' }] : []),
     { key: 'status', header: 'Status', render: (m) => <StatusOf m={m} /> },
+    ...(onResend
+      ? [
+          {
+            key: 'resend',
+            header: <span className="sr-only">Resend</span>,
+            render: (m) =>
+              m.canResend ? (
+                <Button
+                  variant="tertiary"
+                  icon="refresh"
+                  disabled={resending === m.id}
+                  onClick={() => onResend(m)}
+                >
+                  {resending === m.id ? 'Sending…' : 'Resend'}
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
   ];
   return (
     <Table

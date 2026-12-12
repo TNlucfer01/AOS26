@@ -5,6 +5,8 @@
 //   GET  /api/owner/auth/me               the logged-in owner, or 401
 //   POST /api/owner/auth/forgot-password  { email }  -> emails a reset link
 //   POST /api/owner/auth/reset-password   { token, password }
+//   PUT  /api/owner/account               { name, email, phone }   (My account)
+//   POST /api/owner/account/password      { currentPassword, newPassword }
 //
 // The routes are in routes/auth.routes.js. They sit OUTSIDE the owner role
 // check, because you can't need a login to log in. Only /me checks the login.
@@ -16,6 +18,7 @@ import { signToken, SESSION_COOKIE } from '../middlewares/auth.js';
 import { ownerStore } from '../models/owner.model.js';
 import { checkPassword, hashPassword, assertGoodNewPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
+import { requiredText, email as emailInput, indianMobile } from '../utils/validate.js';
 
 const SESSION_HOURS = 12;
 const RESET_MINUTES = 15;
@@ -47,7 +50,13 @@ function lockedError(until) {
 
 // What the website is allowed to know about the owner. Never the hash.
 function publicOwner(owner) {
-  return { id: owner.id, name: owner.name, email: owner.email, lastLoginAt: owner.last_login_at ?? null };
+  return {
+    id: owner.id,
+    name: owner.name,
+    email: owner.email,
+    phone: owner.phone ?? null,
+    lastLoginAt: owner.last_login_at ?? null,
+  };
 }
 
 export async function login(req, res) {
@@ -148,5 +157,53 @@ export async function resetPassword(req, res) {
   // Every old login is now refused (password_changed_at), so clear this
   // browser's cookie too and send the owner to the login page.
   res.clearCookie(SESSION_COOKIE, cookieOptions);
+  res.json({ ok: true });
+}
+
+// ---- My account (S-20) -----------------------------------------------------
+
+export async function updateAccount(req, res) {
+  const b = req.body ?? {};
+  const details = {
+    name: requiredText(b.name, 'name', { label: 'Name', max: 80 }),
+    email: emailInput(b.email, 'email'),
+    phone: indianMobile(b.phone, 'phone', { required: false }),
+  };
+  let owner;
+  try {
+    owner = await ownerStore.updateDetails(req.user.id, details);
+  } catch (err) {
+    if (err.code === 'EMAIL_TAKEN') {
+      throw new AppError(409, 'EMAIL_TAKEN', 'Another login already uses this email.', 'email');
+    }
+    throw err;
+  }
+  if (!owner) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
+  res.json({ owner: publicOwner(owner) });
+}
+
+/**
+ * Change the password while logged in. Every other browser is logged out
+ * (password_changed_at), and this one gets a fresh cookie so it stays in.
+ */
+export async function changePassword(req, res) {
+  const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  if (!current) throw new AppError(400, 'REQUIRED', 'Enter your current password.', 'currentPassword');
+  const owner = await ownerStore.findById(req.user.id);
+  if (!owner) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
+  if (!(await checkPassword(current, owner.password_hash))) {
+    throw new AppError(400, 'WRONG_PASSWORD', "That isn't your current password.", 'currentPassword');
+  }
+  const next = req.body?.newPassword;
+  assertGoodNewPassword(next, 'newPassword');
+  if (next === current) {
+    throw new AppError(400, 'SAME_PASSWORD', 'Choose a password you are not using now.', 'newPassword');
+  }
+  const changedAt = await ownerStore.changePassword(owner.id, await hashPassword(next));
+  // The new token's "made at" time (iat) is the change time itself, so the
+  // session check (iat >= change time) lets it through.
+  const iat = Math.ceil(new Date(changedAt).getTime() / 1000);
+  const token = signToken({ sub: owner.id, role: 'owner', iat }, `${SESSION_HOURS}h`);
+  res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_HOURS * 60 * 60 * 1000 });
   res.json({ ok: true });
 }

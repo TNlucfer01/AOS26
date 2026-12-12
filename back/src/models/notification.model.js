@@ -8,20 +8,27 @@ import { query } from '../config/db.js';
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
-         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at
+         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at,
+         n.body IS NOT NULL AS has_body
     FROM notification_logs n
     LEFT JOIN students s ON s.id = n.student_id`;
 
 export const notificationStore = {
   /**
    * Writes a row before sending, so a crash mid-send still leaves a trace.
-   * entry = { academyId, studentId?, trigger, channel, recipient, subject?, periodKey? }
-   * Returns the new row's id.
+   * entry = { academyId, studentId?, trigger, channel, recipient, subject?,
+   *           periodKey?, body?, whatsappTemplate? }
+   * body is the message text, saved only when it holds no password, so a
+   * failed message can be sent again.
+   * Returns the new row's id, or null when a row with the same periodKey
+   * already exists (an automatic reminder that was already sent).
    */
   async start(entry) {
     const { rows } = await query(
-      `INSERT INTO notification_logs (academy_id, student_id, trigger, channel, recipient, subject, period_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO notification_logs
+              (academy_id, student_id, trigger, channel, recipient, subject, period_key, body, whatsapp_template)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT DO NOTHING
        RETURNING id`,
       [
         entry.academyId ?? null,
@@ -31,20 +38,55 @@ export const notificationStore = {
         entry.recipient,
         entry.subject ?? null,
         entry.periodKey ?? null,
+        entry.body ?? null,
+        entry.whatsappTemplate ? JSON.stringify(entry.whatsappTemplate) : null,
       ],
     );
-    return rows[0].id;
+    return rows[0]?.id ?? null;
   },
 
   /** Marks a send as done: status 'sent' or 'failed', with the error if any. */
   async finish(id, { status, error = null }) {
     await query(
       `UPDATE notification_logs
-          SET status = $2, error = $3, tries = least(tries + 1, 3),
+          SET status = $2, error = $3, tries = tries + 1,
               sent_at = CASE WHEN $2 = 'sent' THEN now() ELSE sent_at END
         WHERE id = $1`,
       [id, status, error],
     );
+  },
+
+  /** One message with everything needed to send it again. */
+  async findById(id) {
+    return (await query('SELECT * FROM notification_logs WHERE id = $1', [id])).rows[0];
+  },
+
+  /**
+   * Marks a failed message as "sending" again. Returns false if it isn't
+   * failed any more (for example two Resend presses at once).
+   */
+  async startAgain(id) {
+    const { rowCount } = await query(
+      `UPDATE notification_logs SET status = 'sending', error = NULL WHERE id = $1 AND status = 'failed'`,
+      [id],
+    );
+    return rowCount === 1;
+  },
+
+  /**
+   * Failed automatic reminders from the last 2 days that have had fewer than
+   * 3 tries. The reminder check tries them again (D-34: 3 tries).
+   */
+  async listToRetry() {
+    return (
+      await query(
+        `SELECT id FROM notification_logs
+          WHERE status = 'failed' AND tries < 3 AND body IS NOT NULL
+            AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired')
+            AND created_at >= now() - interval '2 days'
+          ORDER BY id`,
+      )
+    ).rows.map((r) => Number(r.id));
   },
 
   /** Everything sent to an academy or its students, newest first. */
@@ -72,6 +114,9 @@ export function messageOut(row) {
     recipient: row.recipient,
     subject: row.subject,
     status: row.status, // sending | sent | failed
+    // Can the owner press Resend? Only a failed message whose text was kept
+    // (never a login: its password isn't stored).
+    canResend: row.status === 'failed' && row.has_body === true,
     error: row.error,
     createdAt: row.created_at,
     sentAt: row.sent_at,

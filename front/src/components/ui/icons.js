@@ -1,4 +1,4 @@
-// AOS26: the 34 icons from the Figma "Icons" frame (Components page), by
+// AOS26: the 35 icons from the Figma "Icons" frame (Components page), by
 // their Figma names. Icon.jsx draws them; this list lives in its own file so
 // the gallery page can show them all.
 import {
@@ -29,6 +29,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  Settings,
   Trash2,
   TriangleAlert,
   Trophy,
@@ -49,6 +50,7 @@ export const icons = {
   trophy: Trophy,
   'log-out': LogOut,
   search: Search,
+  settings: Settings,
   'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,

@@ -286,6 +286,41 @@ export const planStore = {
     return Number(rows[0].paise);
   },
 
+  /**
+   * Revenue chart on the Payments page: paid money per day or per month,
+   * in India time, with empty days/months as 0 so the chart has no gaps.
+   * r = { from: 'YYYY-MM-DD', to: 'YYYY-MM-DD', bucket: 'day' | 'month', academyId? }
+   */
+  async revenue(r) {
+    const step = r.bucket === 'month' ? '1 month' : '1 day';
+    const params = [r.from, r.to, r.bucket, step];
+    let academySql = '';
+    if (r.academyId) {
+      params.push(r.academyId);
+      academySql = `AND pm.academy_id = $${params.length}`;
+    }
+    const { rows } = await query(
+      `WITH buckets AS (
+         SELECT generate_series(date_trunc($3, $1::date), date_trunc($3, $2::date), $4::interval)::date AS start
+       ),
+       paid AS (
+         SELECT date_trunc($3, (pm.paid_at AT TIME ZONE 'Asia/Kolkata'))::date AS start,
+                sum(pm.amount_paise)::bigint AS paise, count(*)::int AS n
+           FROM payments pm
+          WHERE pm.status = 'paid'
+            AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+            ${academySql}
+          GROUP BY 1
+       )
+       SELECT to_char(b.start, 'YYYY-MM-DD') AS start, coalesce(p.paise, 0)::bigint AS paise,
+              coalesce(p.n, 0)::int AS n
+         FROM buckets b LEFT JOIN paid p ON p.start = b.start
+        ORDER BY b.start`,
+      params,
+    );
+    return rows.map((row) => ({ start: row.start, paise: Number(row.paise), count: row.n }));
+  },
+
   /** The owner's limit changes for an academy, newest first. */
   async listOverrides(academyId) {
     return (

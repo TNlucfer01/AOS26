@@ -55,6 +55,7 @@ export const config = {
     // Approved template names in WhatsApp Manager. Empty = plain text.
     loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || '',
     reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || '',
+    usageTemplate: process.env.WHATSAPP_TEMPLATE_USAGE || '',
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
     // Added in front of 10-digit numbers saved without a country code.
     countryCode: process.env.WHATSAPP_COUNTRY_CODE || '91',
@@ -71,6 +72,16 @@ export const config = {
     // Set in Razorpay Dashboard > Webhooks for the address
     // <API address>/api/public/razorpay/webhook (event: payment_link.paid).
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  },
+
+  // Automatic reminders (services/reminder.service.js).
+  reminders: {
+    // The API checks every hour while it is awake. REMINDERS_AUTO=off stops
+    // that (the Settings page's "Check now" button still works).
+    autoCheck: (process.env.REMINDERS_AUTO ?? 'on') !== 'off',
+    // Lets an outside timer run the check: POST /api/public/reminders/run
+    // with the header x-cron-secret. Empty = that address is switched off.
+    cronSecret: process.env.CRON_SECRET || '',
   },
 
   // The website address allowed to call this API from a browser (CORS).

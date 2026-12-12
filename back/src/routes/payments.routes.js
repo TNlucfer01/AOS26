@@ -7,6 +7,7 @@ import * as planController from '../controllers/plan.controller.js';
 export const paymentsRouter = Router();
 
 paymentsRouter.get('/payments/export.csv', planController.exportPayments);
+paymentsRouter.get('/payments/revenue', planController.revenue);
 paymentsRouter.get('/payments', planController.listPayments);
 paymentsRouter.post('/payments', planController.recordPayment);
 paymentsRouter.get('/payments/:id', planController.getPayment);

@@ -261,6 +261,48 @@ export async function listPayments(req, res) {
   });
 }
 
+// Revenue chart ranges (Figma S-09): 7 days, 30 days (default), 3 months,
+// 12 months, or custom dates. Up to 62 days shows one bar a day; longer
+// ranges show one bar a month.
+const RANGE_DAYS = { '7d': 7, '30d': 30, '3m': 91, '12m': 365 };
+
+function addDays(isoDay, days) {
+  const d = new Date(`${isoDay}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function revenueRange(q) {
+  const range = q.range ?? '30d';
+  let from;
+  let to;
+  if (range === 'custom') {
+    from = isoDate(q.from, 'from', { label: 'From date' });
+    to = isoDate(q.to, 'to', { label: 'To date' });
+    if (from > to) throw new AppError(400, 'INVALID', 'The From date must be before the To date.', 'from');
+    if (addDays(from, 366 * 3) < to) throw new AppError(400, 'INVALID', 'Choose 3 years or less.', 'from');
+  } else {
+    const days = RANGE_DAYS[range];
+    if (!days) throw new AppError(400, 'INVALID', 'Choose 7d, 30d, 3m, 12m or custom.', 'range');
+    to = todayInIndia();
+    from = addDays(to, -(days - 1));
+  }
+  const spanDays = (new Date(to) - new Date(from)) / 86400000 + 1;
+  return { range, from, to, bucket: spanDays <= 62 ? 'day' : 'month' };
+}
+
+export async function revenue(req, res) {
+  const r = revenueRange(req.query);
+  const academyId = req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined;
+  const points = await planStore.revenue({ ...r, academyId });
+  res.json({
+    ...r,
+    points,
+    totalPaise: points.reduce((sum, p) => sum + p.paise, 0),
+    count: points.reduce((sum, p) => sum + p.count, 0),
+  });
+}
+
 export async function exportPayments(req, res) {
   const { rows } = await planStore.listPayments(paymentFilters(req.query));
   sendCsv(

@@ -9,4 +9,5 @@ export const navItems = [
   { path: '/assessments', label: 'Assessments', icon: 'eye', module: 'M08' },
   { path: '/students', label: 'Students', icon: 'users', module: 'M09' },
   { path: '/competitions', label: 'Competitions', icon: 'trophy', module: 'M10' },
+  { path: '/settings', label: 'Settings', icon: 'settings', module: 'M07' },
 ];

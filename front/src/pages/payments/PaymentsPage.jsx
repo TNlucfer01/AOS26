@@ -1,8 +1,8 @@
 // AOS26: S-09 Payments (M06). Every payment from every academy, newest
 // first. Waiting payments can be marked paid by hand (cash, UPI, bank…) or
 // sent as a Razorpay link. "Record payment" marks a waiting payment paid, or
-// records an add-on that was paid by hand. The revenue chart comes after
-// release 1 (agreed with Aathi on 12 Dec).
+// records an add-on that was paid by hand. The revenue chart at the top
+// (components/RevenueChart.jsx) follows the Academy filter and Refresh.
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
@@ -22,6 +22,7 @@ import { PaymentsTable } from './components/PaymentsTable.jsx';
 import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
 import { RazorpayLinkDialog } from './components/RazorpayLinkDialog.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
+import { RevenueChart } from './components/RevenueChart.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -53,7 +54,13 @@ export function PaymentsPage() {
   if (status) filters.set('status', status);
   if (method) filters.set('method', method);
   const listPath = `/api/owner/payments?${filters}&page=${page}`;
-  const { data, error, reload } = useApi(listPath);
+  const { data, error, reload: reloadList } = useApi(listPath);
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Refresh reloads both the table and the chart.
+  const reload = () => {
+    reloadList();
+    setRefreshKey((k) => k + 1);
+  };
 
   function setFilter(key, value) {
     const next = new URLSearchParams(params);
@@ -109,6 +116,7 @@ export function PaymentsPage() {
             works now.
           </Alert>
         )}
+        <RevenueChart academyId={academyId} refreshKey={refreshKey} />
         {data && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatCard

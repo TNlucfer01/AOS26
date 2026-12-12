@@ -22,6 +22,7 @@ import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentHistoryDialog } from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
+import { SendMessageDialog } from './SendMessageDialog.jsx';
 
 function Panel({ title, children, actions }) {
   return (
@@ -377,7 +378,43 @@ export function StudentsTab({ academy, onChanged }) {
 
 export function MessagesTab({ academyId }) {
   const { data, error, reload } = useApi(`/api/owner/academies/${academyId}/messages`);
+  const [composing, setComposing] = useState(false);
+  const [resending, setResending] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  async function resend(m) {
+    setResending(m.id);
+    try {
+      const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
+      setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
+    } catch (err) {
+      setToast(err.message);
+    }
+    setResending(null);
+    reload();
+  }
+
   if (error) return <LoadFailed what="messages" error={error} onRetry={reload} />;
   if (!data) return <Loading what="messages" />;
-  return <MessagesTable messages={data.messages} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <Button icon="plus" onClick={() => setComposing(true)}>
+          Send message
+        </Button>
+      </div>
+      <MessagesTable messages={data.messages} onResend={resend} resending={resending} />
+      <SendMessageDialog
+        open={composing}
+        academyId={academyId}
+        onClose={() => setComposing(false)}
+        onDone={(message) => {
+          setComposing(false);
+          setToast(message);
+          reload();
+        }}
+      />
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+    </div>
+  );
 }

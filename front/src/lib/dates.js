@@ -13,6 +13,20 @@ export function formatDate(value) {
   return value ? day.format(new Date(value)) : '';
 }
 
+const dayTime = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Kolkata',
+});
+
+/** "2027-03-11T13:20:17Z" -> "11 Mar 2027, 6:50 pm". Empty -> "". */
+export function formatDateTime(value) {
+  return value ? dayTime.format(new Date(value)) : '';
+}
+
 /** Today in India as YYYY-MM-DD, for a date box. */
 export function todayInIndia() {
   return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
