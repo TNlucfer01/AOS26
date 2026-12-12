@@ -1,0 +1,95 @@
+// AOS26: Razorpay, for paying renewals and add-ons online (release 1).
+//
+// How it works:
+// 1. The owner makes a renewal or add-on that waits for payment.
+// 2. "Razorpay link" asks Razorpay for a payment link for that exact amount
+//    (Payment Links API). The owner sends the link to the academy.
+// 3. The academy pays on Razorpay's own page.
+// 4. Razorpay calls our webhook (/api/public/razorpay/webhook). We check the
+//    signature (so nobody can fake a "paid" message), then mark the payment
+//    paid and add the plan or add-on, once.
+// Why payment links and not Checkout inside our own pages: the academy app
+// doesn't exist yet, and a link works from WhatsApp or email today.
+//
+// Keys come from environment variables only (config/env.js).
+
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { config } from '../config/env.js';
+import { AppError } from '../utils/httpError.js';
+
+const API = 'https://api.razorpay.com/v1';
+
+export function razorpayReady() {
+  return Boolean(config.razorpay.keyId && config.razorpay.keySecret);
+}
+
+async function call(path, body) {
+  if (!razorpayReady()) {
+    throw new AppError(
+      503,
+      'RAZORPAY_NOT_SET_UP',
+      "Razorpay isn't set up yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on the server, or mark the payment paid by hand.",
+    );
+  }
+  const auth = Buffer.from(`${config.razorpay.keyId}:${config.razorpay.keySecret}`).toString('base64');
+  let res;
+  try {
+    res = await razorpay.fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new AppError(502, 'RAZORPAY_UNREACHABLE', "Can't reach Razorpay right now. Try again in a minute.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const reason = data?.error?.description || 'Razorpay refused the request.';
+    throw new AppError(502, 'RAZORPAY_ERROR', `Razorpay: ${reason}`, null, { razorpayStatus: res.status });
+  }
+  return data;
+}
+
+// Tests replace razorpay.fetch so no real request is made.
+export const razorpay = {
+  fetch: (...args) => fetch(...args),
+
+  /**
+   * A payment link for one waiting payment.
+   * p = { paymentId, amountPaise, description, academy: { name, email, phone } }
+   * Returns { id: 'plink_...', url }.
+   */
+  async createLink(p) {
+    const data = await call('/payment_links', {
+      amount: p.amountPaise,
+      currency: 'INR',
+      accept_partial: false,
+      description: p.description.slice(0, 2048),
+      reference_id: `aos26-payment-${p.paymentId}`,
+      customer: { name: p.academy.name, email: p.academy.email, contact: `+91${p.academy.phone}` },
+      // We send the link ourselves (the owner copies it), so Razorpay doesn't.
+      notify: { sms: false, email: false },
+      reminder_enable: false,
+      notes: { aos26_payment_id: String(p.paymentId) },
+    });
+    return { id: data.id, url: data.short_url };
+  },
+
+  /** Cancels a link, e.g. when the owner marks the payment paid by hand. */
+  async cancelLink(linkId) {
+    return call(`/payment_links/${encodeURIComponent(linkId)}/cancel`);
+  },
+};
+
+/**
+ * True when the webhook body really came from Razorpay: the
+ * X-Razorpay-Signature header must be the HMAC-SHA256 of the raw body with
+ * our webhook secret. timingSafeEqual stops a timing attack.
+ */
+export function webhookSignatureValid(rawBody, signature) {
+  if (!config.razorpay.webhookSecret || !rawBody || typeof signature !== 'string') return false;
+  const expected = createHmac('sha256', config.razorpay.webhookSecret).update(rawBody).digest('hex');
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

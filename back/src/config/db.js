@@ -68,3 +68,23 @@ export async function pingDatabase() {
     return { ok: false, reason: err.code || 'unreachable' };
   }
 }
+
+/**
+ * Runs fn(client) in one transaction: all of it is saved, or none of it.
+ * Why: a renewal writes the payment, the plan and the credit history. If
+ * one of them fails half way, nothing should be left half done.
+ */
+export async function inTransaction(fn) {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

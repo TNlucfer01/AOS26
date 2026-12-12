@@ -37,6 +37,19 @@ export const config = {
   // decided with the manager, so it plugs in later (see services/mail.service.js).
   mailProvider: process.env.MAIL_PROVIDER || 'log',
 
+  // Razorpay (online payments for renewals and add-ons). The keys come only
+  // from environment variables, never from code. While they are empty the
+  // website still works: payments are marked paid by hand, and the
+  // "Razorpay link" button explains that Razorpay isn't set up yet.
+  // Use test keys (rzp_test_...) until Markitech is ready to take real money.
+  razorpay: {
+    keyId: process.env.RAZORPAY_KEY_ID || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    // Set in Razorpay Dashboard > Webhooks for the address
+    // <API address>/api/public/razorpay/webhook (event: payment_link.paid).
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  },
+
   // The website address allowed to call this API from a browser (CORS).
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')

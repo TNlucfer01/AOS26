@@ -1,0 +1,15 @@
+// AOS26: M07 students (owner only; mounted on the owner group).
+// What each route does is described in controllers/student.controller.js.
+
+import { Router } from 'express';
+import * as studentController from '../controllers/student.controller.js';
+
+export const studentsRouter = Router();
+
+studentsRouter.get('/students/export.csv', studentController.exportStudents);
+studentsRouter.get('/students', studentController.listStudents);
+studentsRouter.post('/students', studentController.createStudent);
+studentsRouter.get('/students/:id', studentController.getStudent);
+studentsRouter.put('/students/:id', studentController.updateStudent);
+studentsRouter.delete('/students/:id', studentController.deleteStudent);
+studentsRouter.post('/students/:id/new-login', studentController.newStudentLogin);

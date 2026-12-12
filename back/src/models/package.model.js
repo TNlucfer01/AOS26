@@ -22,7 +22,8 @@ const ADDONS_SQL = `
 
 export const packageStore = {
   async listPackages() {
-    return (await query(`${PACKAGES_SQL} ORDER BY p.sort_order`)).rows;
+    // Packages in use first, retired ones last; each group in their order.
+    return (await query(`${PACKAGES_SQL} ORDER BY p.retired_at IS NOT NULL, p.sort_order`)).rows;
   },
 
   async listAddons() {
@@ -47,6 +48,31 @@ export const packageStore = {
       [id, p.name, p.pricePerMonthPaise, p.studentLimit, p.creditsPerMonth],
     );
     return this.findPackage(id);
+  },
+
+  /** A new package goes at the end of the list. p as for updatePackage. */
+  async createPackage(p) {
+    const { rows } = await query(
+      `INSERT INTO packages (sort_order, name, price_per_month_paise, student_limit, credits_per_month)
+       SELECT coalesce(max(sort_order), 0) + 1, $1, $2, $3, $4 FROM packages
+       RETURNING id`,
+      [p.name, p.pricePerMonthPaise, p.studentLimit, p.creditsPerMonth],
+    );
+    return this.findPackage(rows[0].id);
+  },
+
+  /**
+   * Retire (retired = true) or bring back a package. A retired package
+   * can't be picked for new academies, renewals or changes; academies on it
+   * keep it until their plan ends.
+   */
+  async setRetired(id, retired) {
+    const { rowCount } = await query(
+      `UPDATE packages SET retired_at = CASE WHEN $2 THEN coalesce(retired_at, now()) END, updated_at = now()
+        WHERE id = $1`,
+      [id, retired],
+    );
+    return rowCount ? this.findPackage(id) : undefined;
   },
 
   /** a = { name, pricePaise, extraStudents, extraCredits, isOffered } */

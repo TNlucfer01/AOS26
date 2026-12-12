@@ -14,13 +14,24 @@ import { healthRouter } from './health.routes.js';
 import { ownerAuthRouter } from './auth.routes.js';
 import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
+import { paymentsRouter } from './payments.routes.js';
+import { studentsRouter } from './students.routes.js';
+import { overviewRouter, questionsRouter } from './questions.routes.js';
+import { razorpayWebhook } from '../controllers/plan.controller.js';
 
 export const publicRouter = Router();
+// Razorpay calls this when a payment link is paid. Trusted only through
+// its signature (RAZORPAY_WEBHOOK_SECRET), never through a login.
+publicRouter.post('/razorpay/webhook', razorpayWebhook);
 
 export const ownerRouter = Router();
 ownerRouter.use(requireRole('owner'));
 ownerRouter.use(academiesRouter); // M04: /academies
 ownerRouter.use(packagesRouter); // M05: /packages, /addons
+ownerRouter.use(paymentsRouter); // M06: /payments
+ownerRouter.use(studentsRouter); // M07: /students
+ownerRouter.use(questionsRouter); // M08: /questions
+ownerRouter.use(overviewRouter); // M03: /dashboard, and /assessments for every academy
 
 export const academyRouter = Router();
 academyRouter.use(requireRole('academy'));

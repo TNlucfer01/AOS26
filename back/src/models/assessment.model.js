@@ -17,7 +17,48 @@ const ASSESSMENT_SQL = `
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id
    WHERE t.academy_id = $1 AND t.status <> 'draft'`;
 
+// Every academy's assessments, for the owner's Assessments page.
+const ALL_SQL = `
+  SELECT t.id, t.academy_id, a.name AS academy_name, t.public_code, t.name, t.status, t.sent_at,
+         t.closed_at, t.levels,
+         (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
+         count(at.id) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')) AS students_took,
+         count(at.id) AS students_assigned,
+         round(avg(at.score) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')), 1) AS average_score
+    FROM assessments t
+    JOIN academies a ON a.id = t.academy_id
+    LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id`;
+
 export const assessmentStore = {
+  /** f = { search, academyId, status, limit, offset } -> { rows, total } */
+  async listAll(f = {}) {
+    const where = [`t.status <> 'draft'`];
+    const params = [];
+    const add = (sql, value) => {
+      params.push(value);
+      where.push(sql.replaceAll('?', `$${params.length}`));
+    };
+    if (f.search) {
+      add(
+        '(t.name ILIKE ? OR t.public_code ILIKE ? OR a.name ILIKE ?)',
+        `%${f.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`,
+      );
+    }
+    if (f.academyId) add('t.academy_id = ?', f.academyId);
+    if (f.status) add('t.status = ?', f.status);
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const total = await query(
+      `SELECT count(*)::int AS n FROM assessments t JOIN academies a ON a.id = t.academy_id ${whereSql}`,
+      params,
+    );
+    const { rows } = await query(
+      `${ALL_SQL} ${whereSql} GROUP BY t.id, a.name
+        ORDER BY t.sent_at DESC NULLS LAST, t.id DESC LIMIT ${f.limit ?? 25} OFFSET ${f.offset ?? 0}`,
+      params,
+    );
+    return { rows, total: total.rows[0].n };
+  },
+
   /** Every assessment the academy has run, newest first. */
   async listForAcademy(academyId) {
     const { rows } = await query(

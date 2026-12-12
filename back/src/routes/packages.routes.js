@@ -7,6 +7,9 @@ import * as packageController from '../controllers/package.controller.js';
 export const packagesRouter = Router();
 
 packagesRouter.get('/packages', packageController.listPackages);
+packagesRouter.post('/packages', packageController.createPackage);
 packagesRouter.put('/packages/:id', packageController.updatePackage);
+packagesRouter.post('/packages/:id/retire', packageController.retirePackage);
+packagesRouter.post('/packages/:id/unretire', packageController.unretirePackage);
 packagesRouter.post('/addons', packageController.createAddon);
 packagesRouter.put('/addons/:id', packageController.updateAddon);

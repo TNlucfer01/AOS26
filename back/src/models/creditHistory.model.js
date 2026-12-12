@@ -47,7 +47,7 @@ export const creditHistoryStore = {
   /** An academy's credit changes, newest first (for the Limits and usage tab). */
   async listForAcademy(academyId) {
     const { rows } = await query(
-      `SELECT h.id, h.change, h.reason, h.balance_after, h.note, h.created_at,
+      `SELECT h.id, h.change, h.reason, h.balance_after, h.note, h.created_at, h.limit_override_id,
               h.assessment_id, t.name AS assessment_name
          FROM credit_history h
          LEFT JOIN assessments t ON t.id = h.assessment_id

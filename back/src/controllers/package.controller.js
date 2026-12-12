@@ -2,8 +2,10 @@
 //
 //   GET  /api/owner/packages      the 3 packages and every add-on, each with
 //                                 how many academies use it now
-//   PUT  /api/owner/packages/:id  edit a package. There are always exactly 3,
-//                                 so there is no create and no delete (D-29).
+//   POST /api/owner/packages      new package (12 Dec audit: the owner can add one)
+//   PUT  /api/owner/packages/:id  edit a package
+//   POST /api/owner/packages/:id/retire    stop offering it (never deleted,
+//   POST /api/owner/packages/:id/unretire  because old plans point at it)
 //   POST /api/owner/addons        new add-on, e.g. a credit top-up
 //   PUT  /api/owner/addons/:id    edit an add-on, or hide it. Add-ons are
 //                                 never deleted once they exist (D-34).
@@ -65,6 +67,7 @@ function packageOut(row) {
     studentLimit: row.student_limit,
     creditsPerMonth: row.credits_per_month,
     academiesUsing: Number(row.academies_using ?? 0),
+    retiredAt: row.retired_at ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -108,6 +111,27 @@ export async function updatePackage(req, res) {
     academiesKeepingOldPrice: priceChanged ? usingNow : 0,
   });
 }
+
+export async function createPackage(req, res) {
+  const pkg = await packageStore.createPackage(packageInput(req.body));
+  res.status(201).json({ package: packageOut(pkg) });
+}
+
+async function setRetired(req, res, retired) {
+  const id = idParam(req.params.id, 'package');
+  if (retired) {
+    const others = (await packageStore.listPackages()).filter((p) => !p.retired_at && Number(p.id) !== id);
+    if (!others.length) {
+      throw new AppError(409, 'LAST_PACKAGE', "You can't retire the last package. Add another one first.");
+    }
+  }
+  const pkg = await packageStore.setRetired(id, retired);
+  if (!pkg) throw new AppError(404, 'NOT_FOUND', 'No such package.');
+  res.json({ package: packageOut(pkg) });
+}
+
+export const retirePackage = (req, res) => setRetired(req, res, true);
+export const unretirePackage = (req, res) => setRetired(req, res, false);
 
 export async function createAddon(req, res) {
   const addon = await packageStore.createAddon(addonInput(req.body));

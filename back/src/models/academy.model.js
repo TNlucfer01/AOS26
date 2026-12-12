@@ -1,7 +1,7 @@
 // AOS26: database access for academies (M04). The routes keep the rules;
 // this file keeps the SQL. Tests swap these functions for pretend ones.
 
-import { getClient, query } from '../config/db.js';
+import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { recordCreditChange } from './creditHistory.model.js';
 
@@ -12,20 +12,24 @@ import { recordCreditChange } from './creditHistory.model.js';
 // * the package of its latest plan
 const LIST_SQL = `
   SELECT a.id, a.name, a.owner_name, a.phone, a.whatsapp, a.email, a.address, a.description,
-         a.login_username,
+         a.logo_url IS NOT NULL AS has_logo, a.login_username, a.login_paused_at, a.login_paused_reason,
+         a.next_package_id, np.name AS next_package_name,
          CASE WHEN a.status = 'active' AND a.plan_ends_at <= now() THEN 'expired' ELSE a.status END AS status,
          a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
            WHERE s.academy_id = a.id AND s.status <> 'archived') AS students_used,
          (SELECT count(*) FROM assessments t
            WHERE t.academy_id = a.id AND t.status <> 'draft') AS assessments_run,
-         latest.package_id, p.name AS package_name, latest.months
+         latest.package_id, p.name AS package_name, latest.months, latest.starts_at AS plan_started_at,
+         (SELECT count(*) FROM payments pp
+           WHERE pp.academy_id = a.id AND pp.status = 'pending') AS payments_pending
     FROM academies a
     LEFT JOIN LATERAL (
-      SELECT s.package_id, s.months FROM subscriptions s
-       WHERE s.academy_id = a.id ORDER BY s.starts_at DESC LIMIT 1
+      SELECT s.package_id, s.months, s.starts_at FROM subscriptions s
+       WHERE s.academy_id = a.id ORDER BY s.starts_at DESC, s.id DESC LIMIT 1
     ) latest ON true
-    LEFT JOIN packages p ON p.id = latest.package_id`;
+    LEFT JOIN packages p ON p.id = latest.package_id
+    LEFT JOIN packages np ON np.id = a.next_package_id`;
 
 // Status filter on the Academies page -> SQL. "Expiring soon" = ends within 7 days.
 const STATUS_FILTERS = {
@@ -33,6 +37,7 @@ const STATUS_FILTERS = {
   expiring: `status = 'active' AND plan_ends_at <= now() + interval '7 days'`,
   expired: `status = 'expired'`,
   pending_payment: `status = 'pending_payment'`,
+  paused: `login_paused_at IS NOT NULL`,
 };
 export const STATUS_FILTER_NAMES = Object.keys(STATUS_FILTERS);
 
@@ -105,22 +110,6 @@ async function startFirstPlan(client, academyId, plan, login) {
   }
 }
 
-/** Runs fn(client) in one transaction: all of it is saved, or none of it. */
-async function inTransaction(fn) {
-  const client = await getClient();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 export const academyStore = {
   /** filters = { search?: string, status?: one of STATUS_FILTER_NAMES } */
   async list({ search, status } = {}) {
@@ -139,7 +128,14 @@ export const academyStore = {
   },
 
   async findById(id) {
-    return (await query(`${LIST_SQL} WHERE a.id = $1`, [id])).rows[0];
+    // Only one academy's logo is read at a time: logos are small pictures
+    // stored in the row, too heavy to send for the whole list.
+    return (
+      await query(
+        `SELECT x.*, a.logo_url FROM (${LIST_SQL} WHERE a.id = $1) x JOIN academies a ON a.id = x.id`,
+        [id],
+      )
+    ).rows[0];
   },
 
   /** Which of phone / email another academy already has. */
@@ -161,8 +157,8 @@ export const academyStore = {
   async create(profile, plan, login) {
     const id = await inTransaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO academies (name, owner_name, phone, whatsapp, email, address, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        `INSERT INTO academies (name, owner_name, phone, whatsapp, email, address, description, logo_url)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
         [
           profile.name,
           profile.ownerName,
@@ -171,6 +167,7 @@ export const academyStore = {
           profile.email,
           profile.address,
           profile.description,
+          profile.logoUrl ?? null,
         ],
       );
       if (plan) await startFirstPlan(client, rows[0].id, plan, login);
@@ -184,7 +181,9 @@ export const academyStore = {
     const { rowCount } = await query(
       `UPDATE academies
           SET name = $2, owner_name = $3, phone = $4, whatsapp = $5, email = $6,
-              address = $7, description = $8
+              address = $7, description = $8,
+              -- undefined = keep the logo; null = remove it
+              logo_url = CASE WHEN $9 THEN $10 ELSE logo_url END
         WHERE id = $1`,
       [
         id,
@@ -195,6 +194,8 @@ export const academyStore = {
         profile.email,
         profile.address,
         profile.description,
+        profile.logoUrl !== undefined,
+        profile.logoUrl ?? null,
       ],
     ).catch(explainDuplicate);
     return rowCount ? this.findById(id) : undefined;
@@ -204,5 +205,31 @@ export const academyStore = {
   async recordFirstPayment(id, plan, login) {
     await inTransaction((client) => startFirstPlan(client, id, plan, login)).catch(explainDuplicate);
     return this.findById(id);
+  },
+
+  /** A new password (reset or "send login details"). */
+  async setLogin(id, login) {
+    const { rowCount } = await query(
+      `UPDATE academies SET login_username = $2, password_hash = $3 WHERE id = $1`,
+      [id, login.username, login.passwordHash],
+    );
+    return rowCount > 0;
+  },
+
+  /** Pause (reason given) or unpause (reason null) the academy's login. */
+  async setPaused(id, reason) {
+    await query(
+      `UPDATE academies
+          SET login_paused_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END,
+              login_paused_reason = $2
+        WHERE id = $1`,
+      [id, reason],
+    );
+    return this.findById(id);
+  },
+
+  /** For pick lists (e.g. Record payment): every academy's id and name. */
+  async names() {
+    return (await query(`SELECT id, name, status FROM academies ORDER BY lower(name)`)).rows;
   },
 };
