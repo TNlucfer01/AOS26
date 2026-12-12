@@ -1,0 +1,183 @@
+// AOS26: M07 students, owner side (Students page and each academy's
+// Students tab).
+//
+//   GET    /api/owner/students?search=&academyId=&level=&page=   the Students table
+//   GET    /api/owner/students/export.csv                        the same as CSV
+//   POST   /api/owner/students                                   Add student
+//   GET    /api/owner/students/:id                               one student (+ level history, messages)
+//   PUT    /api/owner/students/:id                               Edit student
+//   DELETE /api/owner/students/:id                               Delete (a real delete, 12 Dec)
+//   POST   /api/owner/students/:id/new-login                     Reset password / Send login
+//
+// Levels: 0 = Pre-level, then Level 1 to Level 8 (Figma question bank).
+// The student's username is their roll number (AB10001, ...).
+
+import { AppError } from '../utils/httpError.js';
+import { email, idParam, indianMobile, optionalText, requiredText } from '../utils/validate.js';
+import { studentStore } from '../models/student.model.js';
+import { notificationStore, messageOut } from '../models/notification.model.js';
+import { channelsInput, makeLogin, sendLogin } from '../services/login.service.js';
+import { sendCsv } from '../utils/csv.js';
+
+export const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+export const levelName = (level) => (level === 0 ? 'Pre-level' : `Level ${level}`);
+const PAGE_SIZE = 25;
+
+export function studentOut(row) {
+  return {
+    id: Number(row.id),
+    academyId: Number(row.academy_id),
+    academyName: row.academy_name,
+    name: row.name,
+    fatherName: row.father_name,
+    motherName: row.mother_name,
+    parentPhone: row.parent_phone,
+    whatsapp: row.whatsapp,
+    email: row.email,
+    level: row.level,
+    rollNo: row.roll_no,
+    username: row.login_username,
+    hasLogin: Boolean(row.has_login),
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+function levelInput(value) {
+  if (!LEVELS.includes(value)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
+  return value;
+}
+
+function studentInput(b = {}) {
+  return {
+    name: requiredText(b.name, 'name', { label: "Student's name", max: 80 }),
+    fatherName: optionalText(b.fatherName, 'fatherName', { max: 80 }),
+    motherName: optionalText(b.motherName, 'motherName', { max: 80 }),
+    parentPhone: indianMobile(b.parentPhone, 'parentPhone'),
+    whatsapp: indianMobile(b.whatsapp, 'whatsapp', { required: false }),
+    email: b.email ? email(b.email, 'email') : null,
+    level: levelInput(b.level),
+  };
+}
+
+function filters(q) {
+  const level = q.level === undefined || q.level === '' ? undefined : Number(q.level);
+  return {
+    search: typeof q.search === 'string' ? q.search.trim().slice(0, 80) : '',
+    academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
+    level: LEVELS.includes(level) ? level : undefined,
+  };
+}
+
+async function studentOr404(id) {
+  const student = await studentStore.findById(id);
+  if (!student) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+  return student;
+}
+
+/** Makes a new password and sends it; returns what the owner sees once. */
+async function giveLogin(student, channels) {
+  const login = await makeLogin(student.roll_no);
+  await studentStore.setLogin(Number(student.id), login);
+  const results = await sendLogin(
+    {
+      greeting: student.father_name || student.mother_name || student.name,
+      label: `${student.name} (${student.academy_name})`,
+      email: student.email,
+      whatsapp: student.whatsapp ?? student.parent_phone,
+      academyId: Number(student.academy_id),
+      studentId: Number(student.id),
+    },
+    login,
+    channels,
+  );
+  return {
+    username: login.username,
+    password: login.password,
+    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+  };
+}
+
+export async function listStudents(req, res) {
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const { rows, total } = await studentStore.list({
+    ...filters(req.query),
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+  res.json({ students: rows.map(studentOut), total, page, pageSize: PAGE_SIZE });
+}
+
+export async function exportStudents(req, res) {
+  const { rows } = await studentStore.list(filters(req.query));
+  sendCsv(
+    res,
+    'aos26-students.csv',
+    [
+      ['Roll no', (r) => r.roll_no],
+      ['Name', (r) => r.name],
+      ["Father's name", (r) => r.father_name],
+      ["Mother's name", (r) => r.mother_name],
+      ['Parent contact', (r) => r.parent_phone],
+      ['WhatsApp', (r) => r.whatsapp],
+      ['Email', (r) => r.email],
+      ['Level', (r) => levelName(r.level)],
+      ['Academy', (r) => r.academy_name],
+      ['Added', (r) => new Date(r.created_at).toISOString().slice(0, 10)],
+    ],
+    rows,
+  );
+}
+
+export async function getStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  const student = await studentOr404(id);
+  const [history, messages] = await Promise.all([
+    studentStore.levelHistory(id),
+    notificationStore.listForStudent(id),
+  ]);
+  res.json({
+    student: studentOut(student),
+    levelHistory: history.map((h) => ({
+      id: Number(h.id),
+      fromLevel: h.from_level,
+      toLevel: h.to_level,
+      note: h.note,
+      createdAt: h.created_at,
+    })),
+    messages: messages.map(messageOut),
+  });
+}
+
+export async function createStudent(req, res) {
+  const b = req.body ?? {};
+  if (!Number.isInteger(b.academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
+  const input = studentInput(b);
+  const channels = channelsInput(b.sendBy);
+  const student = await studentStore.create({ ...input, academyId: b.academyId });
+  // Every new student gets a login straight away, shown once to the owner.
+  const login = await giveLogin(student, channels);
+  res.status(201).json({ student: studentOut(await studentStore.findById(Number(student.id))), login });
+}
+
+export async function updateStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  await studentOr404(id);
+  const input = studentInput(req.body);
+  const note = optionalText(req.body?.levelNote, 'levelNote', { max: 300 });
+  res.json({ student: studentOut(await studentStore.update(id, input, note)) });
+}
+
+export async function deleteStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  await studentOr404(id);
+  await studentStore.remove(id);
+  res.status(204).end();
+}
+
+export async function newStudentLogin(req, res) {
+  const id = idParam(req.params.id, 'student');
+  const student = await studentOr404(id);
+  const channels = channelsInput(req.body?.sendBy);
+  res.json({ login: await giveLogin(student, channels) });
+}

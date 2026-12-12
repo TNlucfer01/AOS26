@@ -27,7 +27,7 @@ export const ownerStore = {
   async findById(id) {
     if (!UUID.test(id)) return undefined;
     const { rows } = await query(
-      `SELECT id, name, email, password_hash, last_login_at FROM owners WHERE id = $1`,
+      `SELECT id, name, email, phone, password_hash, last_login_at FROM owners WHERE id = $1`,
       [id],
     );
     return rows[0];
@@ -71,5 +71,38 @@ export const ownerStore = {
         WHERE id = $1`,
       [id, passwordHash],
     );
+  },
+
+  /**
+   * My account: save name, email and phone. Returns the owner, or throws
+   * EMAIL_TAKEN if another owner login already uses that email.
+   */
+  async updateDetails(id, d) {
+    try {
+      const { rows } = await query(
+        `UPDATE owners SET name = $2, email = $3, phone = $4 WHERE id = $1
+         RETURNING id, name, email, phone, last_login_at`,
+        [id, d.name, d.email, d.phone],
+      );
+      return rows[0];
+    } catch (err) {
+      if (err.code === '23505') err.code = 'EMAIL_TAKEN'; // unique index on lower(email)
+      throw err;
+    }
+  },
+
+  /**
+   * My account: a new password chosen while logged in. Returns the new
+   * password_changed_at, so the route can sign a fresh login token for this
+   * browser that is not older than it (every other session is logged out).
+   */
+  async changePassword(id, passwordHash) {
+    const { rows } = await query(
+      `UPDATE owners SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL
+        WHERE id = $1
+        RETURNING password_changed_at`,
+      [id, passwordHash],
+    );
+    return rows[0]?.password_changed_at;
   },
 };

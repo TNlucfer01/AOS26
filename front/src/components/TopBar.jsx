@@ -1,6 +1,7 @@
 // AOS26: top strip of every screen (Figma: Top bar, 6:140): where you are on
-// the left, help and the owner menu on the right.
-import { useMatches } from 'react-router';
+// the left, help and the owner menu on the right. The owner chip opens
+// My account (S-20).
+import { Link, useMatches } from 'react-router';
 import { Icon } from './ui/Icon.jsx';
 import { useAuth } from '../context/index.js';
 
@@ -22,13 +23,17 @@ export function TopBar() {
         <Icon name="whatsapp" size={16} className="text-icon" />
         Support
       </span>
-      <span className="flex items-center gap-2">
+      <Link
+        to="/account"
+        aria-label={`${name}: my account`}
+        className="flex items-center gap-2 rounded-md p-1 hover:bg-subtle"
+      >
         <span className="flex size-8 items-center justify-center rounded-full bg-sidebar text-xs font-semibold text-on-sidebar">
           {name.charAt(0).toUpperCase()}
         </span>
         <span className="max-w-40 truncate text-sm font-medium text-primary">{name}</span>
         <Icon name="chevron-down" size={16} className="text-icon" />
-      </span>
+      </Link>
     </header>
   );
 }

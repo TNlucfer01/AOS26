@@ -1,0 +1,198 @@
+// AOS26: S-09 Payments (M06). Every payment from every academy, newest
+// first. Waiting payments can be marked paid by hand (cash, UPI, bank…) or
+// sent as a Razorpay link. "Record payment" marks a waiting payment paid, or
+// records an add-on that was paid by hand. The revenue chart at the top
+// (components/RevenueChart.jsx) follows the Academy filter and Refresh.
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { PageHeader } from '../../components/PageHeader.jsx';
+import { Button } from '../../components/ui/Button.jsx';
+import { SearchField } from '../../components/ui/SearchField.jsx';
+import { Select } from '../../components/ui/Select.jsx';
+import { StatCard } from '../../components/ui/StatCard.jsx';
+import { Alert } from '../../components/ui/Alert.jsx';
+import { Toast } from '../../components/ui/Toast.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { Pagination } from '../../components/Pagination.jsx';
+import { download } from '../../api/client.js';
+import { useApi } from '../../lib/useApi.js';
+import { useDebounced } from '../../lib/useDebounced.js';
+import { formatPaise } from '../../lib/money.js';
+import { PaymentsTable } from './components/PaymentsTable.jsx';
+import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
+import { RazorpayLinkDialog } from './components/RazorpayLinkDialog.jsx';
+import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
+import { RevenueChart } from './components/RevenueChart.jsx';
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'pending', label: 'Waiting' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'failed', label: 'Failed' },
+];
+const METHOD_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'razorpay', label: 'Razorpay' },
+  { value: 'manual', label: 'By hand' },
+];
+
+export function PaymentsPage() {
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState(params.get('search') ?? '');
+  const query = useDebounced(search.trim(), 300);
+  const academyId = params.get('academyId') ?? '';
+  const status = params.get('status') ?? '';
+  const method = params.get('method') ?? '';
+  const page = Number(params.get('page')) || 1;
+  const [dialog, setDialog] = useState(null); // { kind, payment }
+  const [toast, setToast] = useState(null);
+  const names = useApi('/api/owner/academies/names');
+
+  const filters = new URLSearchParams();
+  if (query) filters.set('search', query);
+  if (academyId) filters.set('academyId', academyId);
+  if (status) filters.set('status', status);
+  if (method) filters.set('method', method);
+  const listPath = `/api/owner/payments?${filters}&page=${page}`;
+  const { data, error, reload: reloadList } = useApi(listPath);
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Refresh reloads both the table and the chart.
+  const reload = () => {
+    reloadList();
+    setRefreshKey((k) => k + 1);
+  };
+
+  function setFilter(key, value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete('page');
+    setParams(next, { replace: true });
+  }
+  // The search box updates the address after the typing pause.
+  useEffect(() => {
+    if ((params.get('search') ?? '') !== query) setFilter('search', query);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  function done(message) {
+    setDialog(null);
+    if (message) setToast(message);
+    reload();
+  }
+
+  const academyOptions = [
+    { value: '', label: 'All academies' },
+    ...(names.data?.academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Payments"
+        subtitle="Every payment from every academy"
+        actions={
+          <>
+            <Button variant="secondary" icon="refresh" onClick={reload}>
+              Refresh
+            </Button>
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv')}
+            >
+              Export CSV
+            </Button>
+            <Button icon="plus" onClick={() => setDialog({ kind: 'record' })}>
+              Record payment
+            </Button>
+          </>
+        }
+      />
+      <div className="flex flex-col gap-4">
+        {data && !data.razorpayReady && (
+          <Alert tone="info" title="Razorpay isn’t set up on the server yet.">
+            Payment links work once the Razorpay keys are added to the API’s settings. Marking paid by hand
+            works now.
+          </Alert>
+        )}
+        <RevenueChart academyId={academyId} refreshKey={refreshKey} />
+        {data && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <StatCard
+              label="Received in the last 30 days"
+              value={formatPaise(data.receivedLast30DaysPaise)}
+            />
+          </div>
+        )}
+        <div className="flex flex-wrap items-end gap-3">
+          <SearchField
+            label="Search payments"
+            placeholder="Academy, package, reference…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="min-w-64 flex-1"
+          />
+          <Select
+            prefix="Academy"
+            value={academyId}
+            onChange={(e) => setFilter('academyId', e.target.value)}
+            options={academyOptions}
+          />
+          <Select
+            prefix="Status"
+            value={status}
+            onChange={(e) => setFilter('status', e.target.value)}
+            options={STATUS_OPTIONS}
+          />
+          <Select
+            prefix="Method"
+            value={method}
+            onChange={(e) => setFilter('method', e.target.value)}
+            options={METHOD_OPTIONS}
+          />
+        </div>
+        {error && <LoadFailed what="payments" error={error} onRetry={reload} />}
+        {!data && !error && <Loading what="payments" />}
+        {data && (
+          <>
+            <PaymentsTable
+              payments={data.payments}
+              onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
+              onLink={(p) => setDialog({ kind: 'link', payment: p })}
+              empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
+            />
+            <Pagination
+              page={data.page}
+              pageSize={data.pageSize}
+              total={data.total}
+              onPage={(n) => {
+                const next = new URLSearchParams(params);
+                next.set('page', String(n));
+                setParams(next);
+              }}
+            />
+          </>
+        )}
+      </div>
+      {dialog?.kind === 'mark' && (
+        <MarkPaymentPaidDialog
+          payment={dialog.payment}
+          onClose={() => setDialog(null)}
+          onDone={() => done('Marked as paid.')}
+        />
+      )}
+      {dialog?.kind === 'link' && (
+        <RazorpayLinkDialog payment={dialog.payment} onClose={() => setDialog(null)} onDone={reload} />
+      )}
+      {dialog?.kind === 'record' && (
+        <RecordPaymentDialog
+          academies={names.data?.academies ?? []}
+          onClose={() => setDialog(null)}
+          onDone={() => done('Payment recorded.')}
+        />
+      )}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+    </>
+  );
+}

@@ -9,16 +9,24 @@
 //   GET  /api/owner/academies/:id/assessments/:assessmentId
 //                                               one assessment and the students
 //                                               who wrote it (name, marks, time)
+//   GET  /api/owner/academies/export.csv        the Academies table as CSV
+//   GET  /api/owner/academies/names             id + name for pick lists
+//   POST /api/owner/academies/:id/new-login     Reset password / Send login
+//   POST /api/owner/academies/:id/pause         Pause login (with a reason)
+//   POST /api/owner/academies/:id/unpause       Let the academy log in again
+//   GET  /api/owner/academies/:id/students      Students tab
+//   GET  /api/owner/academies/:id/messages      Emails and history tab
 //
 // There is no public sign-up (11 Dec call): the owner adds every academy.
 // The owner takes the first payment outside the system (cash, UPI, bank)
 // and marks it as paid here. That starts the plan: limits, credit pool and
-// the academy's login, which is shown once to the owner and emailed.
+// the academy's login, which is shown once to the owner and sent.
 //
-// Still open with the manager: whether renewals, add-ons and competition
-// fees are paid online (Razorpay) or marked by hand. Both stay possible.
+// Later payments (renew, change package, add-ons) are in plan.controller.js:
+// marked paid by hand OR paid online through Razorpay (12 Dec: both).
+// The academy's username is its email for now; phone vs email is still to
+// be discussed (12 Dec).
 
-import { randomInt } from 'node:crypto';
 import { AppError } from '../utils/httpError.js';
 import {
   email,
@@ -32,16 +40,38 @@ import {
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
-import { hashPassword } from '../services/password.service.js';
-import { mailer } from '../services/mail.service.js';
-import { config } from '../config/env.js';
+import { notificationStore, messageOut } from '../models/notification.model.js';
+import { studentStore } from '../models/student.model.js';
+import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
+import { sendCsv } from '../utils/csv.js';
+import { studentOut } from './student.controller.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12]; // D-36
 
 // ---- input checks --------------------------------------------------------
 
+// A logo is sent as a small picture in a data URL ("data:image/png;base64,...")
+// and kept in academies.logo_url. 200 KB is plenty for a logo and keeps
+// the database small. A real file store can replace this later.
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const LOGO_MAX_BYTES = 200 * 1024;
+
+function logoInput(value) {
+  if (value === undefined) return undefined; // keep the logo as it is
+  if (value === null || value === '') return null; // remove it
+  const match = typeof value === 'string' && /^data:([a-z/]+);base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (!match || !LOGO_TYPES.includes(match[1])) {
+    throw new AppError(400, 'INVALID', 'The logo must be a PNG, JPG or WebP picture.', 'logo');
+  }
+  if (Buffer.byteLength(match[2], 'base64') > LOGO_MAX_BYTES) {
+    throw new AppError(400, 'TOO_BIG', 'The logo must be 200 KB or smaller.', 'logo');
+  }
+  return value;
+}
+
 function profileInput(b = {}) {
   return {
+    logoUrl: logoInput(b.logo),
     name: requiredText(b.name, 'name', { label: 'Academy name', max: 80 }),
     ownerName: requiredText(b.ownerName, 'ownerName', { label: "Owner's name", max: 80 }),
     phone: indianMobile(b.phone, 'phone'),
@@ -63,6 +93,8 @@ async function planInput(b, ownerId) {
   const packageId = Number(b.packageId);
   const pkg = Number.isInteger(packageId) ? await packageStore.findPackage(packageId) : undefined;
   if (!pkg) throw new AppError(400, 'REQUIRED', 'Choose a package.', 'packageId');
+  if (pkg.retired_at)
+    throw new AppError(400, 'RETIRED', `${pkg.name} is retired. Choose another package.`, 'packageId');
   if (pkg.price_per_month_paise === null || !pkg.student_limit || !pkg.credits_per_month) {
     throw new AppError(
       400,
@@ -104,44 +136,37 @@ async function assertNotTaken(profile, exceptId = null) {
 
 // ---- the academy's login -------------------------------------------------
 
-// No 0/O or 1/l/I, so it can be read out over the phone without mistakes.
-const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-
-function newPassword(length = 12) {
-  let password = '';
-  for (let i = 0; i < length; i += 1) password += PASSWORD_LETTERS[randomInt(PASSWORD_LETTERS.length)];
-  return password;
-}
-
 /** The login is the academy's email and a new random password. */
-async function newLogin(profile) {
-  const password = newPassword();
-  return { username: profile.email, password, passwordHash: await hashPassword(password) };
+function newLogin(profile) {
+  return makeLogin(profile.email);
 }
 
 /**
- * Emails the login to the academy. A failed email doesn't undo the
- * academy: the owner sees the login on screen and can pass it on.
- * Returns true only when it really went out.
+ * Sends the login on the chosen channels. A failed message doesn't undo
+ * anything: the owner sees the login on screen and can pass it on.
  */
-async function sendLogin(academy, login) {
-  try {
-    // With no email provider yet (MAIL_PROVIDER=log) this only prints the
-    // email to the log, with the password hidden.
-    await mailer.send({
-      to: academy.email,
-      subject: 'Your Abacus Online login',
-      text:
-        `Hello ${academy.owner_name},\n\n${academy.name} is set up on Abacus Online.\n\n` +
-        `Login: ${login.username}\nPassword: ${login.password}\n\n` +
-        `Please change the password after you first log in.\n\nMarkitech`,
-      secrets: [login.password],
-    });
-    return config.mailProvider !== 'log';
-  } catch (err) {
-    console.error('Login email failed:', err.message);
-    return false;
-  }
+async function sendLogin(academy, login, channels) {
+  return sendLoginOn(
+    {
+      greeting: academy.owner_name,
+      label: academy.name,
+      email: academy.email,
+      whatsapp: academy.whatsapp ?? academy.phone,
+      academyId: Number(academy.id),
+    },
+    login,
+    channels,
+  );
+}
+
+/** What the website shows after a login is made: the password, once. */
+function loginOut(login, results) {
+  return {
+    username: login.username,
+    password: login.password,
+    emailed: results.some((r) => r.channel === 'email' && r.status === 'sent'),
+    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+  };
 }
 
 // ---- database row -> what the website gets -------------------------------
@@ -167,18 +192,32 @@ export function academyOut(row) {
     creditsUsed: row.credits_used,
     creditsTotal: row.credits_total,
     planEndsAt: row.plan_ends_at,
+    planStartedAt: row.plan_started_at ?? null,
+    hasLogo: Boolean(row.has_logo),
+    // Only the one-academy read (findById) carries the picture itself.
+    logo: row.logo_url ?? null,
+    loginPausedAt: row.login_paused_at ?? null,
+    loginPausedReason: row.login_paused_reason ?? null,
+    nextPackageId: row.next_package_id ? Number(row.next_package_id) : null,
+    nextPackageName: row.next_package_name ?? null,
+    paymentsPending: Number(row.payments_pending ?? 0),
     createdAt: row.created_at,
   };
 }
 
 /** What a started plan sends back: the academy, and its login once. */
-async function planStarted(res, status, academy, login) {
-  const loginEmailed = await sendLogin(academy, login);
+async function planStarted(res, status, academy, login, channels) {
+  const results = await sendLogin(academy, login, channels);
   res.status(status).json({
     academy: academyOut(academy),
     // Shown once on the owner's screen and never stored in plain text.
-    login: { username: login.username, password: login.password, emailed: loginEmailed },
+    login: loginOut(login, results),
   });
+}
+
+/** sendBy on Add academy / first payment. Email when not given. */
+function startChannels(body) {
+  return body?.sendBy === undefined ? ['email'] : channelsInput(body.sendBy);
 }
 
 // ---- routes --------------------------------------------------------------
@@ -201,6 +240,7 @@ export async function createAcademy(req, res) {
   const profile = profileInput(body);
   // `plan` missing or null = "not paid yet": the academy waits, with no login.
   const plan = body.plan ? await planInput(body.plan, req.user.id) : null;
+  const channels = startChannels(body);
   await assertNotTaken(profile);
 
   if (!plan) {
@@ -210,7 +250,7 @@ export async function createAcademy(req, res) {
   }
   const login = await newLogin(profile);
   const academy = await academyStore.create(profile, plan, login);
-  await planStarted(res, 201, academy, login);
+  await planStarted(res, 201, academy, login, channels);
 }
 
 export async function updateAcademy(req, res) {
@@ -230,14 +270,15 @@ export async function recordFirstPayment(req, res) {
     throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
   }
   const plan = await planInput(req.body, req.user.id);
+  const channels = startChannels(req.body);
   const login = await newLogin({ email: existing.email });
   const academy = await academyStore.recordFirstPayment(id, plan, login);
-  await planStarted(res, 200, academy, login);
+  await planStarted(res, 200, academy, login, channels);
 }
 
 // ---- academy detail: Assessments tab (read only) --------------------------
 
-function assessmentOut(row) {
+export function assessmentOut(row) {
   const average = row.average_score === null ? null : Number(row.average_score);
   return {
     id: Number(row.id),
@@ -294,4 +335,85 @@ export async function getAssessment(req, res) {
       autoSubmitted: s.status === 'auto_submitted',
     })),
   });
+}
+
+// ---- login: reset, send, pause ----------------------------------------------
+
+/**
+ * Reset password and Send login are one action: a new password is made
+ * (the old one can't be read back) and sent on the chosen channels.
+ * sendBy = [] means "show it to me only".
+ */
+export async function newAcademyLogin(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  const academy = await academyOr404(id);
+  if (academy.status === 'pending_payment') {
+    throw new AppError(409, 'NOT_STARTED', 'The login starts when the first payment is marked paid.');
+  }
+  const channels = channelsInput(req.body?.sendBy);
+  const login = await newLogin({ email: academy.email });
+  await academyStore.setLogin(id, login);
+  const results = await sendLogin(academy, login, channels);
+  res.json({ login: loginOut(login, results) });
+}
+
+export async function pauseAcademy(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  const reason = requiredText(req.body?.reason, 'reason', { label: 'Reason', max: 300 });
+  res.json({ academy: academyOut(await academyStore.setPaused(id, reason)) });
+}
+
+export async function unpauseAcademy(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  res.json({ academy: academyOut(await academyStore.setPaused(id, null)) });
+}
+
+// ---- lists for other pages ---------------------------------------------------
+
+export async function academyNames(req, res) {
+  const rows = await academyStore.names();
+  res.json({ academies: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })) });
+}
+
+export async function exportAcademies(req, res) {
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+  const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
+  const rows = await academyStore.list({ search, status });
+  const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+  sendCsv(
+    res,
+    'aos26-academies.csv',
+    [
+      ['Academy', (r) => r.name],
+      ["Owner's name", (r) => r.owner_name],
+      ['Phone', (r) => r.phone],
+      ['WhatsApp', (r) => r.whatsapp],
+      ['Email', (r) => r.email],
+      ['Status', (r) => (r.login_paused_at ? 'paused' : r.status)],
+      ['Package', (r) => r.package_name],
+      ['Students', (r) => `${r.students_used ?? 0} / ${r.student_limit ?? 0}`],
+      ['Credits left', (r) => (r.credits_total ?? 0) - (r.credits_used ?? 0)],
+      ['Plan ends', (r) => day(r.plan_ends_at)],
+      ['Added', (r) => day(r.created_at)],
+    ],
+    rows,
+  );
+}
+
+// ---- academy detail: Students and Emails and history tabs ----------------
+
+export async function listAcademyStudents(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  const { rows } = await studentStore.list({ academyId: id });
+  res.json({ students: rows.map(studentOut) });
+}
+
+export async function listAcademyMessages(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  const rows = await notificationStore.listForAcademy(id);
+  res.json({ messages: rows.map(messageOut) });
 }

@@ -39,6 +39,9 @@ export function AuthProvider({ children }) {
     setState({ status: 'out', owner: null });
   }, []);
 
-  const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
+  // My account page: show a changed name or email in the top bar at once.
+  const setOwner = useCallback((owner) => setState((s) => ({ ...s, owner })), []);
+
+  const value = useMemo(() => ({ ...state, login, logout, setOwner }), [state, login, logout, setOwner]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

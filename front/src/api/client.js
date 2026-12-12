@@ -42,3 +42,29 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   return data;
 }
+
+/**
+ * Downloads a file from the API (the Export CSV buttons). It goes through
+ * fetch, not a plain link, so the login cookie is sent the same way as for
+ * every other call, even when the API is on another address.
+ */
+export async function download(path, filename) {
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, { credentials: 'include' });
+  } catch {
+    throw new ApiError(0, { code: 'OFFLINE', message: "Can't reach the server. Check your internet." });
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? { code: 'SERVER_ERROR', message: 'Download failed.' });
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

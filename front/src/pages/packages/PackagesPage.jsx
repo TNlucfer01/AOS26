@@ -1,5 +1,7 @@
-// AOS26: S-14 Packages (M05). The 3 packages academies can buy (always
-// exactly 3, D-29) and the add-ons, such as a credit top-up.
+// AOS26: S-14 Packages (M05). The packages academies can buy and the
+// add-ons, such as a credit top-up. Since the owner audit (12 Dec) the owner
+// can add a package and retire one: a retired package stays with academies
+// already on it, but can't be picked for a new plan or renewal.
 // Every list is a data table (owner's rule, 11 Dec), not cards.
 //
 // Assessment credits: a package gives credits per month; a plan of N months
@@ -52,14 +54,36 @@ export function PackagesPage() {
     setAttempt((n) => n + 1);
   };
 
-  function packageSaved({ package: saved, academiesKeepingOldPrice }) {
-    setData((d) => ({ ...d, packages: d.packages.map((p) => (p.id === saved.id ? saved : p)) }));
+  function packageSaved({ package: saved, academiesKeepingOldPrice }, isNew) {
+    setData((d) => ({
+      ...d,
+      packages: isNew ? [...d.packages, saved] : d.packages.map((p) => (p.id === saved.id ? saved : p)),
+    }));
     setEditingPackage(null);
     setToast(
-      academiesKeepingOldPrice
-        ? `${saved.name} saved. ${academiesText(academiesKeepingOldPrice)} keep the old price until renewal.`
-        : `${saved.name} saved.`,
+      isNew
+        ? `${saved.name} added.`
+        : academiesKeepingOldPrice
+          ? `${saved.name} saved. ${academiesText(academiesKeepingOldPrice)} keep the old price until renewal.`
+          : `${saved.name} saved.`,
     );
+  }
+
+  async function setRetired(p, retire) {
+    try {
+      const { package: saved } = await api(`/api/owner/packages/${p.id}/${retire ? 'retire' : 'unretire'}`, {
+        method: 'POST',
+        body: {},
+      });
+      setData((d) => ({ ...d, packages: d.packages.map((x) => (x.id === saved.id ? saved : x)) }));
+      setToast(
+        retire
+          ? `${saved.name} retired. Academies on it keep it until they renew.`
+          : `${saved.name} is offered again.`,
+      );
+    } catch (err) {
+      setToast(err.message);
+    }
   }
 
   function addonSaved(saved, isNew) {
@@ -95,10 +119,19 @@ export function PackagesPage() {
     );
   }
 
-  const notSet = data.packages.filter((p) => p.pricePerMonthPaise === null);
+  const notSet = data.packages.filter((p) => p.pricePerMonthPaise === null && !p.retiredAt);
 
   const packageColumns = [
-    { key: 'name', header: 'Package', render: (p) => <span className="font-semibold">{p.name}</span> },
+    {
+      key: 'name',
+      header: 'Package',
+      render: (p) => (
+        <span className="flex items-center gap-2">
+          <span className="font-semibold">{p.name}</span>
+          {p.retiredAt && <Badge tone="neutral">Retired</Badge>}
+        </span>
+      ),
+    },
     {
       key: 'price',
       header: 'Price per month',
@@ -128,14 +161,19 @@ export function PackagesPage() {
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (p) => (
-        <Button
-          variant="tertiary"
-          icon="edit"
-          onClick={() => setEditingPackage(p)}
-          aria-label={`Edit ${p.name}`}
-        >
-          Edit
-        </Button>
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="tertiary"
+            icon="edit"
+            onClick={() => setEditingPackage(p)}
+            aria-label={`Edit ${p.name}`}
+          >
+            Edit
+          </Button>
+          <Button variant="tertiary" onClick={() => setRetired(p, !p.retiredAt)}>
+            {p.retiredAt ? 'Offer again' : 'Retire'}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -190,12 +228,17 @@ export function PackagesPage() {
     <>
       <PageHeader
         title="Packages"
-        subtitle="The 3 plans academies can buy, and the add-ons they can buy on top."
+        subtitle="The plans academies can buy, and the add-ons they can buy on top."
+        actions={
+          <Button icon="plus" onClick={() => setEditingPackage('new')}>
+            New package
+          </Button>
+        }
       />
 
       <div className="flex flex-col gap-8">
         {notSet.length > 0 && (
-          <Alert tone="warning" title="Set all 3 package prices before adding academies.">
+          <Alert tone="warning" title="Set every package price before adding academies.">
             Not set yet: {notSet.map((p) => p.name).join(', ')}.
           </Alert>
         )}
@@ -234,7 +277,11 @@ export function PackagesPage() {
       </div>
 
       {editingPackage && (
-        <PackageDialog pkg={editingPackage} onClose={() => setEditingPackage(null)} onSaved={packageSaved} />
+        <PackageDialog
+          pkg={editingPackage === 'new' ? null : editingPackage}
+          onClose={() => setEditingPackage(null)}
+          onSaved={packageSaved}
+        />
       )}
       {editingAddon && (
         <AddonDialog

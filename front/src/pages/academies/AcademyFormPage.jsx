@@ -18,6 +18,8 @@ import { api } from '../../api/client.js';
 import { PlanFields } from './components/PlanFields.jsx';
 import { emptyPlan, isReady, planToBody } from './plan.js';
 import { LoginCreated } from './components/LoginCreated.jsx';
+import { LogoPicker } from '../../components/LogoPicker.jsx';
+import { SendByField } from '../../components/SendByField.jsx';
 
 const EMPTY = {
   name: '',
@@ -28,6 +30,7 @@ const EMPTY = {
   whatsappSame: true,
   email: '',
   address: '',
+  logo: null,
 };
 
 function fromAcademy(a) {
@@ -40,6 +43,7 @@ function fromAcademy(a) {
     whatsappSame: !a.whatsapp || a.whatsapp === a.phone,
     email: a.email,
     address: a.address ?? '',
+    logo: a.logo ?? null,
   };
 }
 
@@ -61,6 +65,7 @@ export function AcademyFormPage() {
   const [packages, setPackages] = useState(null);
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
+  const [sendBy, setSendBy] = useState(['email']);
   const [errors, setErrors] = useState({});
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -94,11 +99,13 @@ export function AcademyFormPage() {
       whatsapp: form.whatsappSame ? form.phone : form.whatsapp,
       email: form.email,
       address: form.address,
+      logo: form.logo,
     };
     let found = {};
     if (isNew && paidNow && packages.some(isReady)) {
       const [planBody, planErrors] = planToBody(plan);
       body.plan = planBody;
+      body.sendBy = sendBy;
       found = planErrors;
     }
     setErrors(found);
@@ -197,6 +204,7 @@ export function AcademyFormPage() {
             maxLength={300}
             placeholder="Abacus classes for kids since 2015"
           />
+          <LogoPicker value={form.logo} onChange={(logo) => setForm({ ...form, logo })} error={errors.logo} />
         </Section>
 
         <Section title="Contact">
@@ -285,7 +293,10 @@ export function AcademyFormPage() {
                 first. You can still add the academy now and mark it as paid later.
               </Alert>
             ) : paidNow ? (
-              <PlanFields plan={plan} setPlan={setPlan} packages={packages} errors={errors} />
+              <>
+                <PlanFields plan={plan} setPlan={setPlan} packages={packages} errors={errors} />
+                <SendByField value={sendBy} onChange={setSendBy} />
+              </>
             ) : (
               <p className="text-sm text-secondary">
                 The academy is added without a plan or login. Mark it as paid from the Academies table when

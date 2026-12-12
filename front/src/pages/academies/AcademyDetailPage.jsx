@@ -1,175 +1,90 @@
-// AOS26: S-07 Academy detail (M04). Who the academy is, how much of its plan
-// it has used (bars for students and assessment credits), and every
-// assessment it has run. Payments and History tabs come with M06 and M07.
-import { useEffect, useState } from 'react';
+// AOS26: S-07 Academy detail (M04). The header says who the academy is, with
+// Reset password / Send login, Pause login and Edit. The tabs were agreed with
+// Aathi on 12 Dec: Limits and usage, Assessments, Payments, Students, Emails
+// and history. Renew plan, Change package, Add-on and Change limits open
+// dialogs (detail/dialogs.jsx); after each one the page reloads the academy.
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
-import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
-import { Table } from '../../components/ui/Table.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
-import { api } from '../../api/client.js';
-import { daysFromNow, formatDate } from '../../lib/dates.js';
-import { formatCount } from '../../lib/money.js';
-import { formatMark } from '../../lib/format.js';
+import { Toast } from '../../components/ui/Toast.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
+import { useApi } from '../../lib/useApi.js';
+import { formatDate } from '../../lib/dates.js';
 import { StatusBadge } from './components/StatusBadge.jsx';
-import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
+import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
+import { AssessmentsTab, LimitsTab, MessagesTab, PaymentsTab, StudentsTab } from './detail/tabs.jsx';
+import {
+  BuyAddonDialog,
+  ChangeLimitsDialog,
+  ChangePackageDialog,
+  PauseDialog,
+  RenewDialog,
+} from './detail/dialogs.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'limits', label: 'Limits and usage' },
   { id: 'assessments', label: 'Assessments' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'students', label: 'Students' },
+  { id: 'messages', label: 'Emails and history' },
 ];
 
-function Fact({ label, children }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-xs font-semibold tracking-overline text-secondary uppercase">{label}</dt>
-      <dd className="text-sm text-primary">{children}</dd>
-    </div>
-  );
-}
-
-function Overview({ academy }) {
-  if (academy.status === 'pending_payment') {
-    return (
-      <Alert tone="warning" title="Not paid yet.">
-        This academy has no plan or login yet. Mark it as paid from the Academies table.
-      </Alert>
-    );
+/** What each dialog says once it has saved. */
+function doneMessage(kind, academy, result) {
+  const waiting = result?.payment?.status === 'pending';
+  switch (kind) {
+    case 'renew':
+      return waiting ? 'Renewal added. It waits on the Payments tab until paid.' : 'Plan renewed.';
+    case 'change-package':
+      if (!result?.payment) return `${academy.name} moves package at the next renewal.`;
+      return waiting ? 'Change added. It happens once the payment is paid.' : 'Package changed.';
+    case 'addon':
+      return waiting ? 'Add-on added. It waits on the Payments tab until paid.' : 'Add-on added.';
+    case 'limits':
+      return 'Limits changed.';
+    case 'pause':
+      return academy.loginPausedAt ? 'Login unpaused.' : 'Login paused.';
+    default:
+      return null;
   }
-  return (
-    <div className="flex flex-col gap-6">
-      <section
-        aria-labelledby="usage-heading"
-        className="flex flex-col gap-4 rounded-lg border border-subtle bg-surface p-6"
-      >
-        <h2 id="usage-heading" className="text-lg font-semibold text-primary">
-          Plan usage
-        </h2>
-        <ProgressBar label="Students" used={academy.studentsUsed} limit={academy.studentLimit} />
-        <ProgressBar label="Credits" used={academy.creditsUsed} limit={academy.creditsTotal} />
-        <p className="text-sm text-secondary">
-          {formatCount(Math.max(academy.creditsTotal - academy.creditsUsed, 0))} assessment credits left. Each
-          student who takes an assessment uses 1. Unused credits end with the plan.
-        </p>
-      </section>
-      <dl className="grid gap-6 rounded-lg border border-subtle bg-surface p-6 sm:grid-cols-3">
-        <Fact label="Package">
-          {academy.packageName} · {academy.months === 1 ? '1 month' : `${academy.months} months`}
-        </Fact>
-        <Fact label="Plan ends">
-          {formatDate(academy.planEndsAt)} ({daysFromNow(academy.planEndsAt)})
-        </Fact>
-        <Fact label="Assessments run">{formatCount(academy.assessmentsRun)}</Fact>
-        <Fact label="Login">{academy.loginUsername}</Fact>
-        <Fact label="Added on">{formatDate(academy.createdAt)}</Fact>
-      </dl>
-    </div>
-  );
-}
-
-function AssessmentsTab({ academyId }) {
-  const [assessments, setAssessments] = useState(null);
-  const [problem, setProblem] = useState(null);
-
-  useEffect(() => {
-    let current = true;
-    api(`/api/owner/academies/${academyId}/assessments`)
-      .then((d) => current && setAssessments(d.assessments))
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [academyId]);
-
-  if (problem) return <Alert tone="danger" title={problem} />;
-  if (!assessments) {
-    return (
-      <p className="text-sm text-secondary" role="status">
-        Loading assessments…
-      </p>
-    );
-  }
-
-  const columns = [
-    {
-      key: 'name',
-      header: 'Assessment',
-      render: (a) => (
-        <Link
-          to={`/academies/${academyId}/assessments/${a.id}`}
-          className="flex flex-col font-semibold text-brand hover:underline"
-        >
-          {a.name}
-          <span className="text-xs font-normal text-secondary">{a.code}</span>
-        </Link>
-      ),
-    },
-    {
-      key: 'date',
-      header: 'Date',
-      render: (a) => <span className="tabular-nums">{formatDate(a.sentAt)}</span>,
-    },
-    {
-      key: 'took',
-      header: 'Students who took it',
-      align: 'right',
-      render: (a) => (
-        <span className="tabular-nums">
-          {a.studentsTook} of {a.studentsAssigned}
-        </span>
-      ),
-    },
-    {
-      key: 'average',
-      header: 'Average mark',
-      align: 'right',
-      render: (a) => <span className="tabular-nums">{formatMark(a.averageScore, a.outOf)}</span>,
-    },
-    { key: 'status', header: 'Status', render: (a) => <AssessmentStatusBadge status={a.status} /> },
-  ];
-
-  return (
-    <Table
-      caption="Assessments this academy has run"
-      columns={columns}
-      rows={assessments}
-      empty={{
-        icon: 'book',
-        title: 'No assessments yet',
-        message: 'Assessments show here once the academy sends them to its students.',
-      }}
-    />
-  );
 }
 
 export function AcademyDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') === 'assessments' ? 'assessments' : 'overview';
-  const [academy, setAcademy] = useState(null);
-  const [problem, setProblem] = useState(null);
+  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
+  const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
+  const [dialog, setDialog] = useState(null);
+  const [toast, setToast] = useState(null);
+  // Bumped after a change, so the tabs load their tables again.
+  const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    let current = true;
-    api(`/api/owner/academies/${id}`)
-      .then((d) => current && setAcademy(d.academy))
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [id]);
+  if (error) return <LoadFailed what="the academy" error={error} onRetry={reload} />;
+  if (!data) return <Loading what="the academy" />;
+  const academy = data.academy;
 
-  if (problem) return <Alert tone="danger" title={problem} />;
-  if (!academy) {
-    return (
-      <p className="text-sm text-secondary" role="status">
-        Loading academy…
-      </p>
-    );
+  function changed() {
+    reload();
+    setVersion((v) => v + 1);
   }
+  function onAction(kind) {
+    if (kind === 'reload') changed();
+    else setDialog(kind);
+  }
+  function done(kind) {
+    return (result) => {
+      setDialog(null);
+      setToast(doneMessage(kind, academy, result));
+      changed();
+    };
+  }
+  const close = () => setDialog(null);
+  const started = academy.status !== 'pending_payment';
 
   return (
     <div className="flex flex-col gap-6">
@@ -182,10 +97,17 @@ export function AcademyDetailPage() {
       </Link>
 
       <div className="flex flex-wrap items-start gap-4">
+        {academy.logo ? (
+          <img src={academy.logo} alt="" className="size-14 rounded-lg border border-subtle object-cover" />
+        ) : (
+          <span className="flex size-14 items-center justify-center rounded-lg bg-subtle text-secondary">
+            <Icon name="academy" size={24} />
+          </span>
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold text-primary">{academy.name}</h1>
-            <StatusBadge status={academy.status} />
+            <StatusBadge status={academy.status} paused={Boolean(academy.loginPausedAt)} />
           </div>
           {academy.description && <p className="text-sm text-secondary">{academy.description}</p>}
           <p className="text-sm text-secondary">
@@ -194,16 +116,41 @@ export function AcademyDetailPage() {
               academy.whatsapp !== academy.phone &&
               ` · WhatsApp ${academy.whatsapp}`} · {academy.email}
           </p>
-          {academy.address && <p className="text-sm text-secondary">{academy.address}</p>}
+          {academy.loginUsername && <p className="text-sm text-secondary">Login: {academy.loginUsername}</p>}
         </div>
-        <Button variant="secondary" icon="edit" onClick={() => navigate(`/academies/${academy.id}/edit`)}>
-          Edit academy
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {started && (
+            <>
+              <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
+                Send login
+              </Button>
+              <Button variant="secondary" onClick={() => setDialog('pause')}>
+                {academy.loginPausedAt ? 'Unpause login' : 'Pause login'}
+              </Button>
+            </>
+          )}
+          <Button variant="secondary" icon="edit" onClick={() => navigate(`/academies/${academy.id}/edit`)}>
+            Edit
+          </Button>
+        </div>
       </div>
 
+      {academy.loginPausedAt && (
+        <Alert tone="warning" title={`Login paused on ${formatDate(academy.loginPausedAt)}`}>
+          {academy.loginPausedReason}
+        </Alert>
+      )}
       {academy.status === 'expired' && (
         <Alert tone="danger" title={`Expired on ${formatDate(academy.planEndsAt)} · read-only`}>
           The academy can see its data but can’t add students or send assessments until it renews.
+        </Alert>
+      )}
+      {academy.paymentsPending > 0 && (
+        <Alert
+          tone="info"
+          title={`${academy.paymentsPending} payment${academy.paymentsPending === 1 ? '' : 's'} waiting`}
+        >
+          See the Payments tab to mark it paid or send a Razorpay link.
         </Alert>
       )}
 
@@ -211,9 +158,32 @@ export function AcademyDetailPage() {
         label="Academy details"
         tabs={TABS}
         value={tab}
-        onChange={(next) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true })}
+        onChange={(next) => setParams(next === 'limits' ? {} : { tab: next }, { replace: true })}
       />
-      {tab === 'overview' ? <Overview academy={academy} /> : <AssessmentsTab academyId={academy.id} />}
+      {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} version={version} />}
+      {tab === 'assessments' && <AssessmentsTab academyId={academy.id} key={version} />}
+      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={changed} key={version} />}
+      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
+      {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
+
+      {dialog === 'renew' && <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />}
+      {dialog === 'change-package' && (
+        <ChangePackageDialog academy={academy} onClose={close} onDone={done('change-package')} />
+      )}
+      {dialog === 'addon' && <BuyAddonDialog academy={academy} onClose={close} onDone={done('addon')} />}
+      {dialog === 'limits' && (
+        <ChangeLimitsDialog academy={academy} onClose={close} onDone={done('limits')} />
+      )}
+      {dialog === 'pause' && <PauseDialog academy={academy} onClose={close} onDone={done('pause')} />}
+      {dialog === 'first-payment' && <MarkPaidDialog academy={academy} onClose={close} onPaid={changed} />}
+      {dialog === 'login' && (
+        <SendLoginDialog
+          name={academy.name}
+          path={`/api/owner/academies/${academy.id}/new-login`}
+          onClose={close}
+        />
+      )}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
 }

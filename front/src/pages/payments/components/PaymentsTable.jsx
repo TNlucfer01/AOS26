@@ -1,0 +1,73 @@
+// AOS26: the payments table (Figma S-09), used on the Payments page and on
+// an academy's Payments tab. A waiting payment has "Mark as paid" and
+// "Razorpay link" next to it.
+import { Link } from 'react-router';
+import { Table } from '../../../components/ui/Table.jsx';
+import { Button } from '../../../components/ui/Button.jsx';
+import { formatDate } from '../../../lib/dates.js';
+import { formatPaise } from '../../../lib/money.js';
+import { PaymentStatusBadge } from './PaymentBadges.jsx';
+import { methodText } from '../../../lib/paid.js';
+
+export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink, empty }) {
+  const columns = [
+    {
+      key: 'date',
+      header: 'Date',
+      render: (p) => <span className="tabular-nums">{formatDate(p.paidAt ?? p.createdAt)}</span>,
+    },
+    ...(showAcademy
+      ? [
+          {
+            key: 'academy',
+            header: 'Academy',
+            render: (p) => (
+              <Link
+                to={`/academies/${p.academyId}?tab=payments`}
+                className="font-semibold text-brand hover:underline"
+              >
+                {p.academyName}
+              </Link>
+            ),
+          },
+        ]
+      : []),
+    { key: 'purpose', header: 'Purpose', render: (p) => p.description },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      render: (p) => <span className="tabular-nums">{formatPaise(p.amountPaise)}</span>,
+    },
+    { key: 'method', header: 'Method', render: (p) => (p.status === 'pending' ? '—' : methodText(p)) },
+    { key: 'status', header: 'Status', render: (p) => <PaymentStatusBadge status={p.status} /> },
+    {
+      key: 'reference',
+      header: 'Reference',
+      render: (p) => (
+        <span className="text-secondary">{p.razorpayPaymentId ?? p.reference ?? p.note ?? '—'}</span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'right',
+      render: (p) =>
+        p.status === 'pending' ? (
+          <div className="flex justify-end gap-1">
+            <Button
+              variant="secondary"
+              onClick={() => onMarkPaid(p)}
+              aria-label={`Mark ${p.description} as paid`}
+            >
+              Mark as paid
+            </Button>
+            <Button variant="tertiary" icon="link" onClick={() => onLink(p)} aria-label="Razorpay link">
+              Razorpay link
+            </Button>
+          </div>
+        ) : null,
+    },
+  ];
+  return <Table caption="Payments" columns={columns} rows={payments} empty={empty} />;
+}

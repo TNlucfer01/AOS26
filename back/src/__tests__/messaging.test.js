@@ -1,0 +1,175 @@
+// AOS26: tests for real email and WhatsApp sending.
+// fetch is replaced with a fake, so nothing ever leaves this computer and no
+// real person gets a message. The keys here are made-up test words.
+
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { config } from '../config/env.js';
+import { notificationStore } from '../models/notification.model.js';
+import { sendMessage } from '../services/messaging.service.js';
+import { sendLogin } from '../services/login.service.js';
+import { parseFrom } from '../services/mail.service.js';
+import { whatsappNumber } from '../services/whatsapp.service.js';
+
+const saved = {
+  mailProvider: config.mailProvider,
+  mail: { ...config.mail },
+  whatsapp: { ...config.whatsapp },
+};
+const realFetch = globalThis.fetch;
+let calls; // every fetch the code made
+let logs; // every message-log row
+let reply; // what the fake fetch answers
+
+beforeEach(() => {
+  calls = [];
+  logs = [];
+  reply = { ok: true, status: 200, json: async () => ({ id: 'fake' }) };
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options, body: JSON.parse(options.body), headers: options.headers });
+    return reply;
+  };
+  Object.assign(notificationStore, {
+    start: async (entry) => {
+      logs.push({ ...entry });
+      return logs.length;
+    },
+    finish: async (id, result) => Object.assign(logs[id - 1], result),
+  });
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  config.mailProvider = saved.mailProvider;
+  Object.assign(config.mail, saved.mail);
+  Object.assign(config.whatsapp, saved.whatsapp);
+});
+
+const login = { username: 'sunrise-academy', password: 'Secret123abc' };
+const who = {
+  greeting: 'Priya',
+  label: 'Sunrise Academy',
+  email: 'owner@example.com',
+  whatsapp: '98765 43210',
+  academyId: 7,
+};
+
+test('with no providers set, nothing is sent and the log says "not sent"', async () => {
+  config.mailProvider = 'log';
+  config.whatsapp.provider = 'none';
+  const results = await sendLogin(who, login, ['email', 'whatsapp']);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['failed', 'failed'],
+  );
+  assert.match(results[0].error, /no email provider/);
+  assert.match(results[1].error, /WhatsApp isn't set up/);
+});
+
+test('Resend: the login email goes to the right address with the key from settings', async () => {
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  const [result] = await sendLogin(who, login, ['email']);
+  assert.equal(result.status, 'sent');
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-key');
+  assert.deepEqual(calls[0].body.to, ['owner@example.com']);
+  assert.equal(calls[0].body.from, 'Markitech <login@example.com>');
+  assert.match(calls[0].body.text, /Username: sunrise-academy/);
+  assert.equal(logs[0].status, 'sent');
+  // The password is never written to the message log.
+  assert.ok(!JSON.stringify(logs).includes(login.password));
+});
+
+test('Brevo: sender is split into name and address', async () => {
+  config.mailProvider = 'brevo';
+  Object.assign(config.mail, { brevoApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  const [result] = await sendLogin(who, login, ['email']);
+  assert.equal(result.status, 'sent');
+  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(calls[0].headers['api-key'], 'test-key');
+  assert.deepEqual(calls[0].body.sender, { name: 'Markitech', email: 'login@example.com' });
+  assert.deepEqual(calls[0].body.to, [{ email: 'owner@example.com' }]);
+});
+
+test('a missing key is logged as failed with a clear reason, not sent', async () => {
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: '', from: 'login@example.com' });
+  const result = await sendMessage({
+    channel: 'email',
+    to: 'a@example.com',
+    subject: 'Hi',
+    text: 'Hi',
+    trigger: 't',
+  });
+  assert.equal(calls.length, 0);
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /RESEND_API_KEY is empty/);
+});
+
+test('a provider refusal is logged as failed with its reason', async () => {
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'login@example.com' });
+  reply = { ok: false, status: 403, json: async () => ({ message: 'Domain not verified' }) };
+  const result = await sendMessage({
+    channel: 'email',
+    to: 'a@example.com',
+    subject: 'Hi',
+    text: 'Hi',
+    trigger: 't',
+  });
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /HTTP 403\): Domain not verified/);
+  assert.equal(logs[0].status, 'failed');
+});
+
+test('WhatsApp (Meta): login goes as the approved template with username and password', async () => {
+  Object.assign(config.whatsapp, {
+    provider: 'meta',
+    token: 'test-token',
+    phoneNumberId: '12345',
+    apiVersion: 'v21.0',
+    loginTemplate: 'login_details',
+  });
+  const [result] = await sendLogin(who, login, ['whatsapp']);
+  assert.equal(result.status, 'sent');
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/12345/messages');
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-token');
+  const body = calls[0].body;
+  assert.equal(body.to, '919876543210');
+  assert.equal(body.type, 'template');
+  assert.equal(body.template.name, 'login_details');
+  assert.deepEqual(
+    body.template.components[0].parameters.map((p) => p.text),
+    ['Sunrise Academy', 'sunrise-academy', 'Secret123abc'],
+  );
+  assert.ok(!JSON.stringify(logs).includes(login.password));
+});
+
+test('WhatsApp (Meta) with no template falls back to plain text', async () => {
+  Object.assign(config.whatsapp, { provider: 'meta', token: 't', phoneNumberId: '1', loginTemplate: '' });
+  await sendLogin(who, login, ['whatsapp']);
+  assert.equal(calls[0].body.type, 'text');
+  assert.match(calls[0].body.text.body, /Username: sunrise-academy/);
+});
+
+test('WhatsApp (Meta) with no token is not sent', async () => {
+  Object.assign(config.whatsapp, { provider: 'meta', token: '', phoneNumberId: '' });
+  const [result] = await sendLogin(who, login, ['whatsapp']);
+  assert.equal(calls.length, 0);
+  assert.equal(result.status, 'failed');
+  assert.match(result.error, /WHATSAPP_TOKEN/);
+});
+
+test('phone numbers are put in WhatsApp format', () => {
+  assert.equal(whatsappNumber('98765 43210', '91'), '919876543210');
+  assert.equal(whatsappNumber('+91 98765-43210', '91'), '919876543210');
+  assert.equal(whatsappNumber('098765 43210', '91'), '919876543210');
+});
+
+test('sender text is split for Brevo', () => {
+  assert.deepEqual(parseFrom('Markitech <a@b.in>'), { name: 'Markitech', email: 'a@b.in' });
+  assert.deepEqual(parseFrom('a@b.in'), { email: 'a@b.in' });
+});

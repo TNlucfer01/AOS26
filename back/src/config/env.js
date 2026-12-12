@@ -32,10 +32,57 @@ export const config = {
   // password reset link: <appUrl>/reset-password?token=...
   appUrl: required('APP_URL', 'http://localhost:5173').replace(/\/+$/, ''),
 
-  // How emails are sent. Only "log" exists for now: the email is printed in
-  // the server log instead of being sent. The real provider is still being
-  // decided with the manager, so it plugs in later (see services/mail.service.js).
+  // How emails are sent (see services/mail.service.js):
+  //   log = print in the server log, send nothing (default for local work)
+  //   resend / brevo = really send, using that service's API key below.
   mailProvider: process.env.MAIL_PROVIDER || 'log',
+  mail: {
+    // Who the email comes from, e.g. "Markitech <login@markitech.in>".
+    // The domain must be verified with the email service.
+    from: process.env.MAIL_FROM || '',
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    brevoApiKey: process.env.BREVO_API_KEY || '',
+  },
+
+  // How WhatsApp messages are sent (see services/whatsapp.service.js):
+  //   none = send nothing, log as "not sent" (default)
+  //   meta = Meta's WhatsApp Cloud API.
+  whatsapp: {
+    provider: process.env.WHATSAPP_PROVIDER || 'none',
+    token: process.env.WHATSAPP_TOKEN || '',
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
+    // Approved template names in WhatsApp Manager. Empty = plain text.
+    loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || '',
+    reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || '',
+    usageTemplate: process.env.WHATSAPP_TEMPLATE_USAGE || '',
+    templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
+    // Added in front of 10-digit numbers saved without a country code.
+    countryCode: process.env.WHATSAPP_COUNTRY_CODE || '91',
+  },
+
+  // Razorpay (online payments for renewals and add-ons). The keys come only
+  // from environment variables, never from code. While they are empty the
+  // website still works: payments are marked paid by hand, and the
+  // "Razorpay link" button explains that Razorpay isn't set up yet.
+  // Use test keys (rzp_test_...) until Markitech is ready to take real money.
+  razorpay: {
+    keyId: process.env.RAZORPAY_KEY_ID || '',
+    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    // Set in Razorpay Dashboard > Webhooks for the address
+    // <API address>/api/public/razorpay/webhook (event: payment_link.paid).
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  },
+
+  // Automatic reminders (services/reminder.service.js).
+  reminders: {
+    // The API checks every hour while it is awake. REMINDERS_AUTO=off stops
+    // that (the Settings page's "Check now" button still works).
+    autoCheck: (process.env.REMINDERS_AUTO ?? 'on') !== 'off',
+    // Lets an outside timer run the check: POST /api/public/reminders/run
+    // with the header x-cron-secret. Empty = that address is switched off.
+    cronSecret: process.env.CRON_SECRET || '',
+  },
 
   // The website address allowed to call this API from a browser (CORS).
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
