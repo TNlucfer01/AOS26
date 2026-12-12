@@ -3,7 +3,7 @@ AOS26
 # Developer set-up: run it on your PC, then put it online
 
 This guide covers module M00 (Foundation): the Express API in `back/`, the
-React website in `web/`, the database tables, and hosting on Render with the
+React website in `front/`, the database tables, and hosting on Render with the
 database on Supabase.
 
 ## 1. How the pieces fit
@@ -82,6 +82,21 @@ Figma component.
 
 Other commands: `npm test` (API tests), `npm run lint` (finds code mistakes),
 `npm run format` (tidies spacing), `npm run build` (builds the website).
+GitHub runs lint, tests and build on every push (`.github/workflows/AOS26-checks.yml`).
+
+### Real-database tests
+
+`npm test` skips the `back/src/__tests__/db-*.test.js` files, because they need
+a real Postgres. Run them against a **throwaway local database, never Supabase**
+(they add test rows). In Git Bash, from `back/`:
+
+```bash
+AOS26_DB_TEST=1 DATABASE_SSL=false \
+DATABASE_URL="postgresql://postgres:<password>@localhost:5433/aos26dev" \
+node --test src/__tests__/db-*.test.js
+```
+
+Run `npm run db:migrate` against that database first so all tables exist.
 
 **Never commit `.env` files.** They hold passwords; `.gitignore` already skips them.
 

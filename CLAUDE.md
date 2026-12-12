@@ -38,14 +38,20 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `design/modules/` | One file per feature (M00 to M10), **generated** from the step files |
 | `design/tools/build-modules.js` + `modules-config.js` | Generator. Run `node design/tools/build-modules.js design` after editing step files |
 | `design/wireframe.pdf` | Wireframe PDF (6.2 MB, not yet committed at time of writing) |
+| `back/src/{routes,controllers,models,services}` | Express API; tests in `back/src/__tests__/` |
+| `front/src/pages/<feature>/` | React website, one folder per feature |
+| `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
 
-## Where the work stands (2026-12-11)
-- Designing the **Markitech admin website, release 1** first (D-15). Then the Academy app, then the Student app (each will become new modules).
-- All 10 design steps are drafted, **including competitions** (moved into release 1 by D-51; rules agreed in D-56 to D-58).
+**Building a feature:** its spec is `design/modules/AOS26-Mxx-*.md`. Match screen text to the spec's states table word for word.
+
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm test`, `npm run build`.
+
+## Where the work stands (2026-12-13)
+- **Markitech admin website, release 1** (D-15): all 10 design steps done, **including competitions** (D-51, D-56 to D-58). The API (`back/`) and website (`front/`) are built, including M10 competitions.
+- Then the Academy app, then the Student app (each will become new modules).
 - Step 8 (visual guide) is a draft with a placeholder brand colour.
-- **Next step:** the step-10 design review with Aathi's supervisor (D-48), then design the Academy app.
 
 ### Waiting on the supervisor
 - Logo, brand colours, fonts
@@ -60,7 +66,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 
 ## Key decisions to remember (full list in the overview)
 - The website has **one user: the Markitech owner** (D-18).
-- Academies **self-register and pay online via Razorpay**; no manual payments (D-20, D-31). Duplicate phone/email sign-ups are blocked (D-33).
+- Academies **self-register and pay online via Razorpay** (D-20); the owner can also record manual payments ([ADR AOS26-0001](docs/adr/AOS26-0001-allow-manual-payments.md), replaces D-31). Duplicate phone/email sign-ups are blocked (D-33).
 - **No grace period:** an expired plan goes read-only at once (D-26).
 - Only academies register students; parents use the child's login (D-12, D-17).
 - **No promotion rules:** the academy decides from results (D-6).

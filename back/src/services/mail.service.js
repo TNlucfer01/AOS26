@@ -98,7 +98,7 @@ const providers = {
       await transport.sendMail({ from: need(config.mail.from, 'MAIL_FROM'), to, subject, text });
     } catch (err) {
       // e.g. "Invalid login" when the App Password is wrong.
-      throw new Error(`SMTP refused the email: ${err.message}`);
+      throw new Error(`SMTP refused the email: ${err.message}`, { cause: err });
     }
   },
 };

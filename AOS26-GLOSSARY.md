@@ -19,7 +19,7 @@ An academy joining Markitech and paying for a plan.
 _Avoid_: Academy registration, onboarding
 
 **Student**:
-A child entered by an academy; only academies can create students.
+A child enrolled under an **Academy**; entered by the **Academy** or by the **Owner** on the academy's behalf.
 _Avoid_: Learner, candidate, user
 
 **Student login**:
@@ -43,7 +43,7 @@ A timed exam that Markitech runs for students from any academy; it always covers
 _Avoid_: Contest, event, olympiad
 
 **Registration**:
-One student entered in one competition, in one slot, by their academy; it holds a seat, and it is unpaid or paid.
+One **Student** entered in one **Competition**, in one **Slot**, by their **Academy** (or by the **Owner** on the academy's behalf); it holds a **Seat**, and it is unpaid or paid.
 _Avoid_: Entry, enrolment, sign-up
 
 **Seat**:
@@ -65,3 +65,51 @@ _Avoid_: No-show, missed
 **Withdrawal**:
 An academy taking back an unpaid registration, which frees its seat.
 _Avoid_: Cancellation, unregister
+
+## Plans and Billing
+
+**Package**:
+A subscription plan sold to an **Academy** with a monthly price, a student limit, and monthly **Assessment Credits**; can be retired from new sign-ups without affecting existing academies.
+_Avoid_: Plan, tier
+
+**Add-on**:
+An optional top-up an active **Academy** can buy mid-plan to add extra student seats or extra **Assessment Credits**; can be hidden when no longer offered.
+_Avoid_: Extra, booster
+
+**Subscription**:
+One active or ended billing period of a **Package** for an **Academy**, recording the price locked at purchase.
+_Avoid_: Membership, contract
+
+**Assessment Credits**:
+The quota of **Attempts** an **Academy** can use across its **Assessments**; granted by its **Package** and **Add-ons**, with one credit spent per student sitting and unused credits cleared on renewal.
+_Avoid_: Quota, tokens
+
+**Limit Override**:
+A manual adjustment by the **Owner** to an **Academy**'s student limit, **Assessment Credits**, or plan end date, recorded with a reason and undoable for the latest change per field.
+_Avoid_: Manual override, exception
+
+**Payment**:
+A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner** or via a Razorpay payment link.
+_Avoid_: Transaction, invoice
+
+## Questions, Assessments and Progress
+
+**Question**:
+An arithmetic sum (`add_sub`, `multiply`, or `divide`) in the question bank tagged to one **Level**, verified by the server on save and copied into **Assessments** or **Papers** when used.
+_Avoid_: Sum, problem, item
+
+**Assessment**:
+A timed test created and sent by an **Academy** to its **Students**, spending one **Assessment Credit** for each **Student** who takes it.
+_Avoid_: Quiz, practice test
+
+**Attempt**:
+One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
+_Avoid_: Submission, try
+
+**Promotion**:
+A recorded change in a **Student**'s **Level**, capturing who changed it and why.
+_Avoid_: Level-up, upgrade
+
+**Reminder**:
+An automatic or manual Email or WhatsApp message sent for plan expiry, usage limits (`80%` or `100%`), login details, or **Competition** exam details.
+_Avoid_: Alert, notification

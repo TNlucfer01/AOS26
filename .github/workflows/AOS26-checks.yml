@@ -1,0 +1,30 @@
+# AOS26: runs lint, API tests and the website build on every push and pull request.
+# CI = "continuous integration": GitHub runs these for you, so a broken change
+# shows a red ✗ on the PR before anyone merges it.
+# The real-database tests (db-*.test.js) skip here: they need AOS26_DB_TEST=1.
+name: AOS26 checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            back/package-lock.json
+            front/package-lock.json
+      # `npm ci` installs exactly what the lock files say (faster and repeatable).
+      - run: npm ci
+      - run: npm ci --prefix back
+      - run: npm ci --prefix front
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
