@@ -13,7 +13,11 @@ services:
     region: singapore # closest Render region to India
     rootDir: back
     buildCommand: npm ci
-    startCommand: npm start
+    # Bring the database up to date first, then start the API. Why here and
+    # not preDeployCommand: pre-deploy needs a paid plan. It is safe on every
+    # start: migrations already applied are skipped, each file runs in a
+    # transaction, and if one fails `&&` stops the API from starting.
+    startCommand: npm run db:migrate && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION

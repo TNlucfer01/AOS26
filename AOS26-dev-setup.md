@@ -117,9 +117,17 @@ Steps:
 Good to know about the free plan: the API goes to sleep after about 15 minutes
 with no visits, and the first visit after that takes up to a minute to wake it.
 
-Migrations are **not** run on deploy. Run `npm run db:migrate` from your PC
-against the Supabase string whenever a new migration file is added. Why: a
-mistake in a migration should never take the live site down by surprise.
+Migrations **run on every deploy and restart** (since 12 Dec 2026): the API's
+start command is `npm run db:migrate && npm start`. Why it's safe:
+- Migrations already applied are skipped, so a normal restart does nothing.
+- Each file runs in a transaction: a failed one is undone completely.
+- If one fails, `&&` stops the API from starting, so the new deploy fails its
+  health check and Render keeps the **old version** serving. Check the deploy
+  Logs, fix the SQL in a new commit, and push again.
+
+(Why not Render's `preDeployCommand`: it needs a paid plan.) You can still run
+`npm run db:migrate` from your PC against the Supabase string to test a
+migration before pushing.
 
 ## 5. Login and password reset (M01)
 
