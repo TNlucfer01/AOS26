@@ -117,15 +117,16 @@ export function PaymentsPage() {
             works now.
           </Alert>
         )}
-        <RevenueChart academyId={academyId} refreshKey={refreshKey} />
-        {data && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* The chart and the 30-day total sit side by side, each half the row. */}
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <RevenueChart academyId={academyId} refreshKey={refreshKey} />
+          {data && (
             <StatCard
               label="Received in the last 30 days"
               value={formatPaise(data.receivedLast30DaysPaise)}
             />
-          </div>
-        )}
+          )}
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <SearchField
             label="Search payments"

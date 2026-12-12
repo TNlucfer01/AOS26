@@ -1,13 +1,13 @@
-// AOS26: Add student / Edit student. A new student gets a login at once; it is
-// shown once here and sent by email and/or WhatsApp if ticked. When the level
-// changes, the owner can add a note; it goes into the level history.
+// AOS26: Add student / Edit student. Every field is required (owner's rule,
+// 12 Dec). A new student gets a login at once; it is shown once here but NOT
+// sent: the owner sends it later with "Send login". (The level history
+// section was removed, owner's ask 12 Dec.)
 import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { SendByField } from '../../../components/SendByField.jsx';
 import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
@@ -22,6 +22,21 @@ const EMPTY = {
   email: '',
   level: '',
 };
+
+// Letters, spaces and . ' - only (so "R. K. Priya" is fine, "Priya123" is not).
+const NAME = /^[\p{L}][\p{L} .'-]*$/u;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function checkName(found, key, value, words) {
+  if (!value.trim()) found[key] = `Enter the ${words}.`;
+  else if (!NAME.test(value.trim())) found[key] = "Use letters only (spaces and . ' - are fine).";
+}
+
+// An Indian mobile: exactly 10 digits, starting 6, 7, 8 or 9.
+function checkPhone(found, key, value) {
+  if (!value) found[key] = 'Enter a 10-digit mobile number.';
+  else if (!/^[6-9]\d{9}$/.test(value)) found[key] = 'Enter a 10-digit mobile number starting 6, 7, 8 or 9.';
+}
 
 function fromStudent(s) {
   return {
@@ -45,21 +60,25 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
   const [form, setForm] = useState(() =>
     student ? fromStudent(student) : { ...EMPTY, academyId: academyId ? String(academyId) : '' },
   );
-  const [levelNote, setLevelNote] = useState('');
-  const [sendBy, setSendBy] = useState(['email']);
   const [errors, setErrors] = useState({});
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
   const [login, setLogin] = useState(null);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  const levelChanged = student && form.level !== String(student.level);
+  // Phone boxes keep digits only, and never more than 10.
+  const setPhone = (key) => (e) => setForm({ ...form, [key]: e.target.value.replace(/\D/g, '').slice(0, 10) });
 
   async function save(e) {
     e.preventDefault();
     const found = {};
     if (!student && !form.academyId) found.academyId = 'Choose an academy.';
-    if (!form.name.trim()) found.name = "Enter the student's name.";
-    if (!form.parentPhone.trim()) found.parentPhone = "Enter the parent's phone number.";
+    checkName(found, 'name', form.name, "student's name");
+    checkName(found, 'fatherName', form.fatherName, "father's name");
+    checkName(found, 'motherName', form.motherName, "mother's name");
+    checkPhone(found, 'parentPhone', form.parentPhone);
+    checkPhone(found, 'whatsapp', form.whatsapp);
+    if (!form.email.trim()) found.email = 'Enter an email.';
+    else if (!EMAIL.test(form.email.trim())) found.email = 'Enter an email like name@example.com.';
     if (form.level === '') found.level = 'Choose a level.';
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -79,13 +98,13 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
       if (student) {
         const d = await api(`/api/owner/students/${student.id}`, {
           method: 'PUT',
-          body: { ...body, levelNote: levelChanged ? levelNote : undefined },
+          body,
         });
         onSaved(d.student);
       } else {
         const d = await api('/api/owner/students', {
           method: 'POST',
-          body: { ...body, academyId: Number(form.academyId), sendBy },
+          body: { ...body, academyId: Number(form.academyId) },
         });
         onSaved(d.student, { keepOpen: true });
         setLogin({ ...d.login, name: d.student.name });
@@ -157,14 +176,14 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
             options={[{ value: '', label: 'Choose…' }, ...LEVEL_OPTIONS]}
           />
           <TextField
-            label="Father's name (optional)"
+            label="Father's name"
             value={form.fatherName}
             onChange={set('fatherName')}
             error={errors.fatherName}
             maxLength={80}
           />
           <TextField
-            label="Mother's name (optional)"
+            label="Mother's name"
             value={form.motherName}
             onChange={set('motherName')}
             error={errors.motherName}
@@ -174,19 +193,22 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
             label="Parent contact"
             inputMode="tel"
             value={form.parentPhone}
-            onChange={set('parentPhone')}
+            onChange={setPhone('parentPhone')}
+            maxLength={10}
             error={errors.parentPhone}
             hint="10-digit mobile"
           />
           <TextField
-            label="WhatsApp (optional)"
+            label="WhatsApp"
             inputMode="tel"
             value={form.whatsapp}
-            onChange={set('whatsapp')}
+            onChange={setPhone('whatsapp')}
+            maxLength={10}
+            hint="10-digit mobile"
             error={errors.whatsapp}
           />
           <TextField
-            label="Email (optional)"
+            label="Email"
             type="email"
             className="sm:col-span-2"
             value={form.email}
@@ -194,16 +216,11 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
             error={errors.email}
           />
         </div>
-        {levelChanged && (
-          <TextField
-            label="Why the level changed (optional)"
-            value={levelNote}
-            onChange={(e) => setLevelNote(e.target.value)}
-            maxLength={300}
-            hint="Kept in the student's level history."
-          />
+        {!student && (
+          <p className="text-xs text-secondary">
+            The login is made now but not sent. Send it later with Send login.
+          </p>
         )}
-        {!student && <SendByField value={sendBy} onChange={setSendBy} />}
       </form>
     </Dialog>
   );

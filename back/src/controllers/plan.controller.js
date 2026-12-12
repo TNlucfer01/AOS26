@@ -48,7 +48,17 @@ function paidInput(b = {}) {
     paidBy: b.paidBy,
     reference: optionalText(b.reference, 'reference', { max: 100 }),
     note: optionalText(b.note, 'note', { max: 300 }),
+    proofImage: proofImageInput(b.proofImage),
   };
+}
+
+// The proof picture is optional. It must be a JPEG/PNG data URL under ~2 MB.
+function proofImageInput(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (typeof v !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(v) || v.length > 2_000_000) {
+    throw new AppError(400, 'INVALID_IMAGE', 'The proof picture must be a JPG or PNG under 1.5 MB.', 'proofImage');
+  }
+  return v;
 }
 
 async function academyOr404(id) {
@@ -354,6 +364,7 @@ export async function getPayment(req, res) {
       ...paymentOut(p),
       receiptNo: receiptNumber(p),
       recordedBy: p.recorded_by_name ?? null,
+      proofImage: p.proof_image ?? null, // only here, not in lists: it can be big
       updatedAt: p.updated_at,
     },
     academy: {

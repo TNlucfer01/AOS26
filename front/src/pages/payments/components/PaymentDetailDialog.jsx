@@ -82,6 +82,13 @@ export function PaymentDetailDialog({ paymentId, onClose }) {
           )}
           {data.creditsAdded > 0 && <Row label="Credits added">{formatCount(data.creditsAdded)}</Row>}
           {paid && <Row label="Receipt no.">{p.receiptNo}</Row>}
+          {p.proofImage && (
+            <Row label="Proof">
+              <a href={p.proofImage} target="_blank" rel="noreferrer">
+                <img src={p.proofImage} alt="Payment proof" className="max-h-48 rounded-md border border-subtle" />
+              </a>
+            </Row>
+          )}
         </dl>
       )}
     </Dialog>

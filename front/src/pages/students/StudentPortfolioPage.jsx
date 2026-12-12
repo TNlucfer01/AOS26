@@ -62,19 +62,6 @@ const testColumns = [
   },
 ];
 
-const levelColumns = [
-  { key: 'date', header: 'Date', render: (h) => formatDate(h.createdAt) },
-  {
-    key: 'change',
-    header: 'Change',
-    render: (h) =>
-      h.fromLevel === null
-        ? `Started at ${levelName(h.toLevel)}`
-        : `${levelName(h.fromLevel)} → ${levelName(h.toLevel)}`,
-  },
-  { key: 'note', header: 'Note', render: (h) => h.note || '—' },
-];
-
 // "Father's name: …" style line; nothing shows when the value is empty.
 function Fact({ label, value }) {
   if (!value) return null;
@@ -158,15 +145,6 @@ export function StudentPortfolioPage() {
           // Newest first in the table; the graph reads oldest to newest.
           rows={[...data.results].reverse()}
           empty={{ icon: 'book', title: 'No tests yet' }}
-        />
-      </Card>
-
-      <Card title="Level history">
-        <Table
-          caption="Level history"
-          columns={levelColumns}
-          rows={data.levelHistory}
-          empty={{ icon: 'clock', title: 'No level changes yet' }}
         />
       </Card>
 

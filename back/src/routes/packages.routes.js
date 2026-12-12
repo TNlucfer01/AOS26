@@ -11,5 +11,7 @@ packagesRouter.post('/packages', packageController.createPackage);
 packagesRouter.put('/packages/:id', packageController.updatePackage);
 packagesRouter.post('/packages/:id/retire', packageController.retirePackage);
 packagesRouter.post('/packages/:id/unretire', packageController.unretirePackage);
+packagesRouter.delete('/packages/:id', packageController.deletePackage);
 packagesRouter.post('/addons', packageController.createAddon);
 packagesRouter.put('/addons/:id', packageController.updateAddon);
+packagesRouter.delete('/addons/:id', packageController.deleteAddon);

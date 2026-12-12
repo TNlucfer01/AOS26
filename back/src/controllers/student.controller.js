@@ -48,14 +48,25 @@ function levelInput(value) {
   return value;
 }
 
+// A person's name: letters, spaces, dots, apostrophes and hyphens only
+// (so "R. K. Priya" and "D'Souza" are fine, "Priya123" is not).
+function personName(value, field, label) {
+  const text = requiredText(value, field, { label, max: 80 });
+  if (!/^[\p{L}][\p{L} .'-]*$/u.test(text)) {
+    throw new AppError(400, 'INVALID_NAME', `${label} can only have letters, spaces and . ' -`, field);
+  }
+  return text;
+}
+
+// Every field is required (owner's rule, 12 Dec): nothing is optional.
 function studentInput(b = {}) {
   return {
-    name: requiredText(b.name, 'name', { label: "Student's name", max: 80 }),
-    fatherName: optionalText(b.fatherName, 'fatherName', { max: 80 }),
-    motherName: optionalText(b.motherName, 'motherName', { max: 80 }),
+    name: personName(b.name, 'name', "Student's name"),
+    fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
+    motherName: personName(b.motherName, 'motherName', "Mother's name"),
     parentPhone: indianMobile(b.parentPhone, 'parentPhone'),
-    whatsapp: indianMobile(b.whatsapp, 'whatsapp', { required: false }),
-    email: b.email ? email(b.email, 'email') : null,
+    whatsapp: indianMobile(b.whatsapp, 'whatsapp'),
+    email: email(b.email, 'email'),
     level: levelInput(b.level),
   };
 }
@@ -176,10 +187,11 @@ export async function createStudent(req, res) {
   const b = req.body ?? {};
   if (!Number.isInteger(b.academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
   const input = studentInput(b);
-  const channels = channelsInput(b.sendBy);
   const student = await studentStore.create({ ...input, academyId: b.academyId });
-  // Every new student gets a login straight away, shown once to the owner.
-  const login = await giveLogin(student, channels);
+  // Every new student gets a login straight away, shown once to the owner,
+  // but it is NOT sent yet (owner's rule, 12 Dec). The owner sends it later
+  // with the "Send login" button on the student's row or page.
+  const login = await giveLogin(student, []);
   res.status(201).json({ student: studentOut(await studentStore.findById(Number(student.id))), login });
 }
 

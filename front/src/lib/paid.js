@@ -16,7 +16,7 @@ export const PAID_BY_WORDS = Object.fromEntries(
 );
 
 export function emptyPaid() {
-  return { paidOn: todayInIndia(), paidBy: '', reference: '' };
+  return { paidOn: todayInIndia(), paidBy: '', reference: '', proofImage: '' };
 }
 
 /** Checks the boxes; returns [body, errors]. */
@@ -25,11 +25,37 @@ export function paidToBody(paid) {
   if (!paid.paidOn) errors.paidOn = 'Enter the date it was paid.';
   else if (paid.paidOn > todayInIndia()) errors.paidOn = "The date paid can't be in the future.";
   if (!paid.paidBy) errors.paidBy = 'Choose how it was paid.';
-  return [{ paidOn: paid.paidOn, paidBy: paid.paidBy, reference: paid.reference }, errors];
+  return [
+    { paidOn: paid.paidOn, paidBy: paid.paidBy, reference: paid.reference, proofImage: paid.proofImage || undefined },
+    errors,
+  ];
 }
 
 /** "Razorpay", "By hand · UPI", ... */
 export function methodText(p) {
   if (p.method === 'razorpay') return 'Razorpay';
   return p.paidBy ? `By hand · ${PAID_BY_WORDS[p.paidBy]}` : 'By hand';
+}
+
+/**
+ * Shrinks a picture the owner picked (a UPI screenshot, a cheque photo) to at
+ * most 1200 px on its longest side and turns it into a JPEG data URL.
+ * Why shrink: phone photos are 3-5 MB; the API only accepts small pictures.
+ */
+export function shrinkImage(file, maxSide = 1200) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = () => reject(new Error("That file isn't a picture we can read."));
+    img.src = url;
+  });
 }

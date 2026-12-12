@@ -14,6 +14,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
+import { Dialog } from '../../components/ui/Dialog.jsx';
 import { api } from '../../api/client.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
@@ -36,6 +37,8 @@ export function PackagesPage() {
   const [editingPackage, setEditingPackage] = useState(null);
   const [editingAddon, setEditingAddon] = useState(null); // an add-on, or 'new'
   const [toast, setToast] = useState(null);
+  // What the owner asked to delete: { kind: 'package' | 'addon', item }
+  const [deleting, setDeleting] = useState(null);
 
   // Load the packages when the page opens, and again after "Try again".
   // `attempt` changing is what starts a new load.
@@ -84,6 +87,19 @@ export function PackagesPage() {
     } catch (err) {
       setToast(err.message);
     }
+  }
+
+  async function confirmDelete() {
+    const { kind, item } = deleting;
+    try {
+      await api(`/api/owner/${kind === 'package' ? 'packages' : 'addons'}/${item.id}`, { method: 'DELETE' });
+      const list = kind === 'package' ? 'packages' : 'addons';
+      setData((d) => ({ ...d, [list]: d[list].filter((x) => x.id !== item.id) }));
+      setToast(`${item.name} deleted.`);
+    } catch (err) {
+      setToast(err.message);
+    }
+    setDeleting(null);
   }
 
   function addonSaved(saved, isNew) {
@@ -173,6 +189,14 @@ export function PackagesPage() {
           <Button variant="tertiary" onClick={() => setRetired(p, !p.retiredAt)}>
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
+          <Button
+            variant="tertiary"
+            icon="trash"
+            onClick={() => setDeleting({ kind: 'package', item: p })}
+            aria-label={`Delete ${p.name}`}
+          >
+            Delete
+          </Button>
         </div>
       ),
     },
@@ -212,14 +236,24 @@ export function PackagesPage() {
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (a) => (
-        <Button
-          variant="tertiary"
-          icon="edit"
-          onClick={() => setEditingAddon(a)}
-          aria-label={`Edit ${a.name}`}
-        >
-          Edit
-        </Button>
+        <div className="flex justify-end gap-1">
+          <Button
+            variant="tertiary"
+            icon="edit"
+            onClick={() => setEditingAddon(a)}
+            aria-label={`Edit ${a.name}`}
+          >
+            Edit
+          </Button>
+          <Button
+            variant="tertiary"
+            icon="trash"
+            onClick={() => setDeleting({ kind: 'addon', item: a })}
+            aria-label={`Delete ${a.name}`}
+          >
+            Delete
+          </Button>
+        </div>
       ),
     },
   ];
@@ -290,6 +324,26 @@ export function PackagesPage() {
           onSaved={addonSaved}
         />
       )}
+      <Dialog
+        open={Boolean(deleting)}
+        title={`Delete ${deleting?.item.name ?? ''}?`}
+        onClose={() => setDeleting(null)}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger-solid" icon="trash" onClick={confirmDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-secondary">
+          This can't be undone. If an academy has already bought it, it can't be deleted:
+          {deleting?.kind === 'package' ? ' retire it instead.' : ' hide it instead.'}
+        </p>
+      </Dialog>
       {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}
     </>
   );

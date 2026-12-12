@@ -1,7 +1,8 @@
 // AOS26: the students table (Figma: Students page and the academy's Students
 // tab). Columns agreed with Aathi: name, father's name, mother's name, parent
 // contact, WhatsApp, level, email. The name opens the student's portfolio
-// (S-14). Each row has Login, Edit, Delete.
+// (S-14). Each row has Send login, Edit, Delete. Logins are never sent on
+// their own: the owner presses Send login.
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -62,7 +63,7 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
             onClick={() => onLogin(s)}
             aria-label={`Send login to ${s.name}`}
           >
-            Login
+            Send login
           </Button>
           <Button variant="tertiary" icon="edit" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} />
           <Button

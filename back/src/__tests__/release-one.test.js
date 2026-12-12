@@ -103,20 +103,33 @@ test('a question with a wrong answer or too many numbers is refused', async () =
   assert.equal(saved, 0);
 });
 
-test('a student needs a name, a parent contact, a level and an academy', async () => {
+test('every student field is required, names are letters only, phones are 10 digits', async () => {
   let created = 0;
   studentStore.create = async () => {
     created += 1;
   };
-  const res = await asOwner(
-    request(app).post('/api/owner/students').send({ academyId: 1, name: 'Asha', level: 2 }),
-  );
-  assert.equal(res.status, 400);
-  assert.equal(res.body.error.field, 'parentPhone');
-  const noAcademy = await asOwner(
-    request(app).post('/api/owner/students').send({ name: 'Asha', parentPhone: '9876543210', level: 2 }),
-  );
-  assert.equal(noAcademy.body.error.field, 'academyId');
+  const full = {
+    academyId: 1,
+    name: 'Asha',
+    fatherName: 'Ravi',
+    motherName: 'Meena',
+    parentPhone: '9876543210',
+    whatsapp: '9876543210',
+    email: 'asha@example.com',
+    level: 2,
+  };
+  const post = (body) => asOwner(request(app).post('/api/owner/students').send(body));
+
+  for (const field of ['fatherName', 'motherName', 'parentPhone', 'whatsapp', 'email']) {
+    const res = await post({ ...full, [field]: '' });
+    assert.equal(res.status, 400, field);
+    assert.equal(res.body.error.field, field);
+  }
+  assert.equal((await post({ ...full, name: 'Asha123' })).body.error.field, 'name');
+  assert.equal((await post({ ...full, parentPhone: '98765432101' })).body.error.field, 'parentPhone');
+  const { academyId, ...noAcademy } = full;
+  assert.equal(academyId, 1);
+  assert.equal((await post(noAcademy)).body.error.field, 'academyId');
   assert.equal(created, 0);
 });
 

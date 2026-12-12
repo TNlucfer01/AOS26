@@ -24,7 +24,7 @@ export function createApp() {
   );
   app.use(
     express.json({
-      limit: '1mb',
+      limit: '3mb', // room for a payment proof picture
       // Keep the exact bytes too: the Razorpay webhook signature is checked
       // against the raw body, not the parsed JSON.
       verify: (req, res, buf) => {

@@ -13,7 +13,7 @@ import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
-import { api, download } from '../../api/client.js';
+import { api } from '../../api/client.js';
 import { useDebounced } from '../../lib/useDebounced.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
@@ -155,20 +155,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
         subtitle="Every academy, with how much of its plan it has used."
         actions={
           <>
-            {/* <Button
-              variant="secondary"
-              icon="download"
-              onClick={() => {
-                const params = new URLSearchParams();
-                if (settledSearch) params.set('search', settledSearch);
-                if (status) params.set('status', status);
-                download(`/api/owner/academies/export.csv?${params}`, 'academies.csv').catch((err) =>
-                  setToast(err.message),
-                );
-              }}
-            >
-              Export CSV
-            </Button> */}
             <Button icon="plus" onClick={() => setAdding(true)}>
               Add academy
             </Button>

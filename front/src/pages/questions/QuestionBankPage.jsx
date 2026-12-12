@@ -1,10 +1,9 @@
-// AOS26: S-10 Question bank (M08). One row per level. Every level is 100
-// questions in 10 minutes (agreed 11 Dec, no per-level settings), so the
-// count shows how close each level is to 100. Open a level to add or edit.
+// AOS26: S-10 Question bank (M08). One row per level, with how many
+// questions it has. No target count is shown (owner's ask, 12 Dec): just the
+// questions. Open a level to add or edit.
 import { Link } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
-import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { formatCount } from '../../lib/money.js';
@@ -14,11 +13,7 @@ export function QuestionBankPage() {
   const header = (
     <PageHeader
       title="Question bank"
-      subtitle={
-        data
-          ? `Every level is ${data.rules.questions} questions in ${data.rules.minutes} minutes.`
-          : 'Questions for each level'
-      }
+      subtitle="The questions for each level. Open a level to add or edit them."
     />
   );
   if (error)
@@ -49,11 +44,8 @@ export function QuestionBankPage() {
     {
       key: 'count',
       header: 'Questions',
-      render: (l) => (
-        <div className="min-w-48">
-          <ProgressBar label={`${l.name} questions`} used={l.total} limit={data.rules.questions} />
-        </div>
-      ),
+      align: 'right',
+      render: (l) => <span className="font-semibold tabular-nums">{formatCount(l.total)}</span>,
     },
     {
       key: 'add',
@@ -79,7 +71,7 @@ export function QuestionBankPage() {
       align: 'right',
       render: (l) => (
         <Link to={`/questions/${l.level}`} className="text-sm font-semibold text-brand hover:underline">
-          {l.total < data.rules.questions ? 'Add questions' : 'Open'}
+          View questions
         </Link>
       ),
     },

@@ -95,4 +95,26 @@ export const packageStore = {
     );
     return rowCount ? this.findAddon(id) : undefined;
   },
+  /**
+   * Delete a package or add-on for good. Returns false when there was no such
+   * row. Throws code 'IN_USE' when an academy plan or payment still points at
+   * it (Postgres error 23503 = a foreign key would break).
+   */
+  async deletePackage(id) {
+    return deleteRow('packages', id);
+  },
+
+  async deleteAddon(id) {
+    return deleteRow('addons', id);
+  },
 };
+
+async function deleteRow(table, id) {
+  try {
+    const { rowCount } = await query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+    return rowCount > 0;
+  } catch (err) {
+    if (err.code === '23503') err.code = 'IN_USE';
+    throw err;
+  }
+}

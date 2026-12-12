@@ -3,10 +3,23 @@
 import { TextField } from './ui/TextField.jsx';
 import { Select } from './ui/Select.jsx';
 import { todayInIndia } from '../lib/dates.js';
-import { PAID_BY_OPTIONS } from '../lib/paid.js';
+import { useState } from 'react';
+import { PAID_BY_OPTIONS, shrinkImage } from '../lib/paid.js';
 
 export function PaidFields({ paid, setPaid, errors = {} }) {
   const set = (key) => (e) => setPaid({ ...paid, [key]: e.target.value });
+  const [imageError, setImageError] = useState(null);
+
+  async function pickImage(e) {
+    const file = e.target.files?.[0];
+    setImageError(null);
+    if (!file) return;
+    try {
+      setPaid({ ...paid, proofImage: await shrinkImage(file) });
+    } catch (err) {
+      setImageError(err.message);
+    }
+  }
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <TextField
@@ -33,6 +46,19 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
         maxLength={100}
         placeholder="UPI ref, cheque no., …"
       />
+      <div className="flex flex-col gap-2 sm:col-span-2">
+        <label className="text-sm font-medium text-primary" htmlFor="proof-image">
+          Proof picture (optional)
+        </label>
+        <input id="proof-image" type="file" accept="image/png,image/jpeg" onChange={pickImage} className="text-sm" />
+        <span className="text-xs text-secondary">A UPI screenshot or a photo of the cheque or cash receipt.</span>
+        {(imageError || errors.proofImage) && (
+          <span className="text-xs text-danger">{imageError || errors.proofImage}</span>
+        )}
+        {paid.proofImage && (
+          <img src={paid.proofImage} alt="Chosen proof" className="max-h-32 w-fit rounded-md border border-subtle" />
+        )}
+      </div>
     </div>
   );
 }

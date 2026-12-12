@@ -24,7 +24,7 @@ const RANGES = [
   { id: 'custom', label: 'Custom' },
 ];
 
-const HEIGHT = 220;
+const HEIGHT = 140; // small: it sits in one row with the 30-day card
 const PAD = { top: 12, right: 8, bottom: 28, left: 64 };
 
 /** "2026-12-05" -> "5 Dec" (days) or "Dec 2026" (months). */

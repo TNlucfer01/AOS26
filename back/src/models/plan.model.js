@@ -392,9 +392,9 @@ export const planStore = {
       const { rows } = await client
         .query(
           `INSERT INTO payments (academy_id, purpose, amount_paise, status, method, package_id, months,
-                               addon_id, recorded_by_owner_id, paid_by, reference, note, paid_at)
+                               addon_id, recorded_by_owner_id, paid_by, reference, note, paid_at, proof_image)
          VALUES ($1, $2, $3, $4, 'manual', $5, $6, $7, $8, $9, $10, $11,
-                 CASE WHEN $4 = 'paid' THEN ($12::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END)
+                 CASE WHEN $4 = 'paid' THEN ($12::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $13)
          RETURNING id`,
           [
             p.academyId,
@@ -409,6 +409,7 @@ export const planStore = {
             p.paid?.reference ?? null,
             p.paid?.note ?? null,
             p.paid?.paidOn ?? null,
+            p.paid?.proofImage ?? null,
           ],
         )
         .catch((err) => {
@@ -436,10 +437,10 @@ export const planStore = {
         `UPDATE payments
             SET status = 'paid', method = 'manual', recorded_by_owner_id = $2, paid_by = $3,
                 reference = $4, note = coalesce($5, note), amount_paise = coalesce($6, amount_paise),
-                paid_at = ${IST_DAY.replace('$1', '$7')}
+                paid_at = ${IST_DAY.replace('$1', '$7')}, proof_image = coalesce($8, proof_image)
           WHERE id = $1 AND status = 'pending'
           RETURNING id`,
-        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn],
+        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn, m.proofImage ?? null],
       );
       if (!rows[0]) {
         throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');

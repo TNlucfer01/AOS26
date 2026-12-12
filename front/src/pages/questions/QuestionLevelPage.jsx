@@ -93,7 +93,12 @@ function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
         <span className="text-sm font-medium text-primary">
           {form.type === 'add_sub' ? 'Numbers (top to bottom, use − for minus)' : 'Numbers'}
         </span>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Addition: one number under another, like a sum on paper. × and ÷ stay in a row. */}
+        <div
+          className={
+            form.type === 'add_sub' ? 'flex flex-col items-start gap-2' : 'flex flex-wrap items-center gap-2'
+          }
+        >
           {form.numbers.map((n, i) => (
             <div key={i} className="flex items-center gap-1">
               {i > 0 && form.type !== 'add_sub' && (

@@ -144,3 +144,27 @@ export async function updateAddon(req, res) {
   if (!addon) throw new AppError(404, 'NOT_FOUND', 'No such add-on.');
   res.json({ addon: addonOut(addon) });
 }
+
+// Delete for good. Only works while nothing uses it; once an academy has
+// bought it, the owner retires (package) or hides (add-on) it instead.
+async function deleteOne(req, res, kind) {
+  const isPackage = kind === 'package';
+  const id = idParam(req.params.id, kind);
+  try {
+    const found = isPackage ? await packageStore.deletePackage(id) : await packageStore.deleteAddon(id);
+    if (!found) throw new AppError(404, 'NOT_FOUND', `No such ${kind}.`);
+  } catch (err) {
+    if (err.code !== 'IN_USE') throw err;
+    throw new AppError(
+      409,
+      'IN_USE',
+      isPackage
+        ? "Academies have used this package, so it can’t be deleted. Retire it instead."
+        : "Academies have bought this add-on, so it can’t be deleted. Hide it instead.",
+    );
+  }
+  res.status(204).end();
+}
+
+export const deletePackage = (req, res) => deleteOne(req, res, 'package');
+export const deleteAddon = (req, res) => deleteOne(req, res, 'add-on');
