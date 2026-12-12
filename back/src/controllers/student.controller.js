@@ -71,12 +71,15 @@ function studentInput(b = {}) {
   };
 }
 
+const STUDENT_STATUSES = ['waiting_approval', 'active', 'archived'];
+
 function filters(q) {
   const level = q.level === undefined || q.level === '' ? undefined : Number(q.level);
   return {
     search: typeof q.search === 'string' ? q.search.trim().slice(0, 80) : '',
     academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
     level: LEVELS.includes(level) ? level : undefined,
+    status: STUDENT_STATUSES.includes(q.status) ? q.status : undefined,
   };
 }
 
@@ -215,4 +218,22 @@ export async function newStudentLogin(req, res) {
   const student = await studentOr404(id);
   const channels = channelsInput(req.body?.sendBy);
   res.json({ login: await giveLogin(student, channels) });
+}
+
+export async function approveStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  const student = await studentStore.setStatus(id, 'active', 'waiting_approval');
+  res.json({ student: studentOut(student) });
+}
+
+export async function archiveStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  const student = await studentStore.setStatus(id, 'archived', ['active', 'waiting_approval']);
+  res.json({ student: studentOut(student) });
+}
+
+export async function restoreStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  const student = await studentStore.setStatus(id, 'active', 'archived');
+  res.json({ student: studentOut(student) });
 }
