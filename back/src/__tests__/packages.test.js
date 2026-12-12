@@ -108,6 +108,7 @@ test('the owner can set a package price and limits', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.package.studentLimit, 50);
   assert.equal(res.body.package.creditsPerMonth, 500);
+  assert.equal(res.body.package.priceWithGstPerMonthPaise, 117882);
   assert.equal(res.body.academiesKeepingOldPrice, 0);
 });
 

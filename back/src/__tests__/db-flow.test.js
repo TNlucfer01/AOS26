@@ -95,7 +95,9 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     const r = await post(`/academies/${A}/renew`, { packageId: B, months: 3 });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.payment.status, 'pending');
-    assert.equal(r.body.payment.amountPaise, 300000);
+    assert.equal(r.body.payment.baseAmountPaise, 300000);
+    assert.equal(r.body.payment.gstPaise, 54000);
+    assert.equal(r.body.payment.amountPaise, 354000);
     const again = await post(`/academies/${A}/renew`, { packageId: B, months: 1 });
     assert.equal(again.status, 409); // one waiting renewal at a time
     const before = (await get(`/academies/${A}`)).body.academy;

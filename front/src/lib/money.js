@@ -40,3 +40,17 @@ const count = new Intl.NumberFormat('en-IN');
 export function formatCount(n) {
   return n === null || n === undefined ? 'Not set' : count.format(n);
 }
+
+export const GST_PERCENT = 18;
+
+/** 18% GST on a base amount in paise. */
+export function gstFromBase(basePaise) {
+  if (basePaise === null || basePaise === undefined) return null;
+  return Math.round(basePaise * (GST_PERCENT / 100));
+}
+
+/** Base amount + 18% GST in paise. */
+export function withGst(basePaise) {
+  if (basePaise === null || basePaise === undefined) return null;
+  return basePaise + gstFromBase(basePaise);
+}

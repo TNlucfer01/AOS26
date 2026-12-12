@@ -94,6 +94,16 @@ export function ReceiptPage() {
         )}
         <Line label="Paid by">{methodText(p)}</Line>
         <Line label="Reference">{p.razorpayPaymentId ?? p.reference}</Line>
+        {p.baseAmountPaise !== null && p.gstPaise !== null && (
+          <>
+            <Line label="Subtotal">
+              <span className="tabular-nums">{formatPaise(p.baseAmountPaise)}</span>
+            </Line>
+            <Line label="GST (18%)">
+              <span className="tabular-nums">{formatPaise(p.gstPaise)}</span>
+            </Line>
+          </>
+        )}
         <div className="grid grid-cols-[160px_1fr] gap-3 py-3 text-base font-semibold">
           <dt>Amount paid</dt>
           <dd className="tabular-nums">{formatPaise(p.amountPaise)}</dd>

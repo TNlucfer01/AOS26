@@ -11,7 +11,9 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { gstFromBase } from '../utils/gst.js';
 import { recordCreditChange } from './creditHistory.model.js';
+import { sendCompetitionExamDetails } from '../services/competition.clock.js';
 
 // India's date for a typed day, e.g. '2026-12-12' -> that day 00:00 IST.
 const IST_DAY = `(($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata')`;
@@ -55,10 +57,12 @@ async function findPackage(client, id) {
  */
 export function changeQuote({ fromPackage, toPackage, days }) {
   const priceDiff = (toPackage.price_per_month_paise - fromPackage.price_per_month_paise) * (days / 30);
-  // Round to whole rupees, never below zero.
-  const amountPaise = Math.max(0, Math.round(priceDiff / 100) * 100);
+  // Round base to whole rupees, never below zero; then add 18% GST.
+  const baseAmountPaise = Math.max(0, Math.round(priceDiff / 100) * 100);
+  const gstPaise = gstFromBase(baseAmountPaise);
+  const amountPaise = baseAmountPaise + gstPaise;
   const credits = Math.round((toPackage.credits_per_month - fromPackage.credits_per_month) * (days / 30));
-  return { amountPaise, credits, days };
+  return { baseAmountPaise, gstPaise, amountPaise, credits, days };
 }
 
 // ---- applying what a payment bought ------------------------------------
@@ -129,9 +133,10 @@ async function applyPackageChange(client, payment) {
   const from = await currentPackage(client, academy.id);
   const to = await findPackage(client, payment.package_id);
   const days = await daysLeft(client, academy.id);
-  const quote = changeQuote({ fromPackage: from, toPackage: to, days });
+  const creditsDelta =
+    payment.credits_delta ?? changeQuote({ fromPackage: from, toPackage: to, days }).credits;
   // Never take away credits already used.
-  const newTotal = Math.max(academy.credits_used, academy.credits_total + quote.credits);
+  const newTotal = Math.max(academy.credits_used, academy.credits_total + creditsDelta);
   const creditChange = newTotal - academy.credits_total;
   await client.query(
     `UPDATE academies SET student_limit = $2, credits_total = $3, next_package_id = NULL WHERE id = $1`,
@@ -179,11 +184,12 @@ async function applyAddon(client, payment) {
   );
   const current = await currentPackage(client, academy.id);
   if (current) {
-    // Kept for "academies using it" on the Packages page. A second buy of
-    // the same add-on in one plan is counted by the payment, not here.
     await client.query(
-      `INSERT INTO subscription_addons (subscription_id, addon_id, price_paise)
-       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+      `INSERT INTO subscription_addons (subscription_id, addon_id, price_paise, quantity)
+       VALUES ($1, $2, $3, 1)
+       ON CONFLICT (subscription_id, addon_id) DO UPDATE
+       SET quantity = subscription_addons.quantity + 1,
+           price_paise = subscription_addons.price_paise + EXCLUDED.price_paise`,
       [current.subscription_id, addon.id, payment.amount_paise],
     );
   }
@@ -391,15 +397,19 @@ export const planStore = {
       const isPaid = Boolean(p.paid);
       const { rows } = await client
         .query(
-          `INSERT INTO payments (academy_id, purpose, amount_paise, status, method, package_id, months,
-                               addon_id, recorded_by_owner_id, paid_by, reference, note, paid_at, proof_image)
-         VALUES ($1, $2, $3, $4, 'manual', $5, $6, $7, $8, $9, $10, $11,
-                 CASE WHEN $4 = 'paid' THEN ($12::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $13)
+          `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
+                               credits_delta, status, method, package_id, months, addon_id, recorded_by_owner_id,
+                               paid_by, reference, note, paid_at, proof_image)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14,
+                 CASE WHEN $7 = 'paid' THEN ($15::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $16)
          RETURNING id`,
           [
             p.academyId,
             p.purpose,
             p.amountPaise,
+            p.baseAmountPaise ?? null,
+            p.gstPaise ?? null,
+            p.creditsDelta ?? null,
             isPaid ? 'paid' : 'pending',
             p.packageId ?? null,
             p.months ?? null,
@@ -490,6 +500,40 @@ export const planStore = {
         ]);
         return 'mismatch';
       }
+      if (payment.purpose === 'competition_fee') {
+        const comp = (
+          await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [payment.competition_id])
+        ).rows[0];
+        const regs = (
+          await client.query(
+            `SELECT r.*, s.name AS student_name, s.email AS student_email,
+                    s.whatsapp AS student_whatsapp, s.parent_phone
+               FROM registrations r
+               JOIN students s ON s.id = r.student_id
+              WHERE r.payment_id = $1`,
+            [payment.id],
+          )
+        ).rows;
+        if (!comp || comp.status !== 'registration_open' || !regs.length) {
+          await client.query(
+            `UPDATE payments SET note = $2 WHERE id = $1`,
+            [payment.id, 'Razorpay paid after registration closed or registrations deleted. Check in Razorpay.'],
+          );
+          return 'closed';
+        }
+        await client.query(
+          `UPDATE payments
+              SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
+                  razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(), applied_at = now()
+            WHERE id = $1`,
+          [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
+        );
+        await client.query(`UPDATE registrations SET paid = true WHERE payment_id = $1`, [payment.id]);
+        for (const reg of regs) {
+          sendCompetitionExamDetails(comp, reg).catch(() => {});
+        }
+        return 'paid';
+      }
       await client.query(
         `UPDATE payments
             SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
@@ -500,6 +544,20 @@ export const planStore = {
       await applyPayment(client, payment.id);
       return 'paid';
     });
+  },
+
+  /** Razorpay says a link expired/cancelled or a payment failed (webhook). */
+  async recordRazorpayFailed({ linkId, orderId, reason }) {
+    if (!linkId && !orderId) return 'unknown';
+    const { rowCount } = await query(
+      `UPDATE payments
+          SET status = 'failed', note = coalesce($3, note)
+        WHERE status = 'pending'
+          AND (($1::text IS NOT NULL AND razorpay_link_id = $1)
+               OR ($2::text IS NOT NULL AND razorpay_order_id = $2))`,
+      [linkId ?? null, orderId ?? null, reason ?? null],
+    );
+    return rowCount ? 'failed' : 'unknown';
   },
 
   /** "Change package at next renewal" (or null to clear it). */

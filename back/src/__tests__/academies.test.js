@@ -122,7 +122,7 @@ const sri = {
   phone: '+91 98765 43210',
   email: 'Office@SriAbacus.in',
 };
-const paid = { packageId: 1, months: 3, amountPaise: 299700, paidOn: '2026-12-10', reference: 'UPI 1234' };
+const paid = { packageId: 1, months: 3, amountPaise: 299700, paidOn: '2026-12-10', paidBy: 'upi', reference: 'UPI 1234' };
 
 test('academies need an owner login', async () => {
   const res = await request(app).get('/api/owner/academies');

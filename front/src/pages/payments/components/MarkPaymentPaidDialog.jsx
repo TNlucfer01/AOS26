@@ -54,10 +54,17 @@ export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
     >
       <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
         {problem && <Alert tone="danger" title={problem} />}
-        <p>
-          <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description} ·{' '}
-          <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
-        </p>
+        <div>
+          <p>
+            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description} ·{' '}
+            <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
+          </p>
+          {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
+            <p className="mt-1 text-xs text-secondary tabular-nums">
+              Base: {formatPaise(payment.baseAmountPaise)} + 18% GST ({formatPaise(payment.gstPaise)})
+            </p>
+          )}
+        </div>
         {payment.razorpayLinkUrl && (
           <Alert tone="info" title="The Razorpay link for this payment will be cancelled." />
         )}

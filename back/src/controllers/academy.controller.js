@@ -28,11 +28,11 @@
 // be discussed (12 Dec).
 
 import { AppError } from '../utils/httpError.js';
+import { splitGstFromTotal } from '../utils/gst.js';
 import {
   email,
   idParam,
   indianMobile,
-  isoDate,
   optionalText,
   requiredText,
   wholeNumber,
@@ -44,6 +44,7 @@ import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
+import { paidInput } from './plan.controller.js';
 import { studentOut } from './student.controller.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12]; // D-36
@@ -82,11 +83,6 @@ function profileInput(b = {}) {
   };
 }
 
-/** Today's date in India, as YYYY-MM-DD. */
-function todayInIndia() {
-  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 /** Checks the first payment and fills in the package's price and limits. */
 async function planInput(b, ownerId) {
   if (!b || typeof b !== 'object') throw new AppError(400, 'REQUIRED', 'Choose a package.', 'packageId');
@@ -106,22 +102,22 @@ async function planInput(b, ownerId) {
   if (!PLAN_MONTHS.includes(b.months)) {
     throw new AppError(400, 'INVALID', 'Choose 1, 3, 6 or 12 months.', 'months');
   }
-  const paidOn = isoDate(b.paidOn, 'paidOn', { label: 'Date paid' });
-  if (paidOn > todayInIndia()) {
-    throw new AppError(400, 'INVALID_DATE', "The date paid can't be in the future.", 'paidOn');
-  }
+  const paid = paidInput(b);
+  const amountPaise = wholeNumber(b.amountPaise, 'amountPaise', { label: 'Amount' });
+  const { baseAmountPaise, gstPaise } = splitGstFromTotal(amountPaise);
   return {
     packageId,
     months: b.months,
     pricePerMonthPaise: pkg.price_per_month_paise,
     studentLimit: pkg.student_limit,
     creditsPerMonth: pkg.credits_per_month,
-    // The amount actually received. The website fills in price x months,
-    // and the owner can change it, e.g. for a discount.
-    amountPaise: wholeNumber(b.amountPaise, 'amountPaise', { label: 'Amount' }),
-    paidOn,
-    reference: optionalText(b.reference, 'reference', { max: 100 }),
-    note: optionalText(b.note, 'note', { max: 300 }),
+    // The amount actually received (includes 18% GST). The website fills in
+    // (price x months) + 18% GST, and the owner can change it, e.g. for a discount.
+    amountPaise,
+    baseAmountPaise,
+    gstPaise,
+    ...paid,
+    note: paid.note ?? optionalText(b.note, 'note', { max: 300 }),
     ownerId,
   };
 }
@@ -359,7 +355,10 @@ export async function newAcademyLogin(req, res) {
 
 export async function pauseAcademy(req, res) {
   const id = idParam(req.params.id, 'academy');
-  await academyOr404(id);
+  const academy = await academyOr404(id);
+  if (academy.status === 'pending_payment') {
+    throw new AppError(409, 'NOT_STARTED', 'This academy has not started a plan yet.');
+  }
   const reason = requiredText(req.body?.reason, 'reason', { label: 'Reason', max: 300 });
   res.json({ academy: academyOut(await academyStore.setPaused(id, reason)) });
 }

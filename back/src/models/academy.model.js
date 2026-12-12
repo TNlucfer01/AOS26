@@ -76,11 +76,22 @@ async function startFirstPlan(client, academyId, plan, login) {
     throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
   }
   const payment = await client.query(
-    `INSERT INTO payments (academy_id, purpose, amount_paise, status, method,
-                           recorded_by_owner_id, reference, note, paid_at)
-     VALUES ($1, 'new', $2, 'paid', 'manual', $3, $4, $5, ($6::date)::timestamp AT TIME ZONE 'Asia/Kolkata')
+    `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
+                           status, method, paid_by, recorded_by_owner_id, reference, note, proof_image, paid_at, applied_at)
+     VALUES ($1, 'new', $2, $3, $4, 'paid', 'manual', $5, $6, $7, $8, $9, ($10::date)::timestamp AT TIME ZONE 'Asia/Kolkata', now())
      RETURNING id`,
-    [academyId, plan.amountPaise, plan.ownerId, plan.reference, plan.note, plan.paidOn],
+    [
+      academyId,
+      plan.amountPaise,
+      plan.baseAmountPaise ?? null,
+      plan.gstPaise ?? null,
+      plan.paidBy,
+      plan.ownerId,
+      plan.reference,
+      plan.note,
+      plan.proofImage ?? null,
+      plan.paidOn,
+    ],
   );
   const subscription = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
