@@ -1,6 +1,7 @@
 // AOS26: the students table (Figma: Students page and the academy's Students
 // tab). Columns agreed with Aathi: name, father's name, mother's name, parent
-// contact, WhatsApp, level, email. Each row has Login, Edit, History, Delete.
+// contact, WhatsApp, level, email. The name opens the student's portfolio
+// (S-14). Each row has Login, Edit, Delete.
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -8,14 +9,16 @@ import { levelName } from '../../../lib/levels.js';
 
 const dash = (v) => v || <span className="text-secondary">—</span>;
 
-export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onHistory, onDelete, empty }) {
+export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onDelete, empty }) {
   const columns = [
     {
       key: 'name',
       header: 'Name',
       render: (s) => (
         <span className="flex flex-col">
-          <span className="font-semibold text-primary">{s.name}</span>
+          <Link to={`/students/${s.id}`} className="font-semibold text-brand hover:underline">
+            {s.name}
+          </Link>
           <span className="text-xs text-secondary">{s.username ?? s.rollNo}</span>
         </span>
       ),
@@ -60,14 +63,6 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
             aria-label={`Send login to ${s.name}`}
           >
             Login
-          </Button>
-          <Button
-            variant="tertiary"
-            icon="clock"
-            onClick={() => onHistory(s)}
-            aria-label={`History of ${s.name}`}
-          >
-            History
           </Button>
           <Button variant="tertiary" icon="edit" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} />
           <Button

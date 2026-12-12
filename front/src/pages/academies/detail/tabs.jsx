@@ -7,6 +7,8 @@ import { Button } from '../../../components/ui/Button.jsx';
 import { ProgressBar } from '../../../components/ui/ProgressBar.jsx';
 import { Toast } from '../../../components/ui/Toast.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { Select } from '../../../components/ui/Select.jsx';
+import { TextField } from '../../../components/ui/TextField.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
@@ -16,11 +18,12 @@ import { formatCount, formatPaise } from '../../../lib/money.js';
 import { formatMark } from '../../../lib/format.js';
 import { AssessmentStatusBadge } from '../components/AssessmentStatusBadge.jsx';
 import { PaymentsTable } from '../../payments/components/PaymentsTable.jsx';
+import { PaymentDetailDialog } from '../../payments/components/PaymentDetailDialog.jsx';
 import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaidDialog.jsx';
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import { DeleteStudentDialog, StudentHistoryDialog } from '../../students/components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog } from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 
@@ -38,8 +41,40 @@ function Panel({ title, children, actions }) {
 
 // ---- Limits and usage --------------------------------------------------------
 
+const CREDIT_REASONS = [
+  { value: '', label: 'All reasons' },
+  { value: 'plan_grant', label: 'Plan started' },
+  { value: 'plan_ended', label: 'Plan ended' },
+  { value: 'top_up', label: 'Top-up add-on' },
+  { value: 'owner_change', label: 'Changed by owner' },
+  { value: 'assessment', label: 'Assessment' },
+];
+
+const LIMIT_FIELDS = {
+  student_limit: 'Student places',
+  credits_total: 'Total credits',
+  plan_ends_at: 'Plan end',
+};
+
+/** A limit change's old or new value, in words the owner reads. */
+function limitValue(field, value) {
+  if (value === null || value === undefined) return '—';
+  return field === 'plan_ends_at' ? formatDate(value) : formatCount(Number(value));
+}
+
 export function LimitsTab({ academy, onAction, version }) {
-  const { data, error, reload } = useApi(`/api/owner/academies/${academy.id}/limits?v=${version}`);
+  // Credit history filters (Figma D-35): reason and a date range, in India time.
+  const [reason, setReason] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const filters = new URLSearchParams({ v: String(version) });
+  if (reason) filters.set('reason', reason);
+  if (from) filters.set('from', from);
+  if (to) filters.set('to', to);
+  const badRange = Boolean(from && to && from > to);
+  const { data, error, reload } = useApi(
+    badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
+  );
   const [undoing, setUndoing] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -57,10 +92,10 @@ export function LimitsTab({ academy, onAction, version }) {
     );
   }
 
-  async function undo(row) {
-    setUndoing(row.changeId);
+  async function undo(changeId) {
+    setUndoing(changeId);
     try {
-      await api(`/api/owner/academies/${academy.id}/limits/${row.changeId}/undo`, {
+      await api(`/api/owner/academies/${academy.id}/limits/${changeId}/undo`, {
         method: 'POST',
         body: {},
       });
@@ -72,6 +107,13 @@ export function LimitsTab({ academy, onAction, version }) {
       setUndoing(null);
     }
   }
+
+  const filtered = Boolean(reason || from || to);
+  const clearFilters = () => {
+    setReason('');
+    setFrom('');
+    setTo('');
+  };
 
   const creditsLeft = Math.max(academy.creditsTotal - academy.creditsUsed, 0);
   const columns = [
@@ -115,7 +157,54 @@ export function LimitsTab({ academy, onAction, version }) {
       align: 'right',
       render: (h) =>
         h.canUndo ? (
-          <Button variant="tertiary" busy={undoing === h.changeId} onClick={() => undo(h)}>
+          <Button variant="tertiary" busy={undoing === h.changeId} onClick={() => undo(h.changeId)}>
+            Undo
+          </Button>
+        ) : null,
+    },
+  ];
+
+  // Every change the owner made by hand (students, credits, plan end), so
+  // each one can be undone, not only credit changes.
+  const changeColumns = [
+    {
+      key: 'date',
+      header: 'Date',
+      render: (c) => <span className="tabular-nums">{formatDate(c.createdAt)}</span>,
+    },
+    { key: 'what', header: 'What changed', render: (c) => LIMIT_FIELDS[c.field] ?? c.field },
+    {
+      key: 'values',
+      header: 'From → to',
+      render: (c) => (
+        <span className="tabular-nums">
+          {limitValue(c.field, c.oldValue)} → {limitValue(c.field, c.newValue)}
+        </span>
+      ),
+    },
+    {
+      key: 'reason',
+      header: 'Reason',
+      render: (c) => (
+        <span className="flex flex-col">
+          {c.reason}
+          {c.isUndo && <span className="text-xs text-secondary">Undo of an earlier change</span>}
+          {c.undoneAt && <span className="text-xs text-secondary">Undone on {formatDate(c.undoneAt)}</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'undo',
+      header: <span className="sr-only">Undo</span>,
+      align: 'right',
+      render: (c) =>
+        c.canUndo ? (
+          <Button
+            variant="tertiary"
+            busy={undoing === c.id}
+            onClick={() => undo(c.id)}
+            aria-label={`Undo the ${LIMIT_FIELDS[c.field] ?? 'limit'} change`}
+          >
             Undo
           </Button>
         ) : null,
@@ -168,17 +257,58 @@ export function LimitsTab({ academy, onAction, version }) {
           </Button>
         }
       >
+        <div className="flex flex-wrap items-end gap-3">
+          <Select
+            prefix="Reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            options={CREDIT_REASONS}
+          />
+          <TextField
+            label="From"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+          <TextField
+            label="To"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            error={badRange ? "'To' must be on or after 'From'." : undefined}
+          />
+          {filtered && (
+            <Button variant="tertiary" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
         {error && <LoadFailed what="the credit history" error={error} onRetry={reload} />}
-        {!data && !error && <Loading what="the credit history" />}
-        {data && (
+        {!data && !error && !badRange && <Loading what="the credit history" />}
+        {data && !badRange && (
           <Table
             caption="Credit history"
             columns={columns}
             rows={data.creditHistory}
-            empty={{ icon: 'clock', title: 'No credit changes yet' }}
+            empty={
+              filtered
+                ? { icon: 'search', title: 'No credit changes match these filters' }
+                : { icon: 'clock', title: 'No credit changes yet' }
+            }
           />
         )}
       </Panel>
+
+      {data && data.changes.length > 0 && (
+        <Panel title="Limit changes by hand">
+          <p className="text-sm text-secondary">
+            The latest change of each kind can be undone. An undo is saved as a new change.
+          </p>
+          <Table caption="Limit changes by hand" columns={changeColumns} rows={data.changes} />
+        </Panel>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
@@ -267,6 +397,7 @@ export function PaymentsTab({ academy, onChanged }) {
   const { data, error, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
   const [marking, setMarking] = useState(null);
   const [linking, setLinking] = useState(null);
+  const [viewing, setViewing] = useState(null);
   if (error) return <LoadFailed what="payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="payments" />;
 
@@ -288,8 +419,10 @@ export function PaymentsTab({ academy, onChanged }) {
         showAcademy={false}
         onMarkPaid={setMarking}
         onLink={setLinking}
+        onDetails={setViewing}
         empty={{ icon: 'rupee', title: 'No payments yet' }}
       />
+      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
       {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
       {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
     </div>
@@ -333,7 +466,6 @@ export function StudentsTab({ academy, onChanged }) {
         showAcademy={false}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
-        onHistory={(s) => setDialog({ kind: 'history', student: s })}
         onDelete={(s) => setDialog({ kind: 'delete', student: s })}
         empty={{ icon: 'users', title: 'No students yet', message: 'Students the academy adds show here.' }}
       />
@@ -358,7 +490,6 @@ export function StudentsTab({ academy, onChanged }) {
           onClose={close}
         />
       )}
-      {dialog?.kind === 'history' && <StudentHistoryDialog student={dialog.student} onClose={close} />}
       {dialog?.kind === 'delete' && (
         <DeleteStudentDialog
           student={dialog.student}

@@ -23,6 +23,7 @@ import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
 import { RazorpayLinkDialog } from './components/RazorpayLinkDialog.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
 import { RevenueChart } from './components/RevenueChart.jsx';
+import { PaymentDetailDialog } from './components/PaymentDetailDialog.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -160,6 +161,7 @@ export function PaymentsPage() {
               payments={data.payments}
               onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
               onLink={(p) => setDialog({ kind: 'link', payment: p })}
+              onDetails={(p) => setDialog({ kind: 'details', payment: p })}
               empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
             />
             <Pagination
@@ -184,6 +186,9 @@ export function PaymentsPage() {
       )}
       {dialog?.kind === 'link' && (
         <RazorpayLinkDialog payment={dialog.payment} onClose={() => setDialog(null)} onDone={reload} />
+      )}
+      {dialog?.kind === 'details' && (
+        <PaymentDetailDialog paymentId={dialog.payment.id} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'record' && (
         <RecordPaymentDialog

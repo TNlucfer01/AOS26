@@ -4,7 +4,7 @@
 //   GET    /api/owner/students?search=&academyId=&level=&page=   the Students table
 //   GET    /api/owner/students/export.csv                        the same as CSV
 //   POST   /api/owner/students                                   Add student
-//   GET    /api/owner/students/:id                               one student (+ level history, messages)
+//   GET    /api/owner/students/:id                               S-14 portfolio: student, results, level history, messages
 //   PUT    /api/owner/students/:id                               Edit student
 //   DELETE /api/owner/students/:id                               Delete (a real delete, 12 Dec)
 //   POST   /api/owner/students/:id/new-login                     Reset password / Send login
@@ -132,12 +132,35 @@ export async function exportStudents(req, res) {
 export async function getStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentOr404(id);
-  const [history, messages] = await Promise.all([
+  const [history, messages, results, counts] = await Promise.all([
     studentStore.levelHistory(id),
     notificationStore.listForStudent(id),
+    studentStore.results(id),
+    studentStore.deleteCounts(id),
   ]);
   res.json({
     student: studentOut(student),
+    // S-14 portfolio: tests taken, oldest first (for the growth graph).
+    results: results.map((r) => ({
+      id: Number(r.id),
+      assessmentId: Number(r.assessment_id),
+      name: r.assessment_name,
+      code: r.public_code,
+      levels: r.levels,
+      takenAt: r.taken_at,
+      score: r.score,
+      outOf: Number(r.out_of),
+      accuracyPercent: r.accuracy_percent === null ? null : Number(r.accuracy_percent),
+      timeTakenSeconds: r.time_taken_seconds,
+      autoSubmitted: r.status === 'auto_submitted',
+    })),
+    // What a delete would remove (the delete dialog says it).
+    willDelete: {
+      results: counts.results,
+      openAssessments: counts.open_assessments,
+      competitionEntries: counts.competition_entries,
+      levelChanges: counts.level_changes,
+    },
     levelHistory: history.map((h) => ({
       id: Number(h.id),
       fromLevel: h.from_level,

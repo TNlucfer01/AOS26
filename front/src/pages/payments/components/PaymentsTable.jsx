@@ -1,6 +1,6 @@
 // AOS26: the payments table (Figma S-09), used on the Payments page and on
-// an academy's Payments tab. A waiting payment has "Mark as paid" and
-// "Razorpay link" next to it.
+// an academy's Payments tab. Every row has "Details" (D-26: payment details
+// and receipt). A waiting payment also has "Mark as paid" and "Razorpay link".
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -9,7 +9,7 @@ import { formatPaise } from '../../../lib/money.js';
 import { PaymentStatusBadge } from './PaymentBadges.jsx';
 import { methodText } from '../../../lib/paid.js';
 
-export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink, empty }) {
+export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink, onDetails, empty }) {
   const columns = [
     {
       key: 'date',
@@ -52,21 +52,27 @@ export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
       align: 'right',
-      render: (p) =>
-        p.status === 'pending' ? (
-          <div className="flex justify-end gap-1">
-            <Button
-              variant="secondary"
-              onClick={() => onMarkPaid(p)}
-              aria-label={`Mark ${p.description} as paid`}
-            >
-              Mark as paid
-            </Button>
-            <Button variant="tertiary" icon="link" onClick={() => onLink(p)} aria-label="Razorpay link">
-              Razorpay link
-            </Button>
-          </div>
-        ) : null,
+      render: (p) => (
+        <div className="flex justify-end gap-1">
+          {p.status === 'pending' && (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => onMarkPaid(p)}
+                aria-label={`Mark ${p.description} as paid`}
+              >
+                Mark as paid
+              </Button>
+              <Button variant="tertiary" icon="link" onClick={() => onLink(p)} aria-label="Razorpay link">
+                Razorpay link
+              </Button>
+            </>
+          )}
+          <Button variant="tertiary" onClick={() => onDetails(p)} aria-label={`Details of ${p.description}`}>
+            Details
+          </Button>
+        </div>
+      ),
     },
   ];
   return <Table caption="Payments" columns={columns} rows={payments} empty={empty} />;
