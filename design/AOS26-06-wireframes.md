@@ -480,17 +480,16 @@ View only: no edit or delete anywhere.
 |                |  Name         [ Winter Cup 2026                ]    |
 |                |  Description  [ Open to all levels...          ]    |
 |                |                                                     |
-|                |  Levels and number of questions                     |
-|                |  [x] L0 [ 30]  [x] L1 [ 30]  [x] L2 [ 30]  [ ] L3   |
-|                |  [ ] L4        [ ] L5        [ ] L6        [ ] L7 [ ] L8 |
+|                |  Questions    [ 100 ] per level                     |
+|                |  All levels: Pre-level to Level 8 (D-59)            |
 |                |                                                     |
-|                |  Exam opens   [ 20 Dec 2026 ] [ 10:00 ]             |
-|                |  Exam closes  [ 20 Dec 2026 ] [ 12:00 ]             |
+|                |  Exam day     [ 20 Dec 2026 ]                       |
+|                |  From [ 09:00 ] to [ 21:00 ]  → 12 one-hour slots   |
 |                |  Time limit   [ 15 ] minutes per student            |
-|                |  Seats        [ 200 ]                               |
+|                |  Seats        [ 600 ] in total (any slot)           |
 |                |  Fee          ₹ [ 150 ] per student                 |
 |                |                                                     |
-|                |  Registration + payment until 20 Dec 10:00 → Exam   |
+|                |  Registration + payment until 20 Dec 09:00 → Exam   |
 |                |  20 Dec 10:00–12:00 → Results: you decide later     |
 |                |                                                     |
 |                |              [ Save draft ]  [ Open registration ]  |
@@ -500,7 +499,7 @@ View only: no edit or delete anywhere.
 | State | What shows |
 |-------|-----------|
 | Wrong time order | Red message under the bad time; buttons still visible, save blocked |
-| Not enough questions | Under the level: "Only 12 questions in L6" |
+| Not enough questions | Under the questions box: "Only 12 questions in L8" |
 | Editing after payments | Fee box locked with "Fee can't change after payments" *(agreed, D-58)* |
 | Saving | "Opening…" and buttons disabled |
 
@@ -518,8 +517,8 @@ View only: no edit or delete anywhere.
 +----------------+-----------------------------------------------------+
 |   ...          |  < Competitions                                     |
 | ▸ Competitions |  Winter Cup 2026 · Registration open       [ Edit ] |
-|                |  Exam 20 Dec 10:00–12:00 · 15 min · L0–L2 · ₹150    |
-|                |  Pay until the exam opens · Results: not set        |
+|                |  Exam 20 Dec 09:00–21:00 · 12 slots · 15 min · ₹150  |
+|                |  Pay until 09:00 · Results: not set                 |
 |                |                                                     |
 |                |  +---------+ +---------+ +---------+ +-----------+  |
 |                |  | SEATS   | | PAID    | | UNPAID  | | RECEIVED  |  |
@@ -528,10 +527,10 @@ View only: no edit or delete anywhere.
 |                |                                                     |
 |                |  Students  [ Search... ] Academy[All v] Level[All v] |
 |                |            Paid[All v]        Updated 10:42 [↻ Refresh] |
-|                |  Name      Roll no  Academy      Level  Payment      |
+|                |  Name      Academy      Level  Slot   Payment       |
 |                |  ---------------------------------------------------|
-|                |  Asha K.   AB10042  Sri Abacus   L2     ✓ Paid       |
-|                |  Ravi M.   AB10107  Kids Math    L1     ○ Unpaid     |
+|                |  Asha K.   Sri Abacus   L2     10:00  ✓ Paid        |
+|                |  Ravi M.   Kids Math    L1     14:00  ○ Unpaid      |
 +----------------+-----------------------------------------------------+
 ```
 
@@ -558,7 +557,7 @@ View only: no edit or delete anywhere.
 | State | What shows |
 |-------|-----------|
 | No registrations yet | "No students registered yet. Academies register from the Academy app" |
-| Exam live | Status "Exam live · 12 still inside"; Edit hidden |
+| Exam live | Status "Exam live · slot 10:00 · 12 still inside"; Edit hidden; Slot filter shows the count per slot |
 | Results time set | Status "Results out on 22 Dec 18:00" + `[Change]` |
 | Results released | Status "Results out ✓"; the Release button is gone |
 | Nobody sat | "No results to print"; Print disabled |

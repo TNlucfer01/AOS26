@@ -187,17 +187,22 @@ There are **no** POST, PUT or DELETE routes under \`/api/owner/students\`. View-
 | GET | \`/api/owner/competitions?status=&search=\` | List with seats, paid, status |
 | POST | \`/api/owner/competitions\` | Create as draft |
 | PUT | \`/api/owner/competitions/:id\` | Edit; rejects fee change after payments, seats below registered *(agreed, D-58)* |
-| POST | \`/api/owner/competitions/:id/open\` | Check times + enough questions, copy the paper per level, open registration |
-| GET | \`/api/owner/competitions/:id/registrations?academyId=&level=&paid=\` | Students table (S-17) |
+| POST | \`/api/owner/competitions/:id/open\` | Check whole-hour times + at least the question count in **every** level (D-59), open registration |
+| GET | \`/api/owner/competitions/:id/registrations?academyId=&level=&slot=&paid=\` | Students table with slot (S-17) |
+| POST | \`/api/owner/competitions/:id/registrations/mark-paid\` | Mark chosen unpaid registrations paid by hand (D-61, ADR AOS26-0001) |
+| DELETE | \`/api/owner/competitions/:id/registrations/:regId\` | Withdraw an unpaid registration (D-62) |
+| GET | \`/api/owner/competitions/:id/registrations/:regId/paper\` | One student's paper, answers and ✓/✗ (D-69) |
 | GET | \`/api/owner/competitions/:id/results?level=&minMarks=\` | Marks + rank in level |
 | PUT | \`/api/owner/competitions/:id/release\` | \`{ at: "now" \\| "2026-12-22T18:00" }\` (D-3) |
 | POST | \`/api/owner/competitions/:id/certificates\` | Same filters as results; returns one PDF (D-55 layout) |
-| POST | \`/api/academy/competitions/:id/registrations\` | Academy app: register students; seats checked in **one transaction** |
+| POST | \`/api/academy/competitions/:id/registrations\` | Academy app: register students, each with a slot; seats (total) checked in **one transaction**; allowed with an expired plan (D-64) |
+| PUT | \`/api/academy/competitions/:id/registrations/:regId\` | Academy app: move to another slot, until the first slot opens (D-66) |
+| DELETE | \`/api/academy/competitions/:id/registrations/:regId\` | Academy app: withdraw an unpaid registration (D-62) |
 | POST | \`/api/academy/competitions/:id/pay\` | Academy app: Razorpay order for chosen unpaid registrations |
-| Hook | Razorpay webhook | Mark registrations paid, send exam details (method open, D-52) |
-| Job | every minute | Exam opens → close registration + delete unpaid (no message, D-56) · exam close time · release at set time |
-| API | \`/api/student/competitions/:id/...\` | Student app: load paper once, show one question at a time, save each answer on Save & next (D-57), server timer, auto-submit |`,
-    depends: "M00 · M08 (questions to copy) · M06 + Razorpay (fees) · M07 (sending exam details and messages). The Academy and Student app parts come later.",
-    notes: "- Open: how students enter the exam (D-52, OQ-5); cancelling + refunds (OQ-4).\n- Competitions never count against plan limits (D-54).\n- **Load test** the exam API before the first big competition (Obsidian rule 6).\n- Usability fixes U-14 to U-18 approved and drawn in the wireframes (D-58).",
+| Hook | Razorpay webhook | Mark registrations paid, send exam details: competition, date, slot, log in to the Student app (D-52, D-66) |
+| Job | every minute | First slot opens → close registration, delete unpaid (no message, D-56), lock levels, draw + copy one random paper per paid student (D-67, D-68) · each slot end → auto-submit that slot · last slot end → mark + rank per level across slots · release at set time |
+| API | \`/api/student/competitions/:id/...\` | Student app: only inside their own slot; load their own paper once, one question at a time, save each answer on Save & next (D-57), server timer capped at the slot end (D-66), auto-submit |`,
+    depends: "M00 · M08 (questions to draw from) · M06 + Razorpay (fees) · M07 (sending exam details and messages). The Academy and Student app parts come later.",
+    notes: "- Students enter with their normal Student-app login (D-52). Open: cancelling + refunds (OQ-4).\n- Every level needs at least the question count in the bank (D-59); the bank is assumed to hold ~1000 per level (D-68).\n- Competitions never count against plan limits (D-54).\n- **Load test** the exam API before the first big competition (Obsidian rule 6). Seats aren't per slot (D-66), so plan for **all** students choosing the same hour.\n- Usability fixes U-14 to U-18 approved and drawn in the wireframes (D-58).",
   },
 ];

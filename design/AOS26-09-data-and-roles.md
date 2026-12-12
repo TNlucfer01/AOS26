@@ -42,9 +42,9 @@ AOS26
 | **Attempt** | assessment, student, started at, submitted at, score, accuracy %, time taken | System (when the student opens it) | Student | assigned → started → submitted / auto-submitted |
 | **Answer** | attempt, assessment question, answer given, correct?, time | Student | Student | saved as soon as answered (survives internet drops) |
 | **Promotion** | student, from level → to level, by academy, date, note | Academy | Academy | — (the system never promotes by itself) |
-| **Competition** (R1, D-51) | name, ID, description, levels + questions per level, exam opens, exam closes, time limit, seats, fee per student, result release time | Owner | Markitech | draft → **registration open** → **exam live** (registration and payment end here) → marked → **results released** |
-| **Competition paper** (a **copy**) | competition, level, position, type, numbers, answer, copied from question ID | System (when registration opens) | Markitech | fixed forever once copied (no re-pick, D-57) |
-| **Registration** | competition, student, academy, paid?, payment, registered at, exam access (D-52, open) | Academy | Academy | unpaid → **paid**; unpaid when the exam opens → **deleted** (D-53, D-56) |
+| **Competition** (R1, D-51) | name, ID, description, number of questions (same for every level, D-59), exam day + from/to whole hours (split into 1-hour slots, D-66), time limit (max 60 min), total seats, fee per student, result release time | Owner | Markitech | draft → **registration open** → **exam live** (registration and payment end here) → marked → **results released** |
+| **Competition paper** (a **copy**, one per student, D-68) | registration, position, type, numbers, answer, copied from question ID | System (when the first slot opens) | Markitech | drawn at random from the bank for the student's level; fixed forever once copied (no re-pick, D-57) |
+| **Registration** | competition, student, academy, **slot**, level (locked when the first slot opens), paid?, payment, registered at | Academy | Academy | unpaid → **paid**; unpaid when the first slot opens → **deleted** (D-53, D-56); slot can move until then (D-66) |
 | **Competition attempt** | registration, started at, submitted at, score, time taken, rank in level | System (when the student starts) | Student | started → submitted / auto-submitted → marked |
 | **Competition answer** | competition attempt, paper question, answer given, correct?, time | Student | Student | saved as soon as answered (Obsidian rule 5) |
 | **Certificate** | competition attempt, made at, file (PDF) | Owner (bulk print) | Markitech | — (layout placeholder, D-55) |
@@ -109,7 +109,7 @@ erDiagram
 | Reminders: send | — | — | — | ✓ (manual WhatsApp) | ✓ (automatic) |
 | Competition: create/edit | — | — | — | ✓ | |
 | Competition: view | — | own registered | open ones | ✓ | |
-| Registration: create/pay | — | — | own students | 👁 all | ✓ (delete unpaid when the exam opens) |
+| Registration: create/pay | — | — | own students | 👁 all | ✓ (delete unpaid when the first slot opens) |
 | Competition paper: view | — | only inside their own attempt | **—** (like D-46) | ✓ | |
 | Competition attempt + answers: create | — | self, while the window is open | — | — | ✓ (auto-submit) |
 | Competition results: view | — | self, after release | own students, after release | ✓ all, any time | |

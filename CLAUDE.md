@@ -71,6 +71,17 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 - Wireframes are ASCII boxes in markdown, not HTML (D-35).
 
 ## Git notes
-- Repo has **no remote yet** (as of 2026-12-11). Aathi is setting up the push themselves.
-- Branches: `AOS26-design-markitech-website` (current), `backup-before-name-fix`, plus `main` as the PR base.
+- Remote: `origin` → `https://github.com/TNlucfer01/AOS26.git` (as of 2026-12-12). Ask Aathi before any push.
+- `main` is the PR base. Work on `AOS26-<topic>` branches (e.g. `AOS26-competitions-design`).
 - Aathi wants the folder/repo eventually named with AOS26 (e.g. `AOS26-Abacus-online`); check whether that has happened before assuming paths.
+
+## Agent skills
+
+### Issue tracker
+Specs and tickets live in GitHub Issues (`TNlucfer01/AOS26`), managed with the `gh` CLI. See `docs/agents/AOS26-issue-tracker.md`.
+
+### Triage labels
+Default five labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/AOS26-triage-labels.md`.
+
+### Domain docs
+Single-context: `AOS26-GLOSSARY.md` at the root, ADRs in `docs/adr/`, plus the D-n list in `design/AOS26-00-overview.md`. See `docs/agents/AOS26-domain.md`.
