@@ -5,13 +5,11 @@
 //
 // How it's drawn: plain SVG, no chart library (nothing extra to install).
 // One series, so one colour (the brand blue) and no legend. Hovering or
-// tapping a bar shows its date and amount. "Show as table" gives the same
-// numbers as a table, for screen readers and for copying.
+// tapping a bar shows its date and amount. (The "Show as table" switch was
+// removed, owner's ask 12 Dec.)
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../../components/ui/Card.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { Table } from '../../../components/ui/Table.jsx';
 import { LoadFailed } from '../../../components/LoadState.jsx';
 import { useApi } from '../../../lib/useApi.js';
 import { formatPaise } from '../../../lib/money.js';
@@ -167,7 +165,6 @@ function Bars({ data }) {
 export function RevenueChart({ academyId, refreshKey }) {
   const [range, setRange] = useState('30d');
   const [custom, setCustom] = useState({ from: '', to: '' });
-  const [asTable, setAsTable] = useState(false);
   const q = new URLSearchParams({ range });
   if (range === 'custom') {
     q.set('from', custom.from);
@@ -202,11 +199,6 @@ export function RevenueChart({ academyId, refreshKey }) {
               </button>
             ))}
           </div>
-          {data && (
-            <Button variant="tertiary" onClick={() => setAsTable((t) => !t)}>
-              {asTable ? 'Show as chart' : 'Show as table'}
-            </Button>
-          )}
         </div>
       }
     >
@@ -238,24 +230,7 @@ export function RevenueChart({ academyId, refreshKey }) {
               {bucketLabel(data.to, 'day', true)}
             </p>
           </div>
-          {asTable ? (
-            <Table
-              caption="Money received"
-              rowKey="start"
-              columns={[
-                {
-                  key: 'start',
-                  header: data.bucket === 'month' ? 'Month' : 'Day',
-                  render: (p) => bucketLabel(p.start, data.bucket, true),
-                },
-                { key: 'paise', header: 'Received', align: 'right', render: (p) => formatPaise(p.paise) },
-                { key: 'count', header: 'Payments', align: 'right' },
-              ]}
-              rows={data.points}
-            />
-          ) : (
-            <Bars data={data} />
-          )}
+          <Bars data={data} />
         </>
       )}
     </Card>
