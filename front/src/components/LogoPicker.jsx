@@ -2,6 +2,7 @@
 // API as a small data URL. The API takes PNG, JPG or WebP up to 200 KB.
 import { useId, useRef, useState } from 'react';
 import { Button } from './ui/Button.jsx';
+import { Icon } from './ui/Icon.jsx';
 import { FieldMessage } from './ui/TextField.jsx';
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -25,27 +26,33 @@ export function LogoPicker({ value, onChange, error }) {
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium text-primary">Logo (optional)</span>
-      <div className="flex items-center gap-4">
-        <div className="flex size-16 items-center justify-center overflow-hidden rounded-md border border-subtle bg-subtle">
-          {value ? (
-            <img src={value} alt="Academy logo" className="size-full object-contain" />
-          ) : (
-            <span className="text-xs text-secondary">No logo</span>
-          )}
-        </div>
-        <input id={id} ref={input} type="file" accept={TYPES.join(',')} className="sr-only" onChange={pick} />
-        <Button variant="secondary" icon="upload" onClick={() => input.current?.click()}>
-          {value ? 'Change logo' : 'Upload logo'}
-        </Button>
-        {value && (
-          <Button variant="tertiary" onClick={() => onChange(null)}>
-            Remove
-          </Button>
+    <div className="flex items-center gap-4">
+      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-default bg-subtle">
+        {value ? (
+          <img src={value} alt="Academy logo" className="size-full object-contain" />
+        ) : (
+          <Icon name="upload" className="size-6 text-icon" />
         )}
       </div>
-      <FieldMessage id={`${id}-message`} error={problem ?? error} hint="PNG, JPG or WebP, up to 200 KB." />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="text-sm font-medium text-primary">Academy logo (optional)</span>
+        <div className="flex items-center gap-2">
+          <input id={id} ref={input} type="file" accept={TYPES.join(',')} className="sr-only" onChange={pick} />
+          <Button variant="secondary" icon="upload" onClick={() => input.current?.click()}>
+            {value ? 'Change logo' : 'Upload logo'}
+          </Button>
+          {value && (
+            <Button variant="tertiary" onClick={() => onChange(null)}>
+              Remove
+            </Button>
+          )}
+        </div>
+        <FieldMessage
+          id={`${id}-message`}
+          error={problem ?? error}
+          hint="PNG, JPG or WebP, square, up to 200 KB. Shown on the academy page and in the Academy app."
+        />
+      </div>
     </div>
   );
 }

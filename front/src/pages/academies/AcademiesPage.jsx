@@ -16,6 +16,7 @@ import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { api, download } from '../../api/client.js';
 import { useDebounced } from '../../lib/useDebounced.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
+import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
 import { StatusBadge } from './components/StatusBadge.jsx';
 
@@ -28,7 +29,7 @@ const STATUS_OPTIONS = [
   { value: 'paused', label: 'Login paused' },
 ];
 
-export function AcademiesPage() {
+export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [search, setSearch] = useState('');
@@ -38,6 +39,11 @@ export function AcademiesPage() {
   const [loadError, setLoadError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [paying, setPaying] = useState(null);
+  const [adding, setAdding] = useState(initialAddOpen);
+
+  useEffect(() => {
+    setAdding(initialAddOpen);
+  }, [initialAddOpen]);
   // A message passed from Add / Edit academy, e.g. "Sri Abacus added."
   const [toast, setToast] = useState(location.state?.saved ?? null);
   // Forget that message once read, so a page refresh doesn't show it again.
@@ -149,7 +155,7 @@ export function AcademiesPage() {
         subtitle="Every academy, with how much of its plan it has used."
         actions={
           <>
-            <Button
+            {/* <Button
               variant="secondary"
               icon="download"
               onClick={() => {
@@ -162,8 +168,8 @@ export function AcademiesPage() {
               }}
             >
               Export CSV
-            </Button>
-            <Button icon="plus" onClick={() => navigate('/academies/new')}>
+            </Button> */}
+            <Button icon="plus" onClick={() => setAdding(true)}>
               Add academy
             </Button>
           </>
@@ -222,11 +228,19 @@ export function AcademiesPage() {
             icon: 'academy',
             title: 'No academies yet',
             message: 'Add your first academy. You can mark its payment as paid now or later.',
-            action: <Button onClick={() => navigate('/academies/new')}>Add academy</Button>,
+            action: <Button onClick={() => setAdding(true)}>Add academy</Button>,
           }}
         />
       )}
 
+      <AddAcademyDialog
+        open={adding}
+        onClose={() => {
+          setAdding(false);
+          if (initialAddOpen) navigate('/academies', { replace: true });
+        }}
+        onAdded={() => setAttempt((n) => n + 1)}
+      />
       {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={paid} />}
       {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}
     </>

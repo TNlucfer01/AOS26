@@ -2,6 +2,7 @@
 // The owner takes the money outside the system (cash, UPI, bank) and
 // records it here (11 Dec call). Amount starts as price x months and can be
 // changed, e.g. for a discount.
+import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { formatCount, formatPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
@@ -46,10 +47,12 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         options={PLAN_MONTHS.map((m) => ({ value: String(m), label: m === 1 ? '1 month' : `${m} months` }))}
       />
       {pkg && (
-        <p className="text-sm text-secondary sm:col-span-2">
-          Gives {formatCount(pkg.studentLimit)} students and {formatCount(pkg.creditsPerMonth * months)}{' '}
-          assessment credits, until {planEndFromToday(months)}.
-        </p>
+        <div className="sm:col-span-2">
+          <Alert tone="info" title={`Ends on ${planEndFromToday(months)}`}>
+            {pkg.name} gives {formatCount(pkg.studentLimit)} students and{' '}
+            {formatCount(pkg.creditsPerMonth * months)} credits, all added at the start of the plan.
+          </Alert>
+        </div>
       )}
       <TextField
         label="Amount received (₹)"

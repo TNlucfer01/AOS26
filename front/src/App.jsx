@@ -61,7 +61,7 @@ export const router = createBrowserRouter([
               handle: { crumb: item.label },
             })),
           { path: 'account', element: <AccountPage />, handle: { crumb: 'My account' } },
-          { path: 'academies/new', element: <AcademyFormPage />, handle: { crumb: 'Add academy' } },
+          { path: 'academies/new', element: <AcademiesPage initialAddOpen />, handle: { crumb: 'Academies' } },
           { path: 'questions/:level', element: <QuestionLevelPage />, handle: { crumb: 'Level' } },
           { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
           { path: 'students/:id', element: <StudentPortfolioPage />, handle: { crumb: 'Student' } },
