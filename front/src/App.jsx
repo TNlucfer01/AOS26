@@ -26,6 +26,10 @@ import { StudentsPage } from './pages/students/StudentsPage.jsx';
 import { StudentPortfolioPage } from './pages/students/StudentPortfolioPage.jsx';
 import { SettingsPage } from './pages/settings/SettingsPage.jsx';
 import { AccountPage } from './pages/account/AccountPage.jsx';
+import { CompetitionsPage } from './pages/competitions/CompetitionsPage.jsx';
+import { CompetitionFormPage } from './pages/competitions/CompetitionFormPage.jsx';
+import { CompetitionDetailPage } from './pages/competitions/CompetitionDetailPage.jsx';
+import { CertificatesPage } from './pages/competitions/CertificatesPage.jsx';
 
 // Pages that are built so far, by address. The rest show "Coming soon".
 const builtPages = {
@@ -35,6 +39,7 @@ const builtPages = {
   '/questions': <QuestionBankPage />,
   '/assessments': <AllAssessmentsPage />,
   '/students': <StudentsPage />,
+  '/competitions': <CompetitionsPage />,
   '/settings': <SettingsPage />,
 };
 
@@ -44,8 +49,9 @@ export const router = createBrowserRouter([
   {
     element: <RequireOwner />,
     children: [
-      // The printable receipt opens in its own tab, without the sidebar.
+      // Printable pages open in their own tab, without the sidebar.
       { path: '/payments/:id/receipt', element: <ReceiptPage /> },
+      { path: '/competitions/:id/certificates', element: <CertificatesPage /> },
       {
         path: '/',
         element: <AppShell />,
@@ -61,6 +67,9 @@ export const router = createBrowserRouter([
               handle: { crumb: item.label },
             })),
           { path: 'account', element: <AccountPage />, handle: { crumb: 'My account' } },
+          { path: 'competitions/new', element: <CompetitionFormPage />, handle: { crumb: 'New competition' } },
+          { path: 'competitions/:id', element: <CompetitionDetailPage />, handle: { crumb: 'Competition' } },
+          { path: 'competitions/:id/edit', element: <CompetitionFormPage />, handle: { crumb: 'Edit competition' } },
           { path: 'academies/new', element: <AcademiesPage initialAddOpen />, handle: { crumb: 'Academies' } },
           { path: 'questions/:level', element: <QuestionLevelPage />, handle: { crumb: 'Level' } },
           { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },

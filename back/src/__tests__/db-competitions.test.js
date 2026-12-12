@@ -1,0 +1,168 @@
+// AOS26: M10 competition rules that need a REAL Postgres (all migrations applied):
+// the question-bank check on edit, a submitted paper staying closed, and the
+// S-17 "Exam live · slot · still inside" numbers. Skipped unless AOS26_DB_TEST=1.
+//
+// Run it against a throwaway local database, never the live one:
+//   AOS26_DB_TEST=1 DATABASE_URL="postgres://postgres@localhost:5433/aos26dev?sslmode=disable" \
+//   DATABASE_SSL=false node --test src/__tests__/db-competitions.test.js
+
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+
+const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
+
+// Imported lazily so a skipped run never touches the database code.
+let app;
+let query;
+let pool;
+let ownerAuth;
+let studentAuth;
+let LEVELS;
+let dateToIstDayHour;
+let istHourToDate;
+const stamp = Date.now() % 1_000_000;
+
+async function setup() {
+  ({ query, pool } = await import('../config/db.js'));
+  ({ LEVELS } = await import('../controllers/student.controller.js'));
+  ({ dateToIstDayHour, istHourToDate } = await import('../services/competition.rules.js'));
+  const { createApp } = await import('../app.js');
+  const { signToken } = await import('../middlewares/auth.js');
+  const { sessionLookups } = await import('../services/session.service.js');
+
+  const owner = (
+    await query(
+      `INSERT INTO owners (name, email, password_hash) VALUES ('Comp owner', $1, 'x') RETURNING id`,
+      [`compowner${stamp}@test.local`],
+    )
+  ).rows[0].id;
+  sessionLookups.owner = async (id) => (id === owner ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const ownerToken = signToken({ sub: owner, role: 'owner' });
+  ownerAuth = (req) => req.set('Authorization', `Bearer ${ownerToken}`);
+  app = createApp();
+}
+
+/** An academy and one active student, made straight in the database. */
+async function makeStudent() {
+  const academy = (
+    await query(
+      `INSERT INTO academies (name, owner_name, phone, email, status)
+       VALUES ($1, 'Ravi', $2, $3, 'active') RETURNING id`,
+      [`Comp Academy ${stamp}`, `8${String(stamp).padStart(9, '2')}`, `comp${stamp}@test.local`],
+    )
+  ).rows[0].id;
+  const student = (
+    await query(
+      `INSERT INTO students (academy_id, name, level, roll_no, status)
+       VALUES ($1, 'Meena', 1, $2, 'active') RETURNING id`,
+      [academy, `CMPT${stamp}`],
+    )
+  ).rows[0];
+  return { academyId: Number(academy), studentId: Number(student.id) };
+}
+
+/** Makes sure every level has at least one bank question, so 1-question competitions can open. */
+async function ensureOneQuestionPerLevel() {
+  for (const level of LEVELS) {
+    await query(
+      `INSERT INTO questions (level, type, numbers, answer)
+       SELECT $1, 'add_sub', ARRAY[1, 2], 3
+        WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = $1)`,
+      [level],
+    );
+  }
+}
+
+const owner = {
+  get: (path) => ownerAuth(request(app).get(`/api/owner${path}`)),
+  post: (path, body = {}) => ownerAuth(request(app).post(`/api/owner${path}`).send(body)),
+  put: (path, body = {}) => ownerAuth(request(app).put(`/api/owner${path}`).send(body)),
+};
+const student = {
+  post: (path, body = {}) => studentAuth(request(app).post(`/api/student${path}`).send(body)),
+};
+
+// A competition form 3 days ahead, so validation accepts it.
+function form(extra = {}) {
+  const day = new Date(Date.now() + 3 * 864e5 + 5.5 * 3600e3).toISOString().slice(0, 10);
+  return {
+    name: `Cup ${stamp}`,
+    questionCount: 1,
+    examDay: day,
+    fromHour: 10,
+    toHour: 12,
+    timeLimitMinutes: 30,
+    seats: 10,
+    feePerStudentPaise: 10000,
+    ...extra,
+  };
+}
+
+after(async () => pool?.end());
+
+test('competition rules on a real database', { skip }, async (t) => {
+  await setup();
+  await ensureOneQuestionPerLevel();
+  const { studentId } = await makeStudent();
+  const { signToken } = await import('../middlewares/auth.js');
+  const studentToken = signToken({ sub: studentId, role: 'student' });
+  studentAuth = (req) => req.set('Authorization', `Bearer ${studentToken}`);
+
+  const made = await owner.post('/competitions', form());
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const C = made.body.competition.id;
+  assert.equal((await owner.post(`/competitions/${C}/open`)).status, 200);
+
+  await t.test('raising questionCount past the bank is blocked once registration is open', async () => {
+    const counts = (
+      await query(`SELECT min(n)::int AS n FROM (SELECT count(*) AS n FROM questions GROUP BY level) x`)
+    ).rows[0].n;
+    if (counts >= 500) return t.skip('every level already has 500+ questions');
+    const tooMany = await owner.put(`/competitions/${C}`, form({ questionCount: counts + 1 }));
+    assert.equal(tooMany.status, 409, JSON.stringify(tooMany.body));
+    assert.equal(tooMany.body.error.code, 'SHORT_BANK');
+
+    // Keeping the same count is still fine.
+    assert.equal((await owner.put(`/competitions/${C}`, form())).status, 200);
+  });
+
+  await t.test('a submitted paper cannot be started again; S-17 shows the live slot', async () => {
+    const reg = await owner.post(`/competitions/${C}/registrations`, {
+      registrations: [{ studentId, slot: 10 }],
+    });
+    assert.equal(reg.status, 201, JSON.stringify(reg.body));
+    // Mark paid in SQL so no exam-details message is sent from a test.
+    await query(`UPDATE registrations SET paid = true WHERE competition_id = $1`, [C]);
+
+    // Move the exam to "now": the current IST hour becomes the only slot.
+    const now = dateToIstDayHour(new Date());
+    await query(
+      `UPDATE competitions SET exam_opens_at = $2, exam_closes_at = $3 WHERE id = $1`,
+      [C, istHourToDate(now.day, now.hour), new Date(istHourToDate(now.day, now.hour).getTime() + 3600e3)],
+    );
+    await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [C, now.hour]);
+
+    const started = await student.post(`/competitions/${C}/start`);
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.questions.length, 1);
+
+    const live = (await owner.get(`/competitions/${C}`)).body.competition;
+    assert.equal(live.status, 'exam_live');
+    assert.equal(live.liveSlotHour, now.hour);
+    assert.equal(live.insideCount, 1);
+
+    assert.equal((await student.post(`/competitions/${C}/submit`)).status, 200);
+    const again = await student.post(`/competitions/${C}/start`);
+    assert.equal(again.status, 409, JSON.stringify(again.body));
+    assert.equal(again.body.error.code, 'SUBMITTED');
+
+    assert.equal((await owner.get(`/competitions/${C}`)).body.competition.insideCount, 0);
+
+    // The owner's paper view now uses the glossary word "questions".
+    const regId = (await query(`SELECT id FROM registrations WHERE competition_id = $1`, [C])).rows[0].id;
+    const paper = await owner.get(`/competitions/${C}/registrations/${regId}/paper`);
+    assert.equal(paper.status, 200, JSON.stringify(paper.body));
+    assert.equal(paper.body.questions.length, 1);
+  });
+});
