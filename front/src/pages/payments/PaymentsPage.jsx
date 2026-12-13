@@ -35,6 +35,12 @@ const METHOD_OPTIONS = [
   { value: 'razorpay', label: 'Razorpay' },
   { value: 'manual', label: 'By hand' },
 ];
+const PURPOSE_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'packages', label: 'Packages' },
+  { value: 'addons', label: 'Add-ons' },
+  { value: 'competition_fee', label: 'Competition fees' },
+];
 
 export function PaymentsPage() {
   const {
@@ -47,17 +53,21 @@ export function PaymentsPage() {
     filters,
     setFilter,
     setPage,
-  } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method'] });
-  const { academyId, status, method } = values;
+  } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
+  const { academyId, status, method, purpose } = values;
+  const [range, setRange] = useState('30d');
   const [dialog, setDialog] = useState(null); // { kind, payment }
   const [toast, setToast] = useState(null);
   const names = useApi('/api/owner/academies/names');
 
-  const [refreshKey, setRefreshKey] = useState(0);
-  // Refresh reloads both the table and the chart.
+  const revQuery = new URLSearchParams({ range });
+  if (academyId) revQuery.set('academyId', academyId);
+  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`);
+
+  // Refresh reloads both the table and the revenue chart/summary cards.
   const reload = () => {
     reloadList();
-    setRefreshKey((k) => k + 1);
+    revenue.reload();
   };
 
   function done(message) {
@@ -103,7 +113,13 @@ export function PaymentsPage() {
         )}
         {/* One row: a long, low chart, and the 30-day total in a narrow card on the right. */}
         <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-          <RevenueChart academyId={academyId} refreshKey={refreshKey} />
+          <RevenueChart
+            range={range}
+            onRangeChange={setRange}
+            data={revenue.data}
+            error={revenue.error}
+            reload={revenue.reload}
+          />
           {data && (
             <StatCard
               label="Received in the last 30 days"
@@ -112,6 +128,12 @@ export function PaymentsPage() {
             />
           )}
         </div>
+        {revenue.data && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <StatCard label="Packages" value={formatPaise(revenue.data.packagesPaise)} />
+            <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} />
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <SearchField
             label="Search payments"
@@ -125,6 +147,12 @@ export function PaymentsPage() {
             value={academyId}
             onChange={(e) => setFilter('academyId', e.target.value)}
             options={academyOptions}
+          />
+          <Select
+            prefix="Purpose"
+            value={purpose}
+            onChange={(e) => setFilter('purpose', e.target.value)}
+            options={PURPOSE_OPTIONS}
           />
           <Select
             prefix="Status"

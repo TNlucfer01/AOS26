@@ -242,4 +242,76 @@ test('payment settlement on a real database', { skip }, async (t) => {
     const a = (await query(`SELECT credits_total FROM academies WHERE id = $1`, [A])).rows[0];
     assert.equal(a.credits_total, 0);
   });
+
+  await t.test('payments purpose filter and Packages vs Add-ons revenue summary (#40)', async () => {
+    const A = await makeAcademy(4);
+    const B = await makeAcademy(5);
+    const { rows: pkgRows } = await query(
+      `INSERT INTO packages (name, price_per_month_paise, student_limit, credits_per_month, sort_order)
+       VALUES ($1, 100000, 50, 500, 99) RETURNING id`,
+      [`Pkg ${stamp}`],
+    );
+    const pkgId = pkgRows[0].id;
+    const { rows: addonRows } = await query(
+      `INSERT INTO addons (name, price_paise, extra_credits, is_offered)
+       VALUES ($1, 50000, 100, true) RETURNING id`,
+      [`Addon ${stamp}`],
+    );
+    const addonId = addonRows[0].id;
+
+    // Seed paid package (renew, upgrade), paid addon, unpaid addon, old package, and competition fee
+    await query(
+      `INSERT INTO payments (academy_id, purpose, package_id, amount_paise, status, method, paid_at)
+       VALUES ($1, 'renew', $2, 118000, 'paid', 'manual', now()),
+              ($1, 'upgrade', $2, 59000, 'paid', 'manual', now() - interval '2 days'),
+              ($1, 'renew', $2, 99900, 'pending', 'manual', NULL),
+              ($1, 'renew', $2, 77700, 'paid', 'manual', now() - interval '45 days'),
+              ($3, 'renew', $2, 236000, 'paid', 'manual', now())`,
+      [A, pkgId, B],
+    );
+    await query(
+      `INSERT INTO payments (academy_id, purpose, addon_id, amount_paise, status, method, paid_at)
+       VALUES ($1, 'addon', $2, 59000, 'paid', 'manual', now()),
+              ($1, 'addon', $2, 11800, 'pending', 'manual', NULL),
+              ($3, 'addon', $2, 29500, 'paid', 'manual', now())`,
+      [A, addonId, B],
+    );
+    const C = await openCompetition();
+    await query(
+      `INSERT INTO payments (academy_id, purpose, competition_id, amount_paise, status, method, paid_at)
+       VALUES ($1, 'competition_fee', $2, 23600, 'paid', 'manual', now())`,
+      [A, C],
+    );
+
+    const pkgList = await owner.get(`/payments?academyId=${A}&purpose=packages`);
+    assert.equal(pkgList.status, 200);
+    assert.equal(pkgList.body.payments.length, 4);
+    assert.ok(pkgList.body.payments.every((p) => ['new', 'renew', 'upgrade', 'downgrade'].includes(p.purpose)));
+
+    const addonList = await owner.get(`/payments?academyId=${A}&purpose=addons`);
+    assert.equal(addonList.status, 200);
+    assert.equal(addonList.body.payments.length, 2);
+    assert.ok(addonList.body.payments.every((p) => p.purpose === 'addon'));
+
+    const compList = await owner.get(`/payments?academyId=${A}&purpose=competition_fee`);
+    assert.equal(compList.status, 200);
+    assert.equal(compList.body.payments.length, 1);
+    assert.equal(compList.body.payments[0].purpose, 'competition_fee');
+
+    const allList = await owner.get(`/payments?academyId=${A}&purpose=all`);
+    assert.equal(allList.status, 200);
+    assert.equal(allList.body.payments.length, 7);
+
+    // 30d scoped to Academy A: renew (118000) + upgrade (59000) = 177000; addon = 59000
+    const rev30A = await owner.get(`/payments/revenue?range=30d&academyId=${A}`);
+    assert.equal(rev30A.status, 200);
+    assert.equal(rev30A.body.packagesPaise, 177000);
+    assert.equal(rev30A.body.addonsPaise, 59000);
+
+    // 3m scoped to Academy A includes the 45-day-old renew (+77700 = 254700)
+    const rev3mA = await owner.get(`/payments/revenue?range=3m&academyId=${A}`);
+    assert.equal(rev3mA.status, 200);
+    assert.equal(rev3mA.body.packagesPaise, 254700);
+    assert.equal(rev3mA.body.addonsPaise, 59000);
+  });
 });

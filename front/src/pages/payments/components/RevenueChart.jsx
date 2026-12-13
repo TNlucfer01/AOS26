@@ -11,7 +11,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../../components/ui/Card.jsx';
 import { LoadFailed } from '../../../components/LoadState.jsx';
-import { useApi } from '../../../lib/useApi.js';
 import { formatPaise } from '../../../lib/money.js';
 
 const RANGES = [
@@ -161,17 +160,7 @@ function Bars({ data }) {
   );
 }
 
-export function RevenueChart({ academyId, refreshKey }) {
-  const [range, setRange] = useState('30d');
-  const q = new URLSearchParams({ range });
-  if (academyId) q.set('academyId', academyId);
-  const { data, error, reload } = useApi(`/api/owner/payments/revenue?${q}`);
-
-  // The page's Refresh button reloads the chart too.
-  useEffect(() => {
-    if (refreshKey) reload();
-  }, [refreshKey, reload]);
-
+export function RevenueChart({ range, onRangeChange, data, error, reload }) {
   return (
     <Card
       title="Revenue"
@@ -183,7 +172,7 @@ export function RevenueChart({ academyId, refreshKey }) {
                 key={r.id}
                 type="button"
                 aria-pressed={range === r.id}
-                onClick={() => setRange(r.id)}
+                onClick={() => onRangeChange(r.id)}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   range === r.id ? 'bg-brand-subtle text-brand' : 'text-secondary hover:text-primary'
                 }`}
