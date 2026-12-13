@@ -4,7 +4,11 @@
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import request from 'supertest';
 
+import { createApp } from '../app.js';
+import { signToken } from '../middlewares/auth.js';
+import { sessionLookups } from '../services/session.service.js';
 import { config } from '../config/env.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage } from '../services/messaging.service.js';
@@ -19,6 +23,8 @@ const saved = {
 };
 const realFetch = globalThis.fetch;
 const realCreateTransport = smtp.createTransport;
+const realNotificationStore = { ...notificationStore };
+const realOwnerLookup = sessionLookups.owner;
 let calls; // every fetch the code made
 let logs; // every message-log row
 let reply; // what the fake fetch answers
@@ -33,16 +39,27 @@ beforeEach(() => {
   };
   Object.assign(notificationStore, {
     start: async (entry) => {
-      logs.push({ ...entry });
+      logs.push({ id: logs.length + 1, status: 'sending', ...entry });
       return logs.length;
     },
     finish: async (id, result) => Object.assign(logs[id - 1], result),
+    findById: async (id) => logs.find((r) => r.id === Number(id)),
+    startAgain: async (id, recipient) => {
+      const row = logs.find((r) => r.id === Number(id) && r.status === 'failed');
+      if (!row) return false;
+      row.status = 'sending';
+      row.error = null;
+      if (recipient) row.recipient = recipient;
+      return true;
+    },
   });
 });
 
 afterEach(() => {
   globalThis.fetch = realFetch;
   smtp.createTransport = realCreateTransport;
+  Object.assign(notificationStore, realNotificationStore);
+  sessionLookups.owner = realOwnerLookup;
   config.mailProvider = saved.mailProvider;
   Object.assign(config.mail, saved.mail);
   Object.assign(config.whatsapp, saved.whatsapp);
@@ -212,4 +229,133 @@ test('phone numbers are put in WhatsApp format', () => {
 test('sender text is split for Brevo', () => {
   assert.deepEqual(parseFrom('Markitech <a@b.in>'), { name: 'Markitech', email: 'a@b.in' });
   assert.deepEqual(parseFrom('a@b.in'), { email: 'a@b.in' });
+});
+
+test('POST /api/owner/messages/:id/resend updates recipient email and resends failed message', async () => {
+  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const token = signToken({ sub: 1, role: 'owner' });
+  const app = createApp();
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  logs.push({
+    id: 1,
+    academy_id: 7,
+    student_id: null,
+    trigger: 'owner_message',
+    channel: 'email',
+    recipient: 'typo@example.com',
+    subject: 'Payment reminder',
+    body: 'Please renew your plan.',
+    status: 'failed',
+    error: 'Mailbox not found',
+  });
+
+  const res = await request(app)
+    .post('/api/owner/messages/1/resend')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ recipient: ' Fixed@Example.com ' });
+
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.sent, {
+    channel: 'email',
+    to: 'fixed@example.com',
+    status: 'sent',
+    error: null,
+  });
+  assert.equal(logs[0].recipient, 'fixed@example.com');
+  assert.equal(logs[0].status, 'sent');
+  assert.deepEqual(calls[0].body.to, ['fixed@example.com']);
+});
+
+test('POST /api/owner/messages/:id/resend rejects invalid email without changing log or sending', async () => {
+  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const token = signToken({ sub: 1, role: 'owner' });
+  const app = createApp();
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  logs.push({
+    id: 1,
+    academy_id: 7,
+    student_id: null,
+    trigger: 'owner_message',
+    channel: 'email',
+    recipient: 'typo@example.com',
+    subject: 'Payment reminder',
+    body: 'Please renew your plan.',
+    status: 'failed',
+    error: 'Mailbox not found',
+  });
+
+  const bad = await request(app)
+    .post('/api/owner/messages/1/resend')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ recipient: 'not-an-email' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'INVALID_EMAIL');
+  assert.equal(bad.body.error.field, 'recipient');
+
+  const empty = await request(app)
+    .post('/api/owner/messages/1/resend')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ recipient: '   ' });
+  assert.equal(empty.status, 400);
+  assert.equal(empty.body.error.code, 'REQUIRED');
+  assert.equal(empty.body.error.field, 'recipient');
+
+  assert.equal(logs[0].recipient, 'typo@example.com');
+  assert.equal(logs[0].status, 'failed');
+  assert.equal(calls.length, 0);
+});
+
+test('POST /api/owner/messages/:id/resend blocks login_details without body even if recipient is given', async () => {
+  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const token = signToken({ sub: 1, role: 'owner' });
+  const app = createApp();
+  logs.push({
+    id: 1,
+    academy_id: 7,
+    student_id: null,
+    trigger: 'login_details',
+    channel: 'email',
+    recipient: 'typo@example.com',
+    subject: 'Your Abacus Online login',
+    body: null,
+    status: 'failed',
+    error: 'Mailbox not found',
+  });
+
+  const res = await request(app)
+    .post('/api/owner/messages/1/resend')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ recipient: 'fixed@example.com' });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, 'CANT_RESEND');
+  assert.equal(logs[0].recipient, 'typo@example.com');
+  assert.equal(calls.length, 0);
+});
+
+test('POST /api/owner/messages/:id/resend rejects recipient edit on whatsapp messages', async () => {
+  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const token = signToken({ sub: 1, role: 'owner' });
+  const app = createApp();
+  logs.push({
+    id: 1,
+    academy_id: 7,
+    student_id: null,
+    trigger: 'owner_message',
+    channel: 'whatsapp',
+    recipient: '9876543210',
+    subject: null,
+    body: 'Please renew.',
+    status: 'failed',
+    error: 'WhatsApp not set up',
+  });
+
+  const res = await request(app)
+    .post('/api/owner/messages/1/resend')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ recipient: 'fixed@example.com' });
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error.field, 'recipient');
+  assert.equal(logs[0].recipient, '9876543210');
 });

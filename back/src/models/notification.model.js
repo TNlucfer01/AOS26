@@ -65,10 +65,12 @@ export const notificationStore = {
    * Marks a failed message as "sending" again. Returns false if it isn't
    * failed any more (for example two Resend presses at once).
    */
-  async startAgain(id) {
+  async startAgain(id, recipient) {
     const { rowCount } = await query(
-      `UPDATE notification_logs SET status = 'sending', error = NULL WHERE id = $1 AND status = 'failed'`,
-      [id],
+      `UPDATE notification_logs
+          SET status = 'sending', error = NULL, recipient = COALESCE($2, recipient)
+        WHERE id = $1 AND status = 'failed'`,
+      [id, recipient ?? null],
     );
     return rowCount === 1;
   },

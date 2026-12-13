@@ -127,9 +127,43 @@ test('settings, account, messages, reminders and revenue on a real database', { 
        VALUES ($1, 'login_details', 'email', 'x@test.local', 'failed') RETURNING id`,
       [A],
     );
-    const res = await post(`/messages/${r[0].id}/resend`);
+    const res = await post(`/messages/${r[0].id}/resend`, { recipient: 'new@test.local' });
     assert.equal(res.status, 409);
     assert.match(res.body.error.message, /Send login/);
+  });
+
+  await t.test('Resend with updated recipient updates only the log, keeping academy and student emails', async () => {
+    const { rows: stuRows } = await query(
+      `INSERT INTO students (academy_id, name, age, phone, email, level, status)
+       VALUES ($1, 'Riya', 9, '9876500001', $2, 1, 'active') RETURNING id`,
+      [A, `stu${stamp}@test.local`],
+    );
+    const stuId = Number(stuRows[0].id);
+    const { rows: logRows } = await query(
+      `INSERT INTO notification_logs (academy_id, student_id, trigger, channel, recipient, subject, body, status)
+       VALUES ($1, $2, 'owner_message', 'email', 'typo@test.local', 'Fee notice', 'Hello', 'failed') RETURNING id`,
+      [A, stuId],
+    );
+    const msgId = Number(logRows[0].id);
+
+    const bad = await post(`/messages/${msgId}/resend`, { recipient: 'not-valid' });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error.field, 'recipient');
+
+    const ok = await post(`/messages/${msgId}/resend`, { recipient: `updated${stamp}@test.local` });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.sent.status, 'sent');
+    assert.equal(ok.body.sent.to, `updated${stamp}@test.local`);
+
+    const msgRow = (await query(`SELECT recipient, status FROM notification_logs WHERE id = $1`, [msgId])).rows[0];
+    assert.equal(msgRow.recipient, `updated${stamp}@test.local`);
+    assert.equal(msgRow.status, 'sent');
+
+    const acadRow = (await query(`SELECT email FROM academies WHERE id = $1`, [A])).rows[0];
+    assert.equal(acadRow.email, `rem${stamp}@test.local`);
+
+    const stuRow = (await query(`SELECT email FROM students WHERE id = $1`, [stuId])).rows[0];
+    assert.equal(stuRow.email, `stu${stamp}@test.local`);
   });
 
   await t.test('My account: save details and change the password', async () => {
