@@ -33,10 +33,9 @@ function checkName(found, key, value, words) {
   else if (!NAME.test(value.trim())) found[key] = "Use letters only (spaces and . ' - are fine).";
 }
 
-// An Indian mobile: exactly 10 digits, starting 6, 7, 8 or 9.
+// Exactly 10 digits (any starting digit 0-9).
 function checkPhone(found, key, value) {
-  if (!value) found[key] = 'Enter a 10-digit mobile number.';
-  else if (!/^[6-9]\d{9}$/.test(value)) found[key] = 'Enter a 10-digit mobile number starting 6, 7, 8 or 9.';
+  if (!value || !/^\d{10}$/.test(value)) found[key] = 'Enter a 10-digit mobile number.';
 }
 
 function fromStudent(s) {
