@@ -26,5 +26,9 @@ jobs:
       - run: npm ci --prefix back
       - run: npm ci --prefix front
       - run: npm run lint
+      # Company rule: every doc is AOS26-<name>.md with "AOS26" on line 1.
+      - run: npm run check:docs
+      # design/modules must match the generator (catches hand-edits and a broken generator).
+      - run: npm run check:modules
       - run: npm test
       - run: npm run build

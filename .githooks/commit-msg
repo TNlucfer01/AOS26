@@ -1,0 +1,18 @@
+#!/bin/sh
+# AOS26: git runs this before saving a commit. $1 is the file holding the message.
+# It refuses messages that don't start with "AOS26:".
+# Git's own messages (merges, reverts, fixup!/squash!) are allowed through.
+# Turned on by `npm install` (the "prepare" script sets core.hooksPath).
+
+first_line=$(head -n 1 "$1")
+
+case "$first_line" in
+  AOS26:*|Merge*|Revert*|fixup!*|squash!*)
+    exit 0
+    ;;
+esac
+
+echo "Commit refused: the message must start with \"AOS26:\"." >&2
+echo "  Yours: $first_line" >&2
+echo "  Example: AOS26: add slot picker to the registration form" >&2
+exit 1

@@ -5,7 +5,7 @@ AOS26
 **Idea:** An online test system for an abacus academy. One admin creates tests from a question bank, students take them on a mobile phone, marking is automatic, and the admin promotes students through levels 0–8.
 
 **Source:** ~~`AOS26-requirement.md`~~ → now the **Obsidian master plan** (`Documents/Obsidian/MT-AB-Master.md` and its linked notes), decision D-14.
-**Current step:** All 10 steps drafted for the Markitech website, **including competitions** (D-51) with all competition rules agreed (D-56 to D-58). Next: the supervisor review (step 10), then design the Academy app. Still open: OQ-4 (refunds) and OQ-5 (how students enter the exam).
+**Current step:** All 10 steps drafted for the Markitech website, **including competitions** (D-51) with all competition rules agreed (D-56 to D-58). Next: the supervisor review (step 10), then design the Academy app. Still open: OQ-4 (refunds); OQ-5 was closed by D-52.
 **Modules:** feature-by-feature view in [modules/AOS26-modules-index.md](modules/AOS26-modules-index.md) (generated from the step files; edit the step files, then regenerate).
 **Waiting on the supervisor:** logo + brand colours, fonts, package prices, OQ-1 (correct answers), OQ-2 (delete vs archive). for the **Markitech admin website** (D-15). Steps 1–4 were rewritten on 2026-12-10/11.
 
