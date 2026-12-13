@@ -1,22 +1,12 @@
 // AOS26: Ticket #37 — Remove Archived student status and enforce guarded Delete Student.
-// Runs against an in-memory PGlite database with all SQL migrations applied.
+// Runs against an in-memory PGlite database (or real Postgres when DATABASE_URL is set).
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import request from 'supertest';
-import { PGlite } from '@electric-sql/pglite';
-import { _setTestPool, query } from '../config/db.js';
-import { createApp } from '../app.js';
-import { signToken } from '../middlewares/auth.js';
-import { sessionLookups } from '../services/session.service.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const migrationsDir = path.join(here, '..', '..', 'migrations');
-
-let pg;
+let pool;
+let query;
 let app;
 let auth;
 let OWNER;
@@ -27,23 +17,11 @@ const post = (p, body = {}) => auth(request(app).post(`/api/owner${p}`).send(bod
 const del = (p) => auth(request(app).delete(`/api/owner${p}`));
 
 before(async () => {
-  pg = new PGlite();
-  await pg.exec('CREATE SCHEMA IF NOT EXISTS aos26');
-  const files = (await readdir(migrationsDir)).filter((f) => f.endsWith('.sql')).sort();
-  for (const file of files) {
-    const sql = await readFile(path.join(migrationsDir, file), 'utf8');
-    await pg.exec(sql);
-  }
-
-  // Wrap PGlite in a pg.Pool-compatible adapter so db.js query() and inTransaction() work.
-  const clientAdapter = {
-    query: (text, params) => pg.query(text, params),
-    release: () => {},
-  };
-  _setTestPool({
-    connect: async () => clientAdapter,
-    end: async () => {},
-  });
+  if (!process.env.AOS26_DB_TEST) process.env.AOS26_DB_TEST = '1';
+  ({ pool, query } = await import('../config/db.js'));
+  const { createApp } = await import('../app.js');
+  const { signToken } = await import('../middlewares/auth.js');
+  const { sessionLookups } = await import('../services/session.service.js');
 
   const { rows: ownerRows } = await query(
     `INSERT INTO owners (name, email, password_hash) VALUES ('Test Owner', 'owner-del@test.local', 'x') RETURNING id`,
@@ -63,8 +41,7 @@ before(async () => {
 });
 
 after(async () => {
-  _setTestPool(null);
-  await pg?.close();
+  await pool?.end();
 });
 
 test('archived status and archive/restore routes are removed', async () => {

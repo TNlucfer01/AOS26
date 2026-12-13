@@ -1,7 +1,6 @@
-# AOS26: runs lint, API tests and the website build on every push and pull request.
+# AOS26: runs lint, formatting, API/frontend/DB tests, and the website build on every push and pull request.
 # CI = "continuous integration": GitHub runs these for you, so a broken change
 # shows a red ✗ on the PR before anyone merges it.
-# The real-database tests (db-*.test.js) skip here: they need AOS26_DB_TEST=1.
 name: AOS26 checks
 
 on:
@@ -11,6 +10,20 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aos26dev
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,9 +39,19 @@ jobs:
       - run: npm ci --prefix back
       - run: npm ci --prefix front
       - run: npm run lint
+      - run: npm run format:check
       # Company rule: every doc is AOS26-<name>.md with "AOS26" on line 1.
       - run: npm run check:docs
       # design/modules must match the generator (catches hand-edits and a broken generator).
       - run: npm run check:modules
       - run: npm test
+      - run: npm run db:migrate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aos26dev
+          DATABASE_SSL: 'false'
+      - run: npm run test:db
+        env:
+          AOS26_DB_TEST: '1'
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aos26dev
+          DATABASE_SSL: 'false'
       - run: npm run build

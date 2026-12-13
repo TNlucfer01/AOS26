@@ -134,9 +134,9 @@ test('settings, account, messages, reminders and revenue on a real database', { 
 
   await t.test('Resend with updated recipient updates only the log, keeping academy and student emails', async () => {
     const { rows: stuRows } = await query(
-      `INSERT INTO students (academy_id, name, age, phone, email, level, status)
-       VALUES ($1, 'Riya', 9, '9876500001', $2, 1, 'active') RETURNING id`,
-      [A, `stu${stamp}@test.local`],
+      `INSERT INTO students (academy_id, name, level, roll_no, parent_phone, email, status)
+       VALUES ($1, 'Riya', 1, $2, '9876500001', $3, 'active') RETURNING id`,
+      [A, `SET${stamp}`, `stu${stamp}@test.local`],
     );
     const stuId = Number(stuRows[0].id);
     const { rows: logRows } = await query(

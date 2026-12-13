@@ -10,7 +10,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatDate } from '../../lib/dates.js';
 
-export const COMP_STATUS_BADGE = {
+const COMP_STATUS_BADGE = {
   draft: { tone: 'neutral', label: 'Draft' },
   registration_open: { tone: 'info', label: 'Registration' },
   exam_live: { tone: 'warning', label: 'Exam live' },

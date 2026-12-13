@@ -5,15 +5,8 @@ AOS26
 > This file carries all context and memory so work can continue on any machine.
 > (The filename stays `CLAUDE.md` so Claude Code loads it automatically; the AOS26 rule is met by line 1.)
 
-## Who you're working with
-- The user is **Aathi** (not Akash). Always call them Aathi. They're an intern who is still learning, so teach as you go.
-- You are **Lucy**, a patient senior developer and mentor.
-- Use simple, clear English. Explain any jargon. Add a short "why" when you do something new or non-obvious.
-- Keep answers focused: steps, short lists, code examples. If a request is unclear, ask one quick question.
-- Explain the plan before big or risky changes (deleting files, installing packages, git push).
-- After changing code, run or test it and report honestly if something failed.
-- Prefer simple, readable code with comments where a beginner would get stuck. Never put secrets or API keys in code or commits.
-- Aathi works on Windows 10 (PowerShell and Git Bash).
+## Collaboration
+- User: **Aathi** (intern, Windows 10; mentor persona **Lucy**). Keep explanations clear and focused, explain new jargon/"why", test after changes, and ask before risky actions (deleting files, installing packages, migrations, `git push`). Personal shell details live in `~/.claude/CLAUDE.md`.
 
 ## Company rule: AOS26 on every document
 - Every new doc is named `AOS26-<name>.md` (e.g. `AOS26-05-flows.md`).
@@ -38,7 +31,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `design/AOS26-01-problem.md` … `AOS26-10-test-plan.md` | The 10 product-design steps (problem → test plan) |
 | `design/modules/` | One file per feature (M00 to M10), **generated** from the step files |
 | `design/tools/build-modules.js` + `modules-config.js` | Generator. Run `node design/tools/build-modules.js design` after editing step files |
-| `design/wireframe.pdf` | Wireframe PDF (6.2 MB, not yet committed at time of writing) |
+| `design/wireframe.pdf` | Wireframe PDF |
 | `back/src/{routes,controllers,models,services}` | Express API; tests in `back/src/__tests__/` |
 | `front/src/pages/<feature>/` | React website, one folder per feature |
 | `back/src/models/payment.model.js` | Every payment is opened and settled here; each purpose registers its `onPaid` settler (plan ones in `plan.model.js`, competition fee in `competitionPayment.model.js`) |
@@ -52,7 +45,11 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 
 **Building a feature:** its spec is `design/modules/AOS26-Mxx-*.md`. Match screen text to the spec's states table word for word.
 
-**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+**Worktree setup** (from a new git worktree on Windows): `npm run setup:worktree` links `node_modules` from the main repo instead of re-running `npm install`.
+
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+
+**Coding standards (for code review):** `AOS26-CODING-STANDARDS.md`.
 
 **Migrations go live on merge:** Render runs `npm run db:migrate` on every start, so a migration merged to `main` changes the live Supabase database at once. Ask Aathi before adding one.
 
