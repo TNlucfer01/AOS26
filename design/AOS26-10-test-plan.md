@@ -14,7 +14,7 @@ AOS26
 
 | # | Who | Plays which persona | Notes |
 |---|-----|---------------------|-------|
-| 1 | Aathi's supervisor | P-1 Markitech owner (tasks T1–T6), then P-2 new academy owner (T7) | Knows the product. Ask them to "think like someone seeing it for the first time" |
+| 1 | Aathi's supervisor | P-1 Markitech owner (tasks T1–T7). There is no public sign-up: the owner adds academies (decision of 11 Dec 2026) | Knows the product. Ask them to "think like someone seeing it for the first time" |
 | later | 3–5 academy owners (round 2) | P-2 | The real test of sign-up and, later, the Academy app |
 
 ## How to run it (for Aathi)
@@ -40,7 +40,7 @@ Tasks are written as **situations**, not instructions. Good: "Find out who needs
 | T4 | "Add these 3 questions to Level 2: 34 × 7 = 238, 45 + 12 − 8 = 49, 96 ÷ 4 = 24." | S-10 | All 3 saved with the right type, without leaving the page |
 | T5 | "You typed question #210 wrong; the answer should be 49. Fix it." | S-11 | Finds #210, edits, saves |
 | T6 | "A parent calls about a student called Asha at Sri Abacus. Find her latest result." | S-05 | Reaches S-14 via Students search |
-| T7 | (as a new academy owner, on a phone) "You run a small academy with 60 students. Sign up and choose a package." | S-03 | Fills the form, picks a package that fits 60 students, understands the total before paying |
+| T7 | (as the Markitech owner) "A new academy with 60 students has called you. Add it: choose a package and how many months, then record that they paid in cash. If they haven't paid yet, save it as Not paid yet." | S-06 (Add academy) | Picks a package that fits 60 students, chooses the months, understands the total with GST, records a manual payment or picks Not paid yet |
 | T8 | "Set up a competition for levels 0 to 2 on 20 December, 10 to 12, 15 minutes, 200 seats, ₹150." | S-05 | Reaches S-16, fills it, times in the right order, opens registration |
 | T9 | "The Winter Cup is marked. Let families see the results on 22 December at 6 pm, and print certificates for Level 2 students with 25 marks or more." | S-15 | Sets the result time in D-3 (not Now), filters L2 + ≥ 25, prints |
 
