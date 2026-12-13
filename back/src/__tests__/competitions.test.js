@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import {
+  academyResults,
+  listResultsOwner,
+  studentResults,
+} from '../controllers/competition.controller.js';
+import { competitionStore } from '../models/competition.model.js';
+import {
   computeAttemptDeadline,
   formatExamDetailsMessage,
   rankLevelAttempts,
@@ -125,4 +131,127 @@ test('competition cron endpoint refuses calls without CRON_SECRET (#14)', async 
 test('owner competition routes require owner login (#8)', async () => {
   const res = await request(app).get('/api/owner/competitions');
   assert.equal(res.status, 401);
+});
+
+function mockRes() {
+  const out = { statusCode: 200, body: undefined };
+  return {
+    out,
+    status(code) {
+      out.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      out.body = payload;
+      return this;
+    },
+  };
+}
+
+test('listResultsOwner forwards search, level, minMarks, and academyId and returns results when marked (#42)', async () => {
+  const origFindById = competitionStore.findById;
+  const origListResults = competitionStore.listResults;
+  let capturedFilters = null;
+  try {
+    competitionStore.findById = async (id) => ({
+      id,
+      name: 'Winter Cup',
+      status: 'marked',
+      question_count: 50,
+      exam_opens_at: '2026-12-20T03:30:00Z',
+      exam_closes_at: '2026-12-20T15:30:00Z',
+      time_limit_minutes: 15,
+      seats: 100,
+      fee_per_student_paise: 10000,
+    });
+    competitionStore.listResults = async (_id, filters) => {
+      capturedFilters = filters;
+      return [
+        {
+          registration_id: 11,
+          student_id: 22,
+          student_name: 'Asha Kumari',
+          roll_no: 'AOS-101',
+          academy_id: 5,
+          academy_name: 'Sunrise Academy',
+          level: 2,
+          slot: 10,
+          attempt_id: 33,
+          attempt_status: 'marked',
+          score: 45,
+          time_taken_seconds: 320,
+          rank_in_level: 1,
+        },
+      ];
+    };
+
+    const res = mockRes();
+    await listResultsOwner(
+      {
+        params: { id: '7' },
+        query: { search: '  AOS-101  ', level: '2', minMarks: '40', academyId: '5' },
+      },
+      res,
+    );
+
+    assert.equal(res.out.statusCode, 200);
+    assert.deepEqual(capturedFilters, {
+      search: 'AOS-101',
+      level: 2,
+      minMarks: 40,
+      academyId: 5,
+    });
+    assert.equal(res.out.body.results.length, 1);
+    assert.equal(res.out.body.results[0].rollNo, 'AOS-101');
+  } finally {
+    competitionStore.findById = origFindById;
+    competitionStore.listResults = origListResults;
+  }
+});
+
+test('results_released visibility gate: Academy and Student see empty/null at marked, Academy sees results at results_released (#42)', async () => {
+  const origFindById = competitionStore.findById;
+  const origListResults = competitionStore.listResults;
+  let status = 'marked';
+  try {
+    competitionStore.findById = async (id) => ({
+      id,
+      name: 'Winter Cup',
+      status,
+      question_count: 50,
+    });
+    competitionStore.listResults = async (_id, filters) => {
+      assert.equal(filters.academyId, 5);
+      return [
+        {
+          registration_id: 11,
+          student_id: 22,
+          student_name: 'Asha Kumari',
+          level: 2,
+          attempt_id: 33,
+          attempt_status: 'marked',
+          score: 45,
+          time_taken_seconds: 320,
+          rank_in_level: 1,
+        },
+      ];
+    };
+
+    const acadMarked = mockRes();
+    await academyResults({ params: { id: '7' }, user: { id: 5 } }, acadMarked);
+    assert.deepEqual(acadMarked.out.body, { results: [] });
+
+    const studentMarked = mockRes();
+    await studentResults({ params: { id: '7' }, user: { id: 22 } }, studentMarked);
+    assert.deepEqual(studentMarked.out.body, { result: null });
+
+    status = 'results_released';
+    const acadReleased = mockRes();
+    await academyResults({ params: { id: '7' }, user: { id: 5 } }, acadReleased);
+    assert.equal(acadReleased.out.body.results.length, 1);
+    assert.equal(acadReleased.out.body.results[0].studentName, 'Asha Kumari');
+  } finally {
+    competitionStore.findById = origFindById;
+    competitionStore.listResults = origListResults;
+  }
 });

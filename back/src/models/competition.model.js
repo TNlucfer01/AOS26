@@ -360,6 +360,7 @@ export const competitionStore = {
       params.push(value);
       where.push(sql.replaceAll('?', `$${params.length}`));
     };
+    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ?)', likeParam(f.search));
     if (f.level !== undefined) add('r.level = ?', f.level);
     if (f.academyId) add('r.academy_id = ?', f.academyId);
     if (f.minMarks !== undefined) add('ca.score >= ?', f.minMarks);

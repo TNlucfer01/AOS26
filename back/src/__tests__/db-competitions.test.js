@@ -17,6 +17,7 @@ let app;
 let query;
 let pool;
 let ownerAuth;
+let academyAuth;
 let studentAuth;
 let LEVELS;
 let dateToIstDayHour;
@@ -79,7 +80,11 @@ const owner = {
   post: (path, body = {}) => ownerAuth(request(app).post(`/api/owner${path}`).send(body)),
   put: (path, body = {}) => ownerAuth(request(app).put(`/api/owner${path}`).send(body)),
 };
+const academy = {
+  get: (path) => academyAuth(request(app).get(`/api/academy${path}`)),
+};
 const student = {
+  get: (path) => studentAuth(request(app).get(`/api/student${path}`)),
   post: (path, body = {}) => studentAuth(request(app).post(`/api/student${path}`).send(body)),
 };
 
@@ -104,8 +109,10 @@ after(async () => pool?.end());
 test('competition rules on a real database', { skip }, async (t) => {
   await setup();
   await ensureOneQuestionPerLevel();
-  const { studentId } = await makeStudent();
+  const { academyId, studentId } = await makeStudent();
   const { signToken } = await import('../middlewares/auth.js');
+  const academyToken = signToken({ sub: academyId, role: 'academy' });
+  academyAuth = (req) => req.set('Authorization', `Bearer ${academyToken}`);
   const studentToken = signToken({ sub: studentId, role: 'student' });
   studentAuth = (req) => req.set('Authorization', `Bearer ${studentToken}`);
 
@@ -165,5 +172,58 @@ test('competition rules on a real database', { skip }, async (t) => {
     const paper = await owner.get(`/competitions/${C}/registrations/${regId}/paper`);
     assert.equal(paper.status, 200, JSON.stringify(paper.body));
     assert.equal(paper.body.questions.length, 1);
+  });
+
+  await t.test('owner results search by name/rollNo and results_released visibility gate (#42)', async () => {
+    const { tickCompetitions } = await import('../services/competition.clock.js');
+    await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
+
+    // At status = 'marked', Owner sees results and can filter by name, rollNo, level, minMarks, academyId.
+    const ownerAll = await owner.get(`/competitions/${C}/results`);
+    assert.equal(ownerAll.status, 200, JSON.stringify(ownerAll.body));
+    assert.equal(ownerAll.body.competition.status, 'marked');
+    assert.equal(ownerAll.body.results.length, 1);
+
+    const byName = await owner.get(`/competitions/${C}/results?search=meena`);
+    assert.equal(byName.status, 200);
+    assert.equal(byName.body.results.length, 1);
+
+    const byRoll = await owner.get(`/competitions/${C}/results?search=CMPT${stamp}`);
+    assert.equal(byRoll.status, 200);
+    assert.equal(byRoll.body.results.length, 1);
+
+    const combined = await owner.get(
+      `/competitions/${C}/results?search=Meena&level=1&minMarks=0&academyId=${academyId}`,
+    );
+    assert.equal(combined.status, 200);
+    assert.equal(combined.body.results.length, 1);
+
+    const noMatch = await owner.get(`/competitions/${C}/results?search=nobody`);
+    assert.equal(noMatch.status, 200);
+    assert.equal(noMatch.body.results.length, 0);
+
+    // Academy and Student endpoints return empty/null until results_released.
+    const acadBefore = await academy.get(`/competitions/${C}/results`);
+    assert.equal(acadBefore.status, 200);
+    assert.deepEqual(acadBefore.body, { results: [] });
+
+    const studentBefore = await student.get(`/competitions/${C}/result`);
+    assert.equal(studentBefore.status, 200);
+    assert.deepEqual(studentBefore.body, { result: null });
+
+    // Release results now -> Academy and Student endpoints return the results.
+    const released = await owner.put(`/competitions/${C}/release`, { at: 'now' });
+    assert.equal(released.status, 200, JSON.stringify(released.body));
+    assert.equal(released.body.competition.status, 'results_released');
+
+    const acadAfter = await academy.get(`/competitions/${C}/results`);
+    assert.equal(acadAfter.status, 200);
+    assert.equal(acadAfter.body.results.length, 1);
+    assert.equal(acadAfter.body.results[0].studentName, 'Meena');
+
+    const studentAfter = await student.get(`/competitions/${C}/result`);
+    assert.equal(studentAfter.status, 200);
+    assert.ok(studentAfter.body.result);
+    assert.equal(studentAfter.body.result.level, 1);
   });
 });
