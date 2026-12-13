@@ -702,7 +702,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
         });
       }
       if (a.key === 'little') {
-        // 8 active, 3 waiting for approval, 2 archived = 13 students in all.
+        // 8 active, 5 waiting for approval = 13 students in all.
         for (let i = a.students; i < 13; i += 1) {
           n += 1;
           const last = pick(LAST);
@@ -717,7 +717,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
             email: null,
             level: between(0, 2),
             roll_no: `DEMO${n}`,
-            status: i >= 11 ? 'archived' : 'waiting_approval',
+            status: 'waiting_approval',
             password_hash: null,
             created_at: at(-20 + i),
             _key: 'little',

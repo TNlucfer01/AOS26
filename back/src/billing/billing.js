@@ -202,7 +202,7 @@ export function createBilling({
 
   async function countActiveStudents(client, academyId) {
     const { rows } = await client.query(
-      `SELECT count(*)::int AS n FROM students WHERE academy_id = $1 AND status <> 'archived'`,
+      `SELECT count(*)::int AS n FROM students WHERE academy_id = $1`,
       [academyId],
     );
     return rows[0].n;

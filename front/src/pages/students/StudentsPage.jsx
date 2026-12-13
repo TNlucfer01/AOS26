@@ -95,7 +95,6 @@ export function StudentsPage() {
               { value: '', label: 'All statuses' },
               { value: 'active', label: 'Active' },
               { value: 'waiting_approval', label: 'Waiting approval' },
-              { value: 'archived', label: 'Archived' },
             ]}
           />
         </div>
@@ -109,8 +108,6 @@ export function StudentsPage() {
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
               onApprove={(s) => changeStatus(s, 'approve', 'approved')}
-              onArchive={(s) => changeStatus(s, 'archive', 'archived')}
-              onRestore={(s) => changeStatus(s, 'restore', 'restored')}
               empty={{
                 icon: 'users',
                 title: 'No students found',

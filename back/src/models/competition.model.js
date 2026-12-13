@@ -193,7 +193,7 @@ export const competitionStore = {
             e.studentId,
           ])
         ).rows[0];
-        if (!student || student.status === 'archived') {
+        if (!student || student.status !== 'active') {
           throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
         }
         const { rows } = await client

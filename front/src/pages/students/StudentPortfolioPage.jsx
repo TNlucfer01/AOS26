@@ -113,7 +113,6 @@ export function StudentPortfolioPage() {
             <h1 className="text-xl font-semibold text-primary">{s.name}</h1>
             <Badge tone="neutral">{levelName(s.level)}</Badge>
             {s.status === 'waiting_approval' && <Badge tone="warning">Waiting approval</Badge>}
-            {s.status === 'archived' && <Badge tone="neutral">Archived</Badge>}
           </div>
           <p className="text-sm text-secondary">
             <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">
@@ -127,16 +126,6 @@ export function StudentPortfolioPage() {
           {s.status === 'waiting_approval' && (
             <Button variant="secondary" onClick={() => changeStatus('approve', 'approved')}>
               Approve
-            </Button>
-          )}
-          {s.status === 'archived' && (
-            <Button variant="secondary" onClick={() => changeStatus('restore', 'restored')}>
-              Restore
-            </Button>
-          )}
-          {s.status !== 'archived' && (
-            <Button variant="secondary" onClick={() => changeStatus('archive', 'archived')}>
-              Archive
             </Button>
           )}
           <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>

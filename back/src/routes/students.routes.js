@@ -13,6 +13,4 @@ studentsRouter.get('/students/:id', studentController.getStudent);
 studentsRouter.put('/students/:id', studentController.updateStudent);
 studentsRouter.delete('/students/:id', studentController.deleteStudent);
 studentsRouter.post('/students/:id/approve', studentController.approveStudent);
-studentsRouter.post('/students/:id/archive', studentController.archiveStudent);
-studentsRouter.post('/students/:id/restore', studentController.restoreStudent);
 studentsRouter.post('/students/:id/new-login', studentController.newStudentLogin);

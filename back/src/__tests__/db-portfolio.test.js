@@ -177,8 +177,8 @@ test('credit filters, payment details, student portfolio on a real database', { 
       levelChanges: 1,
     });
 
-    assert.equal((await del(`/students/${S}`)).status, 204);
+    assert.equal((await del(`/students/${S}`)).status, 409);
     const { rows } = await query(`SELECT count(*)::int AS n FROM attempts WHERE student_id = $1`, [S]);
-    assert.equal(rows[0].n, 0);
+    assert.equal(rows[0].n, 3);
   });
 });

@@ -25,7 +25,7 @@ function likeParam(text) {
 async function assertSeat(client, academyId) {
   const { rows } = await client.query(
     `SELECT a.status, a.student_limit,
-            (SELECT count(*)::int FROM students s WHERE s.academy_id = a.id AND s.status <> 'archived') AS used
+            (SELECT count(*)::int FROM students s WHERE s.academy_id = a.id) AS used
        FROM academies a WHERE a.id = $1 FOR UPDATE`,
     [academyId],
   );
@@ -205,50 +205,25 @@ export const studentStore = {
     );
   },
 
-  /** Deletes the student and everything that is only theirs (D-65: blocks active paid competition). */
+  /** Deletes the student only if they have no assessment attempts or competition registrations. */
   async remove(id) {
     return inTransaction(async (client) => {
-      const blocked = (
-        await client.query(
-          `SELECT s.name AS student_name, c.name AS competition_name
-             FROM registrations r
-             JOIN students s ON s.id = r.student_id
-             JOIN competitions c ON c.id = r.competition_id
-            WHERE r.student_id = $1 AND r.paid = true AND c.status <> 'results_released'
-            LIMIT 1`,
-          [id],
-        )
-      ).rows[0];
-      if (blocked) {
+      const { rows: history } = await client.query(
+        `SELECT EXISTS (SELECT 1 FROM attempts WHERE student_id = $1) AS has_attempts,
+                EXISTS (SELECT 1 FROM registrations WHERE student_id = $1) AS has_registrations`,
+        [id],
+      );
+      const reasons = [];
+      if (history[0].has_attempts) reasons.push('assessment attempts');
+      if (history[0].has_registrations) reasons.push('competition registrations');
+      if (reasons.length > 0) {
         throw new AppError(
           409,
-          'IN_COMPETITION',
-          `${blocked.student_name} is in ${blocked.competition_name} (paid). Delete after the results are out.`,
+          'STUDENT_HAS_HISTORY',
+          `Cannot delete this student because they have ${reasons.join(' and ')}.`,
         );
       }
-      await client.query(
-        `DELETE FROM competition_answers WHERE competition_attempt_id IN (
-           SELECT ca.id FROM competition_attempts ca JOIN registrations r ON r.id = ca.registration_id
-            WHERE r.student_id = $1)`,
-        [id],
-      );
-      await client.query(
-        `DELETE FROM certificates WHERE competition_attempt_id IN (
-           SELECT ca.id FROM competition_attempts ca JOIN registrations r ON r.id = ca.registration_id
-            WHERE r.student_id = $1)`,
-        [id],
-      );
-      await client.query(
-        `DELETE FROM competition_attempts WHERE registration_id IN (SELECT id FROM registrations WHERE student_id = $1)`,
-        [id],
-      );
-      await client.query(`DELETE FROM registrations WHERE student_id = $1`, [id]);
-      await client.query(
-        `DELETE FROM answers WHERE attempt_id IN (SELECT id FROM attempts WHERE student_id = $1)`,
-        [id],
-      );
-      // credit_history.attempt_id and notification_logs.student_id empty themselves (ON DELETE SET NULL).
-      await client.query(`DELETE FROM attempts WHERE student_id = $1`, [id]);
+      // notification_logs.student_id empties itself (ON DELETE SET NULL).
       await client.query(`DELETE FROM promotions WHERE student_id = $1`, [id]);
       const { rowCount } = await client.query(`DELETE FROM students WHERE id = $1`, [id]);
       return rowCount > 0;
