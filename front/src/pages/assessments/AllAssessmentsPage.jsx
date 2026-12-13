@@ -1,15 +1,13 @@
 // AOS26: Assessments (all academies). Every assessment any academy has sent,
 // newest first. Opening one shows the students who wrote it. No retakes;
 // viewing the questions inside comes in version 2 (agreed 12 Dec).
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { Pagination } from '../../components/Pagination.jsx';
 import { useApi } from '../../lib/useApi.js';
-import { useDebounced } from '../../lib/useDebounced.js';
+import { useListQuery } from '../../lib/useListQuery.js';
 import { AssessmentsTable } from '../academies/detail/tabs.jsx';
 
 const STATUS_OPTIONS = [
@@ -19,31 +17,12 @@ const STATUS_OPTIONS = [
 ];
 
 export function AllAssessmentsPage() {
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('search') ?? '');
-  const query = useDebounced(search.trim(), 300);
-  const academyId = params.get('academyId') ?? '';
-  const status = params.get('status') ?? '';
-  const page = Number(params.get('page')) || 1;
+  const { data, error, reload, search, setSearch, values, setFilter, setPage } = useListQuery(
+    '/api/owner/assessments',
+    { filters: ['academyId', 'status'] },
+  );
+  const { academyId, status } = values;
   const names = useApi('/api/owner/academies/names');
-
-  const filters = new URLSearchParams();
-  if (query) filters.set('search', query);
-  if (academyId) filters.set('academyId', academyId);
-  if (status) filters.set('status', status);
-  const { data, error, reload } = useApi(`/api/owner/assessments?${filters}&page=${page}`);
-
-  function setFilter(key, value) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    next.delete('page');
-    setParams(next, { replace: true });
-  }
-  useEffect(() => {
-    if ((params.get('search') ?? '') !== query) setFilter('search', query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
 
   return (
     <>
@@ -82,16 +61,7 @@ export function AllAssessmentsPage() {
               showAcademy
               empty={{ icon: 'book', title: 'No assessments found', message: 'Try other filters.' }}
             />
-            <Pagination
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPage={(n) => {
-                const next = new URLSearchParams(params);
-                next.set('page', String(n));
-                setParams(next);
-              }}
-            />
+            <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
           </>
         )}
       </div>

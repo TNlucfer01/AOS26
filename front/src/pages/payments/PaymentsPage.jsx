@@ -3,8 +3,7 @@
 // sent as a Razorpay link. "Record payment" marks a waiting payment paid, or
 // records an add-on that was paid by hand. The revenue chart at the top
 // (components/RevenueChart.jsx) follows the Academy filter and Refresh.
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { SearchField } from '../../components/ui/SearchField.jsx';
@@ -16,7 +15,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { Pagination } from '../../components/Pagination.jsx';
 import { download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
-import { useDebounced } from '../../lib/useDebounced.js';
+import { useListQuery } from '../../lib/useListQuery.js';
 import { formatPaise } from '../../lib/money.js';
 import { PaymentsTable } from './components/PaymentsTable.jsx';
 import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
@@ -38,43 +37,28 @@ const METHOD_OPTIONS = [
 ];
 
 export function PaymentsPage() {
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('search') ?? '');
-  const query = useDebounced(search.trim(), 300);
-  const academyId = params.get('academyId') ?? '';
-  const status = params.get('status') ?? '';
-  const method = params.get('method') ?? '';
-  const page = Number(params.get('page')) || 1;
+  const {
+    data,
+    error,
+    reload: reloadList,
+    search,
+    setSearch,
+    values,
+    filters,
+    setFilter,
+    setPage,
+  } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method'] });
+  const { academyId, status, method } = values;
   const [dialog, setDialog] = useState(null); // { kind, payment }
   const [toast, setToast] = useState(null);
   const names = useApi('/api/owner/academies/names');
 
-  const filters = new URLSearchParams();
-  if (query) filters.set('search', query);
-  if (academyId) filters.set('academyId', academyId);
-  if (status) filters.set('status', status);
-  if (method) filters.set('method', method);
-  const listPath = `/api/owner/payments?${filters}&page=${page}`;
-  const { data, error, reload: reloadList } = useApi(listPath);
   const [refreshKey, setRefreshKey] = useState(0);
   // Refresh reloads both the table and the chart.
   const reload = () => {
     reloadList();
     setRefreshKey((k) => k + 1);
   };
-
-  function setFilter(key, value) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    next.delete('page');
-    setParams(next, { replace: true });
-  }
-  // The search box updates the address after the typing pause.
-  useEffect(() => {
-    if ((params.get('search') ?? '') !== query) setFilter('search', query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
 
   function done(message) {
     setDialog(null);
@@ -166,16 +150,7 @@ export function PaymentsPage() {
               onDetails={(p) => setDialog({ kind: 'details', payment: p })}
               empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
             />
-            <Pagination
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPage={(n) => {
-                const next = new URLSearchParams(params);
-                next.set('page', String(n));
-                setParams(next);
-              }}
-            />
+            <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
           </>
         )}
       </div>
