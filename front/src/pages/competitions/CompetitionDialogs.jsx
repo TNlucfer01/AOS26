@@ -13,6 +13,7 @@ import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid } from '../../lib/paid.js';
 import { todayInIndia } from '../../lib/dates.js';
 import { formatPaise } from '../../lib/money.js';
+import { formatDuration, formatMark } from '../../lib/format.js';
 
 function formatQuestion(type, numbers = []) {
   if (type === 'multiply') return numbers.join(' × ');
@@ -224,6 +225,49 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   );
 }
 
+export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
+  const [problem, setProblem] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  async function confirm() {
+    setProblem(null);
+    setSaving(true);
+    try {
+      await api(`/api/owner/competitions/${competition.id}/open`, { method: 'POST' });
+      onOpened();
+    } catch (err) {
+      setProblem(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title={`Open registration · ${competition.name}`}
+      onClose={onClose}
+      actions={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button busy={saving} busyLabel="Opening…" onClick={confirm}>
+            Open registration
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {problem && <Alert tone="danger" title={problem} />}
+        <p>
+          Academies will be able to register students for {competition.name} ({competition.seats} seats across{' '}
+          {competition.slots.length} slots).
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+
 export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -233,6 +277,11 @@ export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
       .then(setData)
       .catch((err) => setError(err.message));
   }, [competitionId, registrationId]);
+
+  const outOf = data?.questions.length ?? 0;
+  const score = data?.registration.score;
+  const accuracy =
+    outOf > 0 && score !== null && score !== undefined ? `${Math.round((score / outOf) * 100)}%` : '—';
 
   return (
     <Dialog
@@ -244,31 +293,49 @@ export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
       {error && <Alert tone="danger" title={error} />}
       {!data && !error && <p className="text-sm text-secondary">Loading paper…</p>}
       {data && (
-        <div className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
-          {data.questions.length === 0 ? (
-            <p className="text-sm text-secondary">
-              Paper has not been drawn yet (registration is still open).
-            </p>
-          ) : (
-            data.questions.map((q) => (
-              <div
-                key={q.id}
-                className="flex items-center justify-between rounded-md border border-subtle px-3 py-2 text-sm"
-              >
-                <span className="tabular-nums">
-                  <span className="mr-2 text-secondary">#{q.position}</span>
-                  {formatQuestion(q.type, q.numbers)} = <strong>{q.answer}</strong>
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="tabular-nums text-secondary">
-                    Given: {q.answerGiven === null ? '—' : q.answerGiven}
-                  </span>
-                  {q.isCorrect === true && <Badge tone="success">✓</Badge>}
-                  {q.isCorrect === false && <Badge tone="danger">✗</Badge>}
-                </span>
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-3 gap-2 rounded-md border border-subtle bg-subtle px-3 py-2 text-sm">
+            <div>
+              <div className="text-xs text-secondary">Total score</div>
+              <div className="font-semibold text-primary tabular-nums">{formatMark(score, outOf)}</div>
+            </div>
+            <div>
+              <div className="text-xs text-secondary">Accuracy</div>
+              <div className="font-semibold text-primary tabular-nums">{accuracy}</div>
+            </div>
+            <div>
+              <div className="text-xs text-secondary">Time taken</div>
+              <div className="font-semibold text-primary tabular-nums">
+                {formatDuration(data.registration.timeTakenSeconds)}
               </div>
-            ))
-          )}
+            </div>
+          </div>
+          <div className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
+            {data.questions.length === 0 ? (
+              <p className="text-sm text-secondary">
+                Paper has not been drawn yet (registration is still open).
+              </p>
+            ) : (
+              data.questions.map((q) => (
+                <div
+                  key={q.id}
+                  className="flex items-center justify-between rounded-md border border-subtle px-3 py-2 text-sm"
+                >
+                  <span className="tabular-nums">
+                    <span className="mr-2 text-secondary">#{q.position}</span>
+                    {formatQuestion(q.type, q.numbers)} = <strong>{q.answer}</strong>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="tabular-nums text-secondary">
+                      Given: {q.answerGiven === null ? '—' : q.answerGiven}
+                    </span>
+                    {q.isCorrect === true && <Badge tone="success">✓</Badge>}
+                    {q.isCorrect === false && <Badge tone="danger">✗</Badge>}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
     </Dialog>
