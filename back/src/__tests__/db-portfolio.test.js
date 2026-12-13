@@ -61,7 +61,7 @@ test('credit filters, payment details, student portfolio on a real database', { 
     email: `portfolio${stamp}@test.local`,
     address: '12 Gandhi Road, Madurai',
     sendBy: [],
-    plan: { packageId: pkg.body.package.id, months: 1, amountPaise: 100000, paidOn: today },
+    plan: { packageId: pkg.body.package.id, months: 1, amountPaise: 100000, paidOn: today, paidBy: 'cash' },
   });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const A = made.body.academy.id;
@@ -126,7 +126,10 @@ test('credit filters, payment details, student portfolio on a real database', { 
       academyId: A,
       name: 'Kavin',
       fatherName: 'Raj',
+      motherName: 'Meena',
       parentPhone: '9876500002',
+      whatsapp: '9876500002',
+      email: 'kavin@test.local',
       level: 1,
       sendBy: [],
     });
