@@ -2,21 +2,16 @@
 // changing package, add-ons, payments marked paid by hand or paid online
 // through Razorpay, and the owner's own limit changes (with undo).
 //
-// The one rule that keeps the money safe: a payment row is created first
-// (status "pending", or straight away "paid"). What it pays for is added to
-// the academy by applyPayment(), in the SAME transaction that marks it
-// paid, and only once (payments.applied_at). So a double click, a second
-// browser tab or Razorpay sending the same webhook twice can't add a plan
-// twice.
+// Payments themselves are opened, paid and settled by the Payment module
+// (payment.model.js). This file tells it what a plan payment buys: the
+// settlers registered with onPaid() at the bottom of the "applying" part.
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { gstFromBase } from '../utils/gst.js';
 import { recordCreditChange } from './creditHistory.model.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import { onPaid, openPayment } from './payment.model.js';
 
-// India's date for a typed day, e.g. '2026-12-12' -> that day 00:00 IST.
-const IST_DAY = `(($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata')`;
 
 /** Days (rounded up) left on the academy's plan; 0 when it has ended. */
 async function daysLeft(client, academyId) {
@@ -204,21 +199,38 @@ async function applyAddon(client, payment) {
   }
 }
 
-/** Adds what a paid payment bought, once. Call inside the transaction that marks it paid. */
-async function applyPayment(client, paymentId) {
+/**
+ * True when the academy's plan has ended. An add-on or package change paid
+ * after that no longer applies (decision Q4): it is kept as paid and
+ * flagged for the owner, and adds nothing. A renewal always applies.
+ */
+async function planEnded(client, academyId) {
   const { rows } = await client.query(
-    `UPDATE payments SET applied_at = now()
-      WHERE id = $1 AND status = 'paid' AND applied_at IS NULL
-      RETURNING *`,
-    [paymentId],
+    `SELECT plan_ends_at IS NULL OR plan_ends_at <= now() AS ended FROM academies WHERE id = $1`,
+    [academyId],
   );
-  const payment = rows[0];
-  if (!payment) return; // already added, or not paid
-  if (payment.purpose === 'renew') await applyRenewal(client, payment);
-  else if (payment.purpose === 'upgrade' || payment.purpose === 'downgrade')
-    await applyPackageChange(client, payment);
-  else if (payment.purpose === 'addon') await applyAddon(client, payment);
+  return rows[0]?.ended ?? true;
 }
+
+onPaid('renew', applyRenewal);
+onPaid('upgrade', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
+  }
+  await applyPackageChange(client, payment);
+});
+onPaid('downgrade', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
+  }
+  await applyPackageChange(client, payment);
+});
+onPaid('addon', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the add-on was not added.' };
+  }
+  await applyAddon(client, payment);
+});
 
 // ---- reading -------------------------------------------------------------
 
@@ -388,176 +400,16 @@ export const planStore = {
    * A new payment for a renewal, a change of package or an add-on.
    * p = { academyId, purpose, packageId?, months?, addonId?, amountPaise, ownerId,
    *       paid?: { paidOn, paidBy, reference, note } }
-   * With `paid`, it is marked paid by hand and applied at once; without,
+   * With `paid`, it is marked paid by hand and settled at once; without,
    * it waits (status pending) to be marked paid or paid through Razorpay.
    */
   async createPayment(p) {
     return inTransaction(async (client) => {
       await lockAcademy(client, p.academyId);
-      const isPaid = Boolean(p.paid);
-      const { rows } = await client
-        .query(
-          `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
-                               credits_delta, status, method, package_id, months, addon_id, recorded_by_owner_id,
-                               paid_by, reference, note, paid_at, proof_image)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14,
-                 CASE WHEN $7 = 'paid' THEN ($15::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $16)
-         RETURNING id`,
-          [
-            p.academyId,
-            p.purpose,
-            p.amountPaise,
-            p.baseAmountPaise ?? null,
-            p.gstPaise ?? null,
-            p.creditsDelta ?? null,
-            isPaid ? 'paid' : 'pending',
-            p.packageId ?? null,
-            p.months ?? null,
-            p.addonId ?? null,
-            isPaid ? p.ownerId : null,
-            p.paid?.paidBy ?? null,
-            p.paid?.reference ?? null,
-            p.paid?.note ?? null,
-            p.paid?.paidOn ?? null,
-            p.paid?.proofImage ?? null,
-          ],
-        )
-        .catch((err) => {
-          if (err.code === '23505' && err.constraint === 'payments_one_pending_plan') {
-            throw new AppError(
-              409,
-              'PENDING_EXISTS',
-              'This academy already has a renewal or package change waiting for payment. Mark that one paid first.',
-            );
-          }
-          throw err;
-        });
-      if (isPaid) await applyPayment(client, rows[0].id);
-      return rows[0].id;
+      const paid = p.paid ? { ...p.paid, ownerId: p.ownerId } : undefined;
+      const { id } = await openPayment(client, { ...p, paid });
+      return id;
     });
-  },
-
-  /**
-   * Marks a waiting payment as paid by hand and applies it.
-   * m = { paidOn, paidBy, reference, note, ownerId, amountPaise? }
-   */
-  async markPaid(paymentId, m) {
-    return inTransaction(async (client) => {
-      const { rows } = await client.query(
-        `UPDATE payments
-            SET status = 'paid', method = 'manual', recorded_by_owner_id = $2, paid_by = $3,
-                reference = $4, note = coalesce($5, note), amount_paise = coalesce($6, amount_paise),
-                paid_at = ${IST_DAY.replace('$1', '$7')}, proof_image = coalesce($8, proof_image)
-          WHERE id = $1 AND status = 'pending'
-          RETURNING id`,
-        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn, m.proofImage ?? null],
-      );
-      if (!rows[0]) {
-        throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
-      }
-      await applyPayment(client, paymentId);
-    });
-  },
-
-  /** A Razorpay payment link made for a waiting payment. */
-  async saveRazorpayLink(paymentId, link) {
-    const { rowCount } = await query(
-      `UPDATE payments SET method = 'razorpay', razorpay_link_id = $2, razorpay_link_url = $3
-        WHERE id = $1 AND status = 'pending'`,
-      [paymentId, link.id, link.url],
-    );
-    return rowCount > 0;
-  },
-
-  /** The link was cancelled (owner is marking it paid by hand instead). */
-  async clearRazorpayLink(paymentId) {
-    await query(
-      `UPDATE payments SET method = 'manual', razorpay_link_id = NULL, razorpay_link_url = NULL
-        WHERE id = $1 AND status = 'pending'`,
-      [paymentId],
-    );
-  },
-
-  /**
-   * Razorpay says a payment link was paid (webhook). Marks it paid and
-   * applies it once. Returns 'paid', 'already' or 'unknown'.
-   * r = { linkId, razorpayPaymentId, razorpayOrderId, amountPaise }
-   */
-  async recordRazorpayPaid(r) {
-    return inTransaction(async (client) => {
-      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
-        r.linkId,
-      ]);
-      const payment = found.rows[0];
-      if (!payment) return 'unknown';
-      if (payment.status === 'paid') return 'already';
-      if (r.amountPaise !== payment.amount_paise) {
-        // Should never happen (the link fixes the amount). Keep it waiting
-        // for the owner to look at, rather than add the wrong thing.
-        await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [
-          payment.id,
-          `Razorpay paid ${r.amountPaise} paise, expected ${payment.amount_paise}. Check in Razorpay.`,
-        ]);
-        return 'mismatch';
-      }
-      if (payment.purpose === 'competition_fee') {
-        const comp = (
-          await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [payment.competition_id])
-        ).rows[0];
-        const regs = (
-          await client.query(
-            `SELECT r.*, s.name AS student_name, s.email AS student_email,
-                    s.whatsapp AS student_whatsapp, s.parent_phone
-               FROM registrations r
-               JOIN students s ON s.id = r.student_id
-              WHERE r.payment_id = $1`,
-            [payment.id],
-          )
-        ).rows;
-        if (!comp || comp.status !== 'registration_open' || !regs.length) {
-          await client.query(
-            `UPDATE payments SET note = $2 WHERE id = $1`,
-            [payment.id, 'Razorpay paid after registration closed or registrations deleted. Check in Razorpay.'],
-          );
-          return 'closed';
-        }
-        await client.query(
-          `UPDATE payments
-              SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                  razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(), applied_at = now()
-            WHERE id = $1`,
-          [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
-        );
-        await client.query(`UPDATE registrations SET paid = true WHERE payment_id = $1`, [payment.id]);
-        for (const reg of regs) {
-          sendCompetitionExamDetails(comp, reg).catch(() => {});
-        }
-        return 'paid';
-      }
-      await client.query(
-        `UPDATE payments
-            SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now()
-          WHERE id = $1`,
-        [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
-      );
-      await applyPayment(client, payment.id);
-      return 'paid';
-    });
-  },
-
-  /** Razorpay says a link expired/cancelled or a payment failed (webhook). */
-  async recordRazorpayFailed({ linkId, orderId, reason }) {
-    if (!linkId && !orderId) return 'unknown';
-    const { rowCount } = await query(
-      `UPDATE payments
-          SET status = 'failed', note = coalesce($3, note)
-        WHERE status = 'pending'
-          AND (($1::text IS NOT NULL AND razorpay_link_id = $1)
-               OR ($2::text IS NOT NULL AND razorpay_order_id = $2))`,
-      [linkId ?? null, orderId ?? null, reason ?? null],
-    );
-    return rowCount ? 'failed' : 'unknown';
   },
 
   /** "Change package at next renewal" (or null to clear it). */

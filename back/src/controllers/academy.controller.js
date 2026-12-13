@@ -44,10 +44,10 @@ import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
-import { paidInput } from './plan.controller.js';
+import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { studentOut } from './student.controller.js';
 
-export const PLAN_MONTHS = [1, 3, 6, 12]; // D-36
+export { PLAN_MONTHS };
 
 // ---- input checks --------------------------------------------------------
 

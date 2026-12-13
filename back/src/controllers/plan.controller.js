@@ -21,46 +21,19 @@
 
 import { AppError } from '../utils/httpError.js';
 import { gstFromBase, splitGstFromTotal } from '../utils/gst.js';
-import { idParam, isoDate, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
+import { idParam, isoDate, requiredText, wholeNumber } from '../utils/validate.js';
 import { sendCsv } from '../utils/csv.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { changeQuote, planStore } from '../models/plan.model.js';
 import { CREDIT_REASONS, creditHistoryStore } from '../models/creditHistory.model.js';
 import { razorpay, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
-import { PLAN_MONTHS } from './academy.controller.js';
+import { PLAN_MONTHS, paidInput, todayInIndia } from '../utils/paymentInput.js';
+import { paymentStore } from '../models/payment.model.js';
 
-export const PAID_BY = ['cash', 'upi', 'bank_transfer', 'cheque', 'other'];
+export { PAID_BY, paidInput } from '../utils/paymentInput.js';
+
 const PAGE_SIZE = 25;
-
-function todayInIndia() {
-  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-/** How a payment marked by hand came in. */
-export function paidInput(b = {}) {
-  const paidOn = isoDate(b.paidOn, 'paidOn', { label: 'Paid on' });
-  if (paidOn > todayInIndia()) {
-    throw new AppError(400, 'INVALID_DATE', "The date paid can't be in the future.", 'paidOn');
-  }
-  if (!PAID_BY.includes(b.paidBy)) throw new AppError(400, 'REQUIRED', 'Choose how it was paid.', 'paidBy');
-  return {
-    paidOn,
-    paidBy: b.paidBy,
-    reference: optionalText(b.reference, 'reference', { max: 100 }),
-    note: optionalText(b.note, 'note', { max: 300 }),
-    proofImage: proofImageInput(b.proofImage),
-  };
-}
-
-// The proof picture is optional. It must be a JPEG/PNG data URL under ~2 MB.
-function proofImageInput(v) {
-  if (v === undefined || v === null || v === '') return null;
-  if (typeof v !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(v) || v.length > 2_000_000) {
-    throw new AppError(400, 'INVALID_IMAGE', 'The proof picture must be a JPG or PNG under 1.5 MB.', 'proofImage');
-  }
-  return v;
-}
 
 async function academyOr404(id) {
   const academy = await academyStore.findById(id);
@@ -429,7 +402,7 @@ async function cancelLinkFirst(payment) {
       `The Razorpay link couldn't be cancelled, so it may have been paid already. Check Razorpay, then refresh. (${err.message})`,
     );
   }
-  await planStore.clearRazorpayLink(payment.id);
+  await paymentStore.clearRazorpayLink(payment.id);
 }
 
 export async function markPaid(req, res) {
@@ -441,7 +414,7 @@ export async function markPaid(req, res) {
   }
   const paid = paidInput(req.body);
   await cancelLinkFirst(payment);
-  await planStore.markPaid(paymentId, { ...paid, ownerId: req.user.id });
+  await paymentStore.markPaid(paymentId, { ...paid, ownerId: req.user.id });
   res.json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
 }
 
@@ -490,7 +463,7 @@ export async function makeRazorpayLink(req, res) {
     description: `${academy.name}: ${describe(payment)}`,
     academy: { name: academy.name, email: academy.email, phone: academy.phone },
   });
-  await planStore.saveRazorpayLink(paymentId, link);
+  await paymentStore.saveRazorpayLink(paymentId, link);
   res.json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
 }
 
@@ -507,7 +480,7 @@ export async function razorpayWebhook(req, res) {
   const link = event.payload?.payment_link?.entity ?? {};
   const pay = event.payload?.payment?.entity ?? {};
   if (event.event === 'payment_link.expired' || event.event === 'payment_link.cancelled' || event.event === 'payment.failed') {
-    const result = await planStore.recordRazorpayFailed({
+    const result = await paymentStore.recordRazorpayFailed({
       linkId: link.id ?? null,
       orderId: pay.order_id ?? link.order_id ?? null,
       reason: pay.error_description ?? `Razorpay: ${event.event}`,
@@ -519,7 +492,7 @@ export async function razorpayWebhook(req, res) {
     res.json({ ok: true, ignored: event.event ?? 'unknown' });
     return;
   }
-  const result = await planStore.recordRazorpayPaid({
+  const result = await paymentStore.recordRazorpayPaid({
     linkId: link.id,
     razorpayPaymentId: pay.id,
     razorpayOrderId: pay.order_id ?? link.order_id ?? null,

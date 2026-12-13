@@ -5,9 +5,11 @@ import { inTransaction, query } from '../config/db.js';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam, wholeNumber } from '../utils/validate.js';
-import { paidInput } from './plan.controller.js';
+import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from './student.controller.js';
 import { competitionStore } from '../models/competition.model.js';
+import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
+import { openCompetitionFee } from '../models/competitionPayment.model.js';
 import {
   computeAttemptDeadline,
   dateToIstDayHour,
@@ -244,10 +246,11 @@ export async function markRegistrationsPaid(req, res) {
     throw new AppError(400, 'REQUIRED', 'Select at least one unpaid registration.', 'registrationIds');
   }
   const paid = paidInput(req.body);
-  const { comp, regs } = await competitionStore.markRegistrationsPaid(id, regIds, {
+  const { comp, regs, oldLinkIds } = await competitionStore.markRegistrationsPaid(id, regIds, {
     ...paid,
     ownerId: req.user.id,
   });
+  await cancelRazorpayLinks(oldLinkIds);
   for (const r of regs) {
     await sendCompetitionExamDetails(comp, r).catch(() => {});
   }
@@ -262,7 +265,7 @@ export async function withdrawRegistrationOwner(req, res) {
   if (!['draft', 'registration_open'].includes(comp.status)) {
     throw new AppError(409, 'CLOSED', 'Cannot withdraw after registration has closed.');
   }
-  await competitionStore.withdrawRegistration(id, regId);
+  await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId));
   res.status(204).end();
 }
 
@@ -455,7 +458,7 @@ export async function academyWithdrawRegistration(req, res) {
     throw new AppError(404, 'NOT_FOUND', 'No such registration.');
   }
   if (reg.paid) throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
-  await query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+  await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId));
   res.status(204).end();
 }
 
@@ -483,32 +486,18 @@ export async function academyPayRegistrations(req, res) {
   if (regs.length !== regIds.length) {
     throw new AppError(409, 'INVALID_REGISTRATIONS', 'Some registrations are already paid or invalid.');
   }
-  const amountPaise = comp.fee_per_student_paise * regs.length;
   const academy = (await query(`SELECT name, email, phone FROM academies WHERE id = $1`, [academyId])).rows[0];
-  const paymentId = await inTransaction(async (client) => {
-    const { rows } = await client.query(
-      `INSERT INTO payments (academy_id, purpose, amount_paise, status, method, competition_id, registrations_count)
-       VALUES ($1, 'competition_fee', $2, 'pending', 'razorpay', $3, $4)
-       RETURNING id`,
-      [academyId, amountPaise, id, regs.length],
-    );
-    await client.query(`UPDATE registrations SET payment_id = $2 WHERE id = ANY($1::bigint[])`, [
-      regIds,
-      rows[0].id,
-    ]);
-    return rows[0].id;
-  });
+  const { paymentId, amountPaise, oldLinkIds } = await inTransaction((client) =>
+    openCompetitionFee(client, { academyId, comp, regIds }),
+  );
+  await cancelRazorpayLinks(oldLinkIds);
   const link = await razorpay.createLink({
     paymentId,
     amountPaise,
-    description: `${comp.name} (${regs.length} students)`,
+    description: `${comp.name} (${regIds.length} students)`,
     academy,
   });
-  await query(`UPDATE payments SET razorpay_link_id = $2, razorpay_link_url = $3 WHERE id = $1`, [
-    paymentId,
-    link.id,
-    link.url,
-  ]);
+  await paymentStore.saveRazorpayLink(paymentId, link);
   res.json({ paymentId: Number(paymentId), url: link.url, amountPaise });
 }
 

@@ -3,6 +3,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { openPayment } from './payment.model.js';
 import { recordCreditChange } from './creditHistory.model.js';
 
 // One row per academy with what the Academies table shows:
@@ -75,24 +76,27 @@ async function startFirstPlan(client, academyId, plan, login) {
   if (!updated.rowCount) {
     throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
   }
-  const payment = await client.query(
-    `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
-                           status, method, paid_by, recorded_by_owner_id, reference, note, proof_image, paid_at, applied_at)
-     VALUES ($1, 'new', $2, $3, $4, 'paid', 'manual', $5, $6, $7, $8, $9, ($10::date)::timestamp AT TIME ZONE 'Asia/Kolkata', now())
-     RETURNING id`,
-    [
-      academyId,
-      plan.amountPaise,
-      plan.baseAmountPaise ?? null,
-      plan.gstPaise ?? null,
-      plan.paidBy,
-      plan.ownerId,
-      plan.reference,
-      plan.note,
-      plan.proofImage ?? null,
-      plan.paidOn,
-    ],
-  );
+  // The first payment goes through the same Payment door as a renewal
+  // (decision Q3). The plan itself is started right here, with the login.
+  const { id: paymentId } = await openPayment(client, {
+    academyId,
+    purpose: 'new',
+    amountPaise: plan.amountPaise,
+    baseAmountPaise: plan.baseAmountPaise ?? null,
+    gstPaise: plan.gstPaise ?? null,
+    packageId: plan.packageId,
+    months: plan.months,
+    paid: {
+      paidOn: plan.paidOn,
+      paidBy: plan.paidBy,
+      reference: plan.reference,
+      note: plan.note,
+      proofImage: plan.proofImage ?? null,
+      ownerId: plan.ownerId,
+    },
+    settle: false,
+  });
+  const payment = { rows: [{ id: paymentId }] };
   const subscription = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
                                 total_paise, starts_at, ends_at, credits_granted)
