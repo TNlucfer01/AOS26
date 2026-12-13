@@ -1,15 +1,13 @@
-// AOS26: the growth graph on a student's portfolio (S-14). Two small line
-// charts stacked, sharing the same tests along the bottom: accuracy (%) on
-// top, time taken (minutes) below. Each line is named at its end (usability
-// review U-13), so nobody has to match colours to a legend.
-// Why two charts and not one with two scales: a % and a time don't share a
-// unit, and two y-axes on one chart are easy to misread.
-// Plain SVG, no chart library. The tests table under it has the same numbers.
+// AOS26: interactive growth bar chart on a student's portfolio (S-14).
+// Shows per-test Accuracy (%) and Time taken (minutes) side by side.
+// Clicking any bar selects that test and pins an annotation callout with its
+// test name, date, Level, score (score/outOf), accuracy %, and time taken.
 import { useEffect, useRef, useState } from 'react';
-import { formatDuration } from '../../../lib/format.js';
+import { Icon } from '../../../components/ui/Icon.jsx';
+import { buildBarSeries, computeChartScale, togglePinnedIndex } from './growthChartModel.js';
 
-const HEIGHT = 140;
-const PAD = { top: 12, right: 96, bottom: 24, left: 48 };
+const HEIGHT = 180;
+const PAD = { top: 14, right: 44, bottom: 26, left: 44 };
 
 function useWidth() {
   const ref = useRef(null);
@@ -23,110 +21,205 @@ function useWidth() {
   return [ref, width];
 }
 
-/** "2026-12-05T…" -> "5 Dec" */
-function shortDate(value) {
-  return new Date(value).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Asia/Kolkata',
-  });
-}
-
-function LineChart({ width, points, max, colour, name, tickText, endText, showDates }) {
-  const plotW = width - PAD.left - PAD.right;
-  const plotH = HEIGHT - PAD.top - PAD.bottom;
-  // One test sits in the middle; more spread from left edge to right edge.
-  const x = (i) => PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
-  const y = (v) => PAD.top + plotH - (v / max) * plotH;
-  const drawn = points.map((p, i) => ({ ...p, i })).filter((p) => p.value !== null);
-  const path = drawn.map((p, k) => `${k ? 'L' : 'M'}${x(p.i)},${y(p.value)}`).join(' ');
-  const last = drawn.at(-1);
-  // Label dates on about every 80px so they don't crowd.
-  const every = Math.max(1, Math.ceil(80 / (plotW / Math.max(1, points.length - 1))));
-
-  return (
-    <svg width={width} height={HEIGHT} role="img" aria-label={`${name} by test`}>
-      {[0, max / 2, max].map((t) => (
-        <g key={t}>
-          <line
-            x1={PAD.left}
-            x2={PAD.left + plotW}
-            y1={y(t)}
-            y2={y(t)}
-            stroke="var(--color-border-subtle)"
-            strokeWidth={1}
-          />
-          <text x={PAD.left - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--color-text-muted)">
-            {tickText(t)}
-          </text>
-        </g>
-      ))}
-      {path && <path d={path} fill="none" stroke={colour} strokeWidth={2} strokeLinejoin="round" />}
-      {drawn.map((p) => (
-        <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={3.5} fill={colour}>
-          <title>{`${p.label}: ${endText(p.value)}`}</title>
-        </circle>
-      ))}
-      {last && (
-        <text x={x(last.i) + 10} y={y(last.value) + 4} fontSize={12} fontWeight={600} fill={colour}>
-          {name} {endText(last.value)}
-        </text>
-      )}
-      {showDates &&
-        points.map((p, i) =>
-          i % every === 0 || i === points.length - 1 ? (
-            <text
-              key={p.label + i}
-              x={x(i)}
-              y={HEIGHT - 6}
-              textAnchor="middle"
-              fontSize={12}
-              fill="var(--color-text-muted)"
-            >
-              {p.label}
-            </text>
-          ) : null,
-        )}
-    </svg>
-  );
+/** SVG path for a bar with rounded top corners sitting on the baseline. */
+function barPath(x, base, width, height) {
+  const r = Math.min(4, width / 2, height);
+  return `M${x},${base} V${base - height + r} Q${x},${base - height} ${x + r},${base - height} H${x + width - r} Q${x + width},${base - height} ${x + width},${base - height + r} V${base} Z`;
 }
 
 export function GrowthChart({ results }) {
   const [ref, width] = useWidth();
-  if (!results.length) {
+  const [selectedIndex, setSelectedIndex] = useState(null);
+  const items = buildBarSeries(results);
+
+  if (!items.length) {
     return <p className="text-sm text-secondary">No tests yet. The graph starts after the first test.</p>;
   }
-  const accuracy = results.map((r) => ({ label: shortDate(r.takenAt), value: r.accuracyPercent }));
-  const minutes = results.map((r) => ({
-    label: shortDate(r.takenAt),
-    value: r.timeTakenSeconds === null ? null : r.timeTakenSeconds / 60,
-  }));
-  const maxMinutes = Math.max(1, ...minutes.map((m) => m.value ?? 0));
-  // A round top for the time axis: the next whole 5 minutes.
-  const timeTop = Math.ceil(maxMinutes / 5) * 5;
+
+  const { accuracyMax, timeMax } = computeChartScale(items);
+  const plotW = width - PAD.left - PAD.right;
+  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const base = PAD.top + plotH;
+  const slot = plotW / items.length;
+  const groupW = Math.min(44, Math.max(8, slot * 0.72));
+  const gap = Math.min(4, Math.max(1, groupW * 0.12));
+  const barW = Math.max(2, (groupW - gap) / 2);
+  const every = Math.max(1, Math.ceil(70 / slot));
+
+  const yAccuracy = (v) => PAD.top + plotH - (v / accuracyMax) * plotH;
+  const yTime = (v) => PAD.top + plotH - (v / timeMax) * plotH;
+  const pinned = selectedIndex !== null && selectedIndex < items.length ? items[selectedIndex] : null;
+
+  const handleToggle = (index) => setSelectedIndex((cur) => togglePinnedIndex(cur, index));
 
   return (
-    <div ref={ref} className="flex flex-col gap-2">
-      <LineChart
-        width={width}
-        points={accuracy}
-        max={100}
-        colour="var(--color-bg-brand)"
-        name="Accuracy"
-        tickText={(t) => `${t}%`}
-        endText={(v) => `${Math.round(v)}%`}
-        showDates={false}
-      />
-      <LineChart
-        width={width}
-        points={minutes}
-        max={timeTop}
-        colour="var(--color-bg-accent)"
-        name="Time"
-        tickText={(t) => `${t}m`}
-        endText={(v) => formatDuration(Math.round(v * 60))}
-        showDates
-      />
+    <div ref={ref} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-secondary">
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-brand" aria-hidden="true" />
+            Accuracy (%)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-sm"
+              style={{ backgroundColor: 'var(--color-bg-accent)' }}
+              aria-hidden="true"
+            />
+            Time (min)
+          </span>
+        </div>
+        <span className="text-muted">Click a bar to pin test details</span>
+      </div>
+
+      <svg width={width} height={HEIGHT} role="img" aria-label="Student growth bar chart by test">
+        {[0, 0.5, 1].map((fraction) => {
+          const y = PAD.top + plotH * (1 - fraction);
+          return (
+            <g key={fraction}>
+              <line
+                x1={PAD.left}
+                x2={width - PAD.right}
+                y1={y}
+                y2={y}
+                stroke="var(--color-border-subtle)"
+                strokeWidth={1}
+              />
+              <text x={PAD.left - 8} y={y + 4} textAnchor="end" fontSize={12} fill="var(--color-text-muted)">
+                {`${Math.round(fraction * accuracyMax)}%`}
+              </text>
+              <text
+                x={width - PAD.right + 8}
+                y={y + 4}
+                textAnchor="start"
+                fontSize={12}
+                fill="var(--color-text-muted)"
+              >
+                {`${+(fraction * timeMax).toFixed(1)}m`}
+              </text>
+            </g>
+          );
+        })}
+
+        {items.map((item, i) => {
+          const slotX = PAD.left + i * slot;
+          const groupX = slotX + (slot - groupW) / 2;
+          const isSelected = pinned?.index === i;
+          const dimmed = pinned !== null && !isSelected;
+          const opacity = dimmed ? 0.45 : 1;
+
+          const accH =
+            item.accuracyPercent === null
+              ? 0
+              : Math.max(0, base - yAccuracy(Math.min(accuracyMax, item.accuracyPercent)));
+          const timeH =
+            item.timeMinutes === null ? 0 : Math.max(0, base - yTime(Math.min(timeMax, item.timeMinutes)));
+
+          return (
+            <g key={`${item.name}-${i}`}>
+              {isSelected && (
+                <rect
+                  x={groupX - 4}
+                  y={PAD.top}
+                  width={groupW + 8}
+                  height={plotH}
+                  rx={6}
+                  fill="var(--color-bg-brand-subtle)"
+                />
+              )}
+              {accH > 0 && (
+                <path d={barPath(groupX, base, barW, accH)} fill="var(--color-bg-brand)" opacity={opacity} />
+              )}
+              {timeH > 0 && (
+                <path
+                  d={barPath(groupX + barW + gap, base, barW, timeH)}
+                  fill="var(--color-bg-accent)"
+                  opacity={opacity}
+                />
+              )}
+              {(i % every === 0 || i === items.length - 1) && (
+                <text
+                  x={slotX + slot / 2}
+                  y={HEIGHT - 6}
+                  textAnchor="middle"
+                  fontSize={12}
+                  fill={isSelected ? 'var(--color-text-primary)' : 'var(--color-text-muted)'}
+                  fontWeight={isSelected ? 600 : 400}
+                >
+                  {item.shortDateLabel}
+                </text>
+              )}
+              <rect
+                x={slotX}
+                y={PAD.top}
+                width={slot}
+                height={plotH}
+                fill="transparent"
+                className="cursor-pointer"
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
+                aria-label={`${item.name}, ${item.fullDateLabel}, Accuracy ${item.accuracyLabel}, Time ${item.timeLabel}`}
+                onClick={() => handleToggle(i)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleToggle(i);
+                  }
+                }}
+              >
+                <title>{`${item.name} (${item.fullDateLabel}) — Accuracy: ${item.accuracyLabel}, Time: ${item.timeLabel}`}</title>
+              </rect>
+            </g>
+          );
+        })}
+      </svg>
+
+      {pinned && (
+        <div
+          role="region"
+          aria-label="Pinned test annotation"
+          className="flex flex-col gap-3 rounded-md border border-brand bg-brand-subtle px-4 py-3 text-sm"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex flex-col">
+              <span className="font-semibold text-primary">
+                {pinned.name}
+                {pinned.autoSubmitted && (
+                  <span className="ml-2 text-xs font-normal text-secondary">(Time ran out)</span>
+                )}
+              </span>
+              <span className="text-xs text-secondary">{pinned.fullDateLabel}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedIndex(null)}
+              aria-label="Close annotation"
+              className="rounded p-1 text-secondary hover:bg-surface hover:text-primary"
+            >
+              <Icon name="x" size={16} />
+            </button>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+            <div>
+              <dt className="text-xs text-secondary">Level</dt>
+              <dd className="font-medium text-primary">{pinned.levelsLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-secondary">Score</dt>
+              <dd className="font-medium tabular-nums text-primary">{pinned.scoreLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-secondary">Accuracy</dt>
+              <dd className="font-medium tabular-nums text-primary">{pinned.accuracyLabel}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-secondary">Time taken</dt>
+              <dd className="font-medium tabular-nums text-primary">{pinned.timeLabel}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
