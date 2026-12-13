@@ -21,6 +21,7 @@ import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
 import { COMP_STATUS_BADGE } from './CompetitionsPage.jsx';
 import {
   MarkRegistrationsPaidDialog,
+  OpenRegistrationDialog,
   RegisterStudentDialog,
   ReleaseResultsDialog,
   StudentPaperDialog,
@@ -96,16 +97,6 @@ export function CompetitionDetailPage() {
     else regsRes.reload();
   }
 
-  async function openRegistration() {
-    try {
-      await api(`/api/owner/competitions/${id}/open`, { method: 'POST' });
-      refreshAll();
-      setToast('Registration is now open.');
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
-
   async function withdrawReg(reg) {
     if (!window.confirm(`Withdraw unpaid registration for ${reg.studentName}?`)) return;
     try {
@@ -130,7 +121,18 @@ export function CompetitionDetailPage() {
   const regColumns = [
     {
       key: 'select',
-      header: '',
+      header:
+        selected.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setSelected([])}
+            className="text-xs font-semibold text-brand hover:underline"
+          >
+            Clear
+          </button>
+        ) : (
+          <span className="sr-only">Select</span>
+        ),
       render: (r) =>
         !r.paid && comp.status === 'registration_open' ? (
           <Checkbox
@@ -278,7 +280,7 @@ export function CompetitionDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {comp.status === 'draft' && (
-            <Button onClick={openRegistration}>Open registration</Button>
+            <Button onClick={() => setDialog({ kind: 'openRegistration' })}>Open registration</Button>
           )}
           {canEdit && (
             <Button variant="secondary" icon="edit" onClick={() => navigate(`/competitions/${id}/edit`)}>
@@ -434,6 +436,17 @@ export function CompetitionDetailPage() {
         </div>
       )}
 
+      {dialog?.kind === 'openRegistration' && (
+        <OpenRegistrationDialog
+          competition={comp}
+          onClose={() => setDialog(null)}
+          onOpened={() => {
+            setDialog(null);
+            refreshAll();
+            setToast('Registration is now open.');
+          }}
+        />
+      )}
       {dialog?.kind === 'markPaid' && (
         <MarkRegistrationsPaidDialog
           competition={comp}

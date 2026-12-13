@@ -5,11 +5,12 @@
 //   columns: [{ key: 'name', header: 'Academy', render?: (row, index) => ..., align?: 'right' }]
 import { EmptyState } from './EmptyState.jsx';
 
-export function Table({ caption, columns, rows, rowKey = 'id', empty }) {
+export function Table({ caption, columns, rows, rowKey = 'id', onRowClick, empty }) {
   if (rows.length === 0) {
     return <EmptyState {...empty} />;
   }
   const align = (c) => (c.align === 'right' ? 'text-right' : 'text-left');
+  const clickable = typeof onRowClick === 'function';
 
   return (
     <div className="overflow-x-auto rounded-lg border border-subtle bg-surface">
@@ -30,7 +31,30 @@ export function Table({ caption, columns, rows, rowKey = 'id', empty }) {
         </thead>
         <tbody>
           {rows.map((row, index) => (
-            <tr key={row[rowKey]} className="border-t border-subtle">
+            <tr
+              key={row[rowKey]}
+              onClick={
+                clickable
+                  ? (e) => {
+                      if (e.target.closest('a, button, input, label, select, textarea')) return;
+                      onRowClick(row);
+                    }
+                  : undefined
+              }
+              onKeyDown={
+                clickable
+                  ? (e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onRowClick(row);
+                      }
+                    }
+                  : undefined
+              }
+              tabIndex={clickable ? 0 : undefined}
+              className={`border-t border-subtle ${clickable ? 'cursor-pointer transition-colors hover:bg-subtle' : ''}`}
+            >
               {columns.map((c) => (
                 <td key={c.key} className={`h-10 px-3 text-sm text-primary ${align(c)}`}>
                   {c.render ? c.render(row, index) : row[c.key]}
