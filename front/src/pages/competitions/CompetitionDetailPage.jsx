@@ -18,7 +18,7 @@ import { formatDate, formatDateTime } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
-import { COMP_STATUS_BADGE } from './CompetitionsPage.jsx';
+import { COMP_STATUS_BADGE } from './competitionStatus.js';
 import {
   MarkRegistrationsPaidDialog,
   OpenRegistrationDialog,
