@@ -12,6 +12,7 @@ import { whatsapp } from './whatsapp.service.js';
 import { notificationStore } from '../models/notification.model.js';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
+import { email } from '../utils/validate.js';
 
 export const CHANNELS = ['email', 'whatsapp'];
 
@@ -103,10 +104,11 @@ export async function sendMessage(msg) {
 }
 
 /**
- * Sends a failed message again, from its saved text, to the same address on
- * the same channel. Throws a clear error when it can't be resent.
+ * Sends a failed message again, from its saved text, to the same address (or
+ * an updated email address if given) on the same channel. Throws a clear error
+ * when it can't be resent.
  */
-export async function resendMessage(id) {
+export async function resendMessage(id, { recipient } = {}) {
   const row = await notificationStore.findById(id);
   if (!row) throw new AppError(404, 'NOT_FOUND', 'No such message.');
   if (row.status !== 'failed')
@@ -120,16 +122,24 @@ export async function resendMessage(id) {
         : "This message's text wasn't kept, so it can't be resent.",
     );
   }
-  if (!(await notificationStore.startAgain(id))) {
+  let nextRecipient = null;
+  if (recipient !== undefined) {
+    if (row.channel !== 'email') {
+      throw new AppError(400, 'INVALID_CHANNEL', 'Only email recipients can be edited.', 'recipient');
+    }
+    nextRecipient = email(recipient, 'recipient');
+  }
+  if (!(await notificationStore.startAgain(id, nextRecipient))) {
     throw new AppError(409, 'NOT_FAILED', 'This message is already being sent again.');
   }
+  const to = nextRecipient ?? row.recipient;
   const result = await deliver({
     channel: row.channel,
-    to: row.recipient,
+    to,
     subject: row.subject,
     text: row.body,
     whatsappTemplate: row.whatsapp_template ?? undefined,
   });
   await notificationStore.finish(id, result);
-  return { id: Number(id), channel: row.channel, to: row.recipient, ...result };
+  return { id: Number(id), channel: row.channel, to, ...result };
 }

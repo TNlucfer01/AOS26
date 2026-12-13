@@ -26,6 +26,7 @@ import { StudentDialog } from '../../students/components/StudentDialog.jsx';
 import { DeleteStudentDialog } from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
+import { ResendMessageDialog } from './ResendMessageDialog.jsx';
 
 function Panel({ title, children, actions }) {
   return (
@@ -540,13 +541,22 @@ export function MessagesTab({ academyId }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academyId}/messages`);
   const [composing, setComposing] = useState(false);
   const [resending, setResending] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
   const [toast, setToast] = useState(null);
 
+  function showSentToast(sent) {
+    setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
+  }
+
   async function resend(m) {
+    if (m.channel === 'email') {
+      setEditingMessage(m);
+      return;
+    }
     setResending(m.id);
     try {
       const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
-      setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
+      showSentToast(sent);
     } catch (err) {
       setToast(err.message);
     }
@@ -575,6 +585,17 @@ export function MessagesTab({ academyId }) {
           reload();
         }}
       />
+      {editingMessage && (
+        <ResendMessageDialog
+          message={editingMessage}
+          onClose={() => setEditingMessage(null)}
+          onDone={(sent) => {
+            setEditingMessage(null);
+            showSentToast(sent);
+            reload();
+          }}
+        />
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );

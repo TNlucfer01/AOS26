@@ -93,7 +93,9 @@ export async function sendAcademyMessage(req, res) {
 }
 
 export async function resend(req, res) {
-  const result = await resendMessage(idParam(req.params.id, 'message'));
+  const result = await resendMessage(idParam(req.params.id, 'message'), {
+    recipient: req.body?.recipient,
+  });
   res.json({
     sent: { channel: result.channel, to: result.to, status: result.status, error: result.error ?? null },
   });
