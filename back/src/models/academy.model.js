@@ -3,7 +3,8 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { recordCreditChange } from './creditHistory.model.js';
+import { openPayment } from './payment.model.js';
+import { lockAcademy, startPlan } from './academyPlan.model.js';
 
 // One row per academy with what the Academies table shows:
 // * status: "expired" as soon as the plan end has passed (D-26), even before
@@ -62,63 +63,43 @@ function explainDuplicate(err) {
  * Only for an academy still waiting for its first payment.
  */
 async function startFirstPlan(client, academyId, plan, login) {
-  const credits = plan.creditsPerMonth * plan.months;
-  const updated = await client.query(
-    `UPDATE academies
-        SET status = 'active', student_limit = $2, credits_total = $3, credits_used = 0,
-            plan_ends_at = now() + make_interval(months => $4),
-            login_username = $5, password_hash = $6
-      WHERE id = $1 AND status = 'pending_payment'
-      RETURNING plan_ends_at`,
-    [academyId, plan.studentLimit, credits, plan.months, login.username, login.passwordHash],
-  );
-  if (!updated.rowCount) {
+  const academy = await lockAcademy(client, academyId);
+  if (academy.status !== 'pending_payment') {
     throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
   }
-  const payment = await client.query(
-    `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
-                           status, method, paid_by, recorded_by_owner_id, reference, note, proof_image, paid_at, applied_at)
-     VALUES ($1, 'new', $2, $3, $4, 'paid', 'manual', $5, $6, $7, $8, $9, ($10::date)::timestamp AT TIME ZONE 'Asia/Kolkata', now())
-     RETURNING id`,
-    [
-      academyId,
-      plan.amountPaise,
-      plan.baseAmountPaise ?? null,
-      plan.gstPaise ?? null,
-      plan.paidBy,
-      plan.ownerId,
-      plan.reference,
-      plan.note,
-      plan.proofImage ?? null,
-      plan.paidOn,
-    ],
-  );
-  const subscription = await client.query(
-    `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
-                                total_paise, starts_at, ends_at, credits_granted)
-     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)
-     RETURNING id`,
-    [
-      academyId,
-      plan.packageId,
-      payment.rows[0].id,
-      plan.months,
-      plan.pricePerMonthPaise,
-      plan.amountPaise,
-      updated.rows[0].plan_ends_at,
-      credits,
-    ],
-  );
-  // The plan's credits go into the credit history (migration 006).
-  if (credits > 0) {
-    await recordCreditChange(client, {
-      academyId,
-      change: credits,
-      reason: 'plan_grant',
-      subscriptionId: subscription.rows[0].id,
-      paymentId: payment.rows[0].id,
-    });
-  }
+  // The first payment goes through the same Payment door as a renewal, and
+  // the plan starts through the same Academy plan door (decision Q3).
+  const { id: paymentId } = await openPayment(client, {
+    academyId,
+    purpose: 'new',
+    amountPaise: plan.amountPaise,
+    baseAmountPaise: plan.baseAmountPaise ?? null,
+    gstPaise: plan.gstPaise ?? null,
+    packageId: plan.packageId,
+    months: plan.months,
+    paid: {
+      paidOn: plan.paidOn,
+      paidBy: plan.paidBy,
+      reference: plan.reference,
+      note: plan.note,
+      proofImage: plan.proofImage ?? null,
+      ownerId: plan.ownerId,
+    },
+    settle: false,
+  });
+  await startPlan(client, {
+    academyId,
+    pkg: {
+      id: plan.packageId,
+      student_limit: plan.studentLimit,
+      credits_per_month: plan.creditsPerMonth,
+      price_per_month_paise: plan.pricePerMonthPaise, // copied when sold (D-27)
+    },
+    months: plan.months,
+    paymentId,
+    totalPaise: plan.amountPaise,
+    login,
+  });
 }
 
 export const academyStore = {

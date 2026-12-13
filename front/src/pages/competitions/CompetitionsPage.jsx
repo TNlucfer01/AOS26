@@ -1,6 +1,5 @@
 // AOS26: S-15 Competitions list (M10).
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { SearchField } from '../../components/ui/SearchField.jsx';
@@ -8,8 +7,7 @@ import { Select } from '../../components/ui/Select.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
-import { useApi } from '../../lib/useApi.js';
-import { useDebounced } from '../../lib/useDebounced.js';
+import { useListQuery } from '../../lib/useListQuery.js';
 import { formatDate } from '../../lib/dates.js';
 
 export const COMP_STATUS_BADGE = {
@@ -24,28 +22,11 @@ const pad = (n) => String(n).padStart(2, '0');
 
 export function CompetitionsPage() {
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('search') ?? '');
-  const query = useDebounced(search.trim(), 300);
-  const status = params.get('status') ?? '';
-
-  const filters = new URLSearchParams();
-  if (query) filters.set('search', query);
-  if (status) filters.set('status', status);
-
-  const { data, error, reload } = useApi(`/api/owner/competitions?${filters}`);
-
-  function setFilter(key, value) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
-  }
-
-  useEffect(() => {
-    if ((params.get('search') ?? '') !== query) setFilter('search', query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  const { data, error, reload, search, setSearch, query, values, setFilter, clearFilters } = useListQuery(
+    '/api/owner/competitions',
+    { filters: ['status'], paged: false },
+  );
+  const { status } = values;
 
   const columns = [
     {
@@ -141,7 +122,7 @@ export function CompetitionsPage() {
                     icon: 'trophy',
                     title: `No competitions match '${query || status}'`,
                     action: (
-                      <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>
+                      <Button variant="secondary" onClick={clearFilters}>
                         Clear filters
                       </Button>
                     ),

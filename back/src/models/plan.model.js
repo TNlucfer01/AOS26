@@ -1,224 +1,47 @@
-// AOS26: plans and money after the first payment (M04/M06): renewals,
-// changing package, add-ons, payments marked paid by hand or paid online
-// through Razorpay, and the owner's own limit changes (with undo).
+// AOS26: plan payments and the owner's limit changes (M04/M06). What a
+// renewal, package change or add-on does to the academy lives in the
+// Academy plan module (academyPlan.model.js); this file reads payments,
+// opens plan payments and records the owner's limit changes (with undo).
 //
-// The one rule that keeps the money safe: a payment row is created first
-// (status "pending", or straight away "paid"). What it pays for is added to
-// the academy by applyPayment(), in the SAME transaction that marks it
-// paid, and only once (payments.applied_at). So a double click, a second
-// browser tab or Razorpay sending the same webhook twice can't add a plan
-// twice.
+// Payments themselves are opened, paid and settled by the Payment module
+// (payment.model.js). This file tells it what a plan payment buys: the
+// settlers registered with onPaid() at the bottom of the "applying" part.
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { gstFromBase } from '../utils/gst.js';
-import { recordCreditChange } from './creditHistory.model.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import {
+  addOn,
+  changeCredits,
+  changePackage,
+  currentPackage,
+  daysLeft,
+  lockAcademy,
+  planEnded,
+  renewPlan,
+} from './academyPlan.model.js';
+export { changeQuote } from './academyPlan.model.js';
+import { onPaid, openPayment } from './payment.model.js';
 
-// India's date for a typed day, e.g. '2026-12-12' -> that day 00:00 IST.
-const IST_DAY = `(($1::date)::timestamp AT TIME ZONE 'Asia/Kolkata')`;
 
-/** Days (rounded up) left on the academy's plan; 0 when it has ended. */
-async function daysLeft(client, academyId) {
-  const { rows } = await client.query(
-    `SELECT greatest(0, ceil(extract(epoch FROM (plan_ends_at - now())) / 86400))::int AS days
-       FROM academies WHERE id = $1`,
-    [academyId],
-  );
-  return rows[0]?.days ?? 0;
-}
-
-/** The package the academy is on now (its latest plan). */
-async function currentPackage(client, academyId) {
-  const { rows } = await client.query(
-    `SELECT p.*, s.id AS subscription_id, s.months
-       FROM subscriptions s JOIN packages p ON p.id = s.package_id
-      WHERE s.academy_id = $1
-      ORDER BY s.starts_at DESC, s.id DESC LIMIT 1`,
-    [academyId],
-  );
-  return rows[0];
-}
-
-async function lockAcademy(client, academyId) {
-  const { rows } = await client.query(`SELECT * FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
-  if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
-  return rows[0];
-}
-
-async function findPackage(client, id) {
-  return (await client.query(`SELECT * FROM packages WHERE id = $1`, [id])).rows[0];
-}
-
-/**
- * What a change of package costs and gives for the days left:
- * the price difference and the credit difference, per day of a 30-day month.
- * A smaller package costs nothing extra (no refunds in version 1).
- */
-export function changeQuote({ fromPackage, toPackage, days }) {
-  const priceDiff = (toPackage.price_per_month_paise - fromPackage.price_per_month_paise) * (days / 30);
-  // Round base to whole rupees, never below zero; then add 18% GST.
-  const baseAmountPaise = Math.max(0, Math.round(priceDiff / 100) * 100);
-  const gstPaise = gstFromBase(baseAmountPaise);
-  const amountPaise = baseAmountPaise + gstPaise;
-  const credits = Math.round((toPackage.credits_per_month - fromPackage.credits_per_month) * (days / 30));
-  return { baseAmountPaise, gstPaise, amountPaise, credits, days };
-}
-
-// ---- applying what a payment bought ------------------------------------
-
-/**
- * Renewal: a new plan starts today. Days still left on the old plan are
- * added at the end, so renewing early loses no days. Credits left from the
- * old plan end with it (no rollover); the new plan's credits are added.
- */
-async function applyRenewal(client, payment) {
-  const academy = await lockAcademy(client, payment.academy_id);
-  const pkg = await findPackage(client, payment.package_id);
-  const days = await daysLeft(client, academy.id);
-  const leftover = academy.credits_total - academy.credits_used;
-  if (leftover > 0) {
-    await client.query(`UPDATE academies SET credits_total = credits_used WHERE id = $1`, [academy.id]);
-    await recordCreditChange(client, {
-      academyId: academy.id,
-      change: -leftover,
-      reason: 'plan_ended',
-      paymentId: payment.id,
-      note: 'Credits left from the old plan end when it is renewed.',
-    });
+onPaid('renew', renewPlan);
+onPaid('upgrade', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
   }
-  await client.query(
-    `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
-    [academy.id],
-  );
-  const credits = pkg.credits_per_month * payment.months;
-  const updated = await client.query(
-    `UPDATE academies
-        SET status = 'active', student_limit = $2, credits_total = $3, credits_used = 0,
-            plan_ends_at = now() + make_interval(months => $4, days => $5),
-            next_package_id = NULL
-      WHERE id = $1
-      RETURNING plan_ends_at`,
-    [academy.id, pkg.student_limit, credits, payment.months, days],
-  );
-  const sub = await client.query(
-    `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
-                                total_paise, starts_at, ends_at, credits_granted)
-     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8) RETURNING id`,
-    [
-      academy.id,
-      pkg.id,
-      payment.id,
-      payment.months,
-      pkg.price_per_month_paise,
-      payment.amount_paise,
-      updated.rows[0].plan_ends_at,
-      credits,
-    ],
-  );
-  if (credits > 0) {
-    await recordCreditChange(client, {
-      academyId: academy.id,
-      change: credits,
-      reason: 'plan_grant',
-      subscriptionId: sub.rows[0].id,
-      paymentId: payment.id,
-    });
+  await changePackage(client, payment);
+});
+onPaid('downgrade', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
   }
-}
-
-/** Change package straight away: new limits now, the end date stays. */
-async function applyPackageChange(client, payment) {
-  const academy = await lockAcademy(client, payment.academy_id);
-  const from = await currentPackage(client, academy.id);
-  const to = await findPackage(client, payment.package_id);
-  const days = await daysLeft(client, academy.id);
-  const creditsDelta =
-    payment.credits_delta ?? changeQuote({ fromPackage: from, toPackage: to, days }).credits;
-  // Never take away credits already used.
-  const newTotal = Math.max(academy.credits_used, academy.credits_total + creditsDelta);
-  const creditChange = newTotal - academy.credits_total;
-  await client.query(
-    `UPDATE academies SET student_limit = $2, credits_total = $3, next_package_id = NULL WHERE id = $1`,
-    [academy.id, to.student_limit, newTotal],
-  );
-  await client.query(
-    `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
-    [academy.id],
-  );
-  const sub = await client.query(
-    `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
-                                total_paise, starts_at, ends_at, credits_granted)
-     SELECT $1, $2, $3, $4, $5, $6, now(), greatest(plan_ends_at, now() + interval '1 minute'), $7
-       FROM academies WHERE id = $1
-     RETURNING id`,
-    [
-      academy.id,
-      to.id,
-      payment.id,
-      from.months,
-      to.price_per_month_paise,
-      payment.amount_paise,
-      Math.max(0, creditChange),
-    ],
-  );
-  if (creditChange !== 0) {
-    await recordCreditChange(client, {
-      academyId: academy.id,
-      change: creditChange,
-      reason: 'plan_grant',
-      subscriptionId: sub.rows[0].id,
-      paymentId: payment.id,
-      note: `Changed from ${from.name} to ${to.name} with ${days} days left.`,
-    });
+  await changePackage(client, payment);
+});
+onPaid('addon', async (client, payment) => {
+  if (await planEnded(client, payment.academy_id)) {
+    return { needsLook: 'Paid after the plan ended, so the add-on was not added.' };
   }
-}
-
-/** Add-on: extra students and/or credits until the plan ends. */
-async function applyAddon(client, payment) {
-  const academy = await lockAcademy(client, payment.academy_id);
-  const addon = (await client.query(`SELECT * FROM addons WHERE id = $1`, [payment.addon_id])).rows[0];
-  await client.query(
-    `UPDATE academies SET student_limit = student_limit + $2, credits_total = credits_total + $3 WHERE id = $1`,
-    [academy.id, addon.extra_students, addon.extra_credits],
-  );
-  const current = await currentPackage(client, academy.id);
-  if (current) {
-    await client.query(
-      `INSERT INTO subscription_addons (subscription_id, addon_id, price_paise, quantity)
-       VALUES ($1, $2, $3, 1)
-       ON CONFLICT (subscription_id, addon_id) DO UPDATE
-       SET quantity = subscription_addons.quantity + 1,
-           price_paise = subscription_addons.price_paise + EXCLUDED.price_paise`,
-      [current.subscription_id, addon.id, payment.amount_paise],
-    );
-  }
-  if (addon.extra_credits > 0) {
-    await recordCreditChange(client, {
-      academyId: academy.id,
-      change: addon.extra_credits,
-      reason: 'top_up',
-      paymentId: payment.id,
-      note: addon.name,
-    });
-  }
-}
-
-/** Adds what a paid payment bought, once. Call inside the transaction that marks it paid. */
-async function applyPayment(client, paymentId) {
-  const { rows } = await client.query(
-    `UPDATE payments SET applied_at = now()
-      WHERE id = $1 AND status = 'paid' AND applied_at IS NULL
-      RETURNING *`,
-    [paymentId],
-  );
-  const payment = rows[0];
-  if (!payment) return; // already added, or not paid
-  if (payment.purpose === 'renew') await applyRenewal(client, payment);
-  else if (payment.purpose === 'upgrade' || payment.purpose === 'downgrade')
-    await applyPackageChange(client, payment);
-  else if (payment.purpose === 'addon') await applyAddon(client, payment);
-}
+  await addOn(client, payment);
+});
 
 // ---- reading -------------------------------------------------------------
 
@@ -388,176 +211,16 @@ export const planStore = {
    * A new payment for a renewal, a change of package or an add-on.
    * p = { academyId, purpose, packageId?, months?, addonId?, amountPaise, ownerId,
    *       paid?: { paidOn, paidBy, reference, note } }
-   * With `paid`, it is marked paid by hand and applied at once; without,
+   * With `paid`, it is marked paid by hand and settled at once; without,
    * it waits (status pending) to be marked paid or paid through Razorpay.
    */
   async createPayment(p) {
     return inTransaction(async (client) => {
       await lockAcademy(client, p.academyId);
-      const isPaid = Boolean(p.paid);
-      const { rows } = await client
-        .query(
-          `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
-                               credits_delta, status, method, package_id, months, addon_id, recorded_by_owner_id,
-                               paid_by, reference, note, paid_at, proof_image)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14,
-                 CASE WHEN $7 = 'paid' THEN ($15::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $16)
-         RETURNING id`,
-          [
-            p.academyId,
-            p.purpose,
-            p.amountPaise,
-            p.baseAmountPaise ?? null,
-            p.gstPaise ?? null,
-            p.creditsDelta ?? null,
-            isPaid ? 'paid' : 'pending',
-            p.packageId ?? null,
-            p.months ?? null,
-            p.addonId ?? null,
-            isPaid ? p.ownerId : null,
-            p.paid?.paidBy ?? null,
-            p.paid?.reference ?? null,
-            p.paid?.note ?? null,
-            p.paid?.paidOn ?? null,
-            p.paid?.proofImage ?? null,
-          ],
-        )
-        .catch((err) => {
-          if (err.code === '23505' && err.constraint === 'payments_one_pending_plan') {
-            throw new AppError(
-              409,
-              'PENDING_EXISTS',
-              'This academy already has a renewal or package change waiting for payment. Mark that one paid first.',
-            );
-          }
-          throw err;
-        });
-      if (isPaid) await applyPayment(client, rows[0].id);
-      return rows[0].id;
+      const paid = p.paid ? { ...p.paid, ownerId: p.ownerId } : undefined;
+      const { id } = await openPayment(client, { ...p, paid });
+      return id;
     });
-  },
-
-  /**
-   * Marks a waiting payment as paid by hand and applies it.
-   * m = { paidOn, paidBy, reference, note, ownerId, amountPaise? }
-   */
-  async markPaid(paymentId, m) {
-    return inTransaction(async (client) => {
-      const { rows } = await client.query(
-        `UPDATE payments
-            SET status = 'paid', method = 'manual', recorded_by_owner_id = $2, paid_by = $3,
-                reference = $4, note = coalesce($5, note), amount_paise = coalesce($6, amount_paise),
-                paid_at = ${IST_DAY.replace('$1', '$7')}, proof_image = coalesce($8, proof_image)
-          WHERE id = $1 AND status = 'pending'
-          RETURNING id`,
-        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn, m.proofImage ?? null],
-      );
-      if (!rows[0]) {
-        throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
-      }
-      await applyPayment(client, paymentId);
-    });
-  },
-
-  /** A Razorpay payment link made for a waiting payment. */
-  async saveRazorpayLink(paymentId, link) {
-    const { rowCount } = await query(
-      `UPDATE payments SET method = 'razorpay', razorpay_link_id = $2, razorpay_link_url = $3
-        WHERE id = $1 AND status = 'pending'`,
-      [paymentId, link.id, link.url],
-    );
-    return rowCount > 0;
-  },
-
-  /** The link was cancelled (owner is marking it paid by hand instead). */
-  async clearRazorpayLink(paymentId) {
-    await query(
-      `UPDATE payments SET method = 'manual', razorpay_link_id = NULL, razorpay_link_url = NULL
-        WHERE id = $1 AND status = 'pending'`,
-      [paymentId],
-    );
-  },
-
-  /**
-   * Razorpay says a payment link was paid (webhook). Marks it paid and
-   * applies it once. Returns 'paid', 'already' or 'unknown'.
-   * r = { linkId, razorpayPaymentId, razorpayOrderId, amountPaise }
-   */
-  async recordRazorpayPaid(r) {
-    return inTransaction(async (client) => {
-      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
-        r.linkId,
-      ]);
-      const payment = found.rows[0];
-      if (!payment) return 'unknown';
-      if (payment.status === 'paid') return 'already';
-      if (r.amountPaise !== payment.amount_paise) {
-        // Should never happen (the link fixes the amount). Keep it waiting
-        // for the owner to look at, rather than add the wrong thing.
-        await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [
-          payment.id,
-          `Razorpay paid ${r.amountPaise} paise, expected ${payment.amount_paise}. Check in Razorpay.`,
-        ]);
-        return 'mismatch';
-      }
-      if (payment.purpose === 'competition_fee') {
-        const comp = (
-          await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [payment.competition_id])
-        ).rows[0];
-        const regs = (
-          await client.query(
-            `SELECT r.*, s.name AS student_name, s.email AS student_email,
-                    s.whatsapp AS student_whatsapp, s.parent_phone
-               FROM registrations r
-               JOIN students s ON s.id = r.student_id
-              WHERE r.payment_id = $1`,
-            [payment.id],
-          )
-        ).rows;
-        if (!comp || comp.status !== 'registration_open' || !regs.length) {
-          await client.query(
-            `UPDATE payments SET note = $2 WHERE id = $1`,
-            [payment.id, 'Razorpay paid after registration closed or registrations deleted. Check in Razorpay.'],
-          );
-          return 'closed';
-        }
-        await client.query(
-          `UPDATE payments
-              SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                  razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(), applied_at = now()
-            WHERE id = $1`,
-          [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
-        );
-        await client.query(`UPDATE registrations SET paid = true WHERE payment_id = $1`, [payment.id]);
-        for (const reg of regs) {
-          sendCompetitionExamDetails(comp, reg).catch(() => {});
-        }
-        return 'paid';
-      }
-      await client.query(
-        `UPDATE payments
-            SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now()
-          WHERE id = $1`,
-        [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
-      );
-      await applyPayment(client, payment.id);
-      return 'paid';
-    });
-  },
-
-  /** Razorpay says a link expired/cancelled or a payment failed (webhook). */
-  async recordRazorpayFailed({ linkId, orderId, reason }) {
-    if (!linkId && !orderId) return 'unknown';
-    const { rowCount } = await query(
-      `UPDATE payments
-          SET status = 'failed', note = coalesce($3, note)
-        WHERE status = 'pending'
-          AND (($1::text IS NOT NULL AND razorpay_link_id = $1)
-               OR ($2::text IS NOT NULL AND razorpay_order_id = $2))`,
-      [linkId ?? null, orderId ?? null, reason ?? null],
-    );
-    return rowCount ? 'failed' : 'unknown';
   },
 
   /** "Change package at next renewal" (or null to clear it). */
@@ -596,9 +259,8 @@ export const planStore = {
       const leftNow = academy.credits_total - academy.credits_used;
       if (c.creditsLeft !== undefined && c.creditsLeft !== leftNow) {
         const newTotal = academy.credits_used + c.creditsLeft;
-        await client.query(`UPDATE academies SET credits_total = $2 WHERE id = $1`, [academyId, newTotal]);
         const overrideId = await log('credits_total', String(academy.credits_total), String(newTotal));
-        await recordCreditChange(client, {
+        await changeCredits(client, {
           academyId,
           change: c.creditsLeft - leftNow,
           reason: 'owner_change',

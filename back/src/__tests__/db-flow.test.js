@@ -80,7 +80,7 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     email: `flow${stamp}@test.local`,
     logo: 'data:image/png;base64,iVBORw0KGgo=',
     sendBy: ['email', 'whatsapp'],
-    plan: { packageId: B, months: 1, amountPaise: 100000, paidOn: today },
+    plan: { packageId: B, months: 1, amountPaise: 100000, paidOn: today, paidBy: 'cash' },
   });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const A = made.body.academy.id;
@@ -217,6 +217,7 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
       fatherName: 'Kumar',
       motherName: 'Lata',
       parentPhone: '9876500001',
+      whatsapp: '9876500001',
       level: 0,
       email: `asha${stamp}@test.local`,
       sendBy: ['email'],
@@ -229,7 +230,8 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     assert.equal(e.status, 200, JSON.stringify(e.body));
     const one = await get(`/students/${S}`);
     assert.equal(one.body.levelHistory[0].toLevel, 2);
-    assert.equal(one.body.messages.length, 1);
+    // A new student's login isn't sent until approval, so no message yet.
+    assert.equal(one.body.messages.length, 0);
     const nl = await post(`/students/${S}/new-login`, { sendBy: [] });
     assert.equal(nl.status, 200);
     const list = await get(`/students?academyId=${A}&level=2`);

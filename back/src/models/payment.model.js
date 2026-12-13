@@ -1,0 +1,255 @@
+// AOS26: the one door every payment goes through (glossary "Payment", D-61,
+// ADR AOS26-0001). Plans, add-ons and competition fees all open, settle and
+// cancel payments here, so the money rules live in one place:
+//
+// 1. A payment row is opened first: "pending", or straight away "paid" when
+//    the owner marks it paid by hand.
+// 2. What it bought is added by its purpose's settler, in the SAME
+//    transaction that marks it paid, and only once (payments.applied_at).
+//    A double click or a repeated Razorpay webhook can't add it twice.
+// 3. If it is paid after what it bought no longer applies (an add-on after
+//    the plan ended, a competition fee after registration closed), it is
+//    kept as paid with a "Needs a look" note and adds nothing (decision Q4).
+//
+// This module knows nothing about plans or competitions. Each area tells
+// it what to do when its kind of payment is paid, with onPaid().
+
+import { inTransaction, query } from '../config/db.js';
+import { AppError } from '../utils/httpError.js';
+import { splitGstFromTotal } from '../utils/gst.js';
+
+/** The note that marks a paid payment the owner should look at. */
+export const NEEDS_LOOK = 'Needs a look';
+
+// purpose -> async (client, payment) => undefined | { needsLook: reason, afterCommit?: () => Promise }
+const settlers = new Map();
+
+/**
+ * Tells the Payment module what a purpose buys. The settler runs inside the
+ * paying transaction. It returns { needsLook: 'why' } when the payment no
+ * longer applies, and may return afterCommit for work (like messages) that
+ * must only happen once the payment is saved.
+ */
+export function onPaid(purpose, settler) {
+  settlers.set(purpose, settler);
+}
+
+/**
+ * Runs the purpose's settler once for a paid payment. Returns
+ * { result: 'paid' | 'needs_look', afterCommit: [] }.
+ */
+async function applyPayment(client, paymentId) {
+  const { rows } = await client.query(
+    `UPDATE payments SET applied_at = now()
+      WHERE id = $1 AND status = 'paid' AND applied_at IS NULL
+      RETURNING *`,
+    [paymentId],
+  );
+  const payment = rows[0];
+  if (!payment) return { result: 'already', afterCommit: [] };
+  const settler = settlers.get(payment.purpose);
+  if (!settler) throw new Error(`No settler for payment purpose "${payment.purpose}"`);
+  const done = (await settler(client, payment)) ?? {};
+  if (done.needsLook) {
+    await flagNeedsLook(client, payment.id, done.needsLook);
+    return { result: 'needs_look', afterCommit: [] };
+  }
+  return { result: 'paid', afterCommit: done.afterCommit ? [done.afterCommit] : [] };
+}
+
+async function flagNeedsLook(client, paymentId, reason) {
+  await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [paymentId, `${NEEDS_LOOK}: ${reason}`]);
+}
+
+function runAfterCommit(tasks) {
+  for (const task of tasks) task().catch(() => {});
+}
+
+/**
+ * Opens a payment inside the caller's transaction and returns its id.
+ * p = { academyId, purpose, amountPaise, baseAmountPaise?, gstPaise?,
+ *       creditsDelta?, packageId?, months?, addonId?, competitionId?,
+ *       registrationsCount?, paid?: { paidOn, paidBy, reference, note, proofImage, ownerId },
+ *       settle?: false }
+ * A competition fee's total already includes GST, so it is split out here.
+ * With `paid`, it is marked paid by hand and, unless settle is false,
+ * settled at once (the caller then gets afterCommit tasks to run).
+ */
+export async function openPayment(client, p) {
+  let { baseAmountPaise = null, gstPaise = null } = p;
+  if (baseAmountPaise === null && p.purpose === 'competition_fee') {
+    ({ baseAmountPaise, gstPaise } = splitGstFromTotal(p.amountPaise));
+  }
+  const isPaid = Boolean(p.paid);
+  const { rows } = await client
+    .query(
+      `INSERT INTO payments (academy_id, purpose, amount_paise, base_amount_paise, gst_paise,
+                             credits_delta, status, method, package_id, months, addon_id,
+                             competition_id, registrations_count, recorded_by_owner_id,
+                             paid_by, reference, note, paid_at, proof_image)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', $8, $9, $10, $11, $12, $13, $14, $15, $16,
+               CASE WHEN $7 = 'paid' THEN ($17::date)::timestamp AT TIME ZONE 'Asia/Kolkata' END, $18)
+       RETURNING id`,
+      [
+        p.academyId,
+        p.purpose,
+        p.amountPaise,
+        baseAmountPaise,
+        gstPaise,
+        p.creditsDelta ?? null,
+        isPaid ? 'paid' : 'pending',
+        p.packageId ?? null,
+        p.months ?? null,
+        p.addonId ?? null,
+        p.competitionId ?? null,
+        p.registrationsCount ?? null,
+        isPaid ? p.paid.ownerId : null,
+        p.paid?.paidBy ?? null,
+        p.paid?.reference ?? null,
+        p.paid?.note ?? null,
+        p.paid?.paidOn ?? null,
+        p.paid?.proofImage ?? null,
+      ],
+    )
+    .catch((err) => {
+      if (err.code === '23505' && err.constraint === 'payments_one_pending_plan') {
+        throw new AppError(
+          409,
+          'PENDING_EXISTS',
+          'This academy already has a renewal or package change waiting for payment. Mark that one paid first.',
+        );
+      }
+      throw err;
+    });
+  const id = rows[0].id;
+  if (isPaid && p.settle !== false) {
+    const { afterCommit } = await applyPayment(client, id);
+    return { id, afterCommit };
+  }
+  if (isPaid) await client.query(`UPDATE payments SET applied_at = now() WHERE id = $1`, [id]);
+  return { id, afterCommit: [] };
+}
+
+export const paymentStore = {
+  /** Opens a payment in its own transaction. Returns the id. */
+  async open(p) {
+    const { id, afterCommit } = await inTransaction((client) => openPayment(client, p));
+    runAfterCommit(afterCommit);
+    return id;
+  },
+
+  /**
+   * Marks a waiting payment paid by hand and settles it.
+   * m = { paidOn, paidBy, reference, note, ownerId, amountPaise?, proofImage? }
+   */
+  async markPaid(paymentId, m) {
+    const tasks = await inTransaction(async (client) => {
+      const { rows } = await client.query(
+        `UPDATE payments
+            SET status = 'paid', method = 'manual', recorded_by_owner_id = $2, paid_by = $3,
+                reference = $4, note = coalesce($5, note), amount_paise = coalesce($6, amount_paise),
+                paid_at = ($7::date)::timestamp AT TIME ZONE 'Asia/Kolkata', proof_image = coalesce($8, proof_image)
+          WHERE id = $1 AND status = 'pending'
+          RETURNING id`,
+        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn, m.proofImage ?? null],
+      );
+      if (!rows[0]) {
+        throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
+      }
+      return (await applyPayment(client, paymentId)).afterCommit;
+    });
+    runAfterCommit(tasks);
+  },
+
+  /** A Razorpay payment link made for a waiting payment. */
+  async saveRazorpayLink(paymentId, link) {
+    const { rowCount } = await query(
+      `UPDATE payments SET method = 'razorpay', razorpay_link_id = $2, razorpay_link_url = $3
+        WHERE id = $1 AND status = 'pending'`,
+      [paymentId, link.id, link.url],
+    );
+    return rowCount > 0;
+  },
+
+  /** The link was cancelled (owner is marking it paid by hand instead). */
+  async clearRazorpayLink(paymentId) {
+    await query(
+      `UPDATE payments SET method = 'manual', razorpay_link_id = NULL, razorpay_link_url = NULL
+        WHERE id = $1 AND status = 'pending'`,
+      [paymentId],
+    );
+  },
+
+  /**
+   * Razorpay says a payment link was paid (webhook). Marks it paid and
+   * settles it once. Returns 'paid', 'needs_look', 'already', 'mismatch'
+   * or 'unknown'. A payment marked failed (a failed try, or cancelled here)
+   * is still settled, since the money came in: its settler flags it if what
+   * it bought no longer applies.
+   * r = { linkId, razorpayPaymentId, razorpayOrderId, amountPaise }
+   */
+  async recordRazorpayPaid(r) {
+    const out = await inTransaction(async (client) => {
+      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [r.linkId]);
+      const payment = found.rows[0];
+      if (!payment) return { result: 'unknown', afterCommit: [] };
+      if (payment.status === 'paid') return { result: 'already', afterCommit: [] };
+      if (r.amountPaise !== payment.amount_paise) {
+        // Should never happen (the link fixes the amount). Keep it waiting
+        // for the owner to look at, rather than add the wrong thing.
+        await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [
+          payment.id,
+          `Razorpay paid ${r.amountPaise} paise, expected ${payment.amount_paise}. Check in Razorpay.`,
+        ]);
+        return { result: 'mismatch', afterCommit: [] };
+      }
+      await client.query(
+        `UPDATE payments
+            SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
+                razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now()
+          WHERE id = $1`,
+        [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
+      );
+      return applyPayment(client, payment.id);
+    });
+    runAfterCommit(out.afterCommit);
+    return out.result;
+  },
+
+  /** Razorpay says a link expired/cancelled or a payment failed (webhook). */
+  async recordRazorpayFailed({ linkId, orderId, reason }) {
+    if (!linkId && !orderId) return 'unknown';
+    const { rowCount } = await query(
+      `UPDATE payments
+          SET status = 'failed', note = coalesce($3, note)
+        WHERE status = 'pending'
+          AND (($1::text IS NOT NULL AND razorpay_link_id = $1)
+               OR ($2::text IS NOT NULL AND razorpay_order_id = $2))`,
+      [linkId ?? null, orderId ?? null, reason ?? null],
+    );
+    return rowCount ? 'failed' : 'unknown';
+  },
+};
+
+/**
+ * Cancels waiting payments inside the caller's transaction (decision Q5).
+ * Returns the Razorpay link ids to cancel once the transaction is saved.
+ */
+export async function cancelPendingPayments(client, paymentIds, reason) {
+  if (!paymentIds.length) return [];
+  const { rows } = await client.query(
+    `UPDATE payments SET status = 'failed', note = $2
+      WHERE id = ANY($1::bigint[]) AND status = 'pending'
+      RETURNING razorpay_link_id`,
+    [paymentIds, reason],
+  );
+  return rows.map((r) => r.razorpay_link_id).filter(Boolean);
+}
+
+/** Cancels Razorpay links after their payments were cancelled. Best effort. */
+export async function cancelRazorpayLinks(linkIds) {
+  const { razorpay } = await import('../services/razorpay.service.js');
+  for (const id of linkIds) {
+    await razorpay.cancelLink(id).catch((err) => console.error(`Razorpay link ${id} not cancelled: ${err.message}`));
+  }
+}

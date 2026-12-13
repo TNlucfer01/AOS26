@@ -18,9 +18,11 @@ import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput, makeLogin, sendLogin } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
+import { LEVELS, levelName } from '../services/question.rules.js';
 
-export const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-export const levelName = (level) => (level === 0 ? 'Pre-level' : `Level ${level}`);
+// Kept so older imports still work; the rules live in services/question.rules.js.
+export { LEVELS, levelName } from '../services/question.rules.js';
+
 const PAGE_SIZE = 25;
 
 export function studentOut(row) {

@@ -12,6 +12,7 @@ import { Radio } from '../../../components/ui/Radio.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { formatDate } from '../../../lib/dates.js';
 import { formatCount, formatPaise, gstFromBase, inputToWhole, withGst } from '../../../lib/money.js';
 
@@ -76,21 +77,13 @@ function FormDialog({ title, formId, busy, label, onClose, children, disabled, d
 
 /** Runs a save; shows a field error under its box, anything else on top. */
 function useSave(onDone) {
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
+  // The server's "for" field is the dialog's subject, not a box, so show it on top.
+  const form = useFormSubmit({ mapField: (field) => (field === 'for' ? null : field) });
   async function run(fn) {
-    setSaving(true);
-    setProblem(null);
-    try {
-      onDone(await fn());
-    } catch (err) {
-      if (err.field && err.field !== 'for') setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    const { ok, value } = await form.submit(fn);
+    if (ok) onDone(value);
   }
-  return { errors, setErrors, problem, saving, run };
+  return { ...form, run };
 }
 
 function MarkPaidNow({ checked, onChange, paid, setPaid, errors, waitingText }) {
@@ -412,8 +405,8 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               ends.
             </p>
             <p className="tabular-nums">
-              Price: {formatPaise(addon.pricePaise)} + 18% GST ({formatPaise(gstFromBase(addon.pricePaise))}) ={' '}
-              <span className="font-semibold text-primary">{formatPaise(withGst(addon.pricePaise))}</span>
+              Price: {formatPaise(addon.pricePaise)} + 18% GST ({formatPaise(gstFromBase(addon.pricePaise))})
+              = <span className="font-semibold text-primary">{formatPaise(withGst(addon.pricePaise))}</span>
             </p>
           </div>
         )}

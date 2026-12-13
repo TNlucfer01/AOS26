@@ -8,7 +8,7 @@
 //   - Level 6 Block C (2D/3D mixed) is strictly Addition-only (no subtraction).
 //   - Level 8 Block C is 6-row Decimal Add/Sub (1-2 decimal places).
 
-import { computeAnswer } from '../controllers/question.controller.js';
+import { computeAnswer } from '../services/question.rules.js';
 
 /** Fast deterministic PRNG (Mulberry32) so generation is reproducible. */
 function makeRng(seed = 20260401) {

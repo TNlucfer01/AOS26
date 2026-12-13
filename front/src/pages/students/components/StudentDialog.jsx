@@ -10,6 +10,7 @@ import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
 
 const EMPTY = {
@@ -57,16 +58,15 @@ function fromStudent(s) {
  * (the academy's own Students tab).
  */
 export function StudentDialog({ student, academies, academyId, onClose, onSaved }) {
+  const { errors, setErrors, problem, saving, setSaving, submit } = useFormSubmit();
   const [form, setForm] = useState(() =>
     student ? fromStudent(student) : { ...EMPTY, academyId: academyId ? String(academyId) : '' },
   );
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [login, setLogin] = useState(null);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   // Phone boxes keep digits only, and never more than 10.
-  const setPhone = (key) => (e) => setForm({ ...form, [key]: e.target.value.replace(/\D/g, '').slice(0, 10) });
+  const setPhone = (key) => (e) =>
+    setForm({ ...form, [key]: e.target.value.replace(/\D/g, '').slice(0, 10) });
 
   async function save(e) {
     e.preventDefault();
@@ -92,9 +92,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
       email: form.email,
       level: Number(form.level),
     };
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       if (student) {
         const d = await api(`/api/owner/students/${student.id}`, {
           method: 'PUT',
@@ -109,12 +107,8 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
         onSaved(d.student, { keepOpen: true });
         setLogin({ ...d.login, name: d.student.name });
       }
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-    } finally {
-      setSaving(false);
-    }
+    });
+    setSaving(false);
   }
 
   if (login) {

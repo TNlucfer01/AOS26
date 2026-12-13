@@ -9,7 +9,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { sessionLookups } from '../services/session.service.js';
-import { computeAnswer } from '../controllers/question.controller.js';
+import { computeAnswer } from '../services/question.rules.js';
 import { changeQuote } from '../models/plan.model.js';
 import { gstFromBase, splitGstFromTotal, withGst } from '../utils/gst.js';
 import { toCsv } from '../utils/csv.js';

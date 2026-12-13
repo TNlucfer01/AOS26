@@ -25,7 +25,7 @@ const stamp = Date.now() % 1_000_000;
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
-  ({ LEVELS } = await import('../controllers/student.controller.js'));
+  ({ LEVELS } = await import('../services/question.rules.js'));
   ({ dateToIstDayHour, istHourToDate } = await import('../services/competition.rules.js'));
   const { createApp } = await import('../app.js');
   const { signToken } = await import('../middlewares/auth.js');
@@ -137,10 +137,11 @@ test('competition rules on a real database', { skip }, async (t) => {
 
     // Move the exam to "now": the current IST hour becomes the only slot.
     const now = dateToIstDayHour(new Date());
-    await query(
-      `UPDATE competitions SET exam_opens_at = $2, exam_closes_at = $3 WHERE id = $1`,
-      [C, istHourToDate(now.day, now.hour), new Date(istHourToDate(now.day, now.hour).getTime() + 3600e3)],
-    );
+    await query(`UPDATE competitions SET exam_opens_at = $2, exam_closes_at = $3 WHERE id = $1`, [
+      C,
+      istHourToDate(now.day, now.hour),
+      new Date(istHourToDate(now.day, now.hour).getTime() + 3600e3),
+    ]);
     await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [C, now.hour]);
 
     const started = await student.post(`/competitions/${C}/start`);
