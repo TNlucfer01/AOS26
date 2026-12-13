@@ -9,6 +9,7 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { formatDate, todayInIndia } from '../../lib/dates.js';
 import { inputToPaise, paiseToInput } from '../../lib/money.js';
 
@@ -30,6 +31,8 @@ function emptyForm() {
 }
 
 export function CompetitionFormPage() {
+  // `submit` below is this page's own save, so the hook's is named `send`.
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit: send } = useFormSubmit();
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
@@ -38,9 +41,6 @@ export function CompetitionFormPage() {
   const [comp, setComp] = useState(null);
   const [loading, setLoading] = useState(isEdit);
   const [loadError, setLoadError] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -102,8 +102,7 @@ export function CompetitionFormPage() {
       seats: Number(form.seats),
       feePerStudentPaise: feePaise,
     };
-    setSaving(true);
-    try {
+    await send(async () => {
       const saved = isEdit
         ? await api(`/api/owner/competitions/${id}`, { method: 'PUT', body })
         : await api('/api/owner/competitions', { method: 'POST', body });
@@ -112,10 +111,7 @@ export function CompetitionFormPage() {
         await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
       }
       navigate(`/competitions/${compId}`);
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-    }
+    });
     setSaving(false);
   }
 
@@ -155,7 +151,13 @@ export function CompetitionFormPage() {
           className="flex flex-col gap-4"
         >
           {problem && <Alert tone="danger" title={problem} />}
-          <TextField label="Name" value={form.name} onChange={set('name')} error={errors.name} maxLength={120} />
+          <TextField
+            label="Name"
+            value={form.name}
+            onChange={set('name')}
+            error={errors.name}
+            maxLength={120}
+          />
           <TextField
             label="Description (optional)"
             value={form.description}

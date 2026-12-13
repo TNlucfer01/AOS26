@@ -10,16 +10,15 @@ import { Select } from '../../../components/ui/Select.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { formatPaise, gstFromBase, withGst } from '../../../lib/money.js';
 
 export function RecordPaymentDialog({ academies, onClose, onDone }) {
+  const { errors, setErrors, problem, setProblem, saving, submit } = useFormSubmit();
   const [academyId, setAcademyId] = useState('');
   const [choices, setChoices] = useState(null); // [{ value, label, basePaise?, gstPaise?, totalPaise }]
   const [forWhat, setForWhat] = useState('');
   const [paid, setPaid] = useState(emptyPaid);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
 
   // What this academy could be paying for: its waiting payments, or an add-on.
   useEffect(() => {
@@ -54,7 +53,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
     return () => {
       current = false;
     };
-  }, [academyId]);
+  }, [academyId, setProblem]);
 
   async function save(e) {
     e.preventDefault();
@@ -64,9 +63,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
     setErrors(found);
     if (Object.keys(found).length) return;
     const [kind, id] = forWhat.split(':');
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       await api('/api/owner/payments', {
         method: 'POST',
         body: {
@@ -76,11 +73,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
         },
       });
       onDone();
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    });
   }
 
   return (

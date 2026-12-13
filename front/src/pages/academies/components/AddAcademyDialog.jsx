@@ -12,34 +12,24 @@ import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Radio } from '../../../components/ui/Radio.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { emptyPlan, isReady, planToBody } from '../plan.js';
+import { emptyPlan, isReady } from '../plan.js';
+import { academyErrorField, academyToBody, EMPTY_ACADEMY } from '../academyForm.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LoginCreated } from './LoginCreated.jsx';
 import { PlanFields } from './PlanFields.jsx';
-
-const EMPTY = {
-  name: '',
-  description: '',
-  ownerName: '',
-  phone: '',
-  whatsapp: '',
-  whatsappSame: true,
-  email: '',
-  address: '',
-  logo: null,
-};
 
 export function AddAcademyDialog({ open, onClose, onAdded }) {
   const formId = useId();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(EMPTY_ACADEMY);
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
+    mapField: academyErrorField(form),
+  });
   const [packages, setPackages] = useState(null);
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
   const [sendBy, setSendBy] = useState(['email', 'whatsapp']);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(null); // { academy, login } after paid add
 
   useEffect(() => {
@@ -55,12 +45,12 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
     return () => {
       current = false;
     };
-  }, [open]);
+  }, [open, setProblem]);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   function close() {
-    setForm(EMPTY);
+    setForm(EMPTY_ACADEMY);
     setErrors({});
     setProblem(null);
     setCreated(null);
@@ -71,42 +61,19 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
 
   async function save(e) {
     e.preventDefault();
-    const body = {
-      name: form.name,
-      description: form.description,
-      ownerName: form.ownerName,
-      phone: form.phone,
-      whatsapp: form.whatsappSame ? form.phone : form.whatsapp,
-      email: form.email,
-      address: form.address,
-      logo: form.logo,
-    };
-    let found = {};
-    if (paidNow && packages?.some(isReady)) {
-      const [planBody, planErrors] = planToBody(plan);
-      body.plan = planBody;
-      body.sendBy = sendBy;
-      found = planErrors;
-    }
+    const [body, found] = academyToBody(form, { withPlan: paidNow, packages, plan, sendBy });
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
 
-    setSaving(true);
-    try {
-      const result = await api('/api/owner/academies', { method: 'POST', body });
-      setSaving(false);
-      onAdded?.(result.academy);
-      if (result.login) {
-        setCreated(result);
-      } else {
-        close();
-      }
-    } catch (err) {
-      const field = err.field === 'whatsapp' && form.whatsappSame ? 'phone' : err.field;
-      if (field) setErrors({ [field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
+    const { ok, value: result } = await submit(() => api('/api/owner/academies', { method: 'POST', body }));
+    if (!ok) return;
+    setSaving(false);
+    onAdded?.(result.academy);
+    if (result.login) {
+      setCreated(result);
+    } else {
+      close();
     }
   }
 

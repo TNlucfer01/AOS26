@@ -8,11 +8,13 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
 
 const FORM_ID = 'addon-form';
 
 export function AddonDialog({ addon, onClose, onSaved }) {
+  const { errors, setErrors, problem, saving, submit } = useFormSubmit();
   const isNew = !addon;
   const [form, setForm] = useState(() => ({
     name: addon?.name ?? '',
@@ -21,9 +23,6 @@ export function AddonDialog({ addon, onClose, onSaved }) {
     students: addon ? String(addon.extraStudents) : '0',
     offered: addon?.isOffered ?? true,
   }));
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState(null);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const parsedPrice = inputToPaise(form.price);
@@ -52,18 +51,12 @@ export function AddonDialog({ addon, onClose, onSaved }) {
     setErrors(found);
     if (Object.keys(found).length) return;
 
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       const result = isNew
         ? await api('/api/owner/addons', { method: 'POST', body })
         : await api(`/api/owner/addons/${addon.id}`, { method: 'PUT', body });
       onSaved(result.addon, isNew);
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    });
   }
 
   return (
