@@ -133,7 +133,7 @@ export const studentStore = {
     return this.findById(id);
   },
 
-  /** Changes a student's status, enforcing academy seat limits when activating. */
+  /** Changes a student's status (seat limit was already checked on creation). */
   async setStatus(id, nextStatus, allowedFrom) {
     await inTransaction(async (client) => {
       const { rows } = await client.query(`SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`, [
@@ -145,7 +145,6 @@ export const studentStore = {
       if (!allowed.includes(s.status)) {
         throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to ${nextStatus}.`);
       }
-      if (nextStatus === 'active') await assertSeat(client, s.academy_id);
       await client.query(`UPDATE students SET status = $2, updated_at = now() WHERE id = $1`, [
         id,
         nextStatus,

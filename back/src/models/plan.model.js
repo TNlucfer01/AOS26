@@ -177,48 +177,46 @@ export const planStore = {
    */
   async revenue(r) {
     const step = r.bucket === 'month' ? '1 month' : '1 day';
-    const params = [r.from, r.to, r.bucket, step];
+    const params = [r.from, r.to, r.bucket, step, PURPOSE_GROUPS.packages, PURPOSE_GROUPS.addons];
     let academySql = '';
     if (r.academyId) {
       params.push(r.academyId);
       academySql = `AND pm.academy_id = $${params.length}`;
     }
-    const [{ rows }, breakdown] = await Promise.all([
-      query(
-        `WITH buckets AS (
-           SELECT generate_series(date_trunc($3, $1::date), date_trunc($3, $2::date), $4::interval)::date AS start
-         ),
-         paid AS (
-           SELECT date_trunc($3, (pm.paid_at AT TIME ZONE 'Asia/Kolkata'))::date AS start,
-                  sum(pm.amount_paise)::bigint AS paise, count(*)::int AS n
-             FROM payments pm
-            WHERE pm.status = 'paid'
-              AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
-              ${academySql}
-            GROUP BY 1
-         )
-         SELECT to_char(b.start, 'YYYY-MM-DD') AS start, coalesce(p.paise, 0)::bigint AS paise,
-                coalesce(p.n, 0)::int AS n
-           FROM buckets b LEFT JOIN paid p ON p.start = b.start
-          ORDER BY b.start`,
-        params,
-      ),
-      query(
-        `SELECT coalesce(sum(pm.amount_paise) FILTER (WHERE pm.purpose = ANY($1::text[])), 0)::bigint AS packages_paise,
-                coalesce(sum(pm.amount_paise) FILTER (WHERE pm.purpose = ANY($2::text[])), 0)::bigint AS addons_paise
+    const { rows } = await query(
+      `WITH buckets AS (
+         SELECT generate_series(date_trunc($3, $1::date), date_trunc($3, $2::date), $4::interval)::date AS start
+       ),
+       filtered AS (
+         SELECT date_trunc($3, (pm.paid_at AT TIME ZONE 'Asia/Kolkata'))::date AS start,
+                pm.amount_paise, pm.purpose
            FROM payments pm
           WHERE pm.status = 'paid'
-            AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $3::date AND $4::date
-            ${r.academyId ? 'AND pm.academy_id = $5' : ''}`,
-        r.academyId
-          ? [PURPOSE_GROUPS.packages, PURPOSE_GROUPS.addons, r.from, r.to, r.academyId]
-          : [PURPOSE_GROUPS.packages, PURPOSE_GROUPS.addons, r.from, r.to],
-      ),
-    ]);
+            AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+            ${academySql}
+       ),
+       paid AS (
+         SELECT start, sum(amount_paise)::bigint AS paise, count(*)::int AS n
+           FROM filtered
+          GROUP BY 1
+       ),
+       totals AS (
+         SELECT coalesce(sum(amount_paise) FILTER (WHERE purpose = ANY($5::text[])), 0)::bigint AS packages_paise,
+                coalesce(sum(amount_paise) FILTER (WHERE purpose = ANY($6::text[])), 0)::bigint AS addons_paise
+           FROM filtered
+       )
+       SELECT to_char(b.start, 'YYYY-MM-DD') AS start, coalesce(p.paise, 0)::bigint AS paise,
+              coalesce(p.n, 0)::int AS n, t.packages_paise, t.addons_paise
+         FROM buckets b
+         CROSS JOIN totals t
+         LEFT JOIN paid p ON p.start = b.start
+        ORDER BY b.start`,
+      params,
+    );
     return {
       points: rows.map((row) => ({ start: row.start, paise: Number(row.paise), count: row.n })),
-      packagesPaise: Number(breakdown.rows[0].packages_paise),
-      addonsPaise: Number(breakdown.rows[0].addons_paise),
+      packagesPaise: Number(rows[0]?.packages_paise ?? 0),
+      addonsPaise: Number(rows[0]?.addons_paise ?? 0),
     };
   },
 

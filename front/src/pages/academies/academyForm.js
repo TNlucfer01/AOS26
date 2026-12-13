@@ -1,6 +1,7 @@
 // AOS26: the academy details form, shared by "Add academy" (the dialog) and
 // the full Add/Edit academy page, so the two can't drift apart.
 import { isReady, planToBody } from './plan.js';
+import { checkPhone } from '../../lib/validate.js';
 
 /** A blank academy form. */
 export const EMPTY_ACADEMY = {
@@ -31,11 +32,16 @@ export function academyToBody(form, { withPlan, packages, plan, sendBy }) {
     address: form.address,
     logo: form.logo,
   };
-  if (!withPlan || !packages?.some(isReady)) return [body, {}];
+  const found = {};
+  checkPhone(found, 'phone', form.phone);
+  if (!form.whatsappSame) {
+    checkPhone(found, 'whatsapp', form.whatsapp, { required: false });
+  }
+  if (!withPlan || !packages?.some(isReady)) return [body, found];
   const [planBody, planErrors] = planToBody(plan);
   body.plan = planBody;
   body.sendBy = sendBy;
-  return [body, planErrors];
+  return [body, { ...found, ...planErrors }];
 }
 
 /**

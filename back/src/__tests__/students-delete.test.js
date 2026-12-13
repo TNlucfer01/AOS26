@@ -228,3 +228,29 @@ test('deleting a student with a competition registration is rejected with a clea
   // Student still exists.
   assert.equal((await get(`/students/${studentId}`)).status, 200);
 });
+
+test('approving a waiting_approval student succeeds when academy is at 100% seat capacity (used === limit)', async () => {
+  const s = await post('/students', {
+    academyId: ACADEMY,
+    name: 'Asha',
+    fatherName: 'Manoj',
+    motherName: 'Kavita',
+    parentPhone: '9876500051',
+    whatsapp: '9876500051',
+    email: 'asha@test.local',
+    level: 1,
+  });
+  assert.equal(s.status, 201, JSON.stringify(s.body));
+  const studentId = s.body.student.id;
+  assert.equal(s.body.student.status, 'waiting_approval');
+
+  const acad = await get(`/academies/${ACADEMY}`);
+  assert.equal(acad.body.academy.studentsUsed, 1);
+  assert.equal(acad.body.academy.studentLimit, 1);
+
+  const approved = await post(`/students/${studentId}/approve`, { sendBy: [] });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal(approved.body.student.status, 'active');
+
+  assert.equal((await del(`/students/${studentId}`)).status, 204);
+});

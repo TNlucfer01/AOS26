@@ -16,6 +16,7 @@ import { api } from '../../api/client.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { useAuth } from '../../context/index.js';
 import { formatDateTime } from '../../lib/dates.js';
+import { checkPhone } from '../../lib/validate.js';
 
 const MIN_PASSWORD = 10;
 
@@ -35,10 +36,16 @@ function DetailsCard({ owner, setOwner, onSaved }) {
   const [name, setName] = useState(owner.name ?? '');
   const [email, setEmail] = useState(owner.email ?? '');
   const [phone, setPhone] = useState(owner.phone ?? '');
-  const { errors, problem, saving, run } = useForm();
+  const { errors, setErrors, problem, saving, run } = useForm();
 
   async function save(e) {
     e.preventDefault();
+    const found = {};
+    checkPhone(found, 'phone', phone, { required: false });
+    if (Object.keys(found).length) {
+      setErrors(found);
+      return;
+    }
     const ok = await run(async () => {
       const res = await api('/api/owner/account', {
         method: 'PUT',

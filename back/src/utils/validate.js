@@ -38,7 +38,7 @@ export function wholeNumber(value, field, { label = 'This', min = 0 } = {}) {
  * "+91 98765-43210" and "09876543210"; stores the 10 digits only, so
  * duplicates are easy to spot.
  */
-export function indianMobile(value, field, { required = true } = {}) {
+export function mobileNumber(value, field, { required = true } = {}) {
   if (!required && (value === undefined || value === null || String(value).trim() === '')) return null;
   const digits = String(value ?? '')
     .replace(/[\s()-]/g, '')

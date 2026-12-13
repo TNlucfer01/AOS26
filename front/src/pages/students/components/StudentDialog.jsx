@@ -10,6 +10,7 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
+import { checkPhone } from '../../../lib/validate.js';
 
 const EMPTY = {
   academyId: '',
@@ -29,11 +30,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function checkName(found, key, value, words) {
   if (!value.trim()) found[key] = `Enter the ${words}.`;
   else if (!NAME.test(value.trim())) found[key] = "Use letters only (spaces and . ' - are fine).";
-}
-
-// Exactly 10 digits (any starting digit 0-9).
-function checkPhone(found, key, value) {
-  if (!value || !/^\d{10}$/.test(value)) found[key] = 'Enter a 10-digit mobile number.';
 }
 
 function fromStudent(s) {

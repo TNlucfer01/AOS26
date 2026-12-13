@@ -13,7 +13,7 @@
 // The student's username is their roll number (AB10001, ...).
 
 import { AppError } from '../utils/httpError.js';
-import { email, idParam, indianMobile, optionalText, requiredText } from '../utils/validate.js';
+import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput, makeLogin, sendLogin } from '../services/login.service.js';
@@ -66,8 +66,8 @@ function studentInput(b = {}) {
     name: personName(b.name, 'name', "Student's name"),
     fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
     motherName: personName(b.motherName, 'motherName', "Mother's name"),
-    parentPhone: indianMobile(b.parentPhone, 'parentPhone'),
-    whatsapp: indianMobile(b.whatsapp, 'whatsapp'),
+    parentPhone: mobileNumber(b.parentPhone, 'parentPhone'),
+    whatsapp: mobileNumber(b.whatsapp, 'whatsapp'),
     email: email(b.email, 'email'),
     level: levelInput(b.level),
   };

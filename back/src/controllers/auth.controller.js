@@ -18,7 +18,7 @@ import { signToken, SESSION_COOKIE } from '../middlewares/auth.js';
 import { ownerStore } from '../models/owner.model.js';
 import { checkPassword, hashPassword, assertGoodNewPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
-import { requiredText, email as emailInput, indianMobile } from '../utils/validate.js';
+import { requiredText, email as emailInput, mobileNumber } from '../utils/validate.js';
 
 const SESSION_HOURS = 12;
 const RESET_MINUTES = 15;
@@ -167,7 +167,7 @@ export async function updateAccount(req, res) {
   const details = {
     name: requiredText(b.name, 'name', { label: 'Name', max: 80 }),
     email: emailInput(b.email, 'email'),
-    phone: indianMobile(b.phone, 'phone', { required: false }),
+    phone: mobileNumber(b.phone, 'phone', { required: false }),
   };
   let owner;
   try {
