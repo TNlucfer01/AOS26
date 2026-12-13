@@ -15,12 +15,28 @@ An abacus school that uses Abacus Online to test its own students.
 _Avoid_: Institute, centre, client
 
 **Sign-up**:
-An academy joining Markitech and paying for a plan.
+An **Academy** joining Markitech and starting a **Subscription**—either entered by the **Owner** or self-registering online.
 _Avoid_: Academy registration, onboarding
+
+**Not paid yet**:
+An **Academy** added without a first **Payment**, having no active **Subscription** or login yet.
+_Avoid_: Pending academy, unpaid academy
+
+**Login paused**:
+A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running.
+_Avoid_: Suspended, deactivated
 
 **Student**:
 A child enrolled under an **Academy**; entered by the **Academy** or by the **Owner** on the academy's behalf.
 _Avoid_: Learner, candidate, user
+
+**Waiting approval**:
+A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit until **Archived**.
+_Avoid_: Pending student, unapproved
+
+**Archived**:
+A hidden **Student** excluded from the academy's student seat count while preserving past **Attempts** and **Promotions**.
+_Avoid_: Soft-deleted, deactivated
 
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
