@@ -46,7 +46,7 @@ export const questionStore = {
   async findSame(q, exceptId = null) {
     return (
       await query(
-        `SELECT id FROM questions WHERE level = $1 AND type = $2 AND numbers = $3::int[]
+        `SELECT id FROM questions WHERE level = $1 AND type = $2 AND numbers = $3::numeric[]
            AND ($4::bigint IS NULL OR id <> $4) LIMIT 1`,
         [q.level, q.type, q.numbers, exceptId],
       )
@@ -55,7 +55,7 @@ export const questionStore = {
 
   async create(q) {
     const { rows } = await query(
-      `INSERT INTO questions (level, type, numbers, answer) VALUES ($1, $2, $3::int[], $4) RETURNING id`,
+      `INSERT INTO questions (level, type, numbers, answer) VALUES ($1, $2, $3::numeric[], $4) RETURNING id`,
       [q.level, q.type, q.numbers, q.answer],
     );
     return this.findById(rows[0].id);
@@ -63,7 +63,7 @@ export const questionStore = {
 
   async update(id, q) {
     const { rowCount } = await query(
-      `UPDATE questions SET level = $2, type = $3, numbers = $4::int[], answer = $5, updated_at = now()
+      `UPDATE questions SET level = $2, type = $3, numbers = $4::numeric[], answer = $5, updated_at = now()
         WHERE id = $1`,
       [id, q.level, q.type, q.numbers, q.answer],
     );

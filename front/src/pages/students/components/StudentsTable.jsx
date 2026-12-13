@@ -5,24 +5,46 @@
 // their own: the owner presses Send login.
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
+import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { levelName } from '../../../lib/levels.js';
 
 const dash = (v) => v || <span className="text-secondary">—</span>;
 
-export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onDelete, empty }) {
+const STATUS_BADGE = {
+  waiting_approval: { tone: 'warning', label: 'Waiting approval' },
+  archived: { tone: 'neutral', label: 'Archived' },
+};
+
+export function StudentsTable({
+  students,
+  showAcademy = true,
+  onLogin,
+  onEdit,
+  onDelete,
+  onApprove,
+  onArchive,
+  onRestore,
+  empty,
+}) {
   const columns = [
     {
       key: 'name',
       header: 'Name',
-      render: (s) => (
-        <span className="flex flex-col">
-          <Link to={`/students/${s.id}`} className="font-semibold text-brand hover:underline">
-            {s.name}
-          </Link>
-          <span className="text-xs text-secondary">{s.username ?? s.rollNo}</span>
-        </span>
-      ),
+      render: (s) => {
+        const badge = STATUS_BADGE[s.status];
+        return (
+          <span className="flex flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-2">
+              <Link to={`/students/${s.id}`} className="font-semibold text-brand hover:underline">
+                {s.name}
+              </Link>
+              {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+            </span>
+            <span className="text-xs text-secondary">{s.username ?? s.rollNo}</span>
+          </span>
+        );
+      },
     },
     ...(showAcademy
       ? [
@@ -57,6 +79,21 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
       align: 'right',
       render: (s) => (
         <div className="flex justify-end gap-1">
+          {s.status === 'waiting_approval' && onApprove && (
+            <Button variant="tertiary" onClick={() => onApprove(s)} aria-label={`Approve ${s.name}`}>
+              Approve
+            </Button>
+          )}
+          {s.status === 'archived' && onRestore && (
+            <Button variant="tertiary" onClick={() => onRestore(s)} aria-label={`Restore ${s.name}`}>
+              Restore
+            </Button>
+          )}
+          {s.status !== 'archived' && onArchive && (
+            <Button variant="tertiary" onClick={() => onArchive(s)} aria-label={`Archive ${s.name}`}>
+              Archive
+            </Button>
+          )}
           <Button
             variant="tertiary"
             icon="lock"

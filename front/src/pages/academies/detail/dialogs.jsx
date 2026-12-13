@@ -13,7 +13,7 @@ import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { formatDate } from '../../../lib/dates.js';
-import { formatCount, formatPaise, inputToWhole } from '../../../lib/money.js';
+import { formatCount, formatPaise, gstFromBase, inputToWhole, withGst } from '../../../lib/money.js';
 
 const MONTH_OPTIONS = [1, 3, 6, 12].map((m) => ({
   value: String(m),
@@ -181,9 +181,17 @@ export function RenewDialog({ academy, onClose, onDone }) {
                 <span className="block text-xs text-secondary">includes {daysLeft} days left now</span>
               )}
             </dd>
-            <dt>Amount</dt>
-            <dd className="text-right font-semibold text-primary tabular-nums">
+            <dt>Base amount</dt>
+            <dd className="text-right text-primary tabular-nums">
               {formatPaise(pkg.pricePerMonthPaise * Number(months))}
+            </dd>
+            <dt>GST (18%)</dt>
+            <dd className="text-right text-primary tabular-nums">
+              {formatPaise(gstFromBase(pkg.pricePerMonthPaise * Number(months)))}
+            </dd>
+            <dt className="font-semibold">Total amount</dt>
+            <dd className="text-right font-semibold text-primary tabular-nums">
+              {formatPaise(withGst(pkg.pricePerMonthPaise * Number(months)))}
             </dd>
             <dt>Credits</dt>
             <dd className="text-right text-primary tabular-nums">
@@ -286,6 +294,16 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
             <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
               <dt>Days left on the plan</dt>
               <dd className="text-right text-primary tabular-nums">{shown.daysLeft}</dd>
+              {shown.amountPaise > 0 && shown.baseAmountPaise != null && (
+                <>
+                  <dt>Base difference</dt>
+                  <dd className="text-right text-primary tabular-nums">
+                    {formatPaise(shown.baseAmountPaise)}
+                  </dd>
+                  <dt>GST (18%)</dt>
+                  <dd className="text-right text-primary tabular-nums">{formatPaise(shown.gstPaise)}</dd>
+                </>
+              )}
               <dt>To pay now</dt>
               <dd className="text-right font-semibold text-primary tabular-nums">
                 {formatPaise(shown.amountPaise)}
@@ -380,18 +398,24 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               { value: '', label: 'Choose…' },
               ...addons.map((a) => ({
                 value: String(a.id),
-                label: `${a.name} · ${formatPaise(a.pricePaise)}`,
+                label: `${a.name} · ${formatPaise(withGst(a.pricePaise))} (incl. 18% GST)`,
               })),
             ]}
           />
         )}
         {addon && (
-          <p className="text-sm text-secondary">
-            Adds {addon.extraCredits ? `${formatCount(addon.extraCredits)} credits` : ''}
-            {addon.extraCredits && addon.extraStudents ? ' and ' : ''}
-            {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
-            ends.
-          </p>
+          <div className="flex flex-col gap-1 text-sm text-secondary">
+            <p>
+              Adds {addon.extraCredits ? `${formatCount(addon.extraCredits)} credits` : ''}
+              {addon.extraCredits && addon.extraStudents ? ' and ' : ''}
+              {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
+              ends.
+            </p>
+            <p className="tabular-nums">
+              Price: {formatPaise(addon.pricePaise)} + 18% GST ({formatPaise(gstFromBase(addon.pricePaise))}) ={' '}
+              <span className="font-semibold text-primary">{formatPaise(withGst(addon.pricePaise))}</span>
+            </p>
+          </div>
         )}
         <MarkPaidNow
           checked={payNow}

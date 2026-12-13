@@ -3,10 +3,11 @@
 // records it here (11 Dec call). Amount starts as price x months and can be
 // changed, e.g. for a discount.
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { PaidFields } from '../../../components/PaidFields.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { formatCount, formatPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
-import { planEndFromToday, todayInIndia } from '../../../lib/dates.js';
+import { formatCount, formatPaise, gstFromBase, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
+import { planEndFromToday } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
 
 export function PlanFields({ plan, setPlan, packages, errors }) {
@@ -21,7 +22,7 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
     if (key === 'amount') next.amountTouched = true;
     if ((key === 'packageId' || key === 'months') && !plan.amountTouched) {
       const p = ready.find((x) => String(x.id) === next.packageId);
-      next.amount = p ? paiseToInput(p.pricePerMonthPaise * Number(next.months)) : '';
+      next.amount = p ? paiseToInput(withGst(p.pricePerMonthPaise * Number(next.months))) : '';
     }
     setPlan(next);
   }
@@ -60,23 +61,11 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         value={plan.amount}
         onChange={set('amount')}
         error={errors.amountPaise}
-        hint={pkg ? `Price for this plan: ${formatPaise(pkg.pricePerMonthPaise * months)}` : undefined}
-      />
-      <TextField
-        label="Date paid"
-        type="date"
-        max={todayInIndia()}
-        value={plan.paidOn}
-        onChange={set('paidOn')}
-        error={errors.paidOn}
-      />
-      <TextField
-        label="Reference (optional)"
-        value={plan.reference}
-        onChange={set('reference')}
-        error={errors.reference}
-        hint="UPI or bank reference, or cash receipt number."
-        maxLength={100}
+        hint={
+          pkg
+            ? `Base: ${formatPaise(pkg.pricePerMonthPaise * months)} + 18% GST (${formatPaise(gstFromBase(pkg.pricePerMonthPaise * months))}) = ${formatPaise(withGst(pkg.pricePerMonthPaise * months))}`
+            : undefined
+        }
       />
       <TextField
         label="Note (optional)"
@@ -85,6 +74,9 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         error={errors.note}
         maxLength={300}
       />
+      <div className="sm:col-span-2">
+        <PaidFields paid={plan} setPaid={setPlan} errors={errors} />
+      </div>
     </div>
   );
 }

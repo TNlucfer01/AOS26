@@ -9,7 +9,7 @@ import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
-import { inputToPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
+import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
 
 const FORM_ID = 'package-form';
 
@@ -29,6 +29,11 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
   const [problem, setProblem] = useState(null);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const parsedPrice = inputToPaise(form.price);
+  const priceHint =
+    parsedPrice !== null
+      ? `Before 18% GST. With GST: ${formatPaise(withGst(parsedPrice))} a month.`
+      : 'Before 18% GST. A 3-month plan costs 3 times this plus 18% GST.';
 
   async function save(e) {
     e.preventDefault();
@@ -87,7 +92,7 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
           value={form.price}
           onChange={set('price')}
           error={errors.pricePerMonthPaise}
-          hint="A 3-month plan costs 3 times this."
+          hint={priceHint}
         />
         <TextField
           label="Student limit"

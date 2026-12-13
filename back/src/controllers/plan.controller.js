@@ -20,6 +20,7 @@
 // online through Razorpay. Each payment shows which.
 
 import { AppError } from '../utils/httpError.js';
+import { gstFromBase, splitGstFromTotal } from '../utils/gst.js';
 import { idParam, isoDate, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
 import { sendCsv } from '../utils/csv.js';
 import { academyStore } from '../models/academy.model.js';
@@ -37,7 +38,7 @@ function todayInIndia() {
 }
 
 /** How a payment marked by hand came in. */
-function paidInput(b = {}) {
+export function paidInput(b = {}) {
   const paidOn = isoDate(b.paidOn, 'paidOn', { label: 'Paid on' });
   if (paidOn > todayInIndia()) {
     throw new AppError(400, 'INVALID_DATE', "The date paid can't be in the future.", 'paidOn');
@@ -104,6 +105,8 @@ export function paymentOut(row) {
     packageName: row.package_name ?? null,
     months: row.months ?? null,
     addonName: row.addon_name ?? null,
+    baseAmountPaise: row.base_amount_paise ?? null,
+    gstPaise: row.gst_paise ?? null,
     amountPaise: row.amount_paise,
     status: row.status, // pending | paid | failed
     method: row.method, // manual | razorpay
@@ -130,14 +133,18 @@ export async function renew(req, res) {
   if (!PLAN_MONTHS.includes(b.months))
     throw new AppError(400, 'INVALID', 'Choose 1, 3, 6 or 12 months.', 'months');
   const paid = b.markPaid ? paidInput(b.markPaid) : null;
-  // The amount is the package price x months; the owner can't type another
-  // one here (Figma D-22). A discount can be given with Change limits.
+  // The amount is (package price x months) + 18% GST; the owner can't type
+  // another one here (Figma D-22). A discount can be given with Change limits.
+  const baseAmountPaise = pkg.price_per_month_paise * b.months;
+  const gstPaise = gstFromBase(baseAmountPaise);
   const paymentId = await planStore.createPayment({
     academyId: id,
     purpose: 'renew',
     packageId: pkg.id,
     months: b.months,
-    amountPaise: pkg.price_per_month_paise * b.months,
+    baseAmountPaise,
+    gstPaise,
+    amountPaise: baseAmountPaise + gstPaise,
     ownerId: req.user.id,
     paid,
   });
@@ -162,6 +169,8 @@ export async function quoteChange(req, res) {
       creditsPerMonth: to.credits_per_month,
     },
     daysLeft: days,
+    baseAmountPaise: quote.baseAmountPaise,
+    gstPaise: quote.gstPaise,
     amountPaise: quote.amountPaise,
     creditsChange: quote.credits,
     studentsFit: Number(academy.students_used) <= to.student_limit,
@@ -180,6 +189,14 @@ export async function changePackage(req, res) {
     throw new AppError(400, 'SAME', `${academy.name} is already on ${to.name}.`, 'packageId');
 
   if (b.when === 'next_renewal') {
+    if (Number(academy.students_used) > to.student_limit) {
+      throw new AppError(
+        409,
+        'STUDENTS_DONT_FIT',
+        `${academy.name} has ${academy.students_used} students and ${to.name} allows ${to.student_limit}.`,
+        'packageId',
+      );
+    }
     await planStore.setNextPackage(id, to.id);
     res.json({ academy: { nextPackageId: to.id, nextPackageName: to.name }, payment: null });
     return;
@@ -211,7 +228,10 @@ export async function changePackage(req, res) {
     academyId: id,
     purpose: isUp ? 'upgrade' : 'downgrade',
     packageId: to.id,
+    baseAmountPaise: quote.baseAmountPaise,
+    gstPaise: quote.gstPaise,
     amountPaise: quote.amountPaise,
+    creditsDelta: quote.credits,
     ownerId: req.user.id,
     paid,
   });
@@ -228,14 +248,23 @@ export async function buyAddon(req, res) {
   const addon = Number.isInteger(b.addonId) ? await packageStore.findAddon(b.addonId) : undefined;
   if (!addon || !addon.is_offered) throw new AppError(400, 'REQUIRED', 'Choose an add-on.', 'addonId');
   const paid = b.markPaid ? paidInput(b.markPaid) : null;
-  const amountPaise =
-    b.markPaid && b.markPaid.amountPaise !== undefined
-      ? wholeNumber(b.markPaid.amountPaise, 'amountPaise', { label: 'Amount' })
-      : addon.price_paise;
+  let baseAmountPaise;
+  let gstPaise;
+  let amountPaise;
+  if (b.markPaid && b.markPaid.amountPaise !== undefined) {
+    amountPaise = wholeNumber(b.markPaid.amountPaise, 'amountPaise', { label: 'Amount' });
+    ({ baseAmountPaise, gstPaise } = splitGstFromTotal(amountPaise));
+  } else {
+    baseAmountPaise = addon.price_paise;
+    gstPaise = gstFromBase(baseAmountPaise);
+    amountPaise = baseAmountPaise + gstPaise;
+  }
   const paymentId = await planStore.createPayment({
     academyId: id,
     purpose: 'addon',
     addonId: addon.id,
+    baseAmountPaise,
+    gstPaise,
     amountPaise,
     ownerId: req.user.id,
     paid,
@@ -322,6 +351,8 @@ export async function exportPayments(req, res) {
       ['Date', (r) => (r.paid_at ?? r.created_at)?.toISOString?.().slice(0, 10) ?? ''],
       ['Academy', (r) => r.academy_name],
       ['Purpose', (r) => describe(r)],
+      ['Base (Rs)', (r) => (r.base_amount_paise != null ? (r.base_amount_paise / 100).toFixed(2) : '')],
+      ['GST 18% (Rs)', (r) => (r.gst_paise != null ? (r.gst_paise / 100).toFixed(2) : '')],
       ['Amount (Rs)', (r) => (r.amount_paise / 100).toFixed(2)],
       ['Method', (r) => r.method],
       ['Paid by', (r) => r.paid_by],
@@ -473,12 +504,21 @@ export async function razorpayWebhook(req, res) {
     throw new AppError(400, 'BAD_SIGNATURE', 'Signature check failed.');
   }
   const event = req.body ?? {};
+  const link = event.payload?.payment_link?.entity ?? {};
+  const pay = event.payload?.payment?.entity ?? {};
+  if (event.event === 'payment_link.expired' || event.event === 'payment_link.cancelled' || event.event === 'payment.failed') {
+    const result = await planStore.recordRazorpayFailed({
+      linkId: link.id ?? null,
+      orderId: pay.order_id ?? link.order_id ?? null,
+      reason: pay.error_description ?? `Razorpay: ${event.event}`,
+    });
+    res.json({ ok: true, result });
+    return;
+  }
   if (event.event !== 'payment_link.paid') {
     res.json({ ok: true, ignored: event.event ?? 'unknown' });
     return;
   }
-  const link = event.payload?.payment_link?.entity ?? {};
-  const pay = event.payload?.payment?.entity ?? {};
   const result = await planStore.recordRazorpayPaid({
     linkId: link.id,
     razorpayPaymentId: pay.id,
@@ -576,8 +616,17 @@ export async function changeLimits(req, res) {
     reason: requiredText(b.reason, 'reason', { label: 'Reason', max: 300 }),
     ownerId: req.user.id,
   };
-  if (b.studentLimit !== undefined)
+  if (b.studentLimit !== undefined) {
     change.studentLimit = wholeNumber(b.studentLimit, 'studentLimit', { label: 'Students' });
+    if (change.studentLimit < Number(academy.students_used)) {
+      throw new AppError(
+        409,
+        'STUDENTS_DONT_FIT',
+        `${academy.name} already has ${academy.students_used} active students.`,
+        'studentLimit',
+      );
+    }
+  }
   if (b.creditsLeft !== undefined)
     change.creditsLeft = wholeNumber(b.creditsLeft, 'creditsLeft', { label: 'Credits left' });
   if (b.planEndsOn !== undefined)

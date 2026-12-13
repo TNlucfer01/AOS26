@@ -40,10 +40,13 @@ export function AcademiesPage({ initialAddOpen = false }) {
   const [attempt, setAttempt] = useState(0);
   const [paying, setPaying] = useState(null);
   const [adding, setAdding] = useState(initialAddOpen);
-
-  useEffect(() => {
+  // Re-sync when the route changes initialAddOpen. Done during render (React's
+  // "adjust state when a prop changes" pattern), not in an effect, to skip an extra render.
+  const [prevInitialAddOpen, setPrevInitialAddOpen] = useState(initialAddOpen);
+  if (initialAddOpen !== prevInitialAddOpen) {
+    setPrevInitialAddOpen(initialAddOpen);
     setAdding(initialAddOpen);
-  }, [initialAddOpen]);
+  }
   // A message passed from Add / Edit academy, e.g. "Sri Abacus added."
   const [toast, setToast] = useState(location.state?.saved ?? null);
   // Forget that message once read, so a page refresh doesn't show it again.

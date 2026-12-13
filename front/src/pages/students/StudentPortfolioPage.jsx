@@ -14,6 +14,7 @@ import { Badge } from '../../components/ui/Badge.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
+import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
@@ -86,6 +87,16 @@ export function StudentPortfolioPage() {
   const s = data.student;
   const close = () => setDialog(null);
 
+  async function changeStatus(action, label) {
+    try {
+      await api(`/api/owner/students/${s.id}/${action}`, { method: 'POST' });
+      reload();
+      setToast(`${s.name} ${label}.`);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <Link
@@ -101,6 +112,8 @@ export function StudentPortfolioPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold text-primary">{s.name}</h1>
             <Badge tone="neutral">{levelName(s.level)}</Badge>
+            {s.status === 'waiting_approval' && <Badge tone="warning">Waiting approval</Badge>}
+            {s.status === 'archived' && <Badge tone="neutral">Archived</Badge>}
           </div>
           <p className="text-sm text-secondary">
             <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">
@@ -111,6 +124,21 @@ export function StudentPortfolioPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {s.status === 'waiting_approval' && (
+            <Button variant="secondary" onClick={() => changeStatus('approve', 'approved')}>
+              Approve
+            </Button>
+          )}
+          {s.status === 'archived' && (
+            <Button variant="secondary" onClick={() => changeStatus('restore', 'restored')}>
+              Restore
+            </Button>
+          )}
+          {s.status !== 'archived' && (
+            <Button variant="secondary" onClick={() => changeStatus('archive', 'archived')}>
+              Archive
+            </Button>
+          )}
           <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
             Send login
           </Button>

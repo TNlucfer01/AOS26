@@ -272,22 +272,21 @@ flowchart TD
 ```mermaid
 flowchart TD
   A[Start: S-15 Competitions] --> B[New competition]
-  B --> C[S-16 form: name, description, levels + questions per level, exam opens/closes, time limit, seats, fee]
+  B --> C[S-16 form: name, description, number of questions - default 100 - same for every level, exam day + from/to on whole hours - split into 1-hour slots, time limit max 60 min, total seats, fee]
   C --> D{Action}
   D -- Save draft --> E[Saved as Draft. Hidden from academies] --> A
   D -- Open registration --> F{All valid and times in order?}
   F -- No --> F1[Error next to the field, input kept] --> C
   F -- Yes --> G{Enough questions in the bank for every chosen level?}
-  G -- No --> G1[Level 6 has 12 questions, you asked for 30. Lower the count or add questions] --> C
-  G -- Yes --> H[System picks + copies the paper for each level]
-  H --> I[Status: Registration open. Academies see it in the Academy app]
+  G -- No --> G1[L8 has only 12 questions, you asked for 100. Lower the count or add questions] --> C
+  G -- Yes --> I[Status: Registration open. Academies see it in the Academy app]
   I --> J[S-17 Competition page]
 ```
 
 | Case | What the user sees | What happens next |
 |------|--------------------|-------------------|
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
-| Not enough questions in a level | Message with the level and the numbers | Lower the count or add questions first |
+| Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 
@@ -300,12 +299,13 @@ The screens are in the **Academy app** (designed later). This flow fixes the **r
 ```mermaid
 flowchart TD
   A[Start: academy sees an open competition] --> B[Pick students]
-  B --> C{Seats left for all of them?}
+  B --> B2[Pick a slot for each student]
+  B2 --> C{Seats left for all of them?}
   C -- No --> C1[Only 5 seats left. Pick 5 or fewer] --> B
   C -- Yes --> D[Registered. Seats held]
   D --> E{Pay now?}
   E -- Yes --> F[Razorpay: fee × number of students]
-  E -- Later --> G[Status: Unpaid. Pay any time before the exam opens]
+  E -- Later --> G[Status: Unpaid. Pay any time before the first slot opens]
   G --> F
   F --> H{Payment result}
   H -- Failed --> G
@@ -319,9 +319,10 @@ flowchart TD
 | Seats full | "Registration closed: all seats taken" | No more registrations |
 | Two academies take the last seat at the same moment | The first save wins; the second sees "Only 0 seats left" | The backend checks seats inside one database transaction |
 | Student already registered | Student greyed out: "Already registered" | No double registration |
-| Payment fails | "Payment didn't go through. No money taken" | Stays Unpaid; can try again until the exam opens |
+| Payment fails | "Payment didn't go through. No money taken" | Stays Unpaid; can try again until the first slot opens |
+| Wants a different hour | Move the registration to another slot | Allowed until the first slot opens (D-66) |
 | Paid, internet drops | Nothing on screen | Webhook still marks them Paid (same as FL-01) |
-| Still unpaid when the exam opens | Nothing (no message, D-56) | Registrations deleted (D-53) |
+| Still unpaid when the first slot opens | Nothing (no message, D-56) | Registrations deleted (D-53) |
 | Pays a minute before the exam | Paid at once | Exam details sent straight away, so they can still join |
 | Free competition (fee ₹0) | No payment step | Paid at once *(agreed, D-58)* |
 
@@ -333,19 +334,20 @@ The exam itself happens in the **Student app**. How the student gets in is open 
 
 ```mermaid
 flowchart TD
-  A[Exam opens time reached] --> B[Status: Exam live]
-  B --> C[Student logs in with exam details]
-  C --> D{Window open and time left?}
-  D -- No --> D1[Exam closed / your time is over]
-  D -- Yes --> E[Full paper for their level loads once]
+  A[First slot opens] --> A2[Registration closes. Unpaid deleted. Levels locked. One random paper drawn + copied per paid student]
+  A2 --> B[Status: Exam live]
+  B --> C[Student logs in with the Student-app login]
+  C --> D{Inside their own slot and time left?}
+  D -- No --> D1[Not your slot / your time is over]
+  D -- Yes --> E[Their own paper loads once. Time = time limit or until slot end, whichever is first]
   E --> F[One question + answer box → Save & next → saved to server at once]
   F --> G{Time left on the server timer?}
   G -- Yes --> F
   G -- No --> H[Auto-submit what is saved]
   F --> I[Student submits] --> J[Marked]
   H --> J
-  B --> K[Exam closes time reached] --> L[Auto-submit everyone still inside]
-  L --> M[Rank per level: marks, then time, then submit time, then shared]
+  B --> K[Each slot end reached] --> L[Auto-submit everyone still inside that slot]
+  L --> K2[Last slot ends] --> M[Rank per level across all slots: marks, then time taken, then shared]
   M --> N[Status: Marked. Only the owner sees results]
 ```
 

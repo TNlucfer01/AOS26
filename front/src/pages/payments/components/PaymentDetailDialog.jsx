@@ -63,9 +63,23 @@ export function PaymentDetailDialog({ paymentId, onClose }) {
             </Link>
           </Row>
           <Row label="Purpose">{p.description}</Row>
-          <Row label="Amount">
-            <span className="font-semibold tabular-nums">{formatPaise(p.amountPaise)}</span>
-          </Row>
+          {p.baseAmountPaise !== null && p.gstPaise !== null ? (
+            <>
+              <Row label="Subtotal">
+                <span className="tabular-nums">{formatPaise(p.baseAmountPaise)}</span>
+              </Row>
+              <Row label="GST (18%)">
+                <span className="tabular-nums">{formatPaise(p.gstPaise)}</span>
+              </Row>
+              <Row label="Total amount">
+                <span className="font-semibold tabular-nums">{formatPaise(p.amountPaise)}</span>
+              </Row>
+            </>
+          ) : (
+            <Row label="Amount">
+              <span className="font-semibold tabular-nums">{formatPaise(p.amountPaise)}</span>
+            </Row>
+          )}
           <Row label="Status">
             <PaymentStatusBadge status={p.status} />
           </Row>

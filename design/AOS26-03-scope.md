@@ -34,11 +34,11 @@ AOS26
 | US-14 | As the owner, I want to edit or delete a question so that I can fix typing mistakes. | P-1 | Must | Hand typing guarantees typos (D-23) |
 | US-15 | As the owner, I want to search all students (name, roll no) and filter by academy and level so that I can find anyone quickly. | P-1 | Must | Your answer 5 |
 | US-16 | As the owner, I want a view-only student portfolio (details, performance graph, marks table) so that I can help with support questions. | P-1 | Must | No edit/delete, by design |
-| US-23 | As the owner, I want to create a competition (name, description, levels and questions per level, exam window, time limit, seats, fee) so that academies can enter their students. | P-1 | Must | D-51; everything else in competitions starts here |
+| US-23 | As the owner, I want to create a competition (name, description, number of questions, exam window, time limit, seats, fee) so that academies can enter their students. | P-1 | Must | D-51; everything else in competitions starts here |
 | US-24 | As the owner, I want a list of all competitions with status, seats and payments so that I see what's coming and what needs action. | P-1 | Must | Obsidian CT note: "competition datatable" |
 | US-25 | As the owner, I want a competition page with its details and the registered students (filters + refresh) so that I can follow registrations and payments. | P-1 | Must | Obsidian CT note: "each competition page" |
-| US-26 | As an academy owner, I want to register my students for a competition and pay now or later (up to the moment the exam opens) so that I can collect fees from parents first. | P-2 | Must | D-53. Screen is in the Academy app; rules live in the shared backend |
-| US-27 | As the owner, I want paid students to get their exam details automatically, and unpaid registrations deleted when the exam opens, so that only paid students can sit the exam. | P-1 | Must | D-53. How students enter is still open (D-52) |
+| US-26 | As an academy owner, I want to register my students for a competition, pick a one-hour slot for each, and pay now or later (up to the moment the first slot opens) so that I can collect fees from parents first. | P-2 | Must | D-53. Screen is in the Academy app; rules live in the shared backend |
+| US-27 | As the owner, I want paid students to get their exam details automatically, and unpaid registrations deleted when the first slot opens, so that only paid students can sit the exam. | P-1 | Must | D-53. How students enter is still open (D-52) |
 | US-28 | As the owner, I want the exam to open and close by itself, be marked automatically and ranked per level, so that exam day needs no manual work. | P-1 | Must | Obsidian competition rules 3–6 |
 | US-29 | As the owner, I want to choose when results are released (now or at a time I set) so that nobody sees marks or ranks before I decide. | P-1 | Must | Obsidian rule: results are never released automatically |
 | US-30 | As the owner, I want to print certificates in bulk for the students I filter so that I don't make them one by one. | P-1 | Must | Obsidian CT note; placeholder layout D-55 |
@@ -99,28 +99,37 @@ AOS26
 ### US-23 / US-24 / US-25 Competitions (owner)
 - Given I fill the form, when I press **Open registration**, then academies can see the competition and register students. **Save draft** keeps it hidden.
 - Given the times are in the wrong order (exam closes before it opens, or opens in the past), when I save, then I see an error and nothing is saved.
-- One competition can have **many levels**; I choose how many questions each level gets. *(Obsidian rule 3)*
-- When registration opens, the system **picks the questions** for each level from the bank and **copies** them into the competition (like assessments, D-27/D-30). No preview or re-pick (D-57).
-- Once anyone has paid, the **fee can't change**; seats can't go below the number registered; a level can't be removed if students are registered for it. *(agreed, D-58)*
-- The competition page shows seats used, paid, unpaid and money received, and a students table with filters (academy, level, paid/unpaid) and a **Refresh** button.
+- Exam opens and closes are **whole hours on one day** (e.g. 9:00 to 21:00). The system splits that into **one-hour slots** (12 slots); the owner can't edit single slots. The time limit can't be over 60 minutes. *(D-66)*
+- A competition **always covers every level** (Pre-level to Level 8). I set **one number of questions** (default 100) and every level gets that many. *(D-59)*
+- If any level has fewer questions in the bank than that number, **Open registration** is blocked and tells me which level is short. *(D-59)*
+- Each paid student gets **their own paper**: the set number of questions drawn **at random** from the bank for their level. All papers are drawn and **copied** at once when registration closes (the first slot opens), like assessments (D-27/D-30). Competitions use the same bank as assessments. No preview or re-pick (D-57). *(D-68)*
+- Once anyone has paid, the **fee can't change**; seats can't go below the number registered. Seats are a **total for the competition**, not per slot. *(agreed, D-58, D-66)*
+- A registration uses the student's **current level** until registration closes (the first slot opens); at that moment the level is **locked** for the paper and the rank. *(D-60)*
+- The academy or the owner can **withdraw an unpaid registration**; the seat frees up. Paid registrations can't be withdrawn (refunds, OQ-4). *(D-62)*
+- The owner can **mark registrations as paid by hand** (cash, UPI, bank), the same as plan payments; they count as paid. *(D-61, ADR AOS26-0001)*
+- Competitions sit **outside the plan**: an academy with an expired plan can still register, pay and withdraw. *(D-64)*
+- A student with a **paid** registration whose results aren't out yet **can't be deleted**; deleting a student withdraws their **unpaid** registrations. *(D-65)*
+- Only a **Draft** competition can be deleted. Once registration opens, it can't be cancelled in release 1. *(D-63)*
+- The competition page shows seats used, paid, unpaid and money received, and a students table with a **Slot** column and filters (academy, level, slot, paid/unpaid) and a **Refresh** button. Clicking a student shows their paper, answers and ✓/✗ (owner only). *(D-69)*
 - Competitions **don't count** against any academy limit (D-54).
 
 ### US-26 / US-27 Registration, fees and exam details
 - Only students **registered through an academy** can join; no direct student sign-up. *(Obsidian rule 1, D-12)*
+- The academy picks a **slot** for each registration and can **move** it to another slot until registration closes. *(D-66)*
 - Seats are **first come, first served** when the academy registers. When seats are full, registration closes. *(Obsidian rule 2)*
 - The fee is **per student**, set per competition. The academy can pay for many students in one Razorpay payment, at registration or later. *(D-53)*
-- An unpaid registration **holds its seat** until the exam opens. *(agreed, D-58)*
-- Academies can pay **right up to the moment the exam opens**; there is no separate pay-by date. *(D-56)*
-- Given a registration is paid, then the student's exam details are sent to the email/WhatsApp the academy entered. *(How they enter, D-52, is still open.)*
-- Given the exam opens and a registration is still unpaid, then it is **deleted from the database** and the seat frees up. No message is sent to the academy. *(D-53, D-56)*
+- An unpaid registration **holds its seat** until the first slot opens. *(agreed, D-58)*
+- Academies can pay **right up to the moment the first slot opens**; registration, payment, levels and papers all freeze then. *(D-56, D-67)*
+- Given a registration is paid, then the student's exam details (competition, date, **their slot**, log in to the Student app) are sent to the email/WhatsApp the academy entered. *(How they enter, D-52, is still open.)*
+- Given the first slot opens and a registration is still unpaid, then it is **deleted from the database** and the seat frees up. No message is sent to the academy. *(D-53, D-56)*
 
 ### US-28 Exam day
-- The exam window opens and closes **automatically** at the set times.
-- Each student gets the paper for **their own level**. *(Obsidian rule 3)*
+- Each slot opens and closes **automatically**. A student can start **any time inside their own slot** and gets the full time limit, but **never past the slot's end** (start at 10:50 = 10 minutes). Missing the slot = **Absent**, no retake. *(D-66)*
+- Each student gets **their own paper** for **their own level**. *(D-68)*
 - The full paper loads **once** at the start. *(Obsidian rule 6)*
 - The exam screen is like an online assessment: **one question at a time**, one answer box, and a **Save & next** button. Pressing it saves the answer and shows the next question. Nothing else on the screen. *(D-57)*
 - Every answer is **saved to the server** as soon as it's given; the timer runs **on the server** and doesn't pause offline; the student can log in again and continue while time is left; when time ends, whatever is saved is **submitted automatically**. *(Obsidian rule 5)*
-- Marking is automatic. Ranking is **per level**: higher marks first → same marks: less total time first → still equal: earlier submission first → still equal: shared rank. *(Obsidian rule 4)*
+- Marking is automatic. Ranking is **per level**: higher marks first → same marks: less total time first → still equal: shared rank. Ranks are across **all slots**; "earlier submission" is **not** a tie-break, because it would favour early slots. *(Obsidian rule 4, changed by D-67)*
 
 ### US-29 / US-30 Results and certificates
 - Given the exam is closed, when I set a result time (or choose **Now**), then academies and students see marks and ranks **only from that time**. Before that, only I can see them.

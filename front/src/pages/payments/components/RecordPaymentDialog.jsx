@@ -10,11 +10,11 @@ import { Select } from '../../../components/ui/Select.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
-import { formatPaise } from '../../../lib/money.js';
+import { formatPaise, gstFromBase, withGst } from '../../../lib/money.js';
 
 export function RecordPaymentDialog({ academies, onClose, onDone }) {
   const [academyId, setAcademyId] = useState('');
-  const [choices, setChoices] = useState(null); // [{ value, label }]
+  const [choices, setChoices] = useState(null); // [{ value, label, basePaise?, gstPaise?, totalPaise }]
   const [forWhat, setForWhat] = useState('');
   const [paid, setPaid] = useState(emptyPaid);
   const [errors, setErrors] = useState({});
@@ -35,12 +35,18 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
             .map((x) => ({
               value: `payment:${x.id}`,
               label: `Waiting: ${x.description} · ${formatPaise(x.amountPaise)}`,
+              basePaise: x.baseAmountPaise,
+              gstPaise: x.gstPaise,
+              totalPaise: x.amountPaise,
             })),
           ...k.addons
             .filter((a) => a.isOffered)
             .map((a) => ({
               value: `addon:${a.id}`,
-              label: `New add-on: ${a.name} · ${formatPaise(a.pricePaise)}`,
+              label: `New add-on: ${a.name} · ${formatPaise(withGst(a.pricePaise))} (incl. 18% GST)`,
+              basePaise: a.pricePaise,
+              gstPaise: gstFromBase(a.pricePaise),
+              totalPaise: withGst(a.pricePaise),
             })),
         ]);
       })
@@ -121,6 +127,16 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
             options={choices}
           />
         )}
+        {(() => {
+          const picked = choices?.find((c) => c.value === forWhat);
+          if (!picked || picked.basePaise == null) return null;
+          return (
+            <p className="text-xs text-secondary tabular-nums">
+              Base: {formatPaise(picked.basePaise)} + 18% GST ({formatPaise(picked.gstPaise)}) ={' '}
+              <span className="font-semibold text-primary">{formatPaise(picked.totalPaise)}</span>
+            </p>
+          );
+        })()}
         <p className="text-xs text-secondary">
           To renew or change package, start it on the academy’s page first. It then shows here as Waiting.
         </p>

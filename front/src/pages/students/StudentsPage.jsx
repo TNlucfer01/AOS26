@@ -11,7 +11,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { Pagination } from '../../components/Pagination.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
-import { download } from '../../api/client.js';
+import { api, download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { useDebounced } from '../../lib/useDebounced.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
@@ -25,6 +25,7 @@ export function StudentsPage() {
   const query = useDebounced(search.trim(), 300);
   const academyId = params.get('academyId') ?? '';
   const level = params.get('level') ?? '';
+  const status = params.get('status') ?? '';
   const page = Number(params.get('page')) || 1;
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
@@ -34,6 +35,7 @@ export function StudentsPage() {
   if (query) filters.set('search', query);
   if (academyId) filters.set('academyId', academyId);
   if (level) filters.set('level', level);
+  if (status) filters.set('status', status);
   const { data, error, reload } = useApi(`/api/owner/students?${filters}&page=${page}`);
 
   function setFilter(key, value) {
@@ -52,6 +54,16 @@ export function StudentsPage() {
   const academies = names.data?.academies ?? [];
   // Students can only be added to an academy whose plan is running.
   const canAddTo = academies.filter((a) => a.status === 'active');
+
+  async function changeStatus(student, action, label) {
+    try {
+      await api(`/api/owner/students/${student.id}/${action}`, { method: 'POST' });
+      reload();
+      setToast(`${student.name} ${label}.`);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
 
   return (
     <>
@@ -97,6 +109,17 @@ export function StudentsPage() {
             onChange={(e) => setFilter('level', e.target.value)}
             options={[{ value: '', label: 'All levels' }, ...LEVEL_OPTIONS]}
           />
+          <Select
+            prefix="Status"
+            value={status}
+            onChange={(e) => setFilter('status', e.target.value)}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'active', label: 'Active' },
+              { value: 'waiting_approval', label: 'Waiting approval' },
+              { value: 'archived', label: 'Archived' },
+            ]}
+          />
         </div>
         {error && <LoadFailed what="students" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="students" />}
@@ -107,6 +130,9 @@ export function StudentsPage() {
               onLogin={(s) => setDialog({ kind: 'login', student: s })}
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
+              onApprove={(s) => changeStatus(s, 'approve', 'approved')}
+              onArchive={(s) => changeStatus(s, 'archive', 'archived')}
+              onRestore={(s) => changeStatus(s, 'restore', 'restored')}
               empty={{
                 icon: 'users',
                 title: 'No students found',

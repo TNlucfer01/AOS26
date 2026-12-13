@@ -20,6 +20,12 @@ import { overviewRouter, questionsRouter } from './questions.routes.js';
 import { razorpayWebhook } from '../controllers/plan.controller.js';
 import { settingsRouter } from './settings.routes.js';
 import { runRemindersFromCron } from '../controllers/settings.controller.js';
+import {
+  academyCompetitionsRouter,
+  ownerCompetitionsRouter,
+  studentCompetitionsRouter,
+} from './competitions.routes.js';
+import { runCompetitionsFromCron } from '../controllers/competition.controller.js';
 
 export const publicRouter = Router();
 // Razorpay calls this when a payment link is paid. Trusted only through
@@ -27,6 +33,8 @@ export const publicRouter = Router();
 publicRouter.post('/razorpay/webhook', razorpayWebhook);
 // An outside timer runs the reminder check. Trusted only through CRON_SECRET.
 publicRouter.post('/reminders/run', runRemindersFromCron);
+// Competition clock cron endpoint (#14). Trusted only through CRON_SECRET.
+publicRouter.post('/competitions/run', runCompetitionsFromCron);
 
 export const ownerRouter = Router();
 ownerRouter.use(requireRole('owner'));
@@ -37,12 +45,15 @@ ownerRouter.use(studentsRouter); // M07: /students
 ownerRouter.use(questionsRouter); // M08: /questions
 ownerRouter.use(overviewRouter); // M03: /dashboard, and /assessments for every academy
 ownerRouter.use(settingsRouter); // S-20 /account, S-21 /settings, M07 messages
+ownerRouter.use(ownerCompetitionsRouter); // M10: /competitions
 
 export const academyRouter = Router();
 academyRouter.use(requireRole('academy'));
+academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();
 studentRouter.use(requireRole('student'));
+studentRouter.use(studentCompetitionsRouter);
 
 export const apiRouter = Router();
 apiRouter.use('/health', healthRouter);

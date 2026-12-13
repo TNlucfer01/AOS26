@@ -13,6 +13,7 @@
     "dev": "node --watch --env-file-if-exists=.env src/index.js",
     "db:migrate": "node --env-file-if-exists=.env src/utils/migrateDb.js",
     "db:seed": "node --env-file-if-exists=.env src/utils/seedOwner.js",
+    "db:seed-questions": "node --env-file-if-exists=.env src/utils/seedQuestions.js",
     "test": "node --test"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "express": "^5.3.0",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.6",
     "pg": "^8.23.1"
   },
   "devDependencies": {

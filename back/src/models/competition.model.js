@@ -1,0 +1,377 @@
+// AOS26: M10 Competitions data access.
+// Covers owner competition management, registrations, manual payments,
+// student paper inspection, results, release scheduling, and certificates.
+
+import crypto from 'node:crypto';
+import { inTransaction, query } from '../config/db.js';
+import { AppError } from '../utils/httpError.js';
+import { LEVELS } from '../controllers/student.controller.js';
+
+const COMP_LIST_SQL = `
+  SELECT c.*,
+         (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
+         (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id AND r.paid) AS paid_count,
+         (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id AND NOT r.paid) AS unpaid_count,
+         (SELECT coalesce(sum(pm.amount_paise), 0)::bigint
+            FROM payments pm
+           WHERE pm.competition_id = c.id AND pm.status = 'paid') AS received_paise,
+         (SELECT count(*)::int
+            FROM competition_attempts ca
+            JOIN registrations r ON r.id = ca.registration_id
+           WHERE r.competition_id = c.id AND ca.status IN ('submitted', 'auto_submitted', 'marked')) AS sat_count,
+         (SELECT count(*)::int
+            FROM competition_attempts ca
+            JOIN registrations r ON r.id = ca.registration_id
+           WHERE r.competition_id = c.id AND ca.status = 'started') AS inside_count
+    FROM competitions c`;
+
+function likeParam(text) {
+  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
+
+function makeCode() {
+  return `CMP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+export const competitionStore = {
+  async list({ search, status } = {}) {
+    const where = [];
+    const params = [];
+    if (search) {
+      params.push(likeParam(search));
+      where.push(`(c.name ILIKE $${params.length} OR c.public_code ILIKE $${params.length})`);
+    }
+    if (status) {
+      params.push(status);
+      where.push(`c.status = $${params.length}`);
+    }
+    const sql = `${COMP_LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.exam_opens_at DESC, c.id DESC`;
+    return (await query(sql, params)).rows;
+  },
+
+  async findById(id) {
+    return (await query(`${COMP_LIST_SQL} WHERE c.id = $1`, [id])).rows[0];
+  },
+
+  async create(c) {
+    const { rows } = await query(
+      `INSERT INTO competitions (public_code, name, description, question_count,
+                                 exam_opens_at, exam_closes_at, time_limit_minutes,
+                                 seats, fee_per_student_paise, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft')
+       RETURNING id`,
+      [
+        makeCode(),
+        c.name,
+        c.description,
+        c.questionCount,
+        c.examOpensAt,
+        c.examClosesAt,
+        c.timeLimitMinutes,
+        c.seats,
+        c.feePerStudentPaise,
+      ],
+    );
+    return this.findById(rows[0].id);
+  },
+
+  async update(id, c) {
+    await inTransaction(async (client) => {
+      const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
+      const existing = rows[0];
+      if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+      if (!['draft', 'registration_open'].includes(existing.status)) {
+        throw new AppError(409, 'LOCKED', 'This competition can no longer be edited.');
+      }
+      const counts = (
+        await client.query(
+          `SELECT count(*)::int AS used, count(*) FILTER (WHERE paid)::int AS paid
+             FROM registrations WHERE competition_id = $1`,
+          [id],
+        )
+      ).rows[0];
+      if (counts.paid > 0 && c.feePerStudentPaise !== existing.fee_per_student_paise) {
+        throw new AppError(409, 'FEE_LOCKED', "Fee can't change after payments.", 'feePerStudentPaise');
+      }
+      if (c.seats < counts.used) {
+        throw new AppError(409, 'SEATS_TAKEN', `${counts.used} students are already registered.`, 'seats');
+      }
+      await client.query(
+        `UPDATE competitions
+            SET name = $2, description = $3, question_count = $4,
+                exam_opens_at = $5, exam_closes_at = $6, time_limit_minutes = $7,
+                seats = $8, fee_per_student_paise = $9
+          WHERE id = $1`,
+        [
+          id,
+          c.name,
+          c.description,
+          c.questionCount,
+          c.examOpensAt,
+          c.examClosesAt,
+          c.timeLimitMinutes,
+          c.seats,
+          c.feePerStudentPaise,
+        ],
+      );
+    });
+    return this.findById(id);
+  },
+
+  async removeDraft(id) {
+    const { rowCount } = await query(`DELETE FROM competitions WHERE id = $1 AND status = 'draft'`, [id]);
+    return rowCount > 0;
+  },
+
+  async questionCountsByLevel() {
+    const { rows } = await query(
+      `SELECT level, count(*)::int AS count FROM questions GROUP BY level ORDER BY level`,
+    );
+    const map = new Map(rows.map((r) => [Number(r.level), r.count]));
+    return LEVELS.map((level) => ({ level, count: map.get(level) ?? 0 }));
+  },
+
+  async openRegistration(id) {
+    await query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
+    return this.findById(id);
+  },
+
+  async listRegistrations(competitionId, f = {}) {
+    const where = ['r.competition_id = $1'];
+    const params = [competitionId];
+    const add = (sql, value) => {
+      params.push(value);
+      where.push(sql.replaceAll('?', `$${params.length}`));
+    };
+    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ? OR a.name ILIKE ?)', likeParam(f.search));
+    if (f.academyId) add('r.academy_id = ?', f.academyId);
+    if (f.level !== undefined) add('r.level = ?', f.level);
+    if (f.slot !== undefined) add('r.slot = ?', f.slot);
+    if (f.paid === true) where.push('r.paid = true');
+    if (f.paid === false) where.push('r.paid = false');
+    const { rows } = await query(
+      `SELECT r.*, s.name AS student_name, s.roll_no, s.email AS student_email,
+              s.whatsapp AS student_whatsapp, s.parent_phone, a.name AS academy_name,
+              ca.status AS attempt_status, ca.score, ca.time_taken_seconds, ca.rank_in_level
+         FROM registrations r
+         JOIN students s ON s.id = r.student_id
+         JOIN academies a ON a.id = r.academy_id
+         LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
+        WHERE ${where.join(' AND ')}
+        ORDER BY r.registered_at DESC, r.id DESC`,
+      params,
+    );
+    return rows;
+  },
+
+  async registerStudents(competitionId, entries) {
+    return inTransaction(async (client) => {
+      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
+        .rows[0];
+      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+      if (comp.status !== 'registration_open') {
+        throw new AppError(409, 'NOT_OPEN', 'Registration is not open for this competition.');
+      }
+      const used = (
+        await client.query(`SELECT count(*)::int AS n FROM registrations WHERE competition_id = $1`, [
+          competitionId,
+        ])
+      ).rows[0].n;
+      const left = comp.seats - used;
+      if (entries.length > left) {
+        throw new AppError(409, 'SEATS_FULL', `Only ${left} seats left.`);
+      }
+
+      const free = comp.fee_per_student_paise === 0;
+      const inserted = [];
+      for (const e of entries) {
+        const student = (
+          await client.query(
+            `SELECT id, academy_id, level, status FROM students WHERE id = $1`,
+            [e.studentId],
+          )
+        ).rows[0];
+        if (!student || student.status === 'archived') {
+          throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
+        }
+        const { rows } = await client
+          .query(
+            `INSERT INTO registrations (competition_id, student_id, academy_id, level, slot, paid)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             RETURNING *`,
+            [competitionId, student.id, student.academy_id, student.level, e.slot, free],
+          )
+          .catch((err) => {
+            if (err.code === '23505') {
+              throw new AppError(409, 'ALREADY_REGISTERED', 'One of the chosen students is already registered.');
+            }
+            throw err;
+          });
+        inserted.push(rows[0]);
+      }
+      return inserted;
+    });
+  },
+
+  async markRegistrationsPaid(competitionId, regIds, paid) {
+    return inTransaction(async (client) => {
+      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
+        .rows[0];
+      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+      if (!['registration_open', 'draft'].includes(comp.status)) {
+        throw new AppError(409, 'CLOSED', 'Registration has already closed.');
+      }
+      const { rows: regs } = await client.query(
+        `SELECT r.*, s.name AS student_name, s.email AS student_email,
+                s.whatsapp AS student_whatsapp, s.parent_phone, s.roll_no,
+                a.name AS academy_name
+           FROM registrations r
+           JOIN students s ON s.id = r.student_id
+           JOIN academies a ON a.id = r.academy_id
+          WHERE r.competition_id = $1 AND r.id = ANY($2::bigint[]) AND NOT r.paid
+          FOR UPDATE OF r`,
+        [competitionId, regIds],
+      );
+      if (!regs.length) {
+        throw new AppError(409, 'NONE_UNPAID', 'None of the selected registrations are unpaid.');
+      }
+
+      // Group by academy so each academy gets one payment row for its students.
+      const byAcademy = new Map();
+      for (const r of regs) {
+        const list = byAcademy.get(r.academy_id) ?? [];
+        list.push(r);
+        byAcademy.set(r.academy_id, list);
+      }
+
+      for (const [academyId, group] of byAcademy.entries()) {
+        const amountPaise = comp.fee_per_student_paise * group.length;
+        const { rows: pm } = await client.query(
+          `INSERT INTO payments (academy_id, purpose, amount_paise, status, method,
+                                 competition_id, registrations_count, recorded_by_owner_id,
+                                 paid_by, reference, note, proof_image, paid_at, applied_at)
+           VALUES ($1, 'competition_fee', $2, 'paid', 'manual', $3, $4, $5, $6, $7, $8, $9,
+                   ($10::date)::timestamp AT TIME ZONE 'Asia/Kolkata', now())
+           RETURNING id`,
+          [
+            academyId,
+            amountPaise,
+            competitionId,
+            group.length,
+            paid.ownerId,
+            paid.paidBy,
+            paid.reference,
+            paid.note,
+            paid.proofImage ?? null,
+            paid.paidOn,
+          ],
+        );
+        await client.query(
+          `UPDATE registrations SET paid = true, payment_id = $2 WHERE id = ANY($1::bigint[])`,
+          [group.map((g) => g.id), pm[0].id],
+        );
+      }
+      return { comp, regs };
+    });
+  },
+
+  async withdrawRegistration(competitionId, regId) {
+    const { rows } = await query(
+      `SELECT id, paid FROM registrations WHERE id = $1 AND competition_id = $2`,
+      [regId, competitionId],
+    );
+    if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+    if (rows[0].paid) {
+      throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
+    }
+    await query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+  },
+
+  async getRegistrationPaper(competitionId, regId) {
+    const reg = (
+      await query(
+        `SELECT r.*, s.name AS student_name, s.roll_no, a.name AS academy_name,
+                ca.id AS attempt_id, ca.status AS attempt_status, ca.score, ca.time_taken_seconds
+           FROM registrations r
+           JOIN students s ON s.id = r.student_id
+           JOIN academies a ON a.id = r.academy_id
+           LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
+          WHERE r.id = $1 AND r.competition_id = $2`,
+        [regId, competitionId],
+      )
+    ).rows[0];
+    if (!reg) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+    const questions = (
+      await query(
+        `SELECT cp.id, cp.position, cp.type, cp.numbers, cp.answer,
+                ans.answer_given, ans.is_correct, ans.time_taken_ms
+           FROM competition_papers cp
+           LEFT JOIN competition_answers ans
+             ON ans.competition_paper_id = cp.id AND ans.competition_attempt_id = $2
+          WHERE cp.registration_id = $1
+          ORDER BY cp.position`,
+        [regId, reg.attempt_id ?? null],
+      )
+    ).rows;
+    return { registration: reg, questions };
+  },
+
+  async listResults(competitionId, f = {}) {
+    const where = ['r.competition_id = $1', 'r.paid = true'];
+    const params = [competitionId];
+    const add = (sql, value) => {
+      params.push(value);
+      where.push(sql.replaceAll('?', `$${params.length}`));
+    };
+    if (f.level !== undefined) add('r.level = ?', f.level);
+    if (f.academyId) add('r.academy_id = ?', f.academyId);
+    if (f.minMarks !== undefined) add('ca.score >= ?', f.minMarks);
+    const { rows } = await query(
+      `SELECT r.id AS registration_id, r.student_id, r.academy_id, r.level, r.slot,
+              s.name AS student_name, s.roll_no, a.name AS academy_name,
+              ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
+              ca.time_taken_seconds, ca.rank_in_level
+         FROM registrations r
+         JOIN students s ON s.id = r.student_id
+         JOIN academies a ON a.id = r.academy_id
+         LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
+        WHERE ${where.join(' AND ')}
+        ORDER BY r.level ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
+                 ca.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
+      params,
+    );
+    return rows;
+  },
+
+  async setRelease(competitionId, at) {
+    const comp = await this.findById(competitionId);
+    if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+    if (!['marked', 'results_released'].includes(comp.status)) {
+      throw new AppError(409, 'NOT_MARKED', 'Results can only be released after the exam is marked.');
+    }
+    if (comp.results_released_at) {
+      throw new AppError(409, 'ALREADY_RELEASED', 'Results are already released.');
+    }
+    if (at === 'now') {
+      await query(
+        `UPDATE competitions
+            SET status = 'results_released', results_release_at = now(), results_released_at = now()
+          WHERE id = $1`,
+        [competitionId],
+      );
+    } else {
+      await query(`UPDATE competitions SET results_release_at = $2 WHERE id = $1`, [competitionId, at]);
+    }
+    return this.findById(competitionId);
+  },
+
+  async ensureCertificates(competitionId, attemptIds) {
+    if (!attemptIds.length) return;
+    await query(
+      `INSERT INTO certificates (competition_attempt_id)
+       SELECT unnest($1::bigint[])
+       ON CONFLICT (competition_attempt_id) DO NOTHING`,
+      [attemptIds],
+    );
+  },
+};

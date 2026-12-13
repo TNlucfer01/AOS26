@@ -16,7 +16,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { api } from '../../api/client.js';
-import { formatCount, formatPaise } from '../../lib/money.js';
+import { formatCount, formatPaise, withGst } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
 import { AddonDialog } from './components/AddonDialog.jsx';
 
@@ -152,7 +152,16 @@ export function PackagesPage() {
       key: 'price',
       header: 'Price per month',
       align: 'right',
-      render: (p) => <span className="tabular-nums">{formatPaise(p.pricePerMonthPaise)}</span>,
+      render: (p) => (
+        <div className="tabular-nums">
+          <span>{formatPaise(p.pricePerMonthPaise)}</span>
+          {p.pricePerMonthPaise !== null && (
+            <span className="block text-xs text-secondary">
+              {formatPaise(withGst(p.pricePerMonthPaise))} incl. 18% GST
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'students',
@@ -209,7 +218,14 @@ export function PackagesPage() {
       key: 'price',
       header: 'Price',
       align: 'right',
-      render: (a) => <span className="tabular-nums">{formatPaise(a.pricePaise)}</span>,
+      render: (a) => (
+        <div className="tabular-nums">
+          <span>{formatPaise(a.pricePaise)}</span>
+          <span className="block text-xs text-secondary">
+            {formatPaise(withGst(a.pricePaise))} incl. 18% GST
+          </span>
+        </div>
+      ),
     },
     {
       key: 'status',

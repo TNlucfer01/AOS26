@@ -49,10 +49,17 @@ export function RazorpayLinkDialog({ payment, onClose, onDone }) {
       actions={<Button onClick={onClose}>Done</Button>}
     >
       <div className="flex flex-col gap-4">
-        <p>
-          {payment.academyName} · {payment.description} ·{' '}
-          <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
-        </p>
+        <div>
+          <p>
+            {payment.academyName} · {payment.description} ·{' '}
+            <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
+          </p>
+          {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
+            <p className="mt-1 text-xs text-secondary tabular-nums">
+              Base: {formatPaise(payment.baseAmountPaise)} + 18% GST ({formatPaise(payment.gstPaise)})
+            </p>
+          )}
+        </div>
         {problem && <Alert tone="danger" title={problem} />}
         {!problem && !url && <p role="status">Making the link…</p>}
         {url && (

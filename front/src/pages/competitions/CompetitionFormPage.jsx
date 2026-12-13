@@ -1,0 +1,260 @@
+// AOS26: S-16 Create / edit competition (M10).
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button } from '../../components/ui/Button.jsx';
+import { Card } from '../../components/ui/Card.jsx';
+import { Alert } from '../../components/ui/Alert.jsx';
+import { Icon } from '../../components/ui/Icon.jsx';
+import { TextField } from '../../components/ui/TextField.jsx';
+import { Select } from '../../components/ui/Select.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { api } from '../../api/client.js';
+import { formatDate, todayInIndia } from '../../lib/dates.js';
+import { inputToPaise, paiseToInput } from '../../lib/money.js';
+
+const pad = (n) => String(n).padStart(2, '0');
+const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${pad(h)}:00` }));
+
+function emptyForm() {
+  return {
+    name: '',
+    description: '',
+    questionCount: '100',
+    examDay: todayInIndia(),
+    fromHour: '9',
+    toHour: '21',
+    timeLimitMinutes: '15',
+    seats: '200',
+    feeRupees: '0',
+  };
+}
+
+export function CompetitionFormPage() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState(emptyForm);
+  const [comp, setComp] = useState(null);
+  const [loading, setLoading] = useState(isEdit);
+  const [loadError, setLoadError] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isEdit) return;
+    let active = true;
+    api(`/api/owner/competitions/${id}`)
+      .then((d) => {
+        if (!active) return;
+        const c = d.competition;
+        setComp(c);
+        setForm({
+          name: c.name,
+          description: c.description ?? '',
+          questionCount: String(c.questionCount),
+          examDay: c.examDay,
+          fromHour: String(c.fromHour),
+          toHour: String(c.toHour),
+          timeLimitMinutes: String(c.timeLimitMinutes),
+          seats: String(c.seats),
+          feeRupees: paiseToInput(c.feePerStudentPaise),
+        });
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err);
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, isEdit]);
+
+  if (loading) return <Loading what="the competition" />;
+  if (loadError) return <LoadFailed what="the competition" error={loadError} />;
+
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const fromH = Number(form.fromHour);
+  const toH = Number(form.toHour);
+  const slotCount = Number.isInteger(fromH) && Number.isInteger(toH) && toH > fromH ? toH - fromH : 0;
+  const feeLocked = Boolean(comp && comp.paidCount > 0);
+
+  async function submit(openNow) {
+    setErrors({});
+    setProblem(null);
+    const feePaise = inputToPaise(form.feeRupees);
+    if (feePaise === null) {
+      setErrors({ feePerStudentPaise: 'Enter a valid fee in rupees (0 for free).' });
+      return;
+    }
+    const body = {
+      name: form.name,
+      description: form.description,
+      questionCount: Number(form.questionCount),
+      examDay: form.examDay,
+      fromHour: fromH,
+      toHour: toH,
+      timeLimitMinutes: Number(form.timeLimitMinutes),
+      seats: Number(form.seats),
+      feePerStudentPaise: feePaise,
+    };
+    setSaving(true);
+    try {
+      const saved = isEdit
+        ? await api(`/api/owner/competitions/${id}`, { method: 'PUT', body })
+        : await api('/api/owner/competitions', { method: 'POST', body });
+      const compId = saved.competition.id;
+      if (openNow && saved.competition.status === 'draft') {
+        await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
+      }
+      navigate(`/competitions/${compId}`);
+    } catch (err) {
+      if (err.field) setErrors({ [err.field]: err.message });
+      else setProblem(err.message);
+    }
+    setSaving(false);
+  }
+
+  async function removeDraft() {
+    if (!window.confirm(`Delete draft "${comp.name}"?`)) return;
+    setSaving(true);
+    try {
+      await api(`/api/owner/competitions/${id}`, { method: 'DELETE' });
+      navigate('/competitions');
+    } catch (err) {
+      setProblem(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <Link
+        to={isEdit ? `/competitions/${id}` : '/competitions'}
+        className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
+      >
+        <Icon name="chevron-left" size={16} />
+        {isEdit ? comp.name : 'Competitions'}
+      </Link>
+
+      <h1 className="text-xl font-semibold text-primary">
+        {isEdit ? `Edit ${comp.name}` : 'New competition'}
+      </h1>
+
+      <Card>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(false);
+          }}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          {problem && <Alert tone="danger" title={problem} />}
+          <TextField label="Name" value={form.name} onChange={set('name')} error={errors.name} maxLength={120} />
+          <TextField
+            label="Description (optional)"
+            value={form.description}
+            onChange={set('description')}
+            error={errors.description}
+            maxLength={1000}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              label="Questions per level"
+              type="number"
+              min={1}
+              max={500}
+              value={form.questionCount}
+              onChange={set('questionCount')}
+              error={errors.questionCount}
+              hint="All levels: Pre-level to Level 8"
+            />
+            <TextField
+              label="Time limit (minutes)"
+              type="number"
+              min={1}
+              max={60}
+              value={form.timeLimitMinutes}
+              onChange={set('timeLimitMinutes')}
+              error={errors.timeLimitMinutes}
+              hint="Max 60 minutes per student"
+            />
+            <TextField
+              label="Exam day"
+              type="date"
+              min={todayInIndia()}
+              value={form.examDay}
+              onChange={set('examDay')}
+              error={errors.examDay}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <Select
+                label="From"
+                value={form.fromHour}
+                onChange={set('fromHour')}
+                options={HOURS.slice(0, 23)}
+                error={errors.fromHour}
+              />
+              <Select
+                label="To"
+                value={form.toHour}
+                onChange={set('toHour')}
+                options={HOURS.slice(1)}
+                error={errors.toHour}
+              />
+            </div>
+            <TextField
+              label="Total seats (any slot)"
+              type="number"
+              min={1}
+              value={form.seats}
+              onChange={set('seats')}
+              error={errors.seats}
+            />
+            <TextField
+              label="Fee per student (₹)"
+              inputMode="decimal"
+              value={form.feeRupees}
+              onChange={set('feeRupees')}
+              disabled={feeLocked}
+              error={errors.feePerStudentPaise}
+              hint={feeLocked ? "Fee can't change after payments." : 'Enter 0 for a free competition.'}
+            />
+          </div>
+
+          {slotCount > 0 && form.examDay && (
+            <Alert tone="info" title={`${pad(fromH)}:00 to ${pad(toH)}:00 → ${slotCount} one-hour slots`}>
+              Registration + payment until {formatDate(form.examDay)} {pad(fromH)}:00 → Exam{' '}
+              {formatDate(form.examDay)} {pad(fromH)}:00–{pad(toH)}:00 → Results: you decide later
+            </Alert>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div>
+              {isEdit && comp?.status === 'draft' && (
+                <Button type="button" variant="danger" onClick={removeDraft} disabled={saving}>
+                  Delete draft
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="secondary" busy={saving}>
+                {isEdit && comp?.status !== 'draft' ? 'Save changes' : 'Save draft'}
+              </Button>
+              {(!isEdit || comp?.status === 'draft') && (
+                <Button type="button" busy={saving} onClick={() => submit(true)}>
+                  Open registration
+                </Button>
+              )}
+            </div>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}

@@ -6,10 +6,12 @@ export const dashboardStore = {
   async summary() {
     const { rows } = await query(
       `SELECT
-         (SELECT count(*)::int FROM academies WHERE status = 'active') AS active_academies,
-         (SELECT count(*)::int FROM academies WHERE status = 'expired') AS expired_academies,
+         (SELECT count(*)::int FROM academies
+           WHERE status = 'active' AND (plan_ends_at IS NULL OR plan_ends_at > now())) AS active_academies,
+         (SELECT count(*)::int FROM academies
+           WHERE status = 'expired' OR (status = 'active' AND plan_ends_at <= now())) AS expired_academies,
          (SELECT count(*)::int FROM academies WHERE status = 'pending_payment') AS waiting_first_payment,
-         (SELECT count(*)::int FROM students) AS students,
+         (SELECT count(*)::int FROM students WHERE status <> 'archived') AS students,
          (SELECT count(*)::int FROM payments WHERE status = 'pending') AS payments_pending,
          -- money received since the 1st of this month, India time
          (SELECT coalesce(sum(amount_paise), 0)::bigint FROM payments

@@ -8,7 +8,7 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
-import { inputToPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
+import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
 
 const FORM_ID = 'addon-form';
 
@@ -26,6 +26,11 @@ export function AddonDialog({ addon, onClose, onSaved }) {
   const [problem, setProblem] = useState(null);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const parsedPrice = inputToPaise(form.price);
+  const priceHint =
+    parsedPrice !== null
+      ? `Before 18% GST. With GST: ${formatPaise(withGst(parsedPrice))}.`
+      : "Before 18% GST. Paid once; adds to the academy's current plan and ends with it.";
 
   async function save(e) {
     e.preventDefault();
@@ -93,7 +98,7 @@ export function AddonDialog({ addon, onClose, onSaved }) {
           value={form.price}
           onChange={set('price')}
           error={errors.pricePaise}
-          hint="Paid once. It adds to the academy's current plan and ends with it."
+          hint={priceHint}
         />
         <TextField
           label="Extra assessment credits"

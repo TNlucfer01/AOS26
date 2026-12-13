@@ -11,6 +11,7 @@ import { signToken } from '../middlewares/auth.js';
 import { sessionLookups } from '../services/session.service.js';
 import { computeAnswer } from '../controllers/question.controller.js';
 import { changeQuote } from '../models/plan.model.js';
+import { gstFromBase, splitGstFromTotal, withGst } from '../utils/gst.js';
 import { toCsv } from '../utils/csv.js';
 import { config } from '../config/env.js';
 import { webhookSignatureValid } from '../services/razorpay.service.js';
@@ -30,11 +31,21 @@ test('answers are worked out for each question type', () => {
   assert.equal(computeAnswer('divide', [10, 3]), 3.3333);
 });
 
-test('changing package: pay the difference for the days left, never below zero', () => {
+test('18% GST helpers round cleanly and split totals without losing a paisa', () => {
+  assert.equal(gstFromBase(100000), 18000);
+  assert.equal(withGst(100000), 118000);
+  assert.deepEqual(splitGstFromTotal(118000), { baseAmountPaise: 100000, gstPaise: 18000 });
+  const odd = splitGstFromTotal(199900);
+  assert.equal(odd.baseAmountPaise + odd.gstPaise, 199900);
+});
+
+test('changing package: pay the difference + 18% GST for the days left, never below zero', () => {
   const basic = { price_per_month_paise: 100000, credits_per_month: 500 };
   const pro = { price_per_month_paise: 300000, credits_per_month: 2000 };
   assert.deepEqual(changeQuote({ fromPackage: basic, toPackage: pro, days: 15 }), {
-    amountPaise: 100000,
+    baseAmountPaise: 100000,
+    gstPaise: 18000,
+    amountPaise: 118000,
     credits: 750,
     days: 15,
   });

@@ -60,7 +60,7 @@ AOS26
 | D-26 | **No grace period.** When a plan expires, the account becomes read-only at once. This replaces the 7-day grace rule in the Obsidian SaaS note (rule 7). "Renewals pending" = plans ending within the next 7 days, plus plans already expired. |
 | D-27 | Agreed (2026-12-11): 5 wrong passwords pause login for 15 min; active = paid and not expired; package price changes apply to current academies only at renewal; editing a question never changes assessments already sent. |
 | D-28 | ~~Any question type can be used at any level.~~ **On hold (2026-12-11):** which types are allowed at which level will be decided when we design the question bank part. |
-| D-31 | **No manual payments for now.** "Money this month" and Payments = Razorpay only. Replaces D-25. |
+| D-31 | ~~**No manual payments for now.** "Money this month" and Payments = Razorpay only. Replaces D-25.~~ **Replaced by [ADR AOS26-0001](../docs/adr/AOS26-0001-allow-manual-payments.md)** (manual payments allowed). |
 | D-32 | The WhatsApp button on "Renewals pending" **sends a ready-made reminder through the WhatsApp API in one click**, and it's logged in the academy's History tab. |
 | D-33 | **Duplicate sign-up is blocked.** If the phone or email is already registered: "Already registered, log in instead." One academy per phone/email. |
 | D-34 | All "(proposed)" rules in step 5 agreed (2026-12-11): logo optional JPG/PNG under 2 MB; WhatsApp retried 3 times then marked failed; reset link expires in 1 hour; reminder button shows "Sent today" but stays clickable; lowering a limit below use only warns; bought add-ons are hidden, not deleted; duplicate-question warning. |
@@ -76,12 +76,23 @@ AOS26
 | D-49 | **Tech stack:** Node.js + Express (backend API), React (Markitech website), PostgreSQL (database). Academy and Student apps stay Flutter (Obsidian plan). |
 | D-50 | Design is now also split into **feature modules** in `design/modules/` (one file per feature). Academy and Student apps will be designed later as new modules. |
 | D-51 | **Competitions are in website release 1** (2026-12-11), together with the SaaS part. Source: Obsidian `MT-AB-competition.md` and `MT-AB-M-CT.md`. Steps 3–9 and the modules need a competition update. |
-| D-52 | **How a student gets into a competition exam** (username + password, or a code) is **open**, to discuss later. |
+| D-52 | **How a student gets into a competition exam:** answered (2026-12-12) with the **same Student-app login** they already have; no separate exam code. The exam details message just gives the competition, date and time. Closes OQ-5. |
 | D-53 | **Competition fees:** the academy collects the money from its students, then registers and pays Markitech on their behalf. It can **pay at registration** or **register now and pay later**, before the exam. Paid → the student is allowed in and gets their exam details. Not paid by the exam → the registration is **deleted from the database**. |
 | D-54 | **Competitions have no plan limits.** They don't count against an academy's student or assessment limits, and a student can join any number of competitions. |
 | D-56 | Agreed (2026-12-11): academies can **pay until the exam opens** (no separate pay-by date); when unpaid registrations are deleted, **no message** goes to the academy; releasing results **asks to confirm and can't be undone**. |
 | D-57 | (2026-12-11) **No paper preview or re-pick** for competitions, and **no "level at registration" rule**. The exam screen works like an online assessment: **one question at a time**, one answer box, **Save & next**. Nothing more. |
-| D-58 | Agreed (2026-12-11): an unpaid registration **holds its seat** until the exam opens; the **fee locks** once anyone has paid (seats can't go below registered, a level with students can't be removed); paid students who never start show as **"Absent"**, no rank; a **₹0 fee** counts as paid at once; usability fixes **U-14 to U-18** approved. |
+| D-58 | Agreed (2026-12-11): an unpaid registration **holds its seat** until the exam opens; the **fee locks** once anyone has paid (seats can't go below registered); paid students who never start show as **"Absent"**, no rank; a **₹0 fee** counts as paid at once; usability fixes **U-14 to U-18** approved. |
+| D-59 | (2026-12-12) A competition **always covers every level** (Pre-level to Level 8); there is no level choice. The owner sets **one number of questions** for all levels (**default 100**). If any level is short in the bank, Open registration is blocked. Replaces the per-level counts in Obsidian rule 3. |
+| D-60 | (2026-12-12) A registration follows the student's **current level** until the exam opens; then the level is **locked** for the paper and the rank. |
+| D-61 | (2026-12-12) The owner can **mark competition fees as paid by hand**, the same as plan payments (ADR AOS26-0001). |
+| D-62 | (2026-12-12) The academy **or the owner** can **withdraw an unpaid registration**; the seat frees up. Paid ones can't be withdrawn (refunds, OQ-4). |
+| D-63 | (2026-12-12) Only a **Draft** competition can be deleted; competitions can't be cancelled after registration opens in release 1 (refunds, OQ-4). Release 1 builds the owner side plus the registration, payment and exam rules as **tested backend code**; the Academy and Student app screens come later. |
+| D-64 | (2026-12-12) Competitions sit **outside the plan** (extends D-54): an academy whose plan has expired (read-only, D-26) can still register, pay and withdraw for competitions, and its paid students sit the exam. |
+| D-65 | (2026-12-12) A student with a **paid** registration in a competition whose results aren't released yet **can't be deleted** ("Asha is in Winter Cup (paid). Delete after the results are out."). Deleting a student withdraws their **unpaid** registrations automatically. Past results after a delete wait for OQ-2. |
+| D-66 | (2026-12-12) **Slots.** The owner sets the exam day and a from/to time on **whole hours** (one day only); the system splits it into **one-hour slots** (9:00 to 21:00 = 12 slots). Seats are a **total** for the competition, not per slot. The academy picks a slot per registration and can **move** it until registration closes. A student can start any time inside their own slot and gets the full time limit, but never past the slot's end; time limit max 60 min. Missing the slot = **Absent**, no retake. The slot shows on S-17 (column + filter) and in the exam details message. |
+| D-67 | (2026-12-12) **Registration closes when the first slot opens**, for everyone: unpaid registrations are deleted, levels lock and papers are drawn then (replaces "when the exam opens" in D-53, D-56, D-58, D-60). Ranking tie-break **"earlier submission" is dropped**: same marks → less time taken → shared rank, across all slots. |
+| D-68 | (2026-12-12) **Each student gets their own random paper**: the set number of questions drawn at random from the bank for their level (bank assumed ~1000 per level), drawn and copied for every paid student when the first slot opens. Same bank as assessments. Replaces the one shared paper per level. Fair only if questions within a level are about equally hard (A-6/A-7). |
+| D-69 | (2026-12-12) The **owner can open one student's paper**, answers and ✓/✗ on S-17 (for disputed marks). Academies still can't see questions (D-46). |
 | D-55 | **Certificate placeholder** (until certificates are designed): student name, level, rank, competition name, date. |
 | D-30 | **Deleting a question removes it from the bank for good**, but past results still show it as the student saw it. Works because sent assessments store their own copy of each question (D-27). |
 | D-29 | **3 packages** + add-on packs (extra students, extra assessments). Sign-up form = academy name, owner name, phone, WhatsApp, email, address, logo, short description. Academy starts **instantly** after payment. Menu = Dashboard · Academies · Packages · Payments · Question bank · Students (Competitions in R2). *(Lucy's suggestions, accepted as "everything else is fine")* |
@@ -111,7 +122,7 @@ AOS26
 2. ~~Are tests taken at home, at the academy, or both?~~ Answered: both (A-5).
 3. How many students, and how many tests a month? (Needed for success measures.)
 4. What should a certificate show? *Placeholder for competitions agreed (D-55); full design later.*
-5. How does a student enter a competition exam: username + password, or a code? (D-52)
+5. ~~How does a student enter a competition exam: username + password, or a code?~~ Answered: the same Student-app login (D-52).
 
 ## What you learned
 
