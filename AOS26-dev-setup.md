@@ -98,6 +98,36 @@ node --test src/__tests__/db-*.test.js
 
 Run `npm run db:migrate` against that database first so all tables exist.
 
+### Demo data for usability tests
+
+`npm run db:seed-demo` fills the database with a demo you can click through:
+7 academies (one for every status filter), about 100 students, assessments with
+results, a year of payments, messages and 4 competitions (draft, registration
+open, marked, results released). Dates are worked out from today, so it always
+looks current.
+
+```bash
+npm run db:seed              # an owner first
+npm run db:seed-questions    # the question bank (the demo copies its questions)
+npm run db:seed-demo         # stops if there are already academies, competitions or add-ons
+npm run db:seed-demo -- --reset   # DELETES all academies, students, payments and competitions, then loads the demo
+```
+
+- `--reset` keeps owners, the question bank and reminder settings. It sets the
+  Basic, Standard and Pro packages to demo prices and deletes any other package.
+- Every demo login (academies use their email, students their roll number)
+  uses the password in `DEMO_PASSWORD`, or `DemoPass123!` if it isn't set.
+- Demo emails are `@example.com` and phone numbers start with `90000` or `91000`.
+- Ask before running `--reset` on Supabase: it replaces the live data.
+
+The seeder's own test deletes data too, so it has an extra switch and runs alone:
+
+```bash
+AOS26_DB_TEST=1 AOS26_DEMO_TEST=1 DATABASE_SSL=false \
+DATABASE_URL="postgresql://postgres:<password>@localhost:5433/aos26dev" \
+node --test src/__tests__/db-seed-demo.test.js
+```
+
 **Never commit `.env` files.** They hold passwords; `.gitignore` already skips them.
 
 ## 3. Database on Supabase
