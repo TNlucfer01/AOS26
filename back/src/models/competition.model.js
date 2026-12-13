@@ -274,20 +274,45 @@ export const competitionStore = {
     });
   },
 
-  async withdrawRegistration(competitionId, regId) {
-    const { rows } = await query(
-      `SELECT id, paid FROM registrations WHERE id = $1 AND competition_id = $2`,
-      [regId, competitionId],
-    );
-    if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-    if (rows[0].paid) {
-      throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
-    }
+  /**
+   * Withdraws one unpaid registration (academyId limits it to that
+   * academy's own). Cancels its waiting payment; returns Razorpay link ids
+   * to cancel once saved.
+   */
+  async withdrawRegistration(competitionId, regId, academyId = null) {
     return inTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT id, paid FROM registrations
+          WHERE id = $1 AND competition_id = $2 AND ($3::bigint IS NULL OR academy_id = $3)
+          FOR UPDATE`,
+        [regId, competitionId, academyId],
+      );
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+      if (rows[0].paid) {
+        throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
+      }
       const linkIds = await releaseRegistrationPayments(client, [regId], 'A student on this payment was withdrawn.');
       await client.query(`DELETE FROM registrations WHERE id = $1`, [regId]);
       return linkIds;
     });
+  },
+
+  /** Moves an academy's registration to another slot. False if not found. */
+  async moveSlot(competitionId, regId, slot, academyId) {
+    const { rowCount } = await query(
+      `UPDATE registrations SET slot = $3 WHERE id = $1 AND competition_id = $2 AND academy_id = $4`,
+      [regId, competitionId, slot, academyId],
+    );
+    return rowCount > 0;
+  },
+
+  /** True when every one of these students belongs to the academy. */
+  async allStudentsOf(academyId, studentIds) {
+    const { rows } = await query(
+      `SELECT count(*)::int AS n FROM students WHERE academy_id = $1 AND id = ANY($2::bigint[])`,
+      [academyId, studentIds],
+    );
+    return rows[0].n === new Set(studentIds).size;
   },
 
   async getRegistrationPaper(competitionId, regId) {

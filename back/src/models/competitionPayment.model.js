@@ -7,6 +7,7 @@
 // whole payment and its Razorpay link are cancelled, and the academy pays
 // again for the rest (decision Q5).
 
+import { AppError } from '../utils/httpError.js';
 import { cancelPendingPayments, onPaid, openPayment } from './payment.model.js';
 import { sendCompetitionExamDetails } from '../services/competition.clock.js';
 
@@ -57,9 +58,19 @@ export async function releaseRegistrationPayments(client, regIds, reason) {
  * Opens one waiting competition fee for an academy's chosen unpaid
  * registrations (fee x students, GST inside, decision Q2). Any older
  * waiting payment for them is cancelled first, so a registration is never
- * on two live links. Returns { paymentId, amountPaise, oldLinkIds }.
+ * on two live links. Only the academy's own unpaid registrations count.
+ * Returns { paymentId, amountPaise, oldLinkIds }.
  */
 export async function openCompetitionFee(client, { academyId, comp, regIds }) {
+  const { rows } = await client.query(
+    `SELECT id FROM registrations
+      WHERE competition_id = $1 AND academy_id = $2 AND id = ANY($3::bigint[]) AND NOT paid
+      FOR UPDATE`,
+    [comp.id, academyId, regIds],
+  );
+  if (rows.length !== new Set(regIds).size) {
+    throw new AppError(409, 'INVALID_REGISTRATIONS', 'Some registrations are already paid or invalid.');
+  }
   const oldLinkIds = await releaseRegistrationPayments(client, regIds, 'Replaced by a new payment for these students.');
   const amountPaise = comp.fee_per_student_paise * regIds.length;
   const { id } = await openPayment(client, {
