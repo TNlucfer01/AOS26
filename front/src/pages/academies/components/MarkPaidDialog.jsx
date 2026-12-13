@@ -6,6 +6,7 @@ import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { PlanFields } from './PlanFields.jsx';
 import { emptyPlan, isReady, planToBody } from '../plan.js';
 import { LoginCreated } from './LoginCreated.jsx';
@@ -13,11 +14,9 @@ import { LoginCreated } from './LoginCreated.jsx';
 const FORM_ID = 'mark-paid-form';
 
 export function MarkPaidDialog({ academy, onClose, onPaid }) {
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
   const [packages, setPackages] = useState(null);
   const [plan, setPlan] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(null);
 
   useEffect(() => {
@@ -32,7 +31,7 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
     return () => {
       current = false;
     };
-  }, []);
+  }, [setProblem]);
 
   async function save(e) {
     e.preventDefault();
@@ -40,15 +39,11 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
-    setSaving(true);
-    try {
+    await submit(async () => {
       const result = await api(`/api/owner/academies/${academy.id}/first-payment`, { method: 'POST', body });
       setCreated(result);
       onPaid(result.academy);
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-    }
+    });
     setSaving(false);
   }
 

@@ -1,8 +1,7 @@
 // AOS26: S-12 Students (M09). Every student in every academy, in a data table.
 // The owner can add, edit, send a new login, open a student's portfolio, and
 // delete a student for good (agreed with Aathi on 12 Dec: hard delete).
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { SearchField } from '../../components/ui/SearchField.jsx';
@@ -13,42 +12,21 @@ import { Pagination } from '../../components/Pagination.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { api, download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
-import { useDebounced } from '../../lib/useDebounced.js';
+import { useListQuery } from '../../lib/useListQuery.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('search') ?? '');
-  const query = useDebounced(search.trim(), 300);
-  const academyId = params.get('academyId') ?? '';
-  const level = params.get('level') ?? '';
-  const status = params.get('status') ?? '';
-  const page = Number(params.get('page')) || 1;
+  const { data, error, reload, search, setSearch, values, filters, setFilter, setPage } = useListQuery(
+    '/api/owner/students',
+    { filters: ['academyId', 'level', 'status'] },
+  );
+  const { academyId, level, status } = values;
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
   const names = useApi('/api/owner/academies/names');
-
-  const filters = new URLSearchParams();
-  if (query) filters.set('search', query);
-  if (academyId) filters.set('academyId', academyId);
-  if (level) filters.set('level', level);
-  if (status) filters.set('status', status);
-  const { data, error, reload } = useApi(`/api/owner/students?${filters}&page=${page}`);
-
-  function setFilter(key, value) {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    next.delete('page');
-    setParams(next, { replace: true });
-  }
-  useEffect(() => {
-    if ((params.get('search') ?? '') !== query) setFilter('search', query);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
 
   const close = () => setDialog(null);
   const academies = names.data?.academies ?? [];
@@ -139,16 +117,7 @@ export function StudentsPage() {
                 message: 'Add a student, or try other filters.',
               }}
             />
-            <Pagination
-              page={data.page}
-              pageSize={data.pageSize}
-              total={data.total}
-              onPage={(n) => {
-                const next = new URLSearchParams(params);
-                next.set('page', String(n));
-                setParams(next);
-              }}
-            />
+            <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
           </>
         )}
       </div>

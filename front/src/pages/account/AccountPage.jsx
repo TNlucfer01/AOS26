@@ -13,32 +13,21 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { api } from '../../api/client.js';
+import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { useAuth } from '../../context/index.js';
 import { formatDateTime } from '../../lib/dates.js';
 
 const MIN_PASSWORD = 10;
 
-/** Saves a form; shows a field error under its box, anything else on top. */
+/** Saves a form and stays on the page; true when it worked. */
 function useForm() {
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const form = useFormSubmit();
   async function run(fn) {
-    setSaving(true);
-    setProblem(null);
-    setErrors({});
-    try {
-      await fn();
-      setSaving(false);
-      return true;
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-      return false;
-    }
+    const { ok } = await form.submit(fn);
+    if (ok) form.setSaving(false);
+    return ok;
   }
-  return { errors, setErrors, problem, saving, run };
+  return { ...form, run };
 }
 
 function DetailsCard({ owner, setOwner, onSaved }) {

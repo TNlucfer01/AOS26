@@ -9,6 +9,7 @@ import { Radio } from '../../components/ui/Radio.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { PaidFields } from '../../components/PaidFields.jsx';
 import { api } from '../../api/client.js';
+import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid } from '../../lib/paid.js';
 import { todayInIndia } from '../../lib/dates.js';
 import { formatPaise } from '../../lib/money.js';
@@ -21,25 +22,17 @@ function formatQuestion(type, numbers = []) {
 
 export function MarkRegistrationsPaidDialog({ competition, registrationIds, onClose, onSaved }) {
   const [paid, setPaid] = useState(emptyPaid);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const { errors, problem, saving, setSaving, submit } = useFormSubmit();
 
   async function save(e) {
     e.preventDefault();
-    setErrors({});
-    setProblem(null);
-    setSaving(true);
-    try {
+    await submit(async () => {
       await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
         method: 'POST',
         body: { registrationIds, ...paid },
       });
       onSaved(registrationIds.length);
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-    }
+    });
     setSaving(false);
   }
 
@@ -150,12 +143,16 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   const [when, setWhen] = useState(competition.resultsReleaseAt ? 'later' : 'now');
   const [day, setDay] = useState(() =>
     competition.resultsReleaseAt
-      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
+      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000)
+          .toISOString()
+          .slice(0, 10)
       : todayInIndia(),
   );
   const [time, setTime] = useState(() =>
     competition.resultsReleaseAt
-      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000).toISOString().slice(11, 16)
+      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000)
+          .toISOString()
+          .slice(11, 16)
       : '18:00',
   );
   const [problem, setProblem] = useState(null);
@@ -204,8 +201,19 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
         </div>
         {when === 'later' && (
           <div className="grid grid-cols-2 gap-3">
-            <TextField label="Date" type="date" min={todayInIndia()} value={day} onChange={(e) => setDay(e.target.value)} />
-            <TextField label="Time (IST)" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            <TextField
+              label="Date"
+              type="date"
+              min={todayInIndia()}
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+            />
+            <TextField
+              label="Time (IST)"
+              type="time"
+              value={time}
+              onChange={(e) => setTime(e.target.value)}
+            />
           </div>
         )}
         <Alert tone="warning" title={`Release results for ${competition.satCount} students?`}>
@@ -238,7 +246,9 @@ export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
       {data && (
         <div className="flex max-h-96 flex-col gap-2 overflow-y-auto pr-1">
           {data.questions.length === 0 ? (
-            <p className="text-sm text-secondary">Paper has not been drawn yet (registration is still open).</p>
+            <p className="text-sm text-secondary">
+              Paper has not been drawn yet (registration is still open).
+            </p>
           ) : (
             data.questions.map((q) => (
               <div

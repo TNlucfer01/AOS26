@@ -53,6 +53,10 @@ export async function sendCompetitionExamDetails(comp, reg) {
 }
 
 async function closeRegistrationFor(compId, now) {
+  // Loaded here, not at the top: that module imports this one.
+  const { releaseRegistrationPayments } = await import('../models/competitionPayment.model.js');
+  const { cancelRazorpayLinks } = await import('../models/payment.model.js');
+  const linkIds = [];
   await inTransaction(async (client) => {
     const { rows } = await client.query(
       `SELECT * FROM competitions WHERE id = $1 AND status = 'registration_open' FOR UPDATE`,
@@ -61,7 +65,16 @@ async function closeRegistrationFor(compId, now) {
     const comp = rows[0];
     if (!comp || new Date(comp.exam_opens_at) > now) return;
 
-    // 1. Delete unpaid registrations with no message (D-53, D-56).
+    // 1. Delete unpaid registrations with no message (D-53, D-56). Their
+    //    waiting payments and Razorpay links are cancelled too (decision Q5).
+    const unpaid = await client.query(`SELECT id FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
+    linkIds.push(
+      ...(await releaseRegistrationPayments(
+        client,
+        unpaid.rows.map((r) => r.id),
+        'Registration closed before this was paid.',
+      )),
+    );
     await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
 
     // 2. Lock each paid student's current level at close time (D-60).
@@ -102,6 +115,7 @@ async function closeRegistrationFor(compId, now) {
       [compId, now],
     );
   });
+  await cancelRazorpayLinks(linkIds);
 }
 
 async function autoSubmitExpiredAttempts(now) {

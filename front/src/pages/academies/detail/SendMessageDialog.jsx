@@ -9,6 +9,7 @@ import { Alert } from '../../../components/ui/Alert.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { TextField, FieldMessage, fieldBox } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 
 const MAX_TEXT = 2000;
 const NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
@@ -23,15 +24,13 @@ function summary(sent) {
 }
 
 export function SendMessageDialog({ open, academyId, onClose, onDone }) {
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
   const formId = useId();
   const textId = useId();
   const [email, setEmail] = useState(true);
   const [whatsapp, setWhatsapp] = useState(false);
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
 
   function reset() {
     setSubject('');
@@ -56,20 +55,14 @@ export function SendMessageDialog({ open, academyId, onClose, onDone }) {
     setErrors(found);
     if (Object.keys(found).length) return;
 
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       const { sent } = await api(`/api/owner/academies/${academyId}/messages`, {
         method: 'POST',
         body: { channels, subject: email ? subject : undefined, text },
       });
       reset();
       onDone(summary(sent));
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    });
   }
 
   return (

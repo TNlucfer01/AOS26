@@ -2,8 +2,17 @@
 
 import { Router } from 'express';
 import * as comp from '../controllers/competition.controller.js';
+import { tickCompetitions } from '../services/competition.clock.js';
+
+// Competitions move on by time (registration closes, exams open, results
+// are due). Each request first brings them up to date, once, here.
+async function upToDate(req, res, next) {
+  await tickCompetitions();
+  next();
+}
 
 export const ownerCompetitionsRouter = Router();
+ownerCompetitionsRouter.use('/competitions', upToDate);
 ownerCompetitionsRouter.get('/competitions', comp.listCompetitions);
 ownerCompetitionsRouter.post('/competitions', comp.createCompetition);
 ownerCompetitionsRouter.get('/competitions/:id', comp.getCompetition);
@@ -20,6 +29,7 @@ ownerCompetitionsRouter.put('/competitions/:id/release', comp.releaseResults);
 ownerCompetitionsRouter.post('/competitions/:id/certificates', comp.printCertificates);
 
 export const academyCompetitionsRouter = Router();
+academyCompetitionsRouter.use('/competitions', upToDate);
 academyCompetitionsRouter.get('/competitions', comp.listAcademyCompetitions);
 academyCompetitionsRouter.post('/competitions/:id/registrations', comp.academyRegisterStudents);
 academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', comp.academyMoveSlot);
@@ -28,8 +38,8 @@ academyCompetitionsRouter.post('/competitions/:id/pay', comp.academyPayRegistrat
 academyCompetitionsRouter.get('/competitions/:id/results', comp.academyResults);
 
 export const studentCompetitionsRouter = Router();
-studentCompetitionsRouter.get('/competitions', comp.listStudentCompetitions);
+studentCompetitionsRouter.get('/competitions', upToDate, comp.listStudentCompetitions);
 studentCompetitionsRouter.post('/competitions/:id/start', comp.startStudentAttempt);
 studentCompetitionsRouter.post('/competitions/:id/answer', comp.saveStudentAnswer);
 studentCompetitionsRouter.post('/competitions/:id/submit', comp.submitStudentAttempt);
-studentCompetitionsRouter.get('/competitions/:id/result', comp.studentResults);
+studentCompetitionsRouter.get('/competitions/:id/result', upToDate, comp.studentResults);

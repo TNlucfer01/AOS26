@@ -41,6 +41,11 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `design/wireframe.pdf` | Wireframe PDF (6.2 MB, not yet committed at time of writing) |
 | `back/src/{routes,controllers,models,services}` | Express API; tests in `back/src/__tests__/` |
 | `front/src/pages/<feature>/` | React website, one folder per feature |
+| `back/src/models/payment.model.js` | Every payment is opened and settled here; each purpose registers its `onPaid` settler (plan ones in `plan.model.js`, competition fee in `competitionPayment.model.js`) |
+| `back/src/models/academyPlan.model.js` | Plan start, renew, package change, add-ons and Assessment Credit changes |
+| `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
+| `front/src/lib/useFormSubmit.js`, `useListQuery.js` | Shared form submit and list-page (search, filters, page) hooks |
+| `docs/AOS26-retro-2026-12-13.md` | Last retro: suggested checks and tooling still to add |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
@@ -48,6 +53,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 **Building a feature:** its spec is `design/modules/AOS26-Mxx-*.md`. Match screen text to the spec's states table word for word.
 
 **Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+
+**Migrations go live on merge:** Render runs `npm run db:migrate` on every start, so a migration merged to `main` changes the live Supabase database at once. Ask Aathi before adding one.
 
 ## Where the work stands
 Release 1 of the Markitech admin website (D-15) is designed and built, including M10 competitions. Next: the Academy app, then the Student app. Current status, what's waiting on the supervisor, and open questions (OQ-n, A-n): the top of `design/AOS26-00-overview.md`.

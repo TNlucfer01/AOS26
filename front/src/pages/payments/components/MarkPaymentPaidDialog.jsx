@@ -9,31 +9,24 @@ import { Alert } from '../../../components/ui/Alert.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { formatPaise } from '../../../lib/money.js';
 
 const FORM_ID = 'mark-payment-paid';
 
 export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
+  const { errors, setErrors, problem, saving, submit } = useFormSubmit();
   const [paid, setPaid] = useState(emptyPaid);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
 
   async function save(e) {
     e.preventDefault();
     const [body, found] = paidToBody(paid);
     setErrors(found);
     if (Object.keys(found).length) return;
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       const result = await api(`/api/owner/payments/${payment.id}/mark-paid`, { method: 'POST', body });
       onDone(result.payment);
-    } catch (err) {
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    });
   }
 
   return (
@@ -56,8 +49,11 @@ export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
         {problem && <Alert tone="danger" title={problem} />}
         <div>
           <p>
-            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description} ·{' '}
-            <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
+            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description}{' '}
+            ·{' '}
+            <span className="font-semibold text-primary tabular-nums">
+              {formatPaise(payment.amountPaise)}
+            </span>
           </p>
           {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
             <p className="mt-1 text-xs text-secondary tabular-nums">

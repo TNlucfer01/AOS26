@@ -5,9 +5,12 @@ import { inTransaction, query } from '../config/db.js';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam, wholeNumber } from '../utils/validate.js';
-import { paidInput } from './plan.controller.js';
-import { LEVELS, levelName } from './student.controller.js';
+import { paidInput } from '../utils/paymentInput.js';
+import { LEVELS, levelName } from '../services/question.rules.js';
 import { competitionStore } from '../models/competition.model.js';
+import { academyStore } from '../models/academy.model.js';
+import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
+import { openCompetitionFee } from '../models/competitionPayment.model.js';
 import {
   computeAttemptDeadline,
   dateToIstDayHour,
@@ -106,7 +109,6 @@ async function competitionOr404(id) {
 // ---- Owner routes (#8, #9, #10, #11, #13, #16, #17, #18) ------------------
 
 export async function listCompetitions(req, res) {
-  await tickCompetitions();
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
   const status = COMP_STATUSES.includes(req.query.status) ? req.query.status : undefined;
   const rows = await competitionStore.list({ search, status });
@@ -114,7 +116,6 @@ export async function listCompetitions(req, res) {
 }
 
 export async function getCompetition(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   res.json({ competition: competitionOut(comp) });
@@ -142,7 +143,6 @@ async function assertBankHasEnough(questionCount) {
 }
 
 export async function updateCompetition(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const input = validateOrThrow(req.body);
   const existing = await competitionOr404(id);
@@ -155,7 +155,6 @@ export async function updateCompetition(req, res) {
 }
 
 export async function deleteCompetition(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   await competitionOr404(id);
   const deleted = await competitionStore.removeDraft(id);
@@ -166,7 +165,6 @@ export async function deleteCompetition(req, res) {
 }
 
 export async function openCompetition(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'draft') {
@@ -181,7 +179,6 @@ export async function openCompetition(req, res) {
 }
 
 export async function listRegistrations(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
@@ -208,7 +205,6 @@ export async function listRegistrations(req, res) {
 }
 
 export async function registerStudentsOwner(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
@@ -235,7 +231,6 @@ export async function registerStudentsOwner(req, res) {
 }
 
 export async function markRegistrationsPaid(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const regIds = Array.isArray(req.body?.registrationIds)
     ? req.body.registrationIds.map(Number).filter(Number.isInteger)
@@ -244,10 +239,11 @@ export async function markRegistrationsPaid(req, res) {
     throw new AppError(400, 'REQUIRED', 'Select at least one unpaid registration.', 'registrationIds');
   }
   const paid = paidInput(req.body);
-  const { comp, regs } = await competitionStore.markRegistrationsPaid(id, regIds, {
+  const { comp, regs, oldLinkIds } = await competitionStore.markRegistrationsPaid(id, regIds, {
     ...paid,
     ownerId: req.user.id,
   });
+  await cancelRazorpayLinks(oldLinkIds);
   for (const r of regs) {
     await sendCompetitionExamDetails(comp, r).catch(() => {});
   }
@@ -255,19 +251,17 @@ export async function markRegistrationsPaid(req, res) {
 }
 
 export async function withdrawRegistrationOwner(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
   const comp = await competitionOr404(id);
   if (!['draft', 'registration_open'].includes(comp.status)) {
     throw new AppError(409, 'CLOSED', 'Cannot withdraw after registration has closed.');
   }
-  await competitionStore.withdrawRegistration(id, regId);
+  await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId));
   res.status(204).end();
 }
 
 export async function getRegistrationPaper(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
   await competitionOr404(id);
@@ -288,7 +282,6 @@ export async function getRegistrationPaper(req, res) {
 }
 
 export async function listResultsOwner(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
@@ -321,7 +314,6 @@ export async function listResultsOwner(req, res) {
 }
 
 export async function releaseResults(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const at = req.body?.at;
   if (at !== 'now') {
@@ -335,7 +327,6 @@ export async function releaseResults(req, res) {
 }
 
 export async function printCertificates(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   const level = req.body?.level === undefined || req.body?.level === '' ? undefined : Number(req.body.level);
@@ -375,13 +366,11 @@ export async function printCertificates(req, res) {
 // ---- Academy routes (#10, #11, #12, #17) ----------------------------------
 
 export async function listAcademyCompetitions(req, res) {
-  await tickCompetitions();
   const rows = await competitionStore.list({ status: 'registration_open' });
   res.json({ competitions: rows.map(competitionOut) });
 }
 
 export async function academyRegisterStudents(req, res) {
-  await tickCompetitions();
   const academyId = req.user.id;
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
@@ -390,14 +379,16 @@ export async function academyRegisterStudents(req, res) {
   if (!items.length) throw new AppError(400, 'REQUIRED', 'Pick at least one student.', 'registrations');
 
   for (const item of items) {
-    const studentId = Number(item.studentId);
-    const slot = Number(item.slot);
-    if (!Number.isInteger(studentId)) throw new AppError(400, 'REQUIRED', 'Choose a student.', 'studentId');
-    if (!validSlots.has(slot)) throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
-    const own = (await query(`SELECT academy_id FROM students WHERE id = $1`, [studentId])).rows[0];
-    if (!own || Number(own.academy_id) !== Number(academyId)) {
-      throw new AppError(403, 'FORBIDDEN', 'You can only register your own students.');
+    if (!Number.isInteger(Number(item.studentId))) {
+      throw new AppError(400, 'REQUIRED', 'Choose a student.', 'studentId');
     }
+    if (!validSlots.has(Number(item.slot))) {
+      throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
+    }
+  }
+  const studentIds = items.map((i) => Number(i.studentId));
+  if (!(await competitionStore.allStudentsOf(academyId, studentIds))) {
+    throw new AppError(403, 'FORBIDDEN', 'You can only register your own students.');
   }
   const created = await competitionStore.registerStudents(
     id,
@@ -416,7 +407,6 @@ export async function academyRegisterStudents(req, res) {
 }
 
 export async function academyMoveSlot(req, res) {
-  await tickCompetitions();
   const academyId = req.user.id;
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
@@ -428,16 +418,13 @@ export async function academyMoveSlot(req, res) {
   const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
   if (!validSlots.has(slot)) throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
 
-  const { rowCount } = await query(
-    `UPDATE registrations SET slot = $3 WHERE id = $1 AND competition_id = $2 AND academy_id = $4`,
-    [regId, id, slot, academyId],
-  );
-  if (!rowCount) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+  if (!(await competitionStore.moveSlot(id, regId, slot, academyId))) {
+    throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+  }
   res.json({ ok: true, slot });
 }
 
 export async function academyWithdrawRegistration(req, res) {
-  await tickCompetitions();
   const academyId = req.user.id;
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
@@ -445,22 +432,11 @@ export async function academyWithdrawRegistration(req, res) {
   if (comp.status !== 'registration_open') {
     throw new AppError(409, 'CLOSED', 'Cannot withdraw after registration closes.');
   }
-  const reg = (
-    await query(`SELECT id, academy_id, paid FROM registrations WHERE id = $1 AND competition_id = $2`, [
-      regId,
-      id,
-    ])
-  ).rows[0];
-  if (!reg || Number(reg.academy_id) !== Number(academyId)) {
-    throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-  }
-  if (reg.paid) throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
-  await query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+  await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId, academyId));
   res.status(204).end();
 }
 
 export async function academyPayRegistrations(req, res) {
-  await tickCompetitions();
   const academyId = req.user.id;
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
@@ -475,45 +451,22 @@ export async function academyPayRegistrations(req, res) {
     : [];
   if (!regIds.length) throw new AppError(400, 'REQUIRED', 'Pick at least one unpaid registration.');
 
-  const { rows: regs } = await query(
-    `SELECT id FROM registrations
-      WHERE competition_id = $1 AND academy_id = $2 AND id = ANY($3::bigint[]) AND NOT paid`,
-    [id, academyId, regIds],
+  const academy = await academyStore.findById(academyId);
+  const { paymentId, amountPaise, oldLinkIds } = await inTransaction((client) =>
+    openCompetitionFee(client, { academyId, comp, regIds }),
   );
-  if (regs.length !== regIds.length) {
-    throw new AppError(409, 'INVALID_REGISTRATIONS', 'Some registrations are already paid or invalid.');
-  }
-  const amountPaise = comp.fee_per_student_paise * regs.length;
-  const academy = (await query(`SELECT name, email, phone FROM academies WHERE id = $1`, [academyId])).rows[0];
-  const paymentId = await inTransaction(async (client) => {
-    const { rows } = await client.query(
-      `INSERT INTO payments (academy_id, purpose, amount_paise, status, method, competition_id, registrations_count)
-       VALUES ($1, 'competition_fee', $2, 'pending', 'razorpay', $3, $4)
-       RETURNING id`,
-      [academyId, amountPaise, id, regs.length],
-    );
-    await client.query(`UPDATE registrations SET payment_id = $2 WHERE id = ANY($1::bigint[])`, [
-      regIds,
-      rows[0].id,
-    ]);
-    return rows[0].id;
-  });
+  await cancelRazorpayLinks(oldLinkIds);
   const link = await razorpay.createLink({
     paymentId,
     amountPaise,
-    description: `${comp.name} (${regs.length} students)`,
-    academy,
+    description: `${comp.name} (${regIds.length} students)`,
+    academy: { name: academy.name, email: academy.email, phone: academy.phone },
   });
-  await query(`UPDATE payments SET razorpay_link_id = $2, razorpay_link_url = $3 WHERE id = $1`, [
-    paymentId,
-    link.id,
-    link.url,
-  ]);
+  await paymentStore.saveRazorpayLink(paymentId, link);
   res.json({ paymentId: Number(paymentId), url: link.url, amountPaise });
 }
 
 export async function academyResults(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'results_released') {
@@ -539,7 +492,6 @@ export async function academyResults(req, res) {
 // ---- Student routes (#15, #17) --------------------------------------------
 
 export async function listStudentCompetitions(req, res) {
-  await tickCompetitions();
   const studentId = req.user.id;
   const { rows } = await query(
     `SELECT c.id, c.name, c.exam_opens_at, c.exam_closes_at, c.time_limit_minutes,
@@ -586,9 +538,8 @@ export async function startStudentAttempt(req, res) {
     throw new AppError(403, 'NOT_YOUR_SLOT', 'Not your slot.');
   }
 
-  let attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  let attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt) {
     attempt = (
       await query(
@@ -641,9 +592,8 @@ export async function saveStudentAnswer(req, res) {
   await tickCompetitions(now);
   const id = idParam(req.params.id, 'competition');
   const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt || attempt.status !== 'started') {
     throw new AppError(409, 'SUBMITTED', 'Your exam is already submitted.');
   }
@@ -660,7 +610,8 @@ export async function saveStudentAnswer(req, res) {
   const answerGiven = Number(req.body?.answerGiven);
   if (!Number.isInteger(paperId)) throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
   if (!Number.isFinite(answerGiven)) throw new AppError(400, 'INVALID', 'Enter a number.', 'answerGiven');
-  const timeTakenMs = req.body?.timeTakenMs !== undefined ? wholeNumber(req.body.timeTakenMs, 'timeTakenMs') : null;
+  const timeTakenMs =
+    req.body?.timeTakenMs !== undefined ? wholeNumber(req.body.timeTakenMs, 'timeTakenMs') : null;
 
   const paper = (
     await query(`SELECT id, answer FROM competition_papers WHERE id = $1 AND registration_id = $2`, [
@@ -689,9 +640,8 @@ export async function submitStudentAttempt(req, res) {
   await tickCompetitions(now);
   const id = idParam(req.params.id, 'competition');
   const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
   if (attempt.status !== 'started') {
     res.json({ ok: true, status: attempt.status });
@@ -706,7 +656,6 @@ export async function submitStudentAttempt(req, res) {
 }
 
 export async function studentResults(req, res) {
-  await tickCompetitions();
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'results_released') {

@@ -5,7 +5,9 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { LEVELS } from '../controllers/student.controller.js';
+import { LEVELS } from '../services/question.rules.js';
+import { openPayment } from './payment.model.js';
+import { releaseRegistrationPayments } from './competitionPayment.model.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -166,8 +168,9 @@ export const competitionStore = {
 
   async registerStudents(competitionId, entries) {
     return inTransaction(async (client) => {
-      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
-        .rows[0];
+      const comp = (
+        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
+      ).rows[0];
       if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
       if (comp.status !== 'registration_open') {
         throw new AppError(409, 'NOT_OPEN', 'Registration is not open for this competition.');
@@ -186,10 +189,9 @@ export const competitionStore = {
       const inserted = [];
       for (const e of entries) {
         const student = (
-          await client.query(
-            `SELECT id, academy_id, level, status FROM students WHERE id = $1`,
-            [e.studentId],
-          )
+          await client.query(`SELECT id, academy_id, level, status FROM students WHERE id = $1`, [
+            e.studentId,
+          ])
         ).rows[0];
         if (!student || student.status === 'archived') {
           throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
@@ -203,7 +205,11 @@ export const competitionStore = {
           )
           .catch((err) => {
             if (err.code === '23505') {
-              throw new AppError(409, 'ALREADY_REGISTERED', 'One of the chosen students is already registered.');
+              throw new AppError(
+                409,
+                'ALREADY_REGISTERED',
+                'One of the chosen students is already registered.',
+              );
             }
             throw err;
           });
@@ -215,8 +221,9 @@ export const competitionStore = {
 
   async markRegistrationsPaid(competitionId, regIds, paid) {
     return inTransaction(async (client) => {
-      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
-        .rows[0];
+      const comp = (
+        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
+      ).rows[0];
       if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
       if (!['registration_open', 'draft'].includes(comp.status)) {
         throw new AppError(409, 'CLOSED', 'Registration has already closed.');
@@ -244,47 +251,77 @@ export const competitionStore = {
         byAcademy.set(r.academy_id, list);
       }
 
+      // A registration paid by hand may also sit on a waiting online
+      // payment: cancel that one, so its link can't be paid as well.
+      const oldLinkIds = await releaseRegistrationPayments(
+        client,
+        regs.map((r) => r.id),
+        'Marked paid by hand instead.',
+      );
       for (const [academyId, group] of byAcademy.entries()) {
-        const amountPaise = comp.fee_per_student_paise * group.length;
-        const { rows: pm } = await client.query(
-          `INSERT INTO payments (academy_id, purpose, amount_paise, status, method,
-                                 competition_id, registrations_count, recorded_by_owner_id,
-                                 paid_by, reference, note, proof_image, paid_at, applied_at)
-           VALUES ($1, 'competition_fee', $2, 'paid', 'manual', $3, $4, $5, $6, $7, $8, $9,
-                   ($10::date)::timestamp AT TIME ZONE 'Asia/Kolkata', now())
-           RETURNING id`,
-          [
-            academyId,
-            amountPaise,
-            competitionId,
-            group.length,
-            paid.ownerId,
-            paid.paidBy,
-            paid.reference,
-            paid.note,
-            paid.proofImage ?? null,
-            paid.paidOn,
-          ],
-        );
+        // The fee is fee x students, GST inside (decision Q2): the Payment
+        // module splits it. The registrations are marked paid right here.
+        const { id: paymentId } = await openPayment(client, {
+          academyId,
+          purpose: 'competition_fee',
+          amountPaise: comp.fee_per_student_paise * group.length,
+          competitionId,
+          registrationsCount: group.length,
+          paid,
+          settle: false,
+        });
         await client.query(
           `UPDATE registrations SET paid = true, payment_id = $2 WHERE id = ANY($1::bigint[])`,
-          [group.map((g) => g.id), pm[0].id],
+          [group.map((g) => g.id), paymentId],
         );
       }
-      return { comp, regs };
+      return { comp, regs, oldLinkIds };
     });
   },
 
-  async withdrawRegistration(competitionId, regId) {
-    const { rows } = await query(
-      `SELECT id, paid FROM registrations WHERE id = $1 AND competition_id = $2`,
-      [regId, competitionId],
+  /**
+   * Withdraws one unpaid registration (academyId limits it to that
+   * academy's own). Cancels its waiting payment; returns Razorpay link ids
+   * to cancel once saved.
+   */
+  async withdrawRegistration(competitionId, regId, academyId = null) {
+    return inTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT id, paid FROM registrations
+          WHERE id = $1 AND competition_id = $2 AND ($3::bigint IS NULL OR academy_id = $3)
+          FOR UPDATE`,
+        [regId, competitionId, academyId],
+      );
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+      if (rows[0].paid) {
+        throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
+      }
+      const linkIds = await releaseRegistrationPayments(
+        client,
+        [regId],
+        'A student on this payment was withdrawn.',
+      );
+      await client.query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+      return linkIds;
+    });
+  },
+
+  /** Moves an academy's registration to another slot. False if not found. */
+  async moveSlot(competitionId, regId, slot, academyId) {
+    const { rowCount } = await query(
+      `UPDATE registrations SET slot = $3 WHERE id = $1 AND competition_id = $2 AND academy_id = $4`,
+      [regId, competitionId, slot, academyId],
     );
-    if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-    if (rows[0].paid) {
-      throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
-    }
-    await query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+    return rowCount > 0;
+  },
+
+  /** True when every one of these students belongs to the academy. */
+  async allStudentsOf(academyId, studentIds) {
+    const { rows } = await query(
+      `SELECT count(*)::int AS n FROM students WHERE academy_id = $1 AND id = ANY($2::bigint[])`,
+      [academyId, studentIds],
+    );
+    return rows[0].n === new Set(studentIds).size;
   },
 
   async getRegistrationPaper(competitionId, regId) {

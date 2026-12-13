@@ -7,7 +7,7 @@
 //   npm run db:seed-questions -- --per-level=100
 
 import { pool } from '../config/db.js';
-import { LEVELS, levelName } from '../controllers/student.controller.js';
+import { LEVELS, levelName } from '../services/question.rules.js';
 import { generateLevelQuestions } from './questionGenerator.js';
 
 const BATCH_SIZE = 250;

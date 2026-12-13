@@ -16,22 +16,12 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { api } from '../../api/client.js';
 import { PlanFields } from './components/PlanFields.jsx';
-import { emptyPlan, isReady, planToBody } from './plan.js';
+import { emptyPlan, isReady } from './plan.js';
+import { academyErrorField, academyToBody, EMPTY_ACADEMY } from './academyForm.js';
+import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { LoginCreated } from './components/LoginCreated.jsx';
 import { LogoPicker } from '../../components/LogoPicker.jsx';
 import { SendByField } from '../../components/SendByField.jsx';
-
-const EMPTY = {
-  name: '',
-  description: '',
-  ownerName: '',
-  phone: '',
-  whatsapp: '',
-  whatsappSame: true,
-  email: '',
-  address: '',
-  logo: null,
-};
 
 function fromAcademy(a) {
   return {
@@ -61,14 +51,14 @@ export function AcademyFormPage() {
   const isNew = !id;
   const navigate = useNavigate();
 
-  const [form, setForm] = useState(isNew ? EMPTY : null);
+  const [form, setForm] = useState(isNew ? EMPTY_ACADEMY : null);
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
+    mapField: form ? academyErrorField(form) : undefined,
+  });
   const [packages, setPackages] = useState(null);
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
   const [sendBy, setSendBy] = useState(['email']);
-  const [errors, setErrors] = useState({});
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(null); // { academy, login } after a paid add
 
   // Load what the form needs: the academy (Edit) or the packages (Add).
@@ -85,50 +75,28 @@ export function AcademyFormPage() {
     return () => {
       current = false;
     };
-  }, [id, isNew]);
+  }, [id, isNew, setProblem]);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   async function save(e) {
     e.preventDefault();
-    const body = {
-      name: form.name,
-      description: form.description,
-      ownerName: form.ownerName,
-      phone: form.phone,
-      whatsapp: form.whatsappSame ? form.phone : form.whatsapp,
-      email: form.email,
-      address: form.address,
-      logo: form.logo,
-    };
-    let found = {};
-    if (isNew && paidNow && packages.some(isReady)) {
-      const [planBody, planErrors] = planToBody(plan);
-      body.plan = planBody;
-      body.sendBy = sendBy;
-      found = planErrors;
-    }
+    const [body, found] = academyToBody(form, { withPlan: isNew && paidNow, packages, plan, sendBy });
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
 
-    setSaving(true);
-    try {
-      const result = isNew
-        ? await api('/api/owner/academies', { method: 'POST', body })
-        : await api(`/api/owner/academies/${id}`, { method: 'PUT', body });
-      if (result.login) {
-        setCreated(result); // show the login once
-        setSaving(false);
-      } else {
-        navigate('/academies', { state: { saved: `${result.academy.name} ${isNew ? 'added' : 'saved'}.` } });
-      }
-    } catch (err) {
-      // WhatsApp "same as phone" sends the phone, so show its error on Phone.
-      const field = err.field === 'whatsapp' && form.whatsappSame ? 'phone' : err.field;
-      if (field) setErrors({ [field]: err.message });
-      else setProblem(err.message);
+    const { ok, value: result } = await submit(() =>
+      isNew
+        ? api('/api/owner/academies', { method: 'POST', body })
+        : api(`/api/owner/academies/${id}`, { method: 'PUT', body }),
+    );
+    if (!ok) return;
+    if (result.login) {
+      setCreated(result); // show the login once
       setSaving(false);
+    } else {
+      navigate('/academies', { state: { saved: `${result.academy.name} ${isNew ? 'added' : 'saved'}.` } });
     }
   }
 
@@ -146,7 +114,7 @@ export function AcademyFormPage() {
               variant="secondary"
               onClick={() => {
                 setCreated(null);
-                setForm(EMPTY);
+                setForm(EMPTY_ACADEMY);
                 setPlan(emptyPlan(packages));
               }}
             >

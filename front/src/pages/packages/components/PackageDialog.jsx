@@ -9,11 +9,13 @@ import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
+import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
 
 const FORM_ID = 'package-form';
 
 export function PackageDialog({ pkg, onClose, onSaved }) {
+  const { errors, setErrors, problem, saving, submit } = useFormSubmit();
   const [form, setForm] = useState(() =>
     pkg
       ? {
@@ -24,9 +26,6 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
         }
       : { name: '', price: '', students: '', credits: '' },
   );
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState(null);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const parsedPrice = inputToPaise(form.price);
@@ -52,19 +51,12 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
     setErrors(found);
     if (Object.keys(found).length) return;
 
-    setSaving(true);
-    setProblem(null);
-    try {
+    await submit(async () => {
       const result = pkg
         ? await api(`/api/owner/packages/${pkg.id}`, { method: 'PUT', body })
         : await api('/api/owner/packages', { method: 'POST', body });
       onSaved(result, !pkg);
-    } catch (err) {
-      // The server names the field when it can; otherwise show it on top.
-      if (err.field) setErrors({ [err.field]: err.message });
-      else setProblem(err.message);
-      setSaving(false);
-    }
+    });
   }
 
   return (

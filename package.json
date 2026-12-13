@@ -20,6 +20,7 @@
     "db:migrate": "npm run db:migrate --prefix back",
     "db:seed": "npm run db:seed --prefix back",
     "db:seed-questions": "npm run db:seed-questions --prefix back",
+    "db:seed-demo": "npm run db:seed-demo --prefix back --",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
