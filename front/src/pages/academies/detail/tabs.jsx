@@ -23,7 +23,10 @@ import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaid
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import { DeleteStudentDialog, StudentApprovedDialog } from '../../students/components/StudentExtraDialogs.jsx';
+import {
+  DeleteStudentDialog,
+  StudentApprovedDialog,
+} from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 import { ResendMessageDialog } from './ResendMessageDialog.jsx';

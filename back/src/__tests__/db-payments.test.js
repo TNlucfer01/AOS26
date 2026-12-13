@@ -287,7 +287,9 @@ test('payment settlement on a real database', { skip }, async (t) => {
     const pkgList = await owner.get(`/payments?academyId=${A}&purpose=packages`);
     assert.equal(pkgList.status, 200);
     assert.equal(pkgList.body.payments.length, 4);
-    assert.ok(pkgList.body.payments.every((p) => ['new', 'renew', 'upgrade', 'downgrade'].includes(p.purpose)));
+    assert.ok(
+      pkgList.body.payments.every((p) => ['new', 'renew', 'upgrade', 'downgrade'].includes(p.purpose)),
+    );
 
     const addonList = await owner.get(`/payments?academyId=${A}&purpose=addons`);
     assert.equal(addonList.status, 200);

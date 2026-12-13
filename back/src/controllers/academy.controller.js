@@ -29,14 +29,7 @@
 
 import { AppError } from '../utils/httpError.js';
 import { splitGstFromTotal } from '../utils/gst.js';
-import {
-  email,
-  idParam,
-  mobileNumber,
-  optionalText,
-  requiredText,
-  wholeNumber,
-} from '../utils/validate.js';
+import { email, idParam, mobileNumber, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';

@@ -482,7 +482,11 @@ export async function razorpayWebhook(req, res) {
   const event = req.body ?? {};
   const link = event.payload?.payment_link?.entity ?? {};
   const pay = event.payload?.payment?.entity ?? {};
-  if (event.event === 'payment_link.expired' || event.event === 'payment_link.cancelled' || event.event === 'payment.failed') {
+  if (
+    event.event === 'payment_link.expired' ||
+    event.event === 'payment_link.cancelled' ||
+    event.event === 'payment.failed'
+  ) {
     const result = await paymentStore.recordRazorpayFailed({
       linkId: link.id ?? null,
       orderId: pay.order_id ?? link.order_id ?? null,

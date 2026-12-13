@@ -37,7 +37,14 @@ export function LogoPicker({ value, onChange, error }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="text-sm font-medium text-primary">Academy logo (optional)</span>
         <div className="flex items-center gap-2">
-          <input id={id} ref={input} type="file" accept={TYPES.join(',')} className="sr-only" onChange={pick} />
+          <input
+            id={id}
+            ref={input}
+            type="file"
+            accept={TYPES.join(',')}
+            className="sr-only"
+            onChange={pick}
+          />
           <Button variant="secondary" icon="upload" onClick={() => input.current?.click()}>
             {value ? 'Change logo' : 'Upload logo'}
           </Button>

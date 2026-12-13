@@ -99,7 +99,11 @@ export function PaymentDetailDialog({ paymentId, onClose }) {
           {p.proofImage && (
             <Row label="Proof">
               <a href={p.proofImage} target="_blank" rel="noreferrer">
-                <img src={p.proofImage} alt="Payment proof" className="max-h-48 rounded-md border border-subtle" />
+                <img
+                  src={p.proofImage}
+                  alt="Payment proof"
+                  className="max-h-48 rounded-md border border-subtle"
+                />
               </a>
             </Row>
           )}

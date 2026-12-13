@@ -67,7 +67,9 @@ async function closeRegistrationFor(compId, now) {
 
     // 1. Delete unpaid registrations with no message (D-53, D-56). Their
     //    waiting payments and Razorpay links are cancelled too (decision Q5).
-    const unpaid = await client.query(`SELECT id FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
+    const unpaid = await client.query(`SELECT id FROM registrations WHERE competition_id = $1 AND NOT paid`, [
+      compId,
+    ]);
     linkIds.push(
       ...(await releaseRegistrationPayments(
         client,
@@ -239,7 +241,8 @@ export async function tickCompetitionsSafely(now = new Date()) {
 }
 
 export function startCompetitionTimer() {
-  const run = () => tickCompetitionsSafely().catch((err) => console.error('Competition clock error:', err.message));
+  const run = () =>
+    tickCompetitionsSafely().catch((err) => console.error('Competition clock error:', err.message));
   const timer = setInterval(run, 60_000);
   timer.unref?.();
   return timer;

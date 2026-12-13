@@ -96,9 +96,10 @@ export async function startPlan(client, s) {
     });
   }
   const days = await daysLeft(client, academy.id);
-  await client.query(`UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`, [
-    academy.id,
-  ]);
+  await client.query(
+    `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
+    [academy.id],
+  );
   const updated = await client.query(
     `UPDATE academies
         SET status = 'active', student_limit = $2, credits_total = 0, credits_used = 0,
@@ -107,7 +108,14 @@ export async function startPlan(client, s) {
             login_username = coalesce($5, login_username), password_hash = coalesce($6, password_hash)
       WHERE id = $1
       RETURNING plan_ends_at`,
-    [academy.id, s.pkg.student_limit, s.months, days, s.login?.username ?? null, s.login?.passwordHash ?? null],
+    [
+      academy.id,
+      s.pkg.student_limit,
+      s.months,
+      days,
+      s.login?.username ?? null,
+      s.login?.passwordHash ?? null,
+    ],
   );
   const credits = s.pkg.credits_per_month * s.months;
   const sub = await client.query(
@@ -153,7 +161,8 @@ export async function changePackage(client, payment) {
   const from = await currentPackage(client, academy.id);
   const to = await findPackage(client, payment.package_id);
   const days = await daysLeft(client, academy.id);
-  const creditsDelta = payment.credits_delta ?? changeQuote({ fromPackage: from, toPackage: to, days }).credits;
+  const creditsDelta =
+    payment.credits_delta ?? changeQuote({ fromPackage: from, toPackage: to, days }).credits;
   // Never take away credits already used.
   const newTotal = Math.max(academy.credits_used, academy.credits_total + creditsDelta);
   const creditChange = newTotal - academy.credits_total;
@@ -161,9 +170,10 @@ export async function changePackage(client, payment) {
     academy.id,
     to.student_limit,
   ]);
-  await client.query(`UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`, [
-    academy.id,
-  ]);
+  await client.query(
+    `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
+    [academy.id],
+  );
   const sub = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
                                 total_paise, starts_at, ends_at, credits_granted)

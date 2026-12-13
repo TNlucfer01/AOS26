@@ -136,9 +136,10 @@ export const studentStore = {
   /** Changes a student's status (seat limit was already checked on creation). */
   async setStatus(id, nextStatus, allowedFrom) {
     await inTransaction(async (client) => {
-      const { rows } = await client.query(`SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`, [
-        id,
-      ]);
+      const { rows } = await client.query(
+        `SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
       const s = rows[0];
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       const allowed = Array.isArray(allowedFrom) ? allowedFrom : [allowedFrom];

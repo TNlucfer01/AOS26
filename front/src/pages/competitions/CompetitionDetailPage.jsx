@@ -87,11 +87,10 @@ export function CompetitionDetailPage() {
   const regsRes = useApi(
     comp && !isPostExam ? `/api/owner/competitions/${id}/registrations?${regParams}` : null,
   );
-  const resultsRes = useApi(
-    comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null,
-  );
+  const resultsRes = useApi(comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null);
 
-  if (compRes.error) return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;
+  if (compRes.error)
+    return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;
   if (!comp) return <Loading what="the competition" />;
 
   const academies = namesRes.data?.academies ?? [];
@@ -172,9 +171,7 @@ export function CompetitionDetailPage() {
     {
       key: 'paid',
       header: 'Payment',
-      render: (r) => (
-        <Badge tone={r.paid ? 'success' : 'neutral'}>{r.paid ? '✓ Paid' : '○ Unpaid'}</Badge>
-      ),
+      render: (r) => <Badge tone={r.paid ? 'success' : 'neutral'}>{r.paid ? '✓ Paid' : '○ Unpaid'}</Badge>,
     },
     {
       key: 'actions',
@@ -236,9 +233,7 @@ export function CompetitionDetailPage() {
       key: 'marks',
       header: 'Marks',
       align: 'right',
-      render: (r) => (
-        <span className="tabular-nums">{r.absent ? '—' : `${r.score ?? 0}/${r.outOf}`}</span>
-      ),
+      render: (r) => <span className="tabular-nums">{r.absent ? '—' : `${r.score ?? 0}/${r.outOf}`}</span>,
     },
     {
       key: 'time',
@@ -388,7 +383,9 @@ export function CompetitionDetailPage() {
               </Button>
             )}
           </div>
-          {regsRes.error && <LoadFailed what="registrations" error={regsRes.error} onRetry={regsRes.reload} />}
+          {regsRes.error && (
+            <LoadFailed what="registrations" error={regsRes.error} onRetry={regsRes.reload} />
+          )}
           {!regsRes.data && !regsRes.error && <Loading what="registrations" />}
           {regsRes.data && (
             <Table
@@ -455,7 +452,9 @@ export function CompetitionDetailPage() {
                 : `Print certificates (${markedResults.length})`}
             </Button>
           </div>
-          {resultsRes.error && <LoadFailed what="results" error={resultsRes.error} onRetry={resultsRes.reload} />}
+          {resultsRes.error && (
+            <LoadFailed what="results" error={resultsRes.error} onRetry={resultsRes.reload} />
+          )}
           {!resultsRes.data && !resultsRes.error && <Loading what="results" />}
           {resultsRes.data && (
             <Table

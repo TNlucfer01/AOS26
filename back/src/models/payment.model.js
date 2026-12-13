@@ -151,7 +151,16 @@ export const paymentStore = {
                 paid_at = ($7::date)::timestamp AT TIME ZONE 'Asia/Kolkata', proof_image = coalesce($8, proof_image)
           WHERE id = $1 AND status = 'pending'
           RETURNING id`,
-        [paymentId, m.ownerId, m.paidBy, m.reference, m.note ?? null, m.amountPaise ?? null, m.paidOn, m.proofImage ?? null],
+        [
+          paymentId,
+          m.ownerId,
+          m.paidBy,
+          m.reference,
+          m.note ?? null,
+          m.amountPaise ?? null,
+          m.paidOn,
+          m.proofImage ?? null,
+        ],
       );
       if (!rows[0]) {
         throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
@@ -190,7 +199,9 @@ export const paymentStore = {
    */
   async recordRazorpayPaid(r) {
     const out = await inTransaction(async (client) => {
-      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [r.linkId]);
+      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
+        r.linkId,
+      ]);
       const payment = found.rows[0];
       if (!payment) return { result: 'unknown', afterCommit: [] };
       if (payment.status === 'paid') return { result: 'already', afterCommit: [] };
@@ -250,6 +261,8 @@ export async function cancelPendingPayments(client, paymentIds, reason) {
 export async function cancelRazorpayLinks(linkIds) {
   const { razorpay } = await import('../services/razorpay.service.js');
   for (const id of linkIds) {
-    await razorpay.cancelLink(id).catch((err) => console.error(`Razorpay link ${id} not cancelled: ${err.message}`));
+    await razorpay
+      .cancelLink(id)
+      .catch((err) => console.error(`Razorpay link ${id} not cancelled: ${err.message}`));
   }
 }

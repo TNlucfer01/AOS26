@@ -66,7 +66,12 @@ function likeParam(text) {
 function proofImageInput(v) {
   if (v === undefined || v === null || v === '') return null;
   if (typeof v !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(v) || v.length > 2_000_000) {
-    throw new AppError(400, 'INVALID_IMAGE', 'The proof picture must be a JPG or PNG under 1.5 MB.', 'proofImage');
+    throw new AppError(
+      400,
+      'INVALID_IMAGE',
+      'The proof picture must be a JPG or PNG under 1.5 MB.',
+      'proofImage',
+    );
   }
   return v;
 }
@@ -201,10 +206,9 @@ export function createBilling({
   }
 
   async function countActiveStudents(client, academyId) {
-    const { rows } = await client.query(
-      `SELECT count(*)::int AS n FROM students WHERE academy_id = $1`,
-      [academyId],
-    );
+    const { rows } = await client.query(`SELECT count(*)::int AS n FROM students WHERE academy_id = $1`, [
+      academyId,
+    ]);
     return rows[0].n;
   }
 
@@ -624,7 +628,11 @@ export function createBilling({
       const paymentId = await db.inTransaction(async (client) => {
         const academy = await lockAcademy(client, academyId);
         if (academy.status === 'pending_payment') {
-          throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet. Mark its first payment as paid.');
+          throw new AppError(
+            409,
+            'NOT_STARTED',
+            'This academy has no plan yet. Mark its first payment as paid.',
+          );
         }
         const pkg = await usablePackage(client, packageId);
         if (!PLAN_MONTHS.includes(months)) {
@@ -649,7 +657,11 @@ export function createBilling({
         );
       });
       if (settled.mode === 'razorpay') return { payment: await attachRazorpayLink(paymentId) };
-      return { payment: paymentOut(await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0])) };
+      return {
+        payment: paymentOut(
+          await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0]),
+        ),
+      };
     },
 
     async quotePackageChange({ academyId, packageId }) {
@@ -711,7 +723,12 @@ export function createBilling({
         }
 
         if (!isPlanActive(academy, at)) {
-          throw new AppError(409, 'NOT_ACTIVE', 'The plan has ended. Renew on the new package instead.', 'when');
+          throw new AppError(
+            409,
+            'NOT_ACTIVE',
+            'The plan has ended. Renew on the new package instead.',
+            'when',
+          );
         }
         if (studentsUsed > to.student_limit) {
           throw new AppError(
@@ -799,7 +816,11 @@ export function createBilling({
         );
       });
       if (settled.mode === 'razorpay') return { payment: await attachRazorpayLink(paymentId) };
-      return { payment: paymentOut(await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0])) };
+      return {
+        payment: paymentOut(
+          await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0]),
+        ),
+      };
     },
 
     /**
@@ -848,14 +869,20 @@ export function createBilling({
       });
 
       if (settled.mode === 'razorpay') return { payment: await attachRazorpayLink(paymentId) };
-      return { payment: paymentOut(await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0])) };
+      return {
+        payment: paymentOut(
+          await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0]),
+        ),
+      };
     },
 
     /** Marks a waiting Payment as paid by hand. Never overwrites amount_paise. */
     async markPaid({ paymentId, paid: rawPaid, ownerId, expectedAcademyId }) {
       const at = now();
       const paid = paidInput(rawPaid, at);
-      const existing = await db.query(`SELECT * FROM payments WHERE id = $1`, [paymentId]).then((r) => r.rows[0]);
+      const existing = await db
+        .query(`SELECT * FROM payments WHERE id = $1`, [paymentId])
+        .then((r) => r.rows[0]);
       if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
       if (expectedAcademyId !== undefined && Number(existing.academy_id) !== Number(expectedAcademyId)) {
         throw new AppError(400, 'REQUIRED', 'Choose what it pays for.', 'for');
@@ -888,7 +915,15 @@ export function createBilling({
                   paid_at = ${IST_DAY.replace('$1', '$6')}, proof_image = coalesce($7, proof_image)
             WHERE id = $1 AND status = 'pending'
             RETURNING id`,
-          [paymentId, ownerId, paid.paidBy, paid.reference, paid.note ?? null, paid.paidOn, paid.proofImage ?? null],
+          [
+            paymentId,
+            ownerId,
+            paid.paidBy,
+            paid.reference,
+            paid.note ?? null,
+            paid.paidOn,
+            paid.proofImage ?? null,
+          ],
         );
         if (!rows[0]) {
           throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
@@ -899,7 +934,11 @@ export function createBilling({
         }
       });
 
-      return { payment: paymentOut(await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0])) };
+      return {
+        payment: paymentOut(
+          await db.query(`${PAYMENTS_SQL} WHERE pm.id = $1`, [paymentId]).then((r) => r.rows[0]),
+        ),
+      };
     },
 
     async createRazorpayLink({ paymentId }) {
@@ -945,7 +984,9 @@ export function createBilling({
       const amountPaise = pay.amount ?? link.amount_paid;
 
       const result = await db.inTransaction(async (client) => {
-        const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [linkId]);
+        const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
+          linkId,
+        ]);
         const payment = found.rows[0];
         if (!payment) return 'unknown';
         if (payment.status === 'paid') return 'already';
@@ -1006,9 +1047,13 @@ export function createBilling({
       const at = now();
       const cleanReason = requiredText(reason, 'reason', { label: 'Reason', max: 300 });
       const checkedStudents =
-        studentLimit !== undefined ? wholeNumber(studentLimit, 'studentLimit', { label: 'Students' }) : undefined;
+        studentLimit !== undefined
+          ? wholeNumber(studentLimit, 'studentLimit', { label: 'Students' })
+          : undefined;
       const checkedCredits =
-        creditsLeft !== undefined ? wholeNumber(creditsLeft, 'creditsLeft', { label: 'Credits left' }) : undefined;
+        creditsLeft !== undefined
+          ? wholeNumber(creditsLeft, 'creditsLeft', { label: 'Credits left' })
+          : undefined;
       const checkedPlanEnds =
         planEndsOn !== undefined ? isoDate(planEndsOn, 'planEndsOn', { label: 'End date' }) : undefined;
 
@@ -1062,7 +1107,8 @@ export function createBilling({
           change.creditsLeft = left;
         }
         if (o.field === 'plan_ends_at') {
-          if (!o.old_value) throw new AppError(409, 'NO_OLD_VALUE', 'There was no end date before this change.');
+          if (!o.old_value)
+            throw new AppError(409, 'NO_OLD_VALUE', 'There was no end date before this change.');
           change.planEndsAt = o.old_value;
         }
         await applyLimitChanges(client, change);
@@ -1336,7 +1382,10 @@ export function createBilling({
         );
       }
       if (c.studentLimit !== academy.student_limit) {
-        await client.query(`UPDATE academies SET student_limit = $2 WHERE id = $1`, [c.academyId, c.studentLimit]);
+        await client.query(`UPDATE academies SET student_limit = $2 WHERE id = $1`, [
+          c.academyId,
+          c.studentLimit,
+        ]);
         await log('student_limit', String(academy.student_limit), String(c.studentLimit));
       }
     }

@@ -8,7 +8,11 @@ export function SendByField({ value, onChange, legend = 'Send login details by' 
   return (
     <fieldset className="flex flex-col gap-2.5">
       <legend className="mb-1 text-sm font-medium text-primary">{legend}</legend>
-      <Checkbox label="Email (owner email above)" checked={value.includes('email')} onChange={toggle('email')} />
+      <Checkbox
+        label="Email (owner email above)"
+        checked={value.includes('email')}
+        onChange={toggle('email')}
+      />
       <Checkbox
         label="WhatsApp (owner WhatsApp above)"
         checked={value.includes('whatsapp')}

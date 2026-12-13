@@ -165,8 +165,8 @@ async function deleteOne(req, res, kind) {
       409,
       'IN_USE',
       isPackage
-        ? "Academies have used this package, so it can’t be deleted. Retire it instead."
-        : "Academies have bought this add-on, so it can’t be deleted. Hide it instead.",
+        ? 'Academies have used this package, so it can’t be deleted. Retire it instead.'
+        : 'Academies have bought this add-on, so it can’t be deleted. Hide it instead.',
     );
   }
   res.status(204).end();

@@ -34,9 +34,7 @@ export function AppShell() {
   }
 
   return (
-    <div
-      className={`min-h-full md:grid ${folded ? 'md:grid-cols-[72px_1fr]' : 'md:grid-cols-[248px_1fr]'}`}
-    >
+    <div className={`min-h-full md:grid ${folded ? 'md:grid-cols-[72px_1fr]' : 'md:grid-cols-[248px_1fr]'}`}>
       <Sidebar folded={folded} onToggleFolded={toggleFolded} />
       <div className="flex min-w-0 flex-col">
         <TopBar />

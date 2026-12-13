@@ -49,7 +49,8 @@ export function validateCompetitionInput(b = {}, now = new Date()) {
   else if (name.length > 120) errors.name = 'Name must be 120 characters or less.';
 
   const description = typeof b.description === 'string' && b.description.trim() ? b.description.trim() : null;
-  if (description && description.length > 1000) errors.description = 'Description must be 1000 characters or less.';
+  if (description && description.length > 1000)
+    errors.description = 'Description must be 1000 characters or less.';
 
   const questionCount = Number(b.questionCount ?? 100);
   if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 500) {

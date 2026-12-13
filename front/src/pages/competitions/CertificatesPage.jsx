@@ -23,9 +23,7 @@ export function CertificatesPage() {
     if (minMarks !== null && minMarks !== '') body.minMarks = Number(minMarks);
     if (academyId) body.academyId = Number(academyId);
 
-    api(`/api/owner/competitions/${id}/certificates`, { method: 'POST', body })
-      .then(setData)
-      .catch(setError);
+    api(`/api/owner/competitions/${id}/certificates`, { method: 'POST', body }).then(setData).catch(setError);
   }, [id, params]);
 
   if (error) {

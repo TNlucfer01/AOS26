@@ -50,13 +50,25 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
         <label className="text-sm font-medium text-primary" htmlFor="proof-image">
           Proof picture (optional)
         </label>
-        <input id="proof-image" type="file" accept="image/png,image/jpeg" onChange={pickImage} className="text-sm" />
-        <span className="text-xs text-secondary">A UPI screenshot or a photo of the cheque or cash receipt.</span>
+        <input
+          id="proof-image"
+          type="file"
+          accept="image/png,image/jpeg"
+          onChange={pickImage}
+          className="text-sm"
+        />
+        <span className="text-xs text-secondary">
+          A UPI screenshot or a photo of the cheque or cash receipt.
+        </span>
         {(imageError || errors.proofImage) && (
           <span className="text-xs text-danger">{imageError || errors.proofImage}</span>
         )}
         {paid.proofImage && (
-          <img src={paid.proofImage} alt="Chosen proof" className="max-h-32 w-fit rounded-md border border-subtle" />
+          <img
+            src={paid.proofImage}
+            alt="Chosen proof"
+            className="max-h-32 w-fit rounded-md border border-subtle"
+          />
         )}
       </div>
     </div>

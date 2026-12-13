@@ -52,7 +52,9 @@ export function RazorpayLinkDialog({ payment, onClose, onDone }) {
         <div>
           <p>
             {payment.academyName} · {payment.description} ·{' '}
-            <span className="font-semibold text-primary tabular-nums">{formatPaise(payment.amountPaise)}</span>
+            <span className="font-semibold text-primary tabular-nums">
+              {formatPaise(payment.amountPaise)}
+            </span>
           </p>
           {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
             <p className="mt-1 text-xs text-secondary tabular-nums">
