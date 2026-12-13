@@ -33,16 +33,6 @@ export function StudentsPage() {
   // Students can only be added to an academy whose plan is running.
   const canAddTo = academies.filter((a) => a.status === 'active');
 
-  async function changeStatus(student, action, label) {
-    try {
-      await api(`/api/owner/students/${student.id}/${action}`, { method: 'POST' });
-      reload();
-      setToast(`${student.name} ${label}.`);
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
-
   async function approveStudent(student) {
     try {
       const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
@@ -105,7 +95,6 @@ export function StudentsPage() {
               { value: '', label: 'All statuses' },
               { value: 'active', label: 'Active' },
               { value: 'waiting_approval', label: 'Waiting approval' },
-              { value: 'archived', label: 'Archived' },
             ]}
           />
         </div>
@@ -119,8 +108,6 @@ export function StudentsPage() {
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
               onApprove={approveStudent}
-              onArchive={(s) => changeStatus(s, 'archive', 'archived')}
-              onRestore={(s) => changeStatus(s, 'restore', 'restored')}
               empty={{
                 icon: 'users',
                 title: 'No students found',

@@ -13,7 +13,7 @@ import { config } from './env.js';
 // only this backend (which holds the password) can read them.
 export const SCHEMA = 'aos26';
 
-export const pool = config.databaseUrl
+export let pool = config.databaseUrl
   ? new pg.Pool({
       connectionString: config.databaseUrl,
       // Supabase's certificate isn't in Node's default list, so we keep the
@@ -23,6 +23,11 @@ export const pool = config.databaseUrl
       max: 5,
     })
   : null;
+
+/** Test-only hook to swap the pool (e.g. for an in-memory PGlite adapter). */
+export function _setTestPool(testPool) {
+  pool = testPool;
+}
 
 if (pool) {
   pool.on('error', (err) => console.error('Postgres pool error:', err.message));

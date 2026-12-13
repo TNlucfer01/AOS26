@@ -35,7 +35,7 @@ export const reminderStore = {
         `SELECT a.id, a.name, a.owner_name, a.email, a.phone, a.whatsapp, a.plan_ends_at,
                 a.student_limit, a.credits_total, a.credits_used,
                 (SELECT count(*)::int FROM students s
-                  WHERE s.academy_id = a.id AND s.status <> 'archived') AS student_count
+                  WHERE s.academy_id = a.id) AS student_count
            FROM academies a
           WHERE a.status IN ('active', 'expired')
             AND a.plan_ends_at IS NOT NULL
