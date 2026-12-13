@@ -31,12 +31,14 @@ function fromQuestion(q) {
 }
 
 const isWhole = (v) => /^-?\d{1,9}$/.test(v.trim());
+const isDecimal = (v) => /^-?\d{1,7}(\.\d{1,2})?$/.test(v.trim());
 
 /** The add / edit form. `editing` is the question being edited, or null. */
 function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
   const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm()));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const allowDecimal = level === 8 && form.type === 'add_sub';
 
   function setType(type) {
     // Multiply and divide take exactly 2 numbers.
@@ -49,7 +51,12 @@ function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
   async function save(e) {
     e.preventDefault();
     const found = {};
-    if (!form.numbers.every(isWhole)) found.numbers = 'Every box needs a whole number.';
+    const validNum = allowDecimal ? isDecimal : isWhole;
+    if (!form.numbers.every(validNum)) {
+      found.numbers = allowDecimal
+        ? 'Every box needs a number (up to 2 decimal places).'
+        : 'Every box needs a whole number.';
+    }
     if (form.type === 'divide' && form.numbers[1]?.trim() === '0') found.numbers = "You can't divide by 0.";
     if (!form.answer.trim()) found.answer = 'Enter the answer.';
     setErrors(found);
@@ -106,7 +113,7 @@ function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
               )}
               <input
                 aria-label={`Number ${i + 1}`}
-                inputMode="numeric"
+                inputMode={allowDecimal ? 'decimal' : 'numeric'}
                 value={n}
                 onChange={(e) => setNumber(i, e.target.value)}
                 className="h-10 w-28 rounded-md border border-input bg-surface px-3 text-right text-sm tabular-nums text-primary"

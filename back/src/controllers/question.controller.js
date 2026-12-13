@@ -23,16 +23,27 @@ export const QUESTION_TYPES = ['add_sub', 'multiply', 'divide'];
 export const LEVEL_RULES = { questions: 100, minutes: 10 };
 const MAX_NUMBER = 999_999_999;
 
-function numbersInput(type, numbers) {
+function isValidOperand(n, allowDecimal) {
+  if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > MAX_NUMBER) return false;
+  if (!allowDecimal) return Number.isInteger(n);
+  return Math.abs(Math.round(n * 100) - n * 100) < 1e-9;
+}
+
+function numbersInput(type, numbers, level) {
+  const allowDecimal = level === 8 && type === 'add_sub';
   const ok =
     Array.isArray(numbers) &&
-    numbers.every((n) => Number.isInteger(n) && Math.abs(n) <= MAX_NUMBER) &&
+    numbers.every((n) => isValidOperand(n, allowDecimal)) &&
     (type === 'add_sub' ? numbers.length >= 2 && numbers.length <= 20 : numbers.length === 2);
   if (!ok) {
     throw new AppError(
       400,
       'INVALID',
-      type === 'add_sub' ? 'Enter 2 to 20 whole numbers.' : 'Enter exactly 2 whole numbers.',
+      type === 'add_sub'
+        ? allowDecimal
+          ? 'Enter 2 to 20 numbers (up to 2 decimal places).'
+          : 'Enter 2 to 20 whole numbers.'
+        : 'Enter exactly 2 whole numbers.',
       'numbers',
     );
   }
@@ -54,7 +65,7 @@ function questionInput(b = {}) {
   if (!LEVELS.includes(b.level)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
   if (!QUESTION_TYPES.includes(b.type))
     throw new AppError(400, 'REQUIRED', 'Choose a question type.', 'type');
-  const numbers = numbersInput(b.type, b.numbers);
+  const numbers = numbersInput(b.type, b.numbers, b.level);
   const answer = Number(b.answer);
   if (b.answer === undefined || b.answer === null || b.answer === '' || !Number.isFinite(answer)) {
     throw new AppError(400, 'REQUIRED', 'Enter the answer.', 'answer');
@@ -76,7 +87,7 @@ export function questionOut(row) {
     id: Number(row.id),
     level: row.level,
     type: row.type,
-    numbers: row.numbers,
+    numbers: row.numbers.map(Number),
     answer: Number(row.answer),
     createdAt: row.created_at,
   };
