@@ -84,6 +84,9 @@ _Avoid_: Cancellation, unregister
 
 ## Plans and Billing
 
+**Billing**:
+The money and **Subscription** lifecycle for an **Academy**, covering **Sign-up** activation, renewals, **Package** changes, **Add-ons**, **Limit Overrides**, **Assessment Credits**, and **Competition** fee **Payments**.
+
 **Package**:
 A subscription plan sold to an **Academy** with a monthly price, a student limit, and monthly **Assessment Credits**; can be retired from new sign-ups without affecting existing academies.
 _Avoid_: Plan, tier
