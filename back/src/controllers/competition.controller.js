@@ -6,7 +6,7 @@ import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam, wholeNumber } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
-import { LEVELS, levelName } from './student.controller.js';
+import { LEVELS, levelName } from '../services/question.rules.js';
 import { competitionStore } from '../models/competition.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
@@ -538,9 +538,8 @@ export async function startStudentAttempt(req, res) {
     throw new AppError(403, 'NOT_YOUR_SLOT', 'Not your slot.');
   }
 
-  let attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  let attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt) {
     attempt = (
       await query(
@@ -593,9 +592,8 @@ export async function saveStudentAnswer(req, res) {
   await tickCompetitions(now);
   const id = idParam(req.params.id, 'competition');
   const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt || attempt.status !== 'started') {
     throw new AppError(409, 'SUBMITTED', 'Your exam is already submitted.');
   }
@@ -612,7 +610,8 @@ export async function saveStudentAnswer(req, res) {
   const answerGiven = Number(req.body?.answerGiven);
   if (!Number.isInteger(paperId)) throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
   if (!Number.isFinite(answerGiven)) throw new AppError(400, 'INVALID', 'Enter a number.', 'answerGiven');
-  const timeTakenMs = req.body?.timeTakenMs !== undefined ? wholeNumber(req.body.timeTakenMs, 'timeTakenMs') : null;
+  const timeTakenMs =
+    req.body?.timeTakenMs !== undefined ? wholeNumber(req.body.timeTakenMs, 'timeTakenMs') : null;
 
   const paper = (
     await query(`SELECT id, answer FROM competition_papers WHERE id = $1 AND registration_id = $2`, [
@@ -641,9 +640,8 @@ export async function submitStudentAttempt(req, res) {
   await tickCompetitions(now);
   const id = idParam(req.params.id, 'competition');
   const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (
-    await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id])
-  ).rows[0];
+  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
+    .rows[0];
   if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
   if (attempt.status !== 'started') {
     res.json({ ok: true, status: attempt.status });

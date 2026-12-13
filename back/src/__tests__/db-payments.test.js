@@ -31,9 +31,10 @@ async function setup() {
   ({ signToken } = await import('../middlewares/auth.js'));
   const { sessionLookups } = await import('../services/session.service.js');
   const owner = (
-    await query(`INSERT INTO owners (name, email, password_hash) VALUES ('Pay owner', $1, 'x') RETURNING id`, [
-      `payowner${stamp}@test.local`,
-    ])
+    await query(
+      `INSERT INTO owners (name, email, password_hash) VALUES ('Pay owner', $1, 'x') RETURNING id`,
+      [`payowner${stamp}@test.local`],
+    )
   ).rows[0].id;
   sessionLookups.owner = async (id) => (id === owner ? new Date('2026-01-01T00:00:00Z') : undefined);
   const token = signToken({ sub: owner, role: 'owner' });
@@ -48,7 +49,10 @@ async function setup() {
       return { ok: true, json: async () => ({}) };
     }
     linkNo += 1;
-    return { ok: true, json: async () => ({ id: `plink_${stamp}_${linkNo}`, short_url: `https://rzp.io/i/${linkNo}` }) };
+    return {
+      ok: true,
+      json: async () => ({ id: `plink_${stamp}_${linkNo}`, short_url: `https://rzp.io/i/${linkNo}` }),
+    };
   };
   app = createApp();
 }
@@ -90,7 +94,11 @@ async function makeAcademy(n, extra = '') {
       await query(
         `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at ${extra ? ', student_limit' : ''})
          VALUES ($1, 'Ravi', $2, $3, 'active', now() + interval '30 days' ${extra ? ', 10' : ''}) RETURNING id`,
-        [`Pay Academy ${stamp}-${n}`, `7${String(stamp * 10 + n).padStart(9, '3')}`, `pay${stamp}${n}@test.local`],
+        [
+          `Pay Academy ${stamp}-${n}`,
+          `7${String(stamp * 10 + n).padStart(9, '3')}`,
+          `pay${stamp}${n}@test.local`,
+        ],
       )
     ).rows[0].id,
   );
@@ -115,7 +123,7 @@ async function makeStudents(academyId, count) {
 }
 
 async function openCompetition() {
-  const { LEVELS } = await import('../controllers/student.controller.js');
+  const { LEVELS } = await import('../services/question.rules.js');
   for (const level of LEVELS) {
     await query(
       `INSERT INTO questions (level, type, numbers, answer)
@@ -146,10 +154,10 @@ async function register(api, C, studentIds) {
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return (
-    await query(`SELECT id FROM registrations WHERE competition_id = $1 AND student_id = ANY($2::bigint[]) ORDER BY id`, [
-      C,
-      studentIds,
-    ])
+    await query(
+      `SELECT id FROM registrations WHERE competition_id = $1 AND student_id = ANY($2::bigint[]) ORDER BY id`,
+      [C, studentIds],
+    )
   ).rows.map((x) => Number(x.id));
 }
 
@@ -178,7 +186,9 @@ test('payment settlement on a real database', { skip }, async (t) => {
     const hook = await payWebhook(p.razorpay_link_id, 23600);
     assert.equal(hook.body.result, 'paid');
     assert.equal((await paymentRow(p.id)).status, 'paid');
-    const paid = await query(`SELECT bool_and(paid) AS all FROM registrations WHERE id = ANY($1::bigint[])`, [regIds]);
+    const paid = await query(`SELECT bool_and(paid) AS all FROM registrations WHERE id = ANY($1::bigint[])`, [
+      regIds,
+    ]);
     assert.equal(paid.rows[0].all, true);
     assert.equal((await payWebhook(p.razorpay_link_id, 23600)).body.result, 'already');
   });
@@ -211,7 +221,11 @@ test('payment settlement on a real database', { skip }, async (t) => {
 
   await t.test('an add-on paid online after the plan ended is kept but adds nothing', async () => {
     const A = await makeAcademy(3);
-    const addon = await owner.post('/addons', { name: `+100 ${stamp}`, pricePaise: 11800, extraCredits: 100 });
+    const addon = await owner.post('/addons', {
+      name: `+100 ${stamp}`,
+      pricePaise: 11800,
+      extraCredits: 100,
+    });
     assert.equal(addon.status, 201, JSON.stringify(addon.body));
     const buy = await owner.post(`/academies/${A}/addons`, { addonId: addon.body.addon.id });
     assert.equal(buy.status, 201, JSON.stringify(buy.body));

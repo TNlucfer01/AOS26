@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { LEVELS } from '../controllers/student.controller.js';
+import { LEVELS } from '../services/question.rules.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 
@@ -168,8 +168,9 @@ export const competitionStore = {
 
   async registerStudents(competitionId, entries) {
     return inTransaction(async (client) => {
-      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
-        .rows[0];
+      const comp = (
+        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
+      ).rows[0];
       if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
       if (comp.status !== 'registration_open') {
         throw new AppError(409, 'NOT_OPEN', 'Registration is not open for this competition.');
@@ -188,10 +189,9 @@ export const competitionStore = {
       const inserted = [];
       for (const e of entries) {
         const student = (
-          await client.query(
-            `SELECT id, academy_id, level, status FROM students WHERE id = $1`,
-            [e.studentId],
-          )
+          await client.query(`SELECT id, academy_id, level, status FROM students WHERE id = $1`, [
+            e.studentId,
+          ])
         ).rows[0];
         if (!student || student.status === 'archived') {
           throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
@@ -205,7 +205,11 @@ export const competitionStore = {
           )
           .catch((err) => {
             if (err.code === '23505') {
-              throw new AppError(409, 'ALREADY_REGISTERED', 'One of the chosen students is already registered.');
+              throw new AppError(
+                409,
+                'ALREADY_REGISTERED',
+                'One of the chosen students is already registered.',
+              );
             }
             throw err;
           });
@@ -217,8 +221,9 @@ export const competitionStore = {
 
   async markRegistrationsPaid(competitionId, regIds, paid) {
     return inTransaction(async (client) => {
-      const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]))
-        .rows[0];
+      const comp = (
+        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
+      ).rows[0];
       if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
       if (!['registration_open', 'draft'].includes(comp.status)) {
         throw new AppError(409, 'CLOSED', 'Registration has already closed.');
@@ -291,7 +296,11 @@ export const competitionStore = {
       if (rows[0].paid) {
         throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
       }
-      const linkIds = await releaseRegistrationPayments(client, [regId], 'A student on this payment was withdrawn.');
+      const linkIds = await releaseRegistrationPayments(
+        client,
+        [regId],
+        'A student on this payment was withdrawn.',
+      );
       await client.query(`DELETE FROM registrations WHERE id = $1`, [regId]);
       return linkIds;
     });

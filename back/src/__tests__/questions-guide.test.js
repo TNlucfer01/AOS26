@@ -8,7 +8,7 @@ import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { sessionLookups } from '../services/session.service.js';
 import { questionStore } from '../models/question.model.js';
-import { computeAnswer } from '../controllers/question.controller.js';
+import { computeAnswer } from '../services/question.rules.js';
 import { generateAllLevels } from '../utils/questionGenerator.js';
 
 const OWNER = '88888888-8888-4888-8888-888888888888';
