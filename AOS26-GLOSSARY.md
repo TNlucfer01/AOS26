@@ -31,12 +31,8 @@ A child enrolled under an **Academy**; entered by the **Academy** or by the **Ow
 _Avoid_: Learner, candidate, user
 
 **Waiting approval**:
-A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit until **Archived**.
+A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit.
 _Avoid_: Pending student, unapproved
-
-**Archived**:
-A hidden **Student** excluded from the academy's student seat count while preserving past **Attempts** and **Promotions**.
-_Avoid_: Soft-deleted, deactivated
 
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
