@@ -9,7 +9,7 @@ import { lockAcademy, startPlan } from './academyPlan.model.js';
 // One row per academy with what the Academies table shows:
 // * status: "expired" as soon as the plan end has passed (D-26), even before
 //   any job has updated the row
-// * students_used: students not archived (each one holds a seat)
+// * students_used: all students in the academy (each one holds a seat)
 // * the package of its latest plan
 const LIST_SQL = `
   SELECT a.id, a.name, a.owner_name, a.phone, a.whatsapp, a.email, a.address, a.description,
@@ -18,7 +18,7 @@ const LIST_SQL = `
          CASE WHEN a.status = 'active' AND a.plan_ends_at <= now() THEN 'expired' ELSE a.status END AS status,
          a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
-           WHERE s.academy_id = a.id AND s.status <> 'archived') AS students_used,
+           WHERE s.academy_id = a.id) AS students_used,
          (SELECT count(*) FROM assessments t
            WHERE t.academy_id = a.id AND t.status <> 'draft') AS assessments_run,
          latest.package_id, p.name AS package_name, latest.months, latest.starts_at AS plan_started_at,

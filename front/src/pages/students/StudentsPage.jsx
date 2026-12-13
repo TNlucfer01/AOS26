@@ -16,7 +16,7 @@ import { useListQuery } from '../../lib/useListQuery.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
   const { data, error, reload, search, setSearch, values, filters, setFilter, setPage } = useListQuery(
@@ -33,11 +33,11 @@ export function StudentsPage() {
   // Students can only be added to an academy whose plan is running.
   const canAddTo = academies.filter((a) => a.status === 'active');
 
-  async function changeStatus(student, action, label) {
+  async function approveStudent(student) {
     try {
-      await api(`/api/owner/students/${student.id}/${action}`, { method: 'POST' });
+      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
       reload();
-      setToast(`${student.name} ${label}.`);
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       setToast(err.message);
     }
@@ -95,7 +95,6 @@ export function StudentsPage() {
               { value: '', label: 'All statuses' },
               { value: 'active', label: 'Active' },
               { value: 'waiting_approval', label: 'Waiting approval' },
-              { value: 'archived', label: 'Archived' },
             ]}
           />
         </div>
@@ -108,9 +107,7 @@ export function StudentsPage() {
               onLogin={(s) => setDialog({ kind: 'login', student: s })}
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
-              onApprove={(s) => changeStatus(s, 'approve', 'approved')}
-              onArchive={(s) => changeStatus(s, 'archive', 'archived')}
-              onRestore={(s) => changeStatus(s, 'restore', 'restored')}
+              onApprove={approveStudent}
               empty={{
                 icon: 'users',
                 title: 'No students found',
@@ -152,6 +149,9 @@ export function StudentsPage() {
             setToast(`${s.name} deleted.`);
           }}
         />
+      )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>

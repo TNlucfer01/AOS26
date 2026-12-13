@@ -11,7 +11,6 @@ export const PAID_BY = ['cash', 'upi', 'bank_transfer', 'cheque', 'other'];
 export function todayInIndia() {
   return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
-
 /** How a payment marked by hand came in. */
 export function paidInput(b = {}) {
   const paidOn = isoDate(b.paidOn, 'paidOn', { label: 'Paid on' });
@@ -36,4 +35,3 @@ function proofImageInput(v) {
   }
   return v;
 }
-

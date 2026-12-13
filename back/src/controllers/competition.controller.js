@@ -288,6 +288,7 @@ export async function listResultsOwner(req, res) {
   const minMarks =
     req.query.minMarks === undefined || req.query.minMarks === '' ? undefined : Number(req.query.minMarks);
   const rows = await competitionStore.listResults(id, {
+    search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '',
     level: LEVELS.includes(level) ? level : undefined,
     academyId: req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined,
     minMarks: Number.isInteger(minMarks) && minMarks >= 0 ? minMarks : undefined,

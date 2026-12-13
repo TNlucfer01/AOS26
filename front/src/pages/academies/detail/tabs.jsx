@@ -23,9 +23,10 @@ import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaid
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import { DeleteStudentDialog } from '../../students/components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
+import { ResendMessageDialog } from './ResendMessageDialog.jsx';
 
 function Panel({ title, children, actions }) {
   return (
@@ -36,6 +37,21 @@ function Panel({ title, children, actions }) {
       </div>
       {children}
     </section>
+  );
+}
+
+function RefreshButton({ loading, onClick, disabled = false }) {
+  return (
+    <Button
+      variant="secondary"
+      icon="refresh"
+      busy={loading}
+      busyLabel="Refreshing…"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      Refresh
+    </Button>
   );
 }
 
@@ -72,7 +88,7 @@ export function LimitsTab({ academy, onAction, version }) {
   if (from) filters.set('from', from);
   if (to) filters.set('to', to);
   const badRange = Boolean(from && to && from > to);
-  const { data, error, reload } = useApi(
+  const { data, error, loading, reload } = useApi(
     badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
   );
   const [undoing, setUndoing] = useState(null);
@@ -213,6 +229,9 @@ export function LimitsTab({ academy, onAction, version }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="flex justify-end">
+        <RefreshButton loading={loading} disabled={badRange} onClick={reload} />
+      </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title="Students">
           <ProgressBar label="Students" used={academy.studentsUsed} limit={academy.studentLimit} />
@@ -317,10 +336,17 @@ export function LimitsTab({ academy, onAction, version }) {
 // ---- Assessments -----------------------------------------------------------------
 
 export function AssessmentsTab({ academyId }) {
-  const { data, error, reload } = useApi(`/api/owner/academies/${academyId}/assessments`);
+  const { data, error, loading, reload } = useApi(`/api/owner/academies/${academyId}/assessments`);
   if (error) return <LoadFailed what="assessments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="assessments" />;
-  return <AssessmentsTable assessments={data.assessments.map((a) => ({ ...a, academyId }))} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <RefreshButton loading={loading} onClick={reload} />
+      </div>
+      <AssessmentsTable assessments={data.assessments.map((a) => ({ ...a, academyId }))} />
+    </div>
+  );
 }
 
 /** Also used by the all-academies Assessments page (showAcademy). */
@@ -394,7 +420,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty }) {
 // ---- Payments ---------------------------------------------------------------------
 
 export function PaymentsTab({ academy, onChanged }) {
-  const { data, error, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
+  const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
   const [marking, setMarking] = useState(null);
   const [linking, setLinking] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -410,10 +436,13 @@ export function PaymentsTab({ academy, onChanged }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-secondary">
-        Paid so far:{' '}
-        <span className="font-semibold text-primary tabular-nums">{formatPaise(data.paidPaise)}</span>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-secondary">
+          Paid so far:{' '}
+          <span className="font-semibold text-primary tabular-nums">{formatPaise(data.paidPaise)}</span>
+        </p>
+        <RefreshButton loading={loading} onClick={reload} />
+      </div>
       <PaymentsTable
         payments={data.payments}
         showAcademy={false}
@@ -432,7 +461,7 @@ export function PaymentsTab({ academy, onChanged }) {
 // ---- Students -----------------------------------------------------------------------
 
 export function StudentsTab({ academy, onChanged }) {
-  const { data, error, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
+  const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
   if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
@@ -446,6 +475,16 @@ export function StudentsTab({ academy, onChanged }) {
   };
   const full = academy.studentsUsed >= academy.studentLimit;
 
+  async function approveStudent(student) {
+    try {
+      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
+      changed();
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -453,6 +492,7 @@ export function StudentsTab({ academy, onChanged }) {
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
           {full && ' The academy is full: raise the limit or change package to add more.'}
         </p>
+        <RefreshButton loading={loading} onClick={reload} />
         <Button
           icon="plus"
           disabled={full || academy.status !== 'active'}
@@ -464,6 +504,7 @@ export function StudentsTab({ academy, onChanged }) {
       <StudentsTable
         students={data.students}
         showAcademy={false}
+        onApprove={approveStudent}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
         onDelete={(s) => setDialog({ kind: 'delete', student: s })}
@@ -500,6 +541,9 @@ export function StudentsTab({ academy, onChanged }) {
           }}
         />
       )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
@@ -508,16 +552,25 @@ export function StudentsTab({ academy, onChanged }) {
 // ---- Emails and history ------------------------------------------------------------
 
 export function MessagesTab({ academyId }) {
-  const { data, error, reload } = useApi(`/api/owner/academies/${academyId}/messages`);
+  const { data, error, loading, reload } = useApi(`/api/owner/academies/${academyId}/messages`);
   const [composing, setComposing] = useState(false);
   const [resending, setResending] = useState(null);
+  const [editingMessage, setEditingMessage] = useState(null);
   const [toast, setToast] = useState(null);
 
+  function showSentToast(sent) {
+    setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
+  }
+
   async function resend(m) {
+    if (m.channel === 'email') {
+      setEditingMessage(m);
+      return;
+    }
     setResending(m.id);
     try {
       const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
-      setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
+      showSentToast(sent);
     } catch (err) {
       setToast(err.message);
     }
@@ -529,7 +582,8 @@ export function MessagesTab({ academyId }) {
   if (!data) return <Loading what="messages" />;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <RefreshButton loading={loading} onClick={reload} />
         <Button icon="plus" onClick={() => setComposing(true)}>
           Send message
         </Button>
@@ -545,6 +599,17 @@ export function MessagesTab({ academyId }) {
           reload();
         }}
       />
+      {editingMessage && (
+        <ResendMessageDialog
+          message={editingMessage}
+          onClose={() => setEditingMessage(null)}
+          onDone={(sent) => {
+            setEditingMessage(null);
+            showSentToast(sent);
+            reload();
+          }}
+        />
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );

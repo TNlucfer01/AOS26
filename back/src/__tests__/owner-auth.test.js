@@ -53,6 +53,11 @@ Object.assign(ownerStore, {
   async setPassword(id, hash) {
     Object.assign(owner, { password_hash: hash, password_changed_at: new Date(), locked_until: null });
   },
+  async updateDetails(id, details) {
+    if (id !== owner.id) return undefined;
+    Object.assign(owner, { name: details.name, email: details.email, phone: details.phone });
+    return { ...owner };
+  },
 });
 sessionLookups.owner = async (id) => (id === owner.id ? owner.password_changed_at : undefined);
 mailer.send = async (message) => sentMail.push(message);
@@ -175,4 +180,29 @@ test('reset refuses a made-up link and a short password', async () => {
     .send({ token: await resetToken(), password: 'short' });
   assert.equal(short.status, 400);
   assert.equal(short.body.error.field, 'password');
+});
+
+test('owner account phone accepts any 10-digit number and rejects <10 or >10 digits', async () => {
+  const agent = request.agent(app);
+  assert.equal((await login(agent)).status, 200);
+
+  for (const bad of ['123456789', '12345678901']) {
+    const res = await agent.put('/api/owner/account').send({
+      name: owner.name,
+      email: owner.email,
+      phone: bad,
+    });
+    assert.equal(res.status, 400, bad);
+    assert.equal(res.body.error.field, 'phone');
+  }
+
+  for (const good of ['0123456789', '3456789012']) {
+    const res = await agent.put('/api/owner/account').send({
+      name: owner.name,
+      email: owner.email,
+      phone: good,
+    });
+    assert.equal(res.status, 200, good);
+    assert.equal(res.body.owner.phone, good);
+  }
 });

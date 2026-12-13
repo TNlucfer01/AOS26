@@ -21,6 +21,7 @@ import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
 import { COMP_STATUS_BADGE } from './CompetitionsPage.jsx';
 import {
   MarkRegistrationsPaidDialog,
+  OpenRegistrationDialog,
   RegisterStudentDialog,
   ReleaseResultsDialog,
   StudentPaperDialog,
@@ -54,6 +55,12 @@ export function CompetitionDetailPage() {
   const [slot, setSlot] = useState('');
   const [paidFilter, setPaidFilter] = useState('');
   const [minMarks, setMinMarks] = useState('');
+  const [appliedResultFilters, setAppliedResultFilters] = useState({
+    search: '',
+    level: '',
+    minMarks: '',
+    academyId: '',
+  });
   const [selected, setSelected] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
@@ -72,9 +79,10 @@ export function CompetitionDetailPage() {
   if (paidFilter !== '') regParams.set('paid', paidFilter);
 
   const resParams = new URLSearchParams();
-  if (academyId) resParams.set('academyId', academyId);
-  if (level !== '') resParams.set('level', level);
-  if (minMarks !== '') resParams.set('minMarks', minMarks);
+  if (appliedResultFilters.search) resParams.set('search', appliedResultFilters.search);
+  if (appliedResultFilters.academyId) resParams.set('academyId', appliedResultFilters.academyId);
+  if (appliedResultFilters.level !== '') resParams.set('level', appliedResultFilters.level);
+  if (appliedResultFilters.minMarks !== '') resParams.set('minMarks', appliedResultFilters.minMarks);
 
   const regsRes = useApi(
     comp && !isPostExam ? `/api/owner/competitions/${id}/registrations?${regParams}` : null,
@@ -94,16 +102,6 @@ export function CompetitionDetailPage() {
     compRes.reload();
     if (isPostExam) resultsRes.reload();
     else regsRes.reload();
-  }
-
-  async function openRegistration() {
-    try {
-      await api(`/api/owner/competitions/${id}/open`, { method: 'POST' });
-      refreshAll();
-      setToast('Registration is now open.');
-    } catch (err) {
-      setToast(err.message);
-    }
   }
 
   async function withdrawReg(reg) {
@@ -130,7 +128,18 @@ export function CompetitionDetailPage() {
   const regColumns = [
     {
       key: 'select',
-      header: '',
+      header:
+        selected.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setSelected([])}
+            className="text-xs font-semibold text-brand hover:underline"
+          >
+            Clear
+          </button>
+        ) : (
+          <span className="sr-only">Select</span>
+        ),
       render: (r) =>
         !r.paid && comp.status === 'registration_open' ? (
           <Checkbox
@@ -191,7 +200,10 @@ export function CompetitionDetailPage() {
   const resultColumns = [
     {
       key: 'rank',
-      header: level !== '' ? `Rank in ${levelName(Number(level))}` : 'Rank in level',
+      header:
+        appliedResultFilters.level !== ''
+          ? `Rank in ${levelName(Number(appliedResultFilters.level))}`
+          : 'Rank in level',
       render: (r) =>
         r.absent ? (
           <Badge tone="neutral">Absent</Badge>
@@ -217,7 +229,9 @@ export function CompetitionDetailPage() {
         </Link>
       ),
     },
-    ...(level === '' ? [{ key: 'level', header: 'Level', render: (r) => levelName(r.level) }] : []),
+    ...(appliedResultFilters.level === ''
+      ? [{ key: 'level', header: 'Level', render: (r) => levelName(r.level) }]
+      : []),
     {
       key: 'marks',
       header: 'Marks',
@@ -246,11 +260,21 @@ export function CompetitionDetailPage() {
     },
   ];
 
+  function applyResultFilters(e) {
+    e?.preventDefault();
+    setAppliedResultFilters({
+      search: search.trim(),
+      level,
+      minMarks,
+      academyId,
+    });
+  }
+
   function openCertificates() {
     const p = new URLSearchParams();
-    if (level !== '') p.set('level', level);
-    if (minMarks !== '') p.set('minMarks', minMarks);
-    if (academyId) p.set('academyId', academyId);
+    if (appliedResultFilters.level !== '') p.set('level', appliedResultFilters.level);
+    if (appliedResultFilters.minMarks !== '') p.set('minMarks', appliedResultFilters.minMarks);
+    if (appliedResultFilters.academyId) p.set('academyId', appliedResultFilters.academyId);
     window.open(`/competitions/${id}/certificates?${p}`, '_blank', 'noopener');
   }
 
@@ -278,7 +302,7 @@ export function CompetitionDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {comp.status === 'draft' && (
-            <Button onClick={openRegistration}>Open registration</Button>
+            <Button onClick={() => setDialog({ kind: 'openRegistration' })}>Open registration</Button>
           )}
           {canEdit && (
             <Button variant="secondary" icon="edit" onClick={() => navigate(`/competitions/${id}/edit`)}>
@@ -382,7 +406,14 @@ export function CompetitionDetailPage() {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex flex-wrap items-end gap-3">
+            <form onSubmit={applyResultFilters} className="flex flex-wrap items-end gap-3">
+              <SearchField
+                label="Search students"
+                placeholder="Student or roll no.…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="min-w-56 flex-1"
+              />
               <Select
                 prefix="Level"
                 value={level}
@@ -406,10 +437,13 @@ export function CompetitionDetailPage() {
                   ...academies.map((a) => ({ value: String(a.id), label: a.name })),
                 ]}
               />
+              <Button type="submit" variant="secondary" icon="search">
+                Search
+              </Button>
               <Button variant="secondary" icon="refresh" onClick={refreshAll}>
                 Refresh
               </Button>
-            </div>
+            </form>
             <Button
               icon="printer"
               disabled={markedResults.length === 0}
@@ -434,6 +468,17 @@ export function CompetitionDetailPage() {
         </div>
       )}
 
+      {dialog?.kind === 'openRegistration' && (
+        <OpenRegistrationDialog
+          competition={comp}
+          onClose={() => setDialog(null)}
+          onOpened={() => {
+            setDialog(null);
+            refreshAll();
+            setToast('Registration is now open.');
+          }}
+        />
+      )}
       {dialog?.kind === 'markPaid' && (
         <MarkRegistrationsPaidDialog
           competition={comp}

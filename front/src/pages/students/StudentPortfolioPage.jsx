@@ -22,7 +22,7 @@ import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
 import { MessagesTable } from './components/MessagesTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 const testColumns = [
   {
@@ -78,7 +78,7 @@ export function StudentPortfolioPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useApi(`/api/owner/students/${id}`);
-  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete'
+  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete' | { kind: 'approved', student, login }
   const [toast, setToast] = useState(null);
 
   if (error) return <LoadFailed what="the student" error={error} onRetry={reload} />;
@@ -87,11 +87,11 @@ export function StudentPortfolioPage() {
   const s = data.student;
   const close = () => setDialog(null);
 
-  async function changeStatus(action, label) {
+  async function approveStudent() {
     try {
-      await api(`/api/owner/students/${s.id}/${action}`, { method: 'POST' });
+      const d = await api(`/api/owner/students/${s.id}/approve`, { method: 'POST' });
       reload();
-      setToast(`${s.name} ${label}.`);
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       setToast(err.message);
     }
@@ -113,7 +113,6 @@ export function StudentPortfolioPage() {
             <h1 className="text-xl font-semibold text-primary">{s.name}</h1>
             <Badge tone="neutral">{levelName(s.level)}</Badge>
             {s.status === 'waiting_approval' && <Badge tone="warning">Waiting approval</Badge>}
-            {s.status === 'archived' && <Badge tone="neutral">Archived</Badge>}
           </div>
           <p className="text-sm text-secondary">
             <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">
@@ -125,18 +124,8 @@ export function StudentPortfolioPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {s.status === 'waiting_approval' && (
-            <Button variant="secondary" onClick={() => changeStatus('approve', 'approved')}>
+            <Button variant="secondary" onClick={approveStudent}>
               Approve
-            </Button>
-          )}
-          {s.status === 'archived' && (
-            <Button variant="secondary" onClick={() => changeStatus('restore', 'restored')}>
-              Restore
-            </Button>
-          )}
-          {s.status !== 'archived' && (
-            <Button variant="secondary" onClick={() => changeStatus('archive', 'archived')}>
-              Archive
             </Button>
           )}
           <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
@@ -203,6 +192,9 @@ export function StudentPortfolioPage() {
           onClose={close}
           onDeleted={() => navigate('/students', { replace: true })}
         />
+      )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>

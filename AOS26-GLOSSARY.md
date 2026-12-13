@@ -31,12 +31,8 @@ A child enrolled under an **Academy**; entered by the **Academy** or by the **Ow
 _Avoid_: Learner, candidate, user
 
 **Waiting approval**:
-A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit until **Archived**.
+A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit.
 _Avoid_: Pending student, unapproved
-
-**Archived**:
-A hidden **Student** excluded from the academy's student seat count while preserving past **Attempts** and **Promotions**.
-_Avoid_: Soft-deleted, deactivated
 
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
@@ -83,6 +79,9 @@ An academy taking back an unpaid registration, which frees its seat.
 _Avoid_: Cancellation, unregister
 
 ## Plans and Billing
+
+**Billing**:
+The money and **Subscription** lifecycle for an **Academy**, covering **Sign-up** activation, renewals, **Package** changes, **Add-ons**, **Limit Overrides**, **Assessment Credits**, and **Competition** fee **Payments**.
 
 **Package**:
 A subscription plan sold to an **Academy** with a monthly price, a student limit, and monthly **Assessment Credits**; can be retired from new sign-ups without affecting existing academies.

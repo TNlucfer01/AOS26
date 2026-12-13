@@ -137,11 +137,43 @@ test('every student field is required, names are letters only, phones are 10 dig
     assert.equal(res.body.error.field, field);
   }
   assert.equal((await post({ ...full, name: 'Asha123' })).body.error.field, 'name');
+  assert.equal((await post({ ...full, parentPhone: '123456789' })).body.error.field, 'parentPhone');
   assert.equal((await post({ ...full, parentPhone: '98765432101' })).body.error.field, 'parentPhone');
+  assert.equal((await post({ ...full, whatsapp: '123456789' })).body.error.field, 'whatsapp');
+  assert.equal((await post({ ...full, whatsapp: '12345678901' })).body.error.field, 'whatsapp');
   const { academyId, ...noAcademy } = full;
   assert.equal(academyId, 1);
   assert.equal((await post(noAcademy)).body.error.field, 'academyId');
   assert.equal(created, 0);
+
+  // Any 10-digit number starting 0-9 passes request validation (reaches studentStore.create).
+  let savedStudent;
+  studentStore.create = async (fields) => {
+    created += 1;
+    savedStudent = {
+      id: 1,
+      academy_id: fields.academyId,
+      academy_name: 'Test Academy',
+      roll_no: 'AOS-0001',
+      name: fields.name,
+      father_name: fields.fatherName,
+      mother_name: fields.motherName,
+      parent_phone: fields.parentPhone,
+      whatsapp: fields.whatsapp,
+      email: fields.email,
+      level: fields.level,
+      status: 'active',
+      created_at: new Date(),
+    };
+    return savedStudent;
+  };
+  studentStore.setLogin = async () => {};
+  studentStore.findById = async () => savedStudent;
+  const ok = await post({ ...full, parentPhone: '0123456789', whatsapp: '2345678901' });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.student.parentPhone, '0123456789');
+  assert.equal(ok.body.student.whatsapp, '2345678901');
+  assert.equal(created, 1);
 });
 
 test('payments and students pages need the owner login', async () => {

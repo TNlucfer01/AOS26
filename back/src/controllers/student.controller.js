@@ -13,7 +13,7 @@
 // The student's username is their roll number (AB10001, ...).
 
 import { AppError } from '../utils/httpError.js';
-import { email, idParam, indianMobile, optionalText, requiredText } from '../utils/validate.js';
+import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput, makeLogin, sendLogin } from '../services/login.service.js';
@@ -66,14 +66,14 @@ function studentInput(b = {}) {
     name: personName(b.name, 'name', "Student's name"),
     fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
     motherName: personName(b.motherName, 'motherName', "Mother's name"),
-    parentPhone: indianMobile(b.parentPhone, 'parentPhone'),
-    whatsapp: indianMobile(b.whatsapp, 'whatsapp'),
+    parentPhone: mobileNumber(b.parentPhone, 'parentPhone'),
+    whatsapp: mobileNumber(b.whatsapp, 'whatsapp'),
     email: email(b.email, 'email'),
     level: levelInput(b.level),
   };
 }
 
-const STUDENT_STATUSES = ['waiting_approval', 'active', 'archived'];
+const STUDENT_STATUSES = ['waiting_approval', 'active'];
 
 function filters(q) {
   const level = q.level === undefined || q.level === '' ? undefined : Number(q.level);
@@ -193,11 +193,9 @@ export async function createStudent(req, res) {
   if (!Number.isInteger(b.academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
   const input = studentInput(b);
   const student = await studentStore.create({ ...input, academyId: b.academyId });
-  // Every new student gets a login straight away, shown once to the owner,
-  // but it is NOT sent yet (owner's rule, 12 Dec). The owner sends it later
-  // with the "Send login" button on the student's row or page.
-  const login = await giveLogin(student, []);
-  res.status(201).json({ student: studentOut(await studentStore.findById(Number(student.id))), login });
+  // Newly created students start in waiting_approval with no password yet;
+  // approving them activates them and generates + emails their login.
+  res.status(201).json({ student: studentOut(student) });
 }
 
 export async function updateStudent(req, res) {
@@ -225,17 +223,7 @@ export async function newStudentLogin(req, res) {
 export async function approveStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentStore.setStatus(id, 'active', 'waiting_approval');
-  res.json({ student: studentOut(student) });
-}
-
-export async function archiveStudent(req, res) {
-  const id = idParam(req.params.id, 'student');
-  const student = await studentStore.setStatus(id, 'archived', ['active', 'waiting_approval']);
-  res.json({ student: studentOut(student) });
-}
-
-export async function restoreStudent(req, res) {
-  const id = idParam(req.params.id, 'student');
-  const student = await studentStore.setStatus(id, 'active', 'archived');
-  res.json({ student: studentOut(student) });
+  const login = await giveLogin(student, ['email']);
+  const updated = await studentStore.findById(id);
+  res.json({ student: studentOut(updated), login });
 }

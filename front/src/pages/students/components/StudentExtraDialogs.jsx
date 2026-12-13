@@ -6,8 +6,27 @@ import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
+
+export function StudentApprovedDialog({ student, login, onClose }) {
+  return (
+    <Dialog
+      open
+      title={`${student.name} is approved`}
+      onClose={onClose}
+      actions={<Button onClick={onClose}>Done</Button>}
+    >
+      <div className="flex flex-col gap-4">
+        <Alert tone="success" title={`${student.name} is now active.`}>
+          Their Student login is ready.
+        </Alert>
+        <LoginShown login={login} />
+      </div>
+    </Dialog>
+  );
+}
 
 // "3 results", "1 result", or null when there are none.
 function count(n, one, many) {
@@ -29,9 +48,13 @@ function deleteParts(willDelete) {
 export function DeleteStudentDialog({ student, onClose, onDeleted }) {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
-  // The counts are a help, not a must: if they don't load, deleting still works.
+  // The counts are a help, not a must: if they don't load, the API still guards deletion.
   const { data } = useApi(`/api/owner/students/${student.id}`);
-  const parts = deleteParts(data?.willDelete);
+  const willDelete = data?.willDelete;
+  const hasAttempts = (willDelete?.results ?? 0) + (willDelete?.openAssessments ?? 0) > 0;
+  const hasRegistrations = (willDelete?.competitionEntries ?? 0) > 0;
+  const blocked = hasAttempts || hasRegistrations;
+  const parts = deleteParts(willDelete);
 
   async function remove() {
     setSaving(true);
@@ -54,15 +77,28 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="danger-solid" busy={saving} onClick={remove}>
+          <Button variant="danger-solid" busy={saving} disabled={blocked} onClick={remove}>
             Delete student
           </Button>
         </>
       }
     >
       {problem && <Alert tone="danger" title={problem} />}
-      <p>This removes {student.name} and their login for good. It can’t be undone.</p>
-      {parts.length > 0 && (
+      {blocked ? (
+        <Alert
+          tone="warning"
+          title="This student cannot be deleted"
+          message={`${student.name} has ${[
+            hasAttempts && 'assessment attempts',
+            hasRegistrations && 'competition registrations',
+          ]
+            .filter(Boolean)
+            .join(' and ')}, so their record must be kept.`}
+        />
+      ) : (
+        <p>This removes {student.name} and their login for good, freeing their academy seat. It can’t be undone.</p>
+      )}
+      {parts.length > 0 && !blocked && (
         <>
           <p className="mt-3">These go too:</p>
           <ul className="mt-1 list-disc pl-5">
@@ -73,8 +109,7 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
         </>
       )}
       <p className="mt-3">
-        Credits already used are not given back. Messages already sent stay in the academy’s “Emails and
-        history” tab.
+        Messages already sent stay in the academy’s “Emails and history” tab.
       </p>
     </Dialog>
   );

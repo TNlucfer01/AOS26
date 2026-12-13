@@ -13,7 +13,6 @@ const dash = (v) => v || <span className="text-secondary">—</span>;
 
 const STATUS_BADGE = {
   waiting_approval: { tone: 'warning', label: 'Waiting approval' },
-  archived: { tone: 'neutral', label: 'Archived' },
 };
 
 export function StudentsTable({
@@ -23,8 +22,6 @@ export function StudentsTable({
   onEdit,
   onDelete,
   onApprove,
-  onArchive,
-  onRestore,
   empty,
 }) {
   const columns = [
@@ -82,16 +79,6 @@ export function StudentsTable({
           {s.status === 'waiting_approval' && onApprove && (
             <Button variant="tertiary" onClick={() => onApprove(s)} aria-label={`Approve ${s.name}`}>
               Approve
-            </Button>
-          )}
-          {s.status === 'archived' && onRestore && (
-            <Button variant="tertiary" onClick={() => onRestore(s)} aria-label={`Restore ${s.name}`}>
-              Restore
-            </Button>
-          )}
-          {s.status !== 'archived' && onArchive && (
-            <Button variant="tertiary" onClick={() => onArchive(s)} aria-label={`Archive ${s.name}`}>
-              Archive
             </Button>
           )}
           <Button

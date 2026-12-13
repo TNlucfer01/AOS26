@@ -215,7 +215,11 @@ test('profile checks name the wrong field', async () => {
     [{ ...sri, name: '' }, 'name'],
     [{ ...sri, ownerName: ' ' }, 'ownerName'],
     [{ ...sri, phone: '12345' }, 'phone'],
+    [{ ...sri, phone: '123456789' }, 'phone'],
+    [{ ...sri, phone: '12345678901' }, 'phone'],
     [{ ...sri, whatsapp: '555' }, 'whatsapp'],
+    [{ ...sri, whatsapp: '123456789' }, 'whatsapp'],
+    [{ ...sri, whatsapp: '12345678901' }, 'whatsapp'],
     [{ ...sri, email: 'not-an-email' }, 'email'],
   ];
   for (const [body, field] of cases) {
@@ -223,6 +227,17 @@ test('profile checks name the wrong field', async () => {
     assert.equal(res.status, 400, field);
     assert.equal(res.body.error.field, field);
   }
+});
+
+test('academy phone and whatsapp accept any 10-digit number regardless of starting digit', async () => {
+  const res = await asOwner(
+    request(app)
+      .post('/api/owner/academies')
+      .send({ ...sri, phone: '0123456789', whatsapp: '4567890123' }),
+  );
+  assert.equal(res.status, 201);
+  assert.equal(res.body.academy.phone, '0123456789');
+  assert.equal(res.body.academy.whatsapp, '4567890123');
 });
 
 test('payment checks: package set, plan length, date not in the future', async () => {

@@ -34,15 +34,16 @@ export function wholeNumber(value, field, { label = 'This', min = 0 } = {}) {
 }
 
 /**
- * An Indian mobile number. Accepts "98765 43210", "+91 98765-43210" and
- * "09876543210"; stores the 10 digits only, so duplicates are easy to spot.
+ * A 10-digit phone number (any starting digit 0-9). Accepts "98765 43210",
+ * "+91 98765-43210" and "09876543210"; stores the 10 digits only, so
+ * duplicates are easy to spot.
  */
-export function indianMobile(value, field, { required = true } = {}) {
+export function mobileNumber(value, field, { required = true } = {}) {
   if (!required && (value === undefined || value === null || String(value).trim() === '')) return null;
   const digits = String(value ?? '')
     .replace(/[\s()-]/g, '')
     .replace(/^(\+91|91|0)(?=\d{10}$)/, '');
-  if (!/^[6-9]\d{9}$/.test(digits)) {
+  if (!/^\d{10}$/.test(digits)) {
     throw new AppError(400, 'INVALID_PHONE', 'Enter a 10-digit mobile number.', field);
   }
   return digits;
