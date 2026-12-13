@@ -1,11 +1,9 @@
 // AOS26: the credit history (migration 006). One row for every change to an
 // academy's credit pool, with the balance after it.
 //
-// Rule: whatever changes credits_total or credits_used on an academy also
-// calls recordCreditChange() with the same database client, in the same
-// transaction, right AFTER its UPDATE. Then the history always matches the
-// pool. Today only a plan start changes credits; top-ups, the owner's hand
-// changes and students taking assessments will call it when they are built.
+// Only the Academy plan module (academyPlan.model.js) calls this, through
+// changeCredits(), so the history always matches the pool. Students taking
+// assessments will spend credits through that module too.
 
 import { query } from '../config/db.js';
 
