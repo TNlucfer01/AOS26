@@ -90,7 +90,7 @@ export const studentStore = {
       const { rows } = await client.query(
         `INSERT INTO students (academy_id, name, father_name, mother_name, parent_phone, whatsapp,
                                email, level, roll_no, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'new-' || gen_random_uuid(), 'active')
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'new-' || gen_random_uuid(), 'waiting_approval')
          RETURNING id`,
         [s.academyId, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email, s.level],
       );

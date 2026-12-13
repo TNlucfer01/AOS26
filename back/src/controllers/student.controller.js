@@ -193,11 +193,9 @@ export async function createStudent(req, res) {
   if (!Number.isInteger(b.academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
   const input = studentInput(b);
   const student = await studentStore.create({ ...input, academyId: b.academyId });
-  // Every new student gets a login straight away, shown once to the owner,
-  // but it is NOT sent yet (owner's rule, 12 Dec). The owner sends it later
-  // with the "Send login" button on the student's row or page.
-  const login = await giveLogin(student, []);
-  res.status(201).json({ student: studentOut(await studentStore.findById(Number(student.id))), login });
+  // Newly created students start in waiting_approval with no password yet;
+  // approving them activates them and generates + emails their login.
+  res.status(201).json({ student: studentOut(student) });
 }
 
 export async function updateStudent(req, res) {
@@ -225,7 +223,9 @@ export async function newStudentLogin(req, res) {
 export async function approveStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentStore.setStatus(id, 'active', 'waiting_approval');
-  res.json({ student: studentOut(student) });
+  const login = await giveLogin(student, ['email']);
+  const updated = await studentStore.findById(id);
+  res.json({ student: studentOut(updated), login });
 }
 
 export async function archiveStudent(req, res) {
