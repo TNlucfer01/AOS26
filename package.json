@@ -13,11 +13,14 @@
     "build": "npm run build --prefix front",
     "test": "npm test --prefix back",
     "lint": "eslint .",
+    "check:docs": "node scripts/check-docs.js",
+    "check:modules": "node scripts/check-modules.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:migrate": "npm run db:migrate --prefix back",
     "db:seed": "npm run db:seed --prefix back",
-    "db:seed-questions": "npm run db:seed-questions --prefix back"
+    "db:seed-questions": "npm run db:seed-questions --prefix back",
+    "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

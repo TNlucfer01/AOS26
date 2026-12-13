@@ -13,3 +13,6 @@ dist/
 .DS_Store
 Thumbs.db
 *.log
+
+# Claude Code personal settings (per machine)
+.claude/settings.local.json

@@ -1,3 +1,5 @@
+AOS26
+
 ## main goal 
 1. reduce the paper storage and retrive  and managing them 
 2. reduce the evalution nightmare and prone to error 

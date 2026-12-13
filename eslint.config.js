@@ -12,7 +12,7 @@ export default [
 
   // API and scripts: Node.js
   {
-    files: ['back/**/*.js', '*.js'],
+    files: ['back/**/*.js', 'scripts/**/*.js', '*.js'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.node },
   },
 

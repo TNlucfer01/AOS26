@@ -19,8 +19,9 @@ AOS26
 - Every new doc is named `AOS26-<name>.md` (e.g. `AOS26-05-flows.md`).
 - Line 1 inside every doc is `AOS26`, before the title.
 - Links between docs use the prefixed filenames.
-- Commit messages start with `AOS26:`. Branch names use it too (current branch: `AOS26-design-markitech-website`).
+- Commit messages start with `AOS26:`. Branch names use it too (`AOS26-<topic>`).
 - Why: Aathi's company requires the AOS26 code on all work.
+- Enforced: the `commit-msg` hook in `.githooks/` (turned on by `npm install`) and `npm run check:docs` in CI. `CLAUDE.md` and `README.md` are exempt.
 
 ## What the product is
 An online test system for abacus academies, run as a **multi-academy SaaS** by Markitech.
@@ -46,23 +47,10 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 
 **Building a feature:** its spec is `design/modules/AOS26-Mxx-*.md`. Match screen text to the spec's states table word for word.
 
-**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm test`, `npm run build`.
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
 
-## Where the work stands (2026-12-13)
-- **Markitech admin website, release 1** (D-15): all 10 design steps done, **including competitions** (D-51, D-56 to D-58). The API (`back/`) and website (`front/`) are built, including M10 competitions.
-- Then the Academy app, then the Student app (each will become new modules).
-- Step 8 (visual guide) is a draft with a placeholder brand colour.
-
-### Waiting on the supervisor
-- Logo, brand colours, fonts
-- Package prices (packages are working-named Basic / Standard / Pro)
-- OQ-1: do students see the correct answers?
-- OQ-2: delete or archive students?
-
-### Still open
-- OQ-4: refunds
-- OQ-5 / D-52: how a student enters a competition exam (username + password, or a code)
-- A-6 / A-7 / D-28: level rules and which question types go at which level (decide in the question bank design)
+## Where the work stands
+Release 1 of the Markitech admin website (D-15) is designed and built, including M10 competitions. Next: the Academy app, then the Student app. Current status, what's waiting on the supervisor, and open questions (OQ-n, A-n): the top of `design/AOS26-00-overview.md`.
 
 ## Key decisions to remember (full list in the overview)
 - The website has **one user: the Markitech owner** (D-18).
@@ -81,7 +69,10 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 - `main` is the PR base. Work on `AOS26-<topic>` branches (e.g. `AOS26-competitions-design`).
 - Aathi wants the folder/repo eventually named with AOS26 (e.g. `AOS26-Abacus-online`); check whether that has happened before assuming paths.
 
+- Multi-line commit messages: `git commit -F - <<'EOF'` (quoted `'EOF'`, so apostrophes and `$` stay literal). For big text edits use the Edit tool or a script file, not an inline heredoc.
+
 ## Agent skills
+The Matt Pocock skills (`mattpocock-skills:*`) are installed and user-invoked: Aathi types `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/retro`.
 
 ### Issue tracker
 Specs and tickets live in GitHub Issues (`TNlucfer01/AOS26`), managed with the `gh` CLI. See `docs/agents/AOS26-issue-tracker.md`.
