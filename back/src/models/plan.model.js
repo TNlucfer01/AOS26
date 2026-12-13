@@ -58,6 +58,12 @@ function likeParam(text) {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
+const PURPOSE_GROUPS = {
+  packages: ['new', 'renew', 'upgrade', 'downgrade'],
+  addons: ['addon'],
+  competition_fee: ['competition_fee'],
+};
+
 export const planStore = {
   daysLeft: (academyId) => inTransaction((client) => daysLeft(client, academyId)),
   currentPackage: (academyId) => inTransaction((client) => currentPackage(client, academyId)),
@@ -114,7 +120,7 @@ export const planStore = {
 
   /**
    * Payments page and the academy's Payments tab.
-   * f = { search, academyId, method, status, limit, offset }
+   * f = { search, academyId, method, status, purpose, limit, offset }
    */
   async listPayments(f = {}) {
     const where = [];
@@ -132,6 +138,9 @@ export const planStore = {
     if (f.academyId) add('pm.academy_id = ?', f.academyId);
     if (f.method) add('pm.method = ?', f.method);
     if (f.status) add('pm.status = ?', f.status);
+    if (f.purpose && PURPOSE_GROUPS[f.purpose]) {
+      add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
+    }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = await query(
       `SELECT count(*)::int AS n,
@@ -174,26 +183,43 @@ export const planStore = {
       params.push(r.academyId);
       academySql = `AND pm.academy_id = $${params.length}`;
     }
-    const { rows } = await query(
-      `WITH buckets AS (
-         SELECT generate_series(date_trunc($3, $1::date), date_trunc($3, $2::date), $4::interval)::date AS start
-       ),
-       paid AS (
-         SELECT date_trunc($3, (pm.paid_at AT TIME ZONE 'Asia/Kolkata'))::date AS start,
-                sum(pm.amount_paise)::bigint AS paise, count(*)::int AS n
+    const [{ rows }, breakdown] = await Promise.all([
+      query(
+        `WITH buckets AS (
+           SELECT generate_series(date_trunc($3, $1::date), date_trunc($3, $2::date), $4::interval)::date AS start
+         ),
+         paid AS (
+           SELECT date_trunc($3, (pm.paid_at AT TIME ZONE 'Asia/Kolkata'))::date AS start,
+                  sum(pm.amount_paise)::bigint AS paise, count(*)::int AS n
+             FROM payments pm
+            WHERE pm.status = 'paid'
+              AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
+              ${academySql}
+            GROUP BY 1
+         )
+         SELECT to_char(b.start, 'YYYY-MM-DD') AS start, coalesce(p.paise, 0)::bigint AS paise,
+                coalesce(p.n, 0)::int AS n
+           FROM buckets b LEFT JOIN paid p ON p.start = b.start
+          ORDER BY b.start`,
+        params,
+      ),
+      query(
+        `SELECT coalesce(sum(pm.amount_paise) FILTER (WHERE pm.purpose = ANY($1::text[])), 0)::bigint AS packages_paise,
+                coalesce(sum(pm.amount_paise) FILTER (WHERE pm.purpose = ANY($2::text[])), 0)::bigint AS addons_paise
            FROM payments pm
           WHERE pm.status = 'paid'
-            AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $1::date AND $2::date
-            ${academySql}
-          GROUP BY 1
-       )
-       SELECT to_char(b.start, 'YYYY-MM-DD') AS start, coalesce(p.paise, 0)::bigint AS paise,
-              coalesce(p.n, 0)::int AS n
-         FROM buckets b LEFT JOIN paid p ON p.start = b.start
-        ORDER BY b.start`,
-      params,
-    );
-    return rows.map((row) => ({ start: row.start, paise: Number(row.paise), count: row.n }));
+            AND (pm.paid_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN $3::date AND $4::date
+            ${r.academyId ? 'AND pm.academy_id = $5' : ''}`,
+        r.academyId
+          ? [PURPOSE_GROUPS.packages, PURPOSE_GROUPS.addons, r.from, r.to, r.academyId]
+          : [PURPOSE_GROUPS.packages, PURPOSE_GROUPS.addons, r.from, r.to],
+      ),
+    ]);
+    return {
+      points: rows.map((row) => ({ start: row.start, paise: Number(row.paise), count: row.n })),
+      packagesPaise: Number(breakdown.rows[0].packages_paise),
+      addonsPaise: Number(breakdown.rows[0].addons_paise),
+    };
   },
 
   /** The owner's limit changes for an academy, newest first. */

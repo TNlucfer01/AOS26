@@ -253,6 +253,7 @@ function paymentFilters(q) {
     academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
     method: ['manual', 'razorpay'].includes(q.method) ? q.method : undefined,
     status: ['pending', 'paid', 'failed'].includes(q.status) ? q.status : undefined,
+    purpose: ['packages', 'addons', 'competition_fee'].includes(q.purpose) ? q.purpose : undefined,
   };
 }
 
@@ -306,12 +307,14 @@ export function revenueRange(q) {
 export async function revenue(req, res) {
   const r = revenueRange(req.query);
   const academyId = req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined;
-  const points = await planStore.revenue({ ...r, academyId });
+  const { points, packagesPaise, addonsPaise } = await planStore.revenue({ ...r, academyId });
   res.json({
     ...r,
     points,
     totalPaise: points.reduce((sum, p) => sum + p.paise, 0),
     count: points.reduce((sum, p) => sum + p.count, 0),
+    packagesPaise,
+    addonsPaise,
   });
 }
 
