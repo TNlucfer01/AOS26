@@ -16,7 +16,7 @@ import { useListQuery } from '../../lib/useListQuery.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
   const { data, error, reload, search, setSearch, values, filters, setFilter, setPage } = useListQuery(
@@ -38,6 +38,16 @@ export function StudentsPage() {
       await api(`/api/owner/students/${student.id}/${action}`, { method: 'POST' });
       reload();
       setToast(`${student.name} ${label}.`);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
+  async function approveStudent(student) {
+    try {
+      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
+      reload();
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       setToast(err.message);
     }
@@ -108,7 +118,7 @@ export function StudentsPage() {
               onLogin={(s) => setDialog({ kind: 'login', student: s })}
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}
-              onApprove={(s) => changeStatus(s, 'approve', 'approved')}
+              onApprove={approveStudent}
               onArchive={(s) => changeStatus(s, 'archive', 'archived')}
               onRestore={(s) => changeStatus(s, 'restore', 'restored')}
               empty={{
@@ -152,6 +162,9 @@ export function StudentsPage() {
             setToast(`${s.name} deleted.`);
           }}
         />
+      )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>

@@ -22,7 +22,7 @@ import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
 import { MessagesTable } from './components/MessagesTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog } from './components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 const testColumns = [
   {
@@ -78,7 +78,7 @@ export function StudentPortfolioPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useApi(`/api/owner/students/${id}`);
-  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete'
+  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete' | { kind: 'approved', student, login }
   const [toast, setToast] = useState(null);
 
   if (error) return <LoadFailed what="the student" error={error} onRetry={reload} />;
@@ -92,6 +92,16 @@ export function StudentPortfolioPage() {
       await api(`/api/owner/students/${s.id}/${action}`, { method: 'POST' });
       reload();
       setToast(`${s.name} ${label}.`);
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
+  async function approveStudent() {
+    try {
+      const d = await api(`/api/owner/students/${s.id}/approve`, { method: 'POST' });
+      reload();
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       setToast(err.message);
     }
@@ -125,7 +135,7 @@ export function StudentPortfolioPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {s.status === 'waiting_approval' && (
-            <Button variant="secondary" onClick={() => changeStatus('approve', 'approved')}>
+            <Button variant="secondary" onClick={approveStudent}>
               Approve
             </Button>
           )}
@@ -203,6 +213,9 @@ export function StudentPortfolioPage() {
           onClose={close}
           onDeleted={() => navigate('/students', { replace: true })}
         />
+      )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>

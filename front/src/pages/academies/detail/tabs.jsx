@@ -23,7 +23,7 @@ import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaid
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import { DeleteStudentDialog } from '../../students/components/StudentExtraDialogs.jsx';
+import { DeleteStudentDialog, StudentApprovedDialog } from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 
@@ -446,6 +446,16 @@ export function StudentsTab({ academy, onChanged }) {
   };
   const full = academy.studentsUsed >= academy.studentLimit;
 
+  async function approveStudent(student) {
+    try {
+      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
+      changed();
+      setDialog({ kind: 'approved', student: d.student, login: d.login });
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -464,6 +474,7 @@ export function StudentsTab({ academy, onChanged }) {
       <StudentsTable
         students={data.students}
         showAcademy={false}
+        onApprove={approveStudent}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
         onDelete={(s) => setDialog({ kind: 'delete', student: s })}
@@ -499,6 +510,9 @@ export function StudentsTab({ academy, onChanged }) {
             changed(`${s.name} deleted.`);
           }}
         />
+      )}
+      {dialog?.kind === 'approved' && (
+        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>

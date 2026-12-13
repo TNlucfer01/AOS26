@@ -203,6 +203,35 @@ test('WhatsApp (Meta) with no token is not sent', async () => {
   assert.match(result.error, /WHATSAPP_TOKEN/);
 });
 
+test('Student login email and WhatsApp message instruct changing password in the Student app', async () => {
+  config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  Object.assign(config.whatsapp, { provider: 'meta', token: 't', phoneNumberId: '1', loginTemplate: '' });
+
+  const studentWho = {
+    greeting: 'Ravi',
+    label: 'Asha (Sunrise Academy)',
+    email: 'asha@example.com',
+    whatsapp: '9876543210',
+    academyId: 7,
+    studentId: 42,
+  };
+  const studentLogin = { username: 'AB10042', password: 'Secret123abc' };
+
+  const results = await sendLogin(studentWho, studentLogin, ['email', 'whatsapp']);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ['sent', 'sent'],
+  );
+  assert.match(calls[0].body.text, /change your password after logging into the Student app/i);
+  assert.match(calls[1].body.text.body, /change your password after logging into the Student app/i);
+  assert.ok(!JSON.stringify(logs).includes(studentLogin.password));
+
+  // Academy login emails do not mention the Student app.
+  await sendLogin(who, login, ['email']);
+  assert.doesNotMatch(calls[2].body.text, /Student app/);
+});
+
 test('phone numbers are put in WhatsApp format', () => {
   assert.equal(whatsappNumber('98765 43210', '91'), '919876543210');
   assert.equal(whatsappNumber('+91 98765-43210', '91'), '919876543210');

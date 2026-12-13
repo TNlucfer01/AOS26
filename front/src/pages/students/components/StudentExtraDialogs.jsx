@@ -6,8 +6,27 @@ import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
+
+export function StudentApprovedDialog({ student, login, onClose }) {
+  return (
+    <Dialog
+      open
+      title={`${student.name} is approved`}
+      onClose={onClose}
+      actions={<Button onClick={onClose}>Done</Button>}
+    >
+      <div className="flex flex-col gap-4">
+        <Alert tone="success" title={`${student.name} is now active.`}>
+          Their Student login is ready.
+        </Alert>
+        <LoginShown login={login} />
+      </div>
+    </Dialog>
+  );
+}
 
 // "3 results", "1 result", or null when there are none.
 function count(n, one, many) {

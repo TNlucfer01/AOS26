@@ -1,14 +1,12 @@
 // AOS26: Add student / Edit student. Every field is required (owner's rule,
-// 12 Dec). A new student gets a login at once; it is shown once here but NOT
-// sent: the owner sends it later with "Send login". (The level history
-// section was removed, owner's ask 12 Dec.)
+// 12 Dec). New students start in Waiting approval with no password yet;
+// approving them generates and emails their login.
 import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
@@ -62,7 +60,6 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
   const [form, setForm] = useState(() =>
     student ? fromStudent(student) : { ...EMPTY, academyId: academyId ? String(academyId) : '' },
   );
-  const [login, setLogin] = useState(null);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   // Phone boxes keep digits only, and never more than 10.
   const setPhone = (key) => (e) =>
@@ -104,24 +101,10 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
           method: 'POST',
           body: { ...body, academyId: Number(form.academyId) },
         });
-        onSaved(d.student, { keepOpen: true });
-        setLogin({ ...d.login, name: d.student.name });
+        onSaved(d.student);
       }
     });
     setSaving(false);
-  }
-
-  if (login) {
-    return (
-      <Dialog
-        open
-        title={`${login.name} is added`}
-        onClose={onClose}
-        actions={<Button onClick={onClose}>Done</Button>}
-      >
-        <LoginShown login={login} />
-      </Dialog>
-    );
   }
 
   return (
@@ -212,7 +195,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
         </div>
         {!student && (
           <p className="text-xs text-secondary">
-            The login is made now but not sent. Send it later with Send login.
+            New students start in Waiting approval. Approve them to generate and email their login.
           </p>
         )}
       </form>

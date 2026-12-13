@@ -225,13 +225,21 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     assert.equal(s.status, 201, JSON.stringify(s.body));
     S = s.body.student.id;
     assert.match(s.body.student.rollNo, /^AB\d+$/);
-    assert.equal(s.body.login.username, s.body.student.rollNo);
-    const e = await put(`/students/${S}`, { ...s.body.student, level: 2 });
+    assert.equal(s.body.student.status, 'waiting_approval');
+    assert.equal(s.body.student.hasLogin, false);
+    assert.equal(s.body.login, undefined);
+    const approved = await post(`/students/${S}/approve`);
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
+    assert.equal(approved.body.student.status, 'active');
+    assert.equal(approved.body.student.hasLogin, true);
+    assert.equal(approved.body.login.username, s.body.student.rollNo);
+    assert.ok(approved.body.login.password);
+    const e = await put(`/students/${S}`, { ...approved.body.student, level: 2 });
     assert.equal(e.status, 200, JSON.stringify(e.body));
     const one = await get(`/students/${S}`);
     assert.equal(one.body.levelHistory[0].toLevel, 2);
-    // A new student's login isn't sent until approval, so no message yet.
-    assert.equal(one.body.messages.length, 0);
+    // Approving emailed (or logged) the login once.
+    assert.equal(one.body.messages.length, 1);
     const nl = await post(`/students/${S}/new-login`, { sendBy: [] });
     assert.equal(nl.status, 200);
     const list = await get(`/students?academyId=${A}&level=2`);
