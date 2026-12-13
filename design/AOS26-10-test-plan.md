@@ -14,7 +14,7 @@ AOS26
 
 | # | Who | Plays which persona | Notes |
 |---|-----|---------------------|-------|
-| 1 | Aathi's supervisor | P-1 Markitech owner (tasks T1–T7). There is no public sign-up: the owner adds academies (decision of 11 Dec 2026) | Knows the product. Ask them to "think like someone seeing it for the first time" |
+| 1 | Aathi's supervisor | P-1 Markitech owner (tasks T1–T7) | Knows the product. Ask them to "think like someone seeing it for the first time" |
 | later | 3–5 academy owners (round 2) | P-2 | The real test of sign-up and, later, the Academy app |
 
 ## How to run it (for Aathi)

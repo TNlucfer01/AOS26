@@ -202,11 +202,12 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
     }
 
     const existing = (
-      await client.query(`SELECT (SELECT count(*) FROM academies) + (SELECT count(*) FROM competitions) AS n`)
+      await client.query(`SELECT (SELECT count(*) FROM academies) + (SELECT count(*) FROM competitions)
+                + (SELECT count(*) FROM addons) AS n`)
     ).rows[0];
     if (Number(existing.n) > 0 && !reset) {
       throw new Error(
-        'This database already has academies or competitions. ' +
+        'This database already has academies, competitions or add-ons. ' +
           'Run with --reset to delete them and load the demo instead.',
       );
     }
@@ -244,7 +245,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
     }
 
     // 4. Add-ons: two on offer, one old one hidden.
-    const [addonCredits] = await insertRows(client, 'addons', [
+    const [addonCredits, addonStudents] = await insertRows(client, 'addons', [
       {
         name: '+500 Assessment Credits',
         price_paise: 50000,
@@ -278,6 +279,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
     /** n different questions from one level (add_sub only when addSubOnly). */
     function drawQuestions(level, n, addSubOnly = false) {
       const pool = bank.get(level).filter((q) => !addSubOnly || q.type === 'add_sub');
+      if (pool.length < n) throw new Error(`Level ${level} needs at least ${n} questions in the bank.`);
       const out = new Set();
       while (out.size < n) out.add(pool[Math.floor(rand() * pool.length)]);
       return [...out];
@@ -448,6 +450,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       if (b && b.total - b.used > 0) {
         ledger.push({
           key,
+          payment_id: paymentId,
           change: -(b.total - b.used),
           reason: 'plan_ended',
           day,
@@ -629,6 +632,41 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       ledger.push({ key: 'kids', change: 500, reason: 'top_up', day: -20, payment_id: id });
     }
 
+    // Little Fingers add-on: +25 Extra Students, paid by UPI (GST on top).
+    {
+      const base = 40000;
+      const row = {
+        academy_id: ac.little.id,
+        purpose: 'addon',
+        amount_paise: base + gstFromBase(base),
+        base_amount_paise: base,
+        gst_paise: gstFromBase(base),
+        status: 'paid',
+        method: 'manual',
+        addon_id: addonStudents,
+        created_at: at(-45, -30),
+        recorded_by_owner_id: null,
+        paid_by: null,
+        reference: null,
+        note: null,
+        razorpay_order_id: null,
+        razorpay_payment_id: null,
+        razorpay_link_id: null,
+        paid_at: null,
+        applied_at: null,
+      };
+      fillMethod(row, { method: 'manual', paidBy: 'upi', status: 'paid', day: -45, key: 'little' });
+      const [id] = await insertRows(client, 'payments', [row]);
+      payments.push({ id, ...row });
+      await insertRows(
+        client,
+        'subscription_addons',
+        [{ subscription_id: ac.little.subId, addon_id: addonStudents, price_paise: base, quantity: 1 }],
+        null,
+      );
+      ac.little.extraStudents = 25;
+    }
+
     // ---- students ----
     const levelPlan = {
       kids: () => between(0, 3),
@@ -646,7 +684,6 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
         const first = a.key === 'sri' && i === 0 ? 'Asha' : FIRST[(n * 7) % FIRST.length];
         const last = a.key === 'sri' && i === 0 ? 'Raman' : pick(LAST);
         let status = 'active';
-        if (a.key === 'little' && i >= 8) status = i >= 11 ? 'archived' : 'waiting_approval';
         const phone = `91000${String(n).padStart(5, '0')}`;
         studentRows.push({
           academy_id: ac[a.key].id,
@@ -713,7 +750,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
     // Student limits come from the package (Kids Math is full at 50 of 50).
     for (const a of A) {
       if (!ac[a.key].pkg) continue;
-      ac[a.key].studentLimit = ac[a.key].pkg.students;
+      ac[a.key].studentLimit = ac[a.key].pkg.students + (ac[a.key].extraStudents ?? 0);
     }
 
     // ---- assessments ----
@@ -726,7 +763,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       { key: 'sri', name: 'Monthly test: October', levels: [1, 2, 3, 4], day: -12, status: 'closed' },
       { key: 'sri', name: 'Practice paper', levels: [3, 4], day: -2, status: 'sent' },
       { key: 'kids', name: 'Beginners test', levels: [0, 1, 2, 3], day: -25, status: 'closed' },
-      { key: 'kids', name: 'Weekly sums', levels: [0, 1], day: -8, status: 'closed' },
+      { key: 'kids', name: 'Weekly sums', levels: [1], day: -8, status: 'closed' },
       { key: 'bright', name: 'Senior speed test', levels: [4, 5, 6, 7, 8], day: -15, status: 'closed' },
       { key: 'little', name: 'First steps quiz', levels: [0, 1, 2], day: -3, status: 'sent' },
       { key: 'genius', name: 'Advanced practice', levels: [5, 6, 7, 8], day: -20, status: 'closed' },
@@ -917,7 +954,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
     const running = {};
     const historyRows = ledger
       .map((e) => ({ ...e, when: e.when ?? at(e.day) }))
-      .sort((x, y) => x.when - y.when || (x.reason === 'plan_ended' ? -1 : 0))
+      .sort((x, y) => x.when - y.when || (y.reason === 'plan_ended') - (x.reason === 'plan_ended'))
       .map((e) => {
         running[e.key] = (running[e.key] ?? 0) + e.change;
         if (running[e.key] < 0) throw new Error(`Demo credits went below 0 for ${e.key}.`);
@@ -1234,6 +1271,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
         tries = 1,
         error = null,
         studentId = null,
+        recipient = null,
       },
     ) {
       const words = subject ? { subject, text } : reminderMessage(trigger, academyFor(key), detail);
@@ -1247,7 +1285,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
         tries,
         period_key: periodKey,
         error,
-        recipient: channel === 'email' ? row.email : row.whatsapp,
+        recipient: recipient ?? (channel === 'email' ? row.email : row.whatsapp),
         subject: channel === 'email' ? words.subject : null,
         body: words.text,
         whatsapp_template: null,
@@ -1319,12 +1357,24 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       subject: 'Your move to Pro',
       text: 'Hello Deepa,\n\nYour plan moves to Pro at the next renewal. Reply if you have any questions.\n\nMarkitech',
     });
-    log('kids', 'manual_whatsapp', 'whatsapp', {
-      day: -5,
-      studentId: studentsOf('kids')[0].id,
+    // A manual WhatsApp renewal reminder: WhatsApp isn't set up yet, so the app logs it as not sent.
+    log('vedic', 'manual_whatsapp', 'whatsapp', {
+      day: -3,
+      status: 'failed',
+      error: 'WhatsApp is not set up yet.',
       subject: 'x',
-      text: 'Hello, the Weekly sums results are ready in the app.',
+      text: 'Hello Anitha, your Abacus Online plan has ended. Renew it to keep using the app.',
     });
+    // Asha's login details went to her parent.
+    for (const ch of ['email', 'whatsapp']) {
+      log('sri', 'login_details', ch, {
+        day: -100,
+        studentId: asha.id,
+        recipient: ch === 'email' ? (asha.email ?? `parent${asha.id}@example.com`) : asha.whatsapp,
+        subject: 'Asha Raman’s Abacus Online login',
+        text: `Hello,\n\nAsha's login for the Abacus Online app is ready. The username is the roll number.\n\nSri Abacus`,
+      });
+    }
     log('genius', 'login_details', 'email', {
       day: -60,
       subject: 'Your Abacus Online login',

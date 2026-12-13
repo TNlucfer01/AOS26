@@ -109,12 +109,12 @@ looks current.
 ```bash
 npm run db:seed              # an owner first
 npm run db:seed-questions    # the question bank (the demo copies its questions)
-npm run db:seed-demo         # stops if there are already academies or competitions
+npm run db:seed-demo         # stops if there are already academies, competitions or add-ons
 npm run db:seed-demo -- --reset   # DELETES all academies, students, payments and competitions, then loads the demo
 ```
 
 - `--reset` keeps owners, the question bank and reminder settings. It sets the
-  Basic, Standard and Pro packages to demo prices.
+  Basic, Standard and Pro packages to demo prices and deletes any other package.
 - Every demo login (academies use their email, students their roll number)
   uses the password in `DEMO_PASSWORD`, or `DemoPass123!` if it isn't set.
 - Demo emails are `@example.com` and phone numbers start with `90000` or `91000`.

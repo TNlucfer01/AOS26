@@ -105,7 +105,11 @@ test('demo seeder', { skip }, async (t) => {
     assert.equal(r.body.packages.length, 3);
     assert.equal(r.body.addons.length, 3);
     assert.equal(r.body.addons.filter((a) => a.isOffered === false).length, 1);
-    assert.ok(r.body.addons.some((a) => Number(a.academiesUsing) > 0));
+    const offered = r.body.addons.filter((a) => a.isOffered !== false);
+    assert.ok(
+      offered.every((a) => Number(a.academiesUsing) > 0),
+      JSON.stringify(offered),
+    );
   });
 
   await t.test('Dashboard: Vedic Minds Academy tops the renewals due', async () => {
@@ -154,12 +158,25 @@ test('demo seeder', { skip }, async (t) => {
     assert.ok(pct >= 0.8 && pct < 0.9, `credit use ${pct}`);
   });
 
+  await t.test('every credit history ends at the credits left', async () => {
+    const off = await one(
+      `SELECT count(*) AS n FROM academies a
+        WHERE a.status <> 'pending_payment'
+          AND (SELECT balance_after FROM credit_history h WHERE h.academy_id = a.id
+                ORDER BY created_at DESC, id DESC LIMIT 1) <> a.credits_total - a.credits_used`,
+    );
+    assert.equal(Number(off.n), 0);
+    const single = await one(`SELECT count(*) AS n FROM assessments WHERE cardinality(levels) = 1`);
+    assert.ok(Number(single.n) >= 1);
+  });
+
   await t.test("Student portfolio: Asha's level 3 growth and promotion", async () => {
     const asha = await one(`SELECT id FROM students WHERE name = 'Asha Raman'`);
     const r = await get(`/students/${asha.id}`);
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.student.level, 3);
     assert.ok(r.body.results.length >= 5);
+    assert.ok(r.body.messages.length >= 1, 'Asha should have messages');
     const scores = r.body.results.map((x) => x.score);
     assert.ok(scores.at(-1) > scores[0], `scores should rise: ${scores}`);
     const waiting = await get('/students?status=waiting_approval');
@@ -213,14 +230,20 @@ test('demo seeder', { skip }, async (t) => {
 
   await t.test('after changes, --reset brings the same demo back', async () => {
     const id = await academyId('Kids Math');
+    const raise = await ownerAuth(request(app).post(`/api/owner/academies/${id}/limits`)).send({
+      studentLimit: 60,
+      reason: 'Usability test',
+    });
+    assert.equal(raise.status, 200, JSON.stringify(raise.body));
     await query(`UPDATE academies SET login_paused_at = now(), login_paused_reason = 'x' WHERE id = $1`, [
       id,
     ]);
     await query(`DELETE FROM notification_logs`);
     const made = await seed({ reset: true });
     assert.equal(made.academies, 7);
-    const kids = await one(`SELECT login_paused_at FROM academies WHERE name = 'Kids Math'`);
+    const kids = await one(`SELECT login_paused_at, student_limit FROM academies WHERE name = 'Kids Math'`);
     assert.equal(kids.login_paused_at, null);
+    assert.equal(kids.student_limit, 50);
     assert.ok(Number((await one(`SELECT count(*) AS n FROM notification_logs`)).n) > 0);
   });
 });
