@@ -30,7 +30,7 @@ AOS26
 | **Owner** | email, password (hashed) | Set up once | Markitech | — |
 | **Package** (3) | name, price per month, student limit, assessments per month | Owner | Markitech | — (always 3, D-29) |
 | **Add-on** | name, price, gives (extra students / extra assessments), shown on sign-up | Owner | Markitech | shown ↔ hidden (never deleted once bought, D-34) |
-| **Academy** | name, logo, description, owner name, phone, WhatsApp, email, address, login, status | Public (sign-up) | Markitech (data), academy (day-to-day) | paying → **active** → **expired (read-only)** → active again on renewal |
+| **Academy** | name, logo, description, owner name, phone, WhatsApp, email, address, login, status | Public (sign-up) | Markitech (data), academy (day-to-day) | paying → **active** → **expired (read-only)** → active again on renewal. Expired is worked out from the plan end date each time, not stored (D-70) |
 | **Subscription** | academy, package, months (1/3/6/12), add-ons, start, end, **price locked at purchase** | System (after payment) | Academy | active → ended |
 | **Limit override** | academy, what changed, old → new, reason, date | Owner | Markitech | — (log, never edited) |
 | **Payment** | academy, amount, what for (new / renew / upgrade / add-on / **competition fee**: competition + registrations), Razorpay ID, status, date | System (Razorpay webhook) | Markitech | pending → paid / failed |

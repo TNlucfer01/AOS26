@@ -38,7 +38,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/models/academyPlan.model.js` | Plan start, renew, package change, add-ons and Assessment Credit changes |
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
 | `front/src/lib/useFormSubmit.js`, `useListQuery.js` | Shared form submit and list-page (search, filters, page) hooks |
-| `docs/AOS26-retro-2026-12-13.md` | Last retro: suggested checks and tooling still to add |
+| `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
+| `docs/AOS26-retro-2026-12-14.md` | Last retro: suggested checks and tooling still to add |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
@@ -59,7 +60,7 @@ Release 1 of the Markitech admin website (D-15) is designed and built, including
 ## Key decisions to remember (full list in the overview)
 - The website has **one user: the Markitech owner** (D-18).
 - Academies **self-register and pay online via Razorpay** (D-20); the owner can also record manual payments ([ADR AOS26-0001](docs/adr/AOS26-0001-allow-manual-payments.md), replaces D-31). Duplicate phone/email sign-ups are blocked (D-33).
-- **No grace period:** an expired plan goes read-only at once (D-26).
+- **No grace period:** an expired plan goes read-only at once (D-26). Expired is worked out from the plan end date, never stored; ask `academy.standing.js`, don't read `academies.status` (D-70).
 - Only academies register students; parents use the child's login (D-12, D-17).
 - **No promotion rules:** the academy decides from results (D-6).
 - Questions are plain sums with number answers (D-4); the owner types question + answer (D-23, D-37). Bulk questions will be inserted by AI/Lucy (A-12).
