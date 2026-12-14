@@ -1,0 +1,71 @@
+// AOS26: the Message transport seam (spec #55, ticket #58, D-73).
+//
+// Every channel (email, WhatsApp) has one transport: { ready, notReady, send }.
+//   ready    = is a real provider set up, so a message really goes?
+//   notReady = the words the message log shows when it isn't
+//   send     = hands one message to the provider; throws when it refuses
+// The adapters (email: log, Resend, Brevo, SMTP; WhatsApp: none, Meta) stay in
+// mail.service.js and whatsapp.service.js. The transport is chosen from the
+// settings each time a message goes, so changing a setting needs no restart.
+// Tests swap a channel for the in-memory transport with useTransports().
+
+import { config } from '../config/env.js';
+import { mailer } from './mail.service.js';
+import { whatsapp } from './whatsapp.service.js';
+
+const fromSettings = {
+  email: () => ({
+    // MAIL_PROVIDER=log still "sends": it prints the email in the server log.
+    ready: config.mailProvider !== 'log',
+    notReady: 'Not sent: no email provider set up yet.',
+    send: ({ to, subject, text, secrets }) => mailer.send({ to, subject, text, secrets }),
+  }),
+  whatsapp: () => {
+    const ready = whatsapp.isOn();
+    return {
+      ready,
+      notReady: "Not sent: WhatsApp isn't set up yet.",
+      send: ready
+        ? ({ to, text, whatsappTemplate }) => whatsapp.send({ to, text, template: whatsappTemplate })
+        : async () => {},
+    };
+  },
+};
+
+let swapped = {};
+
+/** The transport for one channel ('email' or 'whatsapp'). */
+export function transportFor(channel) {
+  const make = fromSettings[channel];
+  if (!make) throw new Error(`Unknown message channel "${channel}".`);
+  return swapped[channel] ?? make();
+}
+
+/**
+ * For tests: a transport that keeps each message in `sent` instead of sending.
+ * `fail` makes every send throw with that message.
+ */
+export function memoryTransport({
+  ready = true,
+  fail = null,
+  notReady = 'Not sent: test transport is off.',
+} = {}) {
+  const sent = [];
+  return {
+    ready,
+    notReady,
+    sent,
+    async send(message) {
+      if (fail) throw new Error(fail);
+      sent.push(message);
+    },
+  };
+}
+
+/** For tests: use these transports instead of the settings. Returns a function that undoes it. */
+export function useTransports(map) {
+  swapped = { ...swapped, ...map };
+  return () => {
+    swapped = {};
+  };
+}

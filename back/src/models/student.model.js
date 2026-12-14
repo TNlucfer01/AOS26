@@ -1,11 +1,10 @@
 // AOS26: students (M07). The owner can see and change every academy's
 // students; each academy will manage its own from the Academy app later.
 //
-// Delete is a real delete (12 Dec: "can delete the student"). Everything that
-// belongs only to that student goes with it (their test answers, attempts,
-// level history, competition entries). Credit history and the message log
-// keep their rows, with the student link emptied, because those are the
-// academy's records, not the student's.
+// Delete is a real delete (12 Dec), but only for a student with no assessment
+// attempts and no competition registrations (ticket #37, D-72); the rule lives
+// in services/student.lifecycle.js. Their level history goes with them. The
+// message log keeps its rows, with the student link emptied.
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
@@ -128,11 +127,11 @@ export const studentStore = {
   },
 
   /**
-   * Changes a student's status (seat limit was already checked on creation).
-   * `academyAction` (e.g. 'approveStudent') also asks the Academy standing
-   * module, with the academy row locked, whether the academy may do it.
+   * Approves a waiting student: with the student locked, checks the status and
+   * asks the Academy standing module (D-70), then saves the status and the new
+   * login together (D-72).
    */
-  async setStatus(id, nextStatus, allowedFrom, { academyAction } = {}) {
+  async approve(id, login) {
     await inTransaction(async (client) => {
       const { rows } = await client.query(
         `SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`,
@@ -140,21 +139,20 @@ export const studentStore = {
       );
       const s = rows[0];
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-      const allowed = Array.isArray(allowedFrom) ? allowedFrom : [allowedFrom];
-      if (!allowed.includes(s.status)) {
-        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to ${nextStatus}.`);
+      if (s.status !== 'waiting_approval') {
+        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to active.`);
       }
-      if (academyAction) {
-        const academy = await client.query(
-          `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
-          [s.academy_id],
-        );
-        assertCan(academy.rows[0], academyAction);
-      }
-      await client.query(`UPDATE students SET status = $2, updated_at = now() WHERE id = $1`, [
-        id,
-        nextStatus,
-      ]);
+      const academy = await client.query(
+        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
+        [s.academy_id],
+      );
+      assertCan(academy.rows[0], 'approveStudent');
+      await client.query(
+        `UPDATE students
+            SET status = 'active', login_username = $2, password_hash = $3, updated_at = now()
+          WHERE id = $1`,
+        [id, login.username, login.passwordHash],
+      );
     });
     return this.findById(id);
   },
@@ -210,24 +208,26 @@ export const studentStore = {
     );
   },
 
-  /** Deletes the student only if they have no assessment attempts or competition registrations. */
-  async remove(id) {
+  /** What the delete rule needs to know (services/student.lifecycle.js). */
+  async deleteHistory(id, run = query) {
+    const { rows } = await run(
+      `SELECT EXISTS (SELECT 1 FROM attempts WHERE student_id = $1) AS "hasAttempts",
+              EXISTS (SELECT 1 FROM registrations WHERE student_id = $1) AS "hasRegistrations"`,
+      [id],
+    );
+    return rows[0];
+  },
+
+  /**
+   * Deletes the student if `decide(history)` allows it (the lifecycle's
+   * canDelete), with the student locked so nothing slips in between.
+   */
+  async remove(id, decide) {
     return inTransaction(async (client) => {
-      const { rows: history } = await client.query(
-        `SELECT EXISTS (SELECT 1 FROM attempts WHERE student_id = $1) AS has_attempts,
-                EXISTS (SELECT 1 FROM registrations WHERE student_id = $1) AS has_registrations`,
-        [id],
-      );
-      const reasons = [];
-      if (history[0].has_attempts) reasons.push('assessment attempts');
-      if (history[0].has_registrations) reasons.push('competition registrations');
-      if (reasons.length > 0) {
-        throw new AppError(
-          409,
-          'STUDENT_HAS_HISTORY',
-          `Cannot delete this student because they have ${reasons.join(' and ')}.`,
-        );
-      }
+      const { rows } = await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const decision = decide(await this.deleteHistory(id, (sql, p) => client.query(sql, p)));
+      if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
       // notification_logs.student_id empties itself (ON DELETE SET NULL).
       await client.query(`DELETE FROM promotions WHERE student_id = $1`, [id]);
       const { rowCount } = await client.query(`DELETE FROM students WHERE id = $1`, [id]);
