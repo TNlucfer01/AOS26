@@ -18,7 +18,7 @@ import { formatDate, formatDateTime } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
-import { COMP_STATUS_BADGE } from './competitionStatus.js';
+import { COMP_STATUS_TONE } from './competitionStatus.js';
 import {
   MarkRegistrationsPaidDialog,
   OpenRegistrationDialog,
@@ -94,7 +94,7 @@ export function CompetitionDetailPage() {
   if (!comp) return <Loading what="the competition" />;
 
   const academies = namesRes.data?.academies ?? [];
-  const badge = COMP_STATUS_BADGE[comp.status] ?? { tone: 'neutral', label: comp.status };
+  const badge = { tone: COMP_STATUS_TONE[comp.status] ?? 'neutral', label: comp.statusWords };
   const canEdit = comp.status === 'draft' || comp.status === 'registration_open';
 
   function refreshAll() {

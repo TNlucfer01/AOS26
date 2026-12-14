@@ -9,7 +9,7 @@ import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatDate } from '../../lib/dates.js';
-import { COMP_STATUS_BADGE } from './competitionStatus.js';
+import { COMP_STATUS_TONE } from './competitionStatus.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -45,8 +45,7 @@ export function CompetitionsPage() {
       key: 'status',
       header: 'Status',
       render: (c) => {
-        const b = COMP_STATUS_BADGE[c.status] ?? { tone: 'neutral', label: c.status };
-        return <Badge tone={b.tone}>{b.label}</Badge>;
+        return <Badge tone={COMP_STATUS_TONE[c.status] ?? 'neutral'}>{c.statusWords}</Badge>;
       },
     },
     {

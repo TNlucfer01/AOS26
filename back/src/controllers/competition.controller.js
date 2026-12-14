@@ -7,6 +7,7 @@ import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
+import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionStore } from '../models/competition.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
@@ -66,6 +67,7 @@ function competitionOut(row) {
     resultsReleaseAt: row.results_release_at,
     resultsReleasedAt: row.results_released_at,
     status: row.status,
+    statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
     createdAt: row.created_at,
   };
 }
