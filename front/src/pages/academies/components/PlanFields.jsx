@@ -1,19 +1,14 @@
 // AOS26: the first-payment boxes, used by Add academy and by "Mark as paid".
 // The owner takes the money outside the system (cash, UPI, bank) and
-// records it here (11 Dec call). Amount starts as price x months and can be
-// changed, e.g. for a discount.
+// records it here (11 Dec call). Amount starts as the server's Quote and can
+// be changed, e.g. for a discount.
+import { useEffect } from 'react';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import {
-  formatCount,
-  formatPaise,
-  gstFromBase,
-  inputToWhole,
-  paiseToInput,
-  withGst,
-} from '../../../lib/money.js';
+import { formatCount, formatPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
+import { useQuote } from '../../../lib/quote.js';
 import { planEndFromToday } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
 
@@ -21,16 +16,24 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
   const ready = packages.filter(isReady);
   const pkg = ready.find((p) => String(p.id) === plan.packageId);
   const months = inputToWhole(plan.months) ?? 1;
+  const { quote, error: quoteError } = useQuote(
+    pkg ? { purchase: 'first_plan', packageId: pkg.id, months } : null,
+  );
 
-  // Changing package or length fills the amount in again, unless the owner
-  // has typed their own amount.
+  // The amount is filled in from the Quote, unless the owner has typed
+  // their own amount.
+  useEffect(() => {
+    if (!quote) return;
+    const amount = paiseToInput(quote.amountPaise);
+    setPlan((p) => (p.amountTouched || p.amount === amount ? p : { ...p, amount }));
+  }, [quote, setPlan]);
+
+  // Changing package or length empties an amount that was filled in, so an
+  // old price is never sent; the new Quote fills it again.
   function change(key, value) {
     const next = { ...plan, [key]: value };
     if (key === 'amount') next.amountTouched = true;
-    if ((key === 'packageId' || key === 'months') && !plan.amountTouched) {
-      const p = ready.find((x) => String(x.id) === next.packageId);
-      next.amount = p ? paiseToInput(withGst(p.pricePerMonthPaise * Number(next.months))) : '';
-    }
+    if ((key === 'packageId' || key === 'months') && !plan.amountTouched) next.amount = '';
     setPlan(next);
   }
   const set = (key) => (e) => change(key, e.target.value);
@@ -54,12 +57,17 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         error={errors.months}
         options={PLAN_MONTHS.map((m) => ({ value: String(m), label: m === 1 ? '1 month' : `${m} months` }))}
       />
-      {pkg && (
+      {pkg && quote && (
         <div className="sm:col-span-2">
           <Alert tone="info" title={`Ends on ${planEndFromToday(months)}`}>
-            {pkg.name} gives {formatCount(pkg.studentLimit)} students and{' '}
-            {formatCount(pkg.creditsPerMonth * months)} credits, all added at the start of the plan.
+            {pkg.name} gives {formatCount(quote.studentLimit)} students and {formatCount(quote.credits)}{' '}
+            credits, all added at the start of the plan.
           </Alert>
+        </div>
+      )}
+      {quoteError && (
+        <div className="sm:col-span-2">
+          <Alert tone="danger" title={quoteError} />
         </div>
       )}
       <TextField
@@ -69,8 +77,8 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         onChange={set('amount')}
         error={errors.amountPaise}
         hint={
-          pkg
-            ? `Base: ${formatPaise(pkg.pricePerMonthPaise * months)} + 18% GST (${formatPaise(gstFromBase(pkg.pricePerMonthPaise * months))}) = ${formatPaise(withGst(pkg.pricePerMonthPaise * months))}`
+          pkg && quote
+            ? `Base: ${formatPaise(quote.baseAmountPaise)} + 18% GST (${formatPaise(quote.gstPaise)}) = ${formatPaise(quote.amountPaise)}`
             : undefined
         }
       />

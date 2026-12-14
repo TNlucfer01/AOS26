@@ -67,6 +67,7 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     creditsPerMonth: 500,
   });
   assert.equal(basic.status, 201, JSON.stringify(basic.body));
+  assert.equal(basic.body.package.usable, true); // the website lists only usable packages
   const pro = await post('/packages', {
     name: `Pro ${stamp}`,
     pricePerMonthPaise: 300000,

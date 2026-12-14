@@ -13,15 +13,17 @@ import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
+import { useApi } from '../../../lib/useApi.js';
+import { isPriceChanged, useQuote } from '../../../lib/quote.js';
 import { formatDate } from '../../../lib/dates.js';
-import { formatCount, formatPaise, gstFromBase, inputToWhole, withGst } from '../../../lib/money.js';
+import { formatCount, formatPaise, inputToWhole } from '../../../lib/money.js';
 
 const MONTH_OPTIONS = [1, 3, 6, 12].map((m) => ({
   value: String(m),
   label: m === 1 ? '1 month' : `${m} months`,
 }));
 
-/** Packages that can be picked: not retired, price and limits set. */
+/** Packages that can be picked now (the server says which) and offered add-ons. */
 function usePackages() {
   const [state, setState] = useState({ packages: null, addons: null, error: null });
   useEffect(() => {
@@ -31,9 +33,7 @@ function usePackages() {
         (d) =>
           current &&
           setState({
-            packages: d.packages.filter(
-              (p) => !p.retiredAt && p.pricePerMonthPaise !== null && p.studentLimit && p.creditsPerMonth,
-            ),
+            packages: d.packages.filter((p) => p.usable),
             addons: d.addons.filter((a) => a.isOffered),
             error: null,
           }),
@@ -75,13 +75,20 @@ function FormDialog({ title, formId, busy, label, onClose, children, disabled, d
   );
 }
 
-/** Runs a save; shows a field error under its box, anything else on top. */
-function useSave(onDone) {
-  // The server's "for" field is the dialog's subject, not a box, so show it on top.
-  const form = useFormSubmit({ mapField: (field) => (field === 'for' ? null : field) });
+/**
+ * Runs a save; shows a field error under its box, anything else on top.
+ * When the price changed after it was shown, it calls onPriceChanged so the
+ * dialog loads the new Quote.
+ */
+function useSave(onDone, onPriceChanged) {
+  // "for" and "expectedAmountPaise" are not boxes, so show them on top.
+  const form = useFormSubmit({
+    mapField: (field) => (field === 'for' || field === 'expectedAmountPaise' ? null : field),
+  });
   async function run(fn) {
-    const { ok, value } = await form.submit(fn);
+    const { ok, value, error } = await form.submit(fn);
     if (ok) onDone(value);
+    else if (isPriceChanged(error)) onPriceChanged?.();
   }
   return { ...form, run };
 }
@@ -107,8 +114,13 @@ export function RenewDialog({ academy, onClose, onDone }) {
   const [months, setMonths] = useState(String(academy.months ?? 1));
   const [payNow, setPayNow] = useState(true);
   const [paid, setPaid] = useState(emptyPaid);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone);
   const pkg = packages?.find((p) => String(p.id) === packageId);
+  const {
+    quote,
+    error: quoteError,
+    reload,
+  } = useQuote(pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null);
+  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
   const [now] = useState(() => Date.now());
 
   // The new plan starts today; days left on the old one are added at the end.
@@ -121,7 +133,11 @@ export function RenewDialog({ academy, onClose, onDone }) {
 
   function save(e) {
     e.preventDefault();
-    const body = { packageId: Number(packageId), months: Number(months) };
+    const body = {
+      packageId: Number(packageId),
+      months: Number(months),
+      expectedAmountPaise: quote.amountPaise,
+    };
     if (payNow) {
       const [paidBody, found] = paidToBody(paid);
       setErrors(found);
@@ -138,10 +154,10 @@ export function RenewDialog({ academy, onClose, onDone }) {
       busy={saving}
       label="Renew plan"
       onClose={onClose}
-      disabled={!pkg}
+      disabled={!pkg || !quote}
     >
       <form id="renew" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error) && <Alert tone="danger" title={problem || error} />}
+        {(problem || error || quoteError) && <Alert tone="danger" title={problem || error || quoteError} />}
         {packages && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Select
@@ -163,7 +179,7 @@ export function RenewDialog({ academy, onClose, onDone }) {
             />
           </div>
         )}
-        {pkg && (
+        {pkg && quote && (
           <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
             <dt>Starts</dt>
             <dd className="text-right text-primary">Today</dd>
@@ -175,21 +191,15 @@ export function RenewDialog({ academy, onClose, onDone }) {
               )}
             </dd>
             <dt>Base amount</dt>
-            <dd className="text-right text-primary tabular-nums">
-              {formatPaise(pkg.pricePerMonthPaise * Number(months))}
-            </dd>
+            <dd className="text-right text-primary tabular-nums">{formatPaise(quote.baseAmountPaise)}</dd>
             <dt>GST (18%)</dt>
-            <dd className="text-right text-primary tabular-nums">
-              {formatPaise(gstFromBase(pkg.pricePerMonthPaise * Number(months)))}
-            </dd>
+            <dd className="text-right text-primary tabular-nums">{formatPaise(quote.gstPaise)}</dd>
             <dt className="font-semibold">Total amount</dt>
             <dd className="text-right font-semibold text-primary tabular-nums">
-              {formatPaise(withGst(pkg.pricePerMonthPaise * Number(months)))}
+              {formatPaise(quote.amountPaise)}
             </dd>
             <dt>Credits</dt>
-            <dd className="text-right text-primary tabular-nums">
-              {formatCount(pkg.creditsPerMonth * Number(months))}
-            </dd>
+            <dd className="text-right text-primary tabular-nums">{formatCount(quote.credits)}</dd>
           </dl>
         )}
         <p className="text-xs text-secondary">
@@ -214,29 +224,27 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   const { packages, error } = usePackages();
   const [packageId, setPackageId] = useState('');
   const [when, setWhen] = useState('now');
-  const [quote, setQuote] = useState(null);
   const [payNow, setPayNow] = useState(true);
   const [paid, setPaid] = useState(emptyPaid);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone);
   const others = packages?.filter((p) => p.id !== academy.packageId) ?? [];
+  // The server's Quote for this change (amounts, credits, do the students fit).
+  const {
+    data: quote,
+    error: quoteError,
+    loading,
+    reload,
+  } = useApi(
+    packageId ? `/api/owner/academies/${academy.id}/change-package/quote?packageId=${packageId}` : null,
+  );
+  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
-  useEffect(() => {
-    if (!packageId) return undefined;
-    let current = true;
-    api(`/api/owner/academies/${academy.id}/change-package/quote?packageId=${packageId}`)
-      .then((d) => current && setQuote(d))
-      .catch((err) => current && setErrors({ packageId: err.message }));
-    return () => {
-      current = false;
-    };
-  }, [packageId, academy.id, setErrors]);
-
-  const shown = quote && String(quote.to.id) === packageId ? quote : null;
+  const shown = quote && !loading && String(quote.to.id) === packageId ? quote : null;
   const blocked = when === 'now' && shown && !shown.studentsFit;
 
   function save(e) {
     e.preventDefault();
     const body = { packageId: Number(packageId), when };
+    if (when === 'now') body.expectedAmountPaise = shown.amountPaise;
     if (when === 'now' && shown?.amountPaise > 0 && payNow) {
       const [paidBody, found] = paidToBody(paid);
       setErrors(found);
@@ -253,7 +261,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
       busy={saving}
       label="Change package"
       onClose={onClose}
-      disabled={!packageId || blocked}
+      disabled={!packageId || blocked || (when === 'now' && !shown)}
     >
       <form id="change-package" onSubmit={save} noValidate className="flex flex-col gap-4">
         {(problem || error) && <Alert tone="danger" title={problem || error} />}
@@ -265,7 +273,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
             label="Change to"
             value={packageId}
             onChange={(e) => setPackageId(e.target.value)}
-            error={errors.packageId}
+            error={errors.packageId || quoteError}
             options={[
               { value: '', label: 'Choose…' },
               ...others.map((p) => ({ value: String(p.id), label: p.name })),
@@ -350,12 +358,17 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
   const [addonId, setAddonId] = useState('');
   const [payNow, setPayNow] = useState(true);
   const [paid, setPaid] = useState(emptyPaid);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone);
   const addon = addons?.find((a) => String(a.id) === addonId);
+  const {
+    quote,
+    error: quoteError,
+    reload,
+  } = useQuote(addon ? { purchase: 'addon', academyId: academy.id, addonId: addon.id } : null);
+  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
   function save(e) {
     e.preventDefault();
-    const body = { addonId: Number(addonId) };
+    const body = { addonId: Number(addonId), expectedAmountPaise: quote.amountPaise };
     if (payNow) {
       const [paidBody, found] = paidToBody(paid);
       setErrors(found);
@@ -372,10 +385,10 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
       busy={saving}
       label="Add add-on"
       onClose={onClose}
-      disabled={!addon}
+      disabled={!addon || !quote}
     >
       <form id="addon" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error) && <Alert tone="danger" title={problem || error} />}
+        {(problem || error || quoteError) && <Alert tone="danger" title={problem || error || quoteError} />}
         {addons && addons.length === 0 && (
           <Alert tone="warning" title="No add-ons are offered yet.">
             Add one on the Packages page first.
@@ -391,7 +404,7 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               { value: '', label: 'Choose…' },
               ...addons.map((a) => ({
                 value: String(a.id),
-                label: `${a.name} · ${formatPaise(withGst(a.pricePaise))} (incl. 18% GST)`,
+                label: `${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
               })),
             ]}
           />
@@ -404,10 +417,12 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
               ends.
             </p>
-            <p className="tabular-nums">
-              Price: {formatPaise(addon.pricePaise)} + 18% GST ({formatPaise(gstFromBase(addon.pricePaise))})
-              = <span className="font-semibold text-primary">{formatPaise(withGst(addon.pricePaise))}</span>
-            </p>
+            {quote && (
+              <p className="tabular-nums">
+                Price: {formatPaise(quote.baseAmountPaise)} + 18% GST ({formatPaise(quote.gstPaise)}) ={' '}
+                <span className="font-semibold text-primary">{formatPaise(quote.amountPaise)}</span>
+              </p>
+            )}
           </div>
         )}
         <MarkPaidNow
