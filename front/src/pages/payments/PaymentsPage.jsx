@@ -53,6 +53,8 @@ export function PaymentsPage() {
     filters,
     setFilter,
     setPage,
+    sort,
+    setSort,
   } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
   const { academyId, status, method, purpose } = values;
   const [range, setRange] = useState('30d');
@@ -173,6 +175,8 @@ export function PaymentsPage() {
           <>
             <PaymentsTable
               payments={data.payments}
+              sort={sort}
+              onSortChange={setSort}
               onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
               onLink={(p) => setDialog({ kind: 'link', payment: p })}
               onDetails={(p) => setDialog({ kind: 'details', payment: p })}

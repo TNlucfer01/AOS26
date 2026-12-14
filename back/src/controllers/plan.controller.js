@@ -23,6 +23,7 @@
 import { AppError } from '../utils/httpError.js';
 import { idParam, isoDate, requiredText, wholeNumber } from '../utils/validate.js';
 import { sendCsv } from '../utils/csv.js';
+import { sortParam } from '../utils/sort.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { planStore } from '../models/plan.model.js';
@@ -314,6 +315,7 @@ function paymentFilters(q) {
     method: ['manual', 'razorpay'].includes(q.method) ? q.method : undefined,
     status: ['pending', 'paid', 'failed'].includes(q.status) ? q.status : undefined,
     purpose: ['packages', 'addons', 'competition_fee'].includes(q.purpose) ? q.purpose : undefined,
+    sort: sortParam(q),
   };
 }
 

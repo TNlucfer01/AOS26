@@ -98,12 +98,13 @@ export function SettingsPage() {
 
   const notReady = ['email', 'whatsapp'].filter((c) => !data.channelsReady[c]);
   const columns = [
-    { key: 'name', header: 'Reminder', render: (r) => r.name },
-    { key: 'when', header: 'Sent when', render: (r) => r.when ?? '' },
-    { key: 'by', header: 'Sent by', render: (r) => sentBy(r.channels) },
+    { key: 'name', header: 'Reminder', sortValue: (r) => r.name, render: (r) => r.name },
+    { key: 'when', header: 'Sent when', sortValue: (r) => r.when, render: (r) => r.when ?? '' },
+    { key: 'by', header: 'Sent by', sortValue: (r) => sentBy(r.channels), render: (r) => sentBy(r.channels) },
     {
       key: 'on',
       header: 'Switched on',
+      sortValue: (r) => r.enabled,
       render: (r) => {
         const on = ticked[r.trigger] ?? r.enabled;
         return (

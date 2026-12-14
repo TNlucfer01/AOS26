@@ -139,11 +139,13 @@ export function LimitsTab({ academy, onAction, version }) {
     {
       key: 'date',
       header: 'Date',
+      sortValue: (r) => r.createdAt,
       render: (h) => <span className="tabular-nums">{formatDate(h.createdAt)}</span>,
     },
     {
       key: 'change',
       header: 'Change',
+      sortValue: (r) => r.change,
       align: 'right',
       render: (h) => (
         <span
@@ -157,6 +159,7 @@ export function LimitsTab({ academy, onAction, version }) {
     {
       key: 'reason',
       header: 'Reason',
+      sortValue: (r) => r.reasonText,
       render: (h) => (
         <span className="flex flex-col">
           {h.reasonText}
@@ -167,6 +170,7 @@ export function LimitsTab({ academy, onAction, version }) {
     {
       key: 'balance',
       header: 'Balance after',
+      sortValue: (r) => r.balanceAfter,
       align: 'right',
       render: (h) => <span className="tabular-nums">{formatCount(h.balanceAfter)}</span>,
     },
@@ -189,12 +193,19 @@ export function LimitsTab({ academy, onAction, version }) {
     {
       key: 'date',
       header: 'Date',
+      sortValue: (r) => r.createdAt,
       render: (c) => <span className="tabular-nums">{formatDate(c.createdAt)}</span>,
     },
-    { key: 'what', header: 'What changed', render: (c) => LIMIT_FIELDS[c.field] ?? c.field },
+    {
+      key: 'what',
+      header: 'What changed',
+      sortValue: (r) => LIMIT_FIELDS[r.field] ?? r.field,
+      render: (c) => LIMIT_FIELDS[c.field] ?? c.field,
+    },
     {
       key: 'values',
       header: 'From → to',
+      sortValue: (r) => r.newValue,
       render: (c) => (
         <span className="tabular-nums">
           {limitValue(c.field, c.oldValue)} → {limitValue(c.field, c.newValue)}
@@ -204,6 +215,7 @@ export function LimitsTab({ academy, onAction, version }) {
     {
       key: 'reason',
       header: 'Reason',
+      sortValue: (r) => r.reason,
       render: (c) => (
         <span className="flex flex-col">
           {c.reason}
@@ -353,11 +365,12 @@ export function AssessmentsTab({ academyId }) {
 }
 
 /** Also used by the all-academies Assessments page (showAcademy). */
-export function AssessmentsTable({ assessments, showAcademy = false, empty }) {
+export function AssessmentsTable({ assessments, showAcademy = false, empty, sort, onSortChange }) {
   const columns = [
     {
       key: 'name',
       header: 'Assessment',
+      sortValue: (r) => r.name,
       render: (a) => (
         <Link
           to={`/academies/${a.academyId}/assessments/${a.id}`}
@@ -373,6 +386,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty }) {
           {
             key: 'academy',
             header: 'Academy',
+            sortValue: (r) => r.academyName,
             render: (a) => (
               <Link to={`/academies/${a.academyId}?tab=assessments`} className="text-brand hover:underline">
                 {a.academyName}
@@ -384,11 +398,13 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty }) {
     {
       key: 'date',
       header: 'Date',
+      sortValue: (r) => r.sentAt,
       render: (a) => <span className="tabular-nums">{formatDate(a.sentAt)}</span>,
     },
     {
       key: 'took',
       header: 'Students who took it',
+      sortValue: (r) => r.studentsTook,
       align: 'right',
       render: (a) => (
         <span className="tabular-nums">
@@ -399,16 +415,24 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty }) {
     {
       key: 'average',
       header: 'Average mark',
+      sortValue: (r) => r.averageScore,
       align: 'right',
       render: (a) => <span className="tabular-nums">{formatMark(a.averageScore, a.outOf)}</span>,
     },
-    { key: 'status', header: 'Status', render: (a) => <AssessmentStatusBadge status={a.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      sortValue: (r) => r.status,
+      render: (a) => <AssessmentStatusBadge status={a.status} />,
+    },
   ];
   return (
     <Table
       caption="Assessments"
       columns={columns}
       rows={assessments}
+      sort={sort}
+      onSortChange={onSortChange}
       empty={
         empty ?? {
           icon: 'book',

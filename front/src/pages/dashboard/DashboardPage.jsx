@@ -62,16 +62,23 @@ export function DashboardPage() {
     {
       key: 'academy',
       header: 'Academy',
+      sortValue: (r) => r.academyName,
       render: (r) => (
         <Link to={`/academies/${r.academyId}`} className="font-semibold text-brand hover:underline">
           {r.academyName}
         </Link>
       ),
     },
-    { key: 'package', header: 'Package', render: (r) => r.packageName ?? '—' },
+    {
+      key: 'package',
+      header: 'Package',
+      sortValue: (r) => r.packageName,
+      render: (r) => r.packageName ?? '—',
+    },
     {
       key: 'ends',
       header: 'Plan ends',
+      sortValue: (r) => r.planEndsAt,
       render: (r) => (
         <span className="flex flex-col tabular-nums">
           {formatDate(r.planEndsAt)}
@@ -82,6 +89,7 @@ export function DashboardPage() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => r.standingWords,
       render: (r) => (
         <span className="flex flex-col gap-1">
           <StatusBadge academy={r} />

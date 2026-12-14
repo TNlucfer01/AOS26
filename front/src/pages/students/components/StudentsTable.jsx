@@ -14,11 +14,22 @@ const dash = (v) => v || <span className="text-secondary">—</span>;
 // Only a waiting student gets a badge; its words come from the server (D-74).
 const STATUS_TONE = { waiting_approval: 'warning' };
 
-export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onDelete, onApprove, empty }) {
+export function StudentsTable({
+  students,
+  showAcademy = true,
+  onLogin,
+  onEdit,
+  onDelete,
+  onApprove,
+  empty,
+  sort,
+  onSortChange,
+}) {
   const columns = [
     {
       key: 'name',
       header: 'Name',
+      sortValue: (r) => r.name,
       render: (s) => {
         const tone = STATUS_TONE[s.status];
         return (
@@ -39,6 +50,7 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
           {
             key: 'academy',
             header: 'Academy',
+            sortValue: (r) => r.academyName,
             render: (s) => (
               <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">
                 {s.academyName}
@@ -47,20 +59,32 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
           },
         ]
       : []),
-    { key: 'father', header: "Father's name", render: (s) => dash(s.fatherName) },
-    { key: 'mother', header: "Mother's name", render: (s) => dash(s.motherName) },
+    {
+      key: 'father',
+      header: "Father's name",
+      sortValue: (r) => r.fatherName,
+      render: (s) => dash(s.fatherName),
+    },
+    {
+      key: 'mother',
+      header: "Mother's name",
+      sortValue: (r) => r.motherName,
+      render: (s) => dash(s.motherName),
+    },
     {
       key: 'phone',
       header: 'Parent contact',
+      sortValue: (r) => r.parentPhone,
       render: (s) => <span className="tabular-nums">{s.parentPhone}</span>,
     },
     {
       key: 'whatsapp',
       header: 'WhatsApp',
+      sortValue: (r) => r.whatsapp,
       render: (s) => <span className="tabular-nums">{dash(s.whatsapp)}</span>,
     },
-    { key: 'level', header: 'Level', render: (s) => levelName(s.level) },
-    { key: 'email', header: 'Email', render: (s) => dash(s.email) },
+    { key: 'level', header: 'Level', sortValue: (r) => r.level, render: (s) => levelName(s.level) },
+    { key: 'email', header: 'Email', sortValue: (r) => r.email, render: (s) => dash(s.email) },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
@@ -91,5 +115,14 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
       ),
     },
   ];
-  return <Table caption="Students" columns={columns} rows={students} empty={empty} />;
+  return (
+    <Table
+      caption="Students"
+      columns={columns}
+      rows={students}
+      empty={empty}
+      sort={sort}
+      onSortChange={onSortChange}
+    />
+  );
 }

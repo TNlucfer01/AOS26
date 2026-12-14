@@ -9,6 +9,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { orderBySql } from '../utils/sort.js';
 import {
   addOn,
   changeCredits,
@@ -73,6 +74,17 @@ const PURPOSE_GROUPS = {
   competition_fee: ['competition_fee'],
 };
 
+// Columns of the Payments table that sort (keys match the website's columns).
+const PAYMENT_SORT = {
+  date: 'coalesce(pm.paid_at, pm.created_at)',
+  academy: 'lower(a.name)',
+  purpose: 'pm.purpose',
+  amount: 'pm.amount_paise',
+  method: 'pm.method',
+  status: 'pm.status',
+  reference: 'coalesce(pm.razorpay_payment_id, pm.reference, pm.note)',
+};
+
 export const planStore = {
   daysLeft: (academyId) => inTransaction((client) => daysLeft(client, academyId)),
   currentPackage: (academyId) => inTransaction((client) => currentPackage(client, academyId)),
@@ -129,7 +141,7 @@ export const planStore = {
 
   /**
    * Payments page and the academy's Payments tab.
-   * f = { search, academyId, method, status, purpose, limit, offset }
+   * f = { search, academyId, method, status, purpose, sort, limit, offset }
    */
   async listPayments(f = {}) {
     const where = [];
@@ -162,7 +174,7 @@ export const planStore = {
     const limit = f.limit ?? 1000;
     const rows = await query(
       `${PAYMENTS_SQL} ${whereSql}
-        ORDER BY coalesce(pm.paid_at, pm.created_at) DESC, pm.id DESC
+        ORDER BY ${orderBySql(f.sort, PAYMENT_SORT, 'coalesce(pm.paid_at, pm.created_at) DESC, pm.id DESC', 'pm.id DESC')}
         LIMIT ${Number(limit)} OFFSET ${Number(f.offset ?? 0)}`,
       params,
     );

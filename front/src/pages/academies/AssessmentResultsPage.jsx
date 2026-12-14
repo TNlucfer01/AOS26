@@ -59,6 +59,7 @@ export function AssessmentResultsPage() {
     {
       key: 'name',
       header: 'Student',
+      sortValue: (r) => r.name,
       render: (s) => (
         <div className="flex flex-col">
           <span className="font-semibold">{s.name}</span>
@@ -71,12 +72,14 @@ export function AssessmentResultsPage() {
     {
       key: 'marks',
       header: 'Marks',
+      sortValue: (r) => r.score,
       align: 'right',
       render: (s) => <span className="tabular-nums">{formatMark(s.score, a.outOf)}</span>,
     },
     {
       key: 'time',
       header: 'Time taken',
+      sortValue: (r) => r.timeTakenSeconds,
       align: 'right',
       render: (s) => (
         <div className="flex flex-col items-end">

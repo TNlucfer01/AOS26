@@ -25,6 +25,7 @@ export function CompetitionsPage() {
     {
       key: 'name',
       header: 'Name',
+      sortValue: (r) => r.name,
       render: (c) => (
         <span className="flex flex-col">
           <span className="font-semibold text-primary">{c.name}</span>
@@ -35,6 +36,7 @@ export function CompetitionsPage() {
     {
       key: 'exam',
       header: 'Exam',
+      sortValue: (r) => r.examOpensAt,
       render: (c) => (
         <span className="tabular-nums">
           {formatDate(c.examOpensAt)} · {pad(c.fromHour)}:00–{pad(c.toHour)}:00
@@ -44,6 +46,7 @@ export function CompetitionsPage() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => r.statusWords,
       render: (c) => {
         return <Badge tone={COMP_STATUS_TONE[c.status] ?? 'neutral'}>{c.statusWords}</Badge>;
       },
@@ -51,6 +54,7 @@ export function CompetitionsPage() {
     {
       key: 'seats',
       header: 'Seats',
+      sortValue: (r) => r.seatsUsed,
       align: 'right',
       render: (c) => (
         <span className="tabular-nums">
@@ -61,6 +65,7 @@ export function CompetitionsPage() {
     {
       key: 'paid',
       header: 'Paid',
+      sortValue: (r) => r.paidCount,
       align: 'right',
       render: (c) => <span className="tabular-nums">{c.paidCount}</span>,
     },

@@ -206,20 +206,23 @@ export function QuestionLevelPage() {
     {
       key: 'n',
       header: '#',
+      sortable: false, // row number, not data
       render: (q, i) => <span className="tabular-nums text-secondary">{(i ?? 0) + 1}</span>,
     },
     {
       key: 'question',
       header: 'Question',
+      sortValue: (r) => questionText(r),
       render: (q) => <span className="font-mono tabular-nums">{questionText(q)}</span>,
     },
     {
       key: 'answer',
       header: 'Answer',
+      sortValue: (r) => r.answer,
       align: 'right',
       render: (q) => <span className="font-mono tabular-nums">{q.answer}</span>,
     },
-    { key: 'type', header: 'Type', render: (q) => TYPE_WORDS[q.type] },
+    { key: 'type', header: 'Type', sortValue: (r) => TYPE_WORDS[r.type], render: (q) => TYPE_WORDS[q.type] },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,

@@ -28,11 +28,13 @@ const testColumns = [
   {
     key: 'date',
     header: 'Date',
+    sortValue: (r) => r.takenAt,
     render: (r) => <span className="tabular-nums">{formatDate(r.takenAt)}</span>,
   },
   {
     key: 'name',
     header: 'Test name',
+    sortValue: (r) => r.name,
     render: (r) => (
       <span className="flex flex-col">
         <span className="font-semibold text-primary">{r.name}</span>
@@ -40,16 +42,23 @@ const testColumns = [
       </span>
     ),
   },
-  { key: 'levels', header: 'Levels', render: (r) => (r.levels ?? []).map(levelName).join(', ') || '—' },
+  {
+    key: 'levels',
+    header: 'Levels',
+    sortValue: (r) => (r.levels ?? [])[0],
+    render: (r) => (r.levels ?? []).map(levelName).join(', ') || '—',
+  },
   {
     key: 'marks',
     header: 'Marks',
+    sortValue: (r) => r.score,
     align: 'right',
     render: (r) => <span className="tabular-nums">{formatMark(r.score, r.outOf)}</span>,
   },
   {
     key: 'accuracy',
     header: 'Accuracy',
+    sortValue: (r) => r.accuracyPercent,
     align: 'right',
     render: (r) => (
       <span className="tabular-nums">{r.accuracyPercent === null ? '—' : `${r.accuracyPercent}%`}</span>
@@ -58,6 +67,7 @@ const testColumns = [
   {
     key: 'time',
     header: 'Time',
+    sortValue: (r) => r.timeTakenSeconds,
     align: 'right',
     render: (r) => <span className="tabular-nums">{formatDuration(r.timeTakenSeconds)}</span>,
   },

@@ -24,13 +24,33 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
     {
       key: 'date',
       header: 'Date',
+      sortValue: (r) => r.sentAt ?? r.createdAt,
       render: (m) => <span className="tabular-nums">{formatDate(m.sentAt ?? m.createdAt)}</span>,
     },
-    { key: 'what', header: 'Message', render: (m) => m.subject || m.triggerWords },
-    { key: 'channel', header: 'Channel', render: (m) => (m.channel === 'whatsapp' ? 'WhatsApp' : 'Email') },
-    { key: 'to', header: 'Sent to', render: (m) => m.recipient || '—' },
-    ...(showStudent ? [{ key: 'student', header: 'Student', render: (m) => m.studentName || '—' }] : []),
-    { key: 'status', header: 'Status', render: (m) => <StatusOf m={m} /> },
+    {
+      key: 'what',
+      header: 'Message',
+      sortValue: (r) => r.subject || r.triggerWords,
+      render: (m) => m.subject || m.triggerWords,
+    },
+    {
+      key: 'channel',
+      header: 'Channel',
+      sortValue: (r) => r.channel,
+      render: (m) => (m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'),
+    },
+    { key: 'to', header: 'Sent to', sortValue: (r) => r.recipient, render: (m) => m.recipient || '—' },
+    ...(showStudent
+      ? [
+          {
+            key: 'student',
+            header: 'Student',
+            sortValue: (r) => r.studentName,
+            render: (m) => m.studentName || '—',
+          },
+        ]
+      : []),
+    { key: 'status', header: 'Status', sortValue: (r) => r.status, render: (m) => <StatusOf m={m} /> },
     ...(onResend
       ? [
           {

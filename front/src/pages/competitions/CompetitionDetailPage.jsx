@@ -151,6 +151,7 @@ export function CompetitionDetailPage() {
     {
       key: 'name',
       header: 'Name',
+      sortValue: (r) => r.studentName,
       render: (r) => (
         <Link to={`/students/${r.studentId}`} className="font-semibold text-brand hover:underline">
           {r.studentName}
@@ -160,17 +161,24 @@ export function CompetitionDetailPage() {
     {
       key: 'academy',
       header: 'Academy',
+      sortValue: (r) => r.academyName,
       render: (r) => (
         <Link to={`/academies/${r.academyId}`} className="text-brand hover:underline">
           {r.academyName}
         </Link>
       ),
     },
-    { key: 'level', header: 'Level', render: (r) => levelName(r.level) },
-    { key: 'slot', header: 'Slot', render: (r) => <span className="tabular-nums">{slotLabel(r.slot)}</span> },
+    { key: 'level', header: 'Level', sortValue: (r) => r.level, render: (r) => levelName(r.level) },
+    {
+      key: 'slot',
+      header: 'Slot',
+      sortValue: (r) => r.slot,
+      render: (r) => <span className="tabular-nums">{slotLabel(r.slot)}</span>,
+    },
     {
       key: 'paid',
       header: 'Payment',
+      sortValue: (r) => r.paid,
       render: (r) => <Badge tone={r.paid ? 'success' : 'neutral'}>{r.paid ? '✓ Paid' : '○ Unpaid'}</Badge>,
     },
     {
@@ -201,6 +209,7 @@ export function CompetitionDetailPage() {
         appliedResultFilters.level !== ''
           ? `Rank in ${levelName(Number(appliedResultFilters.level))}`
           : 'Rank in level',
+      sortValue: (r) => (r.absent ? null : r.rankInLevel),
       render: (r) =>
         r.absent ? (
           <Badge tone="neutral">Absent</Badge>
@@ -211,6 +220,7 @@ export function CompetitionDetailPage() {
     {
       key: 'name',
       header: 'Name',
+      sortValue: (r) => r.studentName,
       render: (r) => (
         <Link to={`/students/${r.studentId}`} className="font-semibold text-brand hover:underline">
           {r.studentName}
@@ -220,6 +230,7 @@ export function CompetitionDetailPage() {
     {
       key: 'academy',
       header: 'Academy',
+      sortValue: (r) => r.academyName,
       render: (r) => (
         <Link to={`/academies/${r.academyId}`} className="text-brand hover:underline">
           {r.academyName}
@@ -227,17 +238,19 @@ export function CompetitionDetailPage() {
       ),
     },
     ...(appliedResultFilters.level === ''
-      ? [{ key: 'level', header: 'Level', render: (r) => levelName(r.level) }]
+      ? [{ key: 'level', header: 'Level', sortValue: (r) => r.level, render: (r) => levelName(r.level) }]
       : []),
     {
       key: 'marks',
       header: 'Marks',
+      sortValue: (r) => (r.absent ? null : r.score),
       align: 'right',
       render: (r) => <span className="tabular-nums">{r.absent ? '—' : `${r.score ?? 0}/${r.outOf}`}</span>,
     },
     {
       key: 'time',
       header: 'Time',
+      sortValue: (r) => (r.absent ? null : r.timeTakenSeconds),
       align: 'right',
       render: (r) => (
         <span className="tabular-nums">{r.absent ? '—' : formatDuration(r.timeTakenSeconds)}</span>

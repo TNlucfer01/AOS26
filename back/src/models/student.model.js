@@ -9,6 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { assertCan } from '../services/academy.standing.js';
+import { orderBySql } from '../utils/sort.js';
 
 const LIST_SQL = `
   SELECT s.id, s.academy_id, a.name AS academy_name, s.name, s.father_name, s.mother_name,
@@ -16,6 +17,18 @@ const LIST_SQL = `
          s.password_hash IS NOT NULL AS has_login, s.status, s.created_at, s.updated_at
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;
+
+// Columns of the Students table that sort (keys match the website's columns).
+const SORT_COLUMNS = {
+  name: 'lower(s.name)',
+  academy: 'lower(a.name)',
+  father: 'lower(s.father_name)',
+  mother: 'lower(s.mother_name)',
+  phone: 's.parent_phone',
+  whatsapp: 's.whatsapp',
+  level: 's.level',
+  email: 'lower(s.email)',
+};
 
 function likeParam(text) {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
@@ -43,7 +56,7 @@ async function assertSeat(client, academyId) {
 }
 
 export const studentStore = {
-  /** f = { search, academyId, level, limit, offset } -> { rows, total } */
+  /** f = { search, academyId, level, status, sort, limit, offset } -> { rows, total } */
   async list(f = {}) {
     const where = [];
     const params = [];
@@ -64,7 +77,7 @@ export const studentStore = {
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = await query(`SELECT count(*)::int AS n FROM students s ${whereSql}`, params);
     const { rows } = await query(
-      `${LIST_SQL} ${whereSql} ORDER BY lower(s.name), s.id LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
+      `${LIST_SQL} ${whereSql} ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')} LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
       params,
     );
     return { rows, total: total.rows[0].n };
