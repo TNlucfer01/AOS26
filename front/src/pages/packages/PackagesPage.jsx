@@ -16,7 +16,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { api } from '../../api/client.js';
-import { formatCount, formatPaise, withGst } from '../../lib/money.js';
+import { formatCount, formatPaise } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
 import { AddonDialog } from './components/AddonDialog.jsx';
 
@@ -157,7 +157,7 @@ export function PackagesPage() {
           <span>{formatPaise(p.pricePerMonthPaise)}</span>
           {p.pricePerMonthPaise !== null && (
             <span className="block text-xs text-secondary">
-              {formatPaise(withGst(p.pricePerMonthPaise))} incl. 18% GST
+              {formatPaise(p.priceWithGstPerMonthPaise)} incl. 18% GST
             </span>
           )}
         </div>
@@ -222,7 +222,7 @@ export function PackagesPage() {
         <div className="tabular-nums">
           <span>{formatPaise(a.pricePaise)}</span>
           <span className="block text-xs text-secondary">
-            {formatPaise(withGst(a.pricePaise))} incl. 18% GST
+            {formatPaise(a.priceWithGstPaise)} incl. 18% GST
           </span>
         </div>
       ),
