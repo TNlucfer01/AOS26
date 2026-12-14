@@ -50,11 +50,9 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
   const [problem, setProblem] = useState(null);
   // The counts are a help, not a must: if they don't load, the API still guards deletion.
   const { data } = useApi(`/api/owner/students/${student.id}`);
-  const willDelete = data?.willDelete;
-  const hasAttempts = (willDelete?.results ?? 0) + (willDelete?.openAssessments ?? 0) > 0;
-  const hasRegistrations = (willDelete?.competitionEntries ?? 0) > 0;
-  const blocked = hasAttempts || hasRegistrations;
-  const parts = deleteParts(willDelete);
+  // The server decides whether this student may be deleted and says why not (D-72).
+  const blocked = data?.canDelete?.ok === false;
+  const parts = deleteParts(data?.willDelete);
 
   async function remove() {
     setSaving(true);
@@ -85,16 +83,7 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
     >
       {problem && <Alert tone="danger" title={problem} />}
       {blocked ? (
-        <Alert
-          tone="warning"
-          title="This student cannot be deleted"
-          message={`${student.name} has ${[
-            hasAttempts && 'assessment attempts',
-            hasRegistrations && 'competition registrations',
-          ]
-            .filter(Boolean)
-            .join(' and ')}, so their record must be kept.`}
-        />
+        <Alert tone="warning" title="This student cannot be deleted" message={data.canDelete.reason} />
       ) : (
         <p>
           This removes {student.name} and their login for good, freeing their academy seat. It can’t be
