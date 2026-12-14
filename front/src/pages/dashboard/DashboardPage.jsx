@@ -95,7 +95,7 @@ export function DashboardPage() {
       header: 'Status',
       render: (r) => (
         <span className="flex flex-col gap-1">
-          <StatusBadge status={r.status} />
+          <StatusBadge academy={r} />
           {r.renewalWaiting && <span className="text-xs text-secondary">Renewal waiting for payment</span>}
         </span>
       ),

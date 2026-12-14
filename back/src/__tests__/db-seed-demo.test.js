@@ -118,6 +118,9 @@ test('demo seeder', { skip }, async (t) => {
     assert.equal(r.body.renewalsDue[0].academyName, 'Vedic Minds Academy');
     assert.ok(r.body.renewalsDue.some((d) => d.academyName === 'Bright Beads Centre' && d.renewalWaiting));
     assert.ok(r.body.waitingFirstPayment >= 1);
+    assert.ok(
+      r.body.renewalsDue.every((d) => typeof d.standing === 'string' && typeof d.standingWords === 'string'),
+    );
   });
 
   await t.test('Academies list: every status filter has an academy', async () => {

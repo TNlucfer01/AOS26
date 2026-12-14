@@ -28,7 +28,8 @@ export const dashboardStore = {
   async renewalsDue(days = 14) {
     return (
       await query(
-        `SELECT a.id, a.name, a.status, a.plan_ends_at, a.phone, a.whatsapp, p.name AS package_name,
+        `SELECT a.id, a.name, a.status, a.plan_ends_at, a.login_paused_at, a.phone, a.whatsapp,
+                p.name AS package_name,
                 EXISTS (SELECT 1 FROM payments pm WHERE pm.academy_id = a.id AND pm.status = 'pending'
                           AND pm.purpose IN ('renew', 'upgrade', 'downgrade')) AS renewal_waiting
            FROM academies a

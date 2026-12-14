@@ -13,6 +13,7 @@ import { academyStore } from '../models/academy.model.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { config } from '../config/env.js';
 import { assessmentOut } from './academy.controller.js';
+import { standingOut } from '../services/academy.standing.js';
 
 const PAGE_SIZE = 25;
 
@@ -25,14 +26,19 @@ export async function getDashboard(req, res) {
     students: summary.students,
     paymentsPending: summary.payments_pending,
     moneyThisMonthPaise: Number(summary.money_this_month_paise),
-    renewalsDue: due.map((r) => ({
-      academyId: Number(r.id),
-      academyName: r.name,
-      packageName: r.package_name,
-      status: r.status,
-      planEndsAt: r.plan_ends_at,
-      renewalWaiting: r.renewal_waiting,
-    })),
+    renewalsDue: due.map((r) => {
+      const { standing, standingWords } = standingOut(r);
+      return {
+        academyId: Number(r.id),
+        academyName: r.name,
+        packageName: r.package_name,
+        status: r.status,
+        planEndsAt: r.plan_ends_at,
+        renewalWaiting: r.renewal_waiting,
+        standing,
+        standingWords,
+      };
+    }),
   });
 }
 
