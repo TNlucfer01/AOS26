@@ -30,6 +30,7 @@ import { CREDIT_REASONS, creditHistoryStore } from '../models/creditHistory.mode
 import { razorpay, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import { PLAN_MONTHS, paidInput, todayInIndia } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
+import { assertCan } from '../services/academy.standing.js';
 
 export { PAID_BY, paidInput } from '../utils/paymentInput.js';
 
@@ -98,9 +99,7 @@ export function paymentOut(row) {
 export async function renew(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
-  if (academy.status === 'pending_payment') {
-    throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet. Mark its first payment as paid.');
-  }
+  assertCan(academy, 'renew');
   const b = req.body ?? {};
   const pkg = await usablePackage(b.packageId);
   if (!PLAN_MONTHS.includes(b.months))
@@ -175,9 +174,7 @@ export async function changePackage(req, res) {
     return;
   }
   if (b.when !== 'now') throw new AppError(400, 'INVALID', 'Choose when the change happens.', 'when');
-  if (academy.status !== 'active') {
-    throw new AppError(409, 'NOT_ACTIVE', 'The plan has ended. Renew on the new package instead.', 'when');
-  }
+  assertCan(academy, 'changePackageNow', { field: 'when' });
   // A smaller package works only if the students already fit (Figma D-23).
   if (Number(academy.students_used) > to.student_limit) {
     throw new AppError(
@@ -214,9 +211,7 @@ export async function changePackage(req, res) {
 export async function buyAddon(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
-  if (academy.status !== 'active') {
-    throw new AppError(409, 'NOT_ACTIVE', 'Add-ons need a running plan. Renew the plan first.');
-  }
+  assertCan(academy, 'buyAddon');
   const b = req.body ?? {};
   const addon = Number.isInteger(b.addonId) ? await packageStore.findAddon(b.addonId) : undefined;
   if (!addon || !addon.is_offered) throw new AppError(400, 'REQUIRED', 'Choose an add-on.', 'addonId');
@@ -588,9 +583,7 @@ export async function getLimits(req, res) {
 export async function changeLimits(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
-  if (academy.status === 'pending_payment') {
-    throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet. Mark its first payment as paid.');
-  }
+  assertCan(academy, 'changeLimits');
   const b = req.body ?? {};
   const change = {
     reason: requiredText(b.reason, 'reason', { label: 'Reason', max: 300 }),

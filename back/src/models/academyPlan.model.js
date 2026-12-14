@@ -15,6 +15,7 @@
 import { AppError } from '../utils/httpError.js';
 import { gstFromBase } from '../utils/gst.js';
 import { recordCreditChange } from './creditHistory.model.js';
+import { planActiveSql } from '../services/academy.standing.js';
 
 /** Days (rounded up) left on the academy's plan; 0 when it has ended. */
 export async function daysLeft(client, academyId) {
@@ -228,10 +229,10 @@ export async function addOn(client, payment) {
   });
 }
 
-/** True when the academy's plan has ended (or never started). */
+/** True when the academy's plan has ended (or never started): the Academy standing rule. */
 export async function planEnded(client, academyId) {
   const { rows } = await client.query(
-    `SELECT plan_ends_at IS NULL OR plan_ends_at <= now() AS ended FROM academies WHERE id = $1`,
+    `SELECT NOT ${planActiveSql('a')} AS ended FROM academies a WHERE a.id = $1`,
     [academyId],
   );
   return rows[0]?.ended ?? true;

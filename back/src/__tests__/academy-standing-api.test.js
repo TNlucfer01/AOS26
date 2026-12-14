@@ -98,3 +98,36 @@ test('a waiting student cannot be approved once the plan ends, and can after a r
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.equal(approved.body.student.status, 'active');
 });
+
+// ---- ticket #47: the other server checks --------------------------------------
+
+test('the Active and Expired filters follow the plan end date, not the stored status', async () => {
+  const ended = await academy({ ends: "now() - interval '2 days'" });
+  const running = await academy();
+  const ids = async (status) => (await get(`/academies?status=${status}`)).body.academies.map((a) => a.id);
+  const active = await ids('active');
+  const expired = await ids('expired');
+  assert.ok(active.includes(running) && !active.includes(ended));
+  assert.ok(expired.includes(ended) && !expired.includes(running));
+  assert.equal((await get(`/academies/${ended}`)).body.academy.status, 'expired');
+});
+
+test('the dashboard counts an ended plan as expired', async () => {
+  const before = (await get('/dashboard')).body;
+  await academy({ ends: "now() - interval '3 days'" });
+  const after = (await get('/dashboard')).body;
+  assert.equal(after.expiredAcademies, before.expiredAcademies + 1);
+  assert.equal(after.activeAcademies, before.activeAcademies);
+});
+
+test('an expired academy cannot buy an add-on, but the owner can still move its plan end date', async () => {
+  const id = await academy({ ends: "now() - interval '1 day'" });
+  const addon = await post(`/academies/${id}/addons`, { addonId: 1 });
+  assert.equal(addon.status, 409);
+  assert.equal(addon.body.error.code, 'NOT_ACTIVE');
+
+  const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const limits = await post(`/academies/${id}/limits`, { planEndsOn: nextMonth, reason: 'Paid in person' });
+  assert.equal(limits.status, 200, JSON.stringify(limits.body));
+  assert.equal((await get(`/academies/${id}`)).body.academy.status, 'active');
+});
