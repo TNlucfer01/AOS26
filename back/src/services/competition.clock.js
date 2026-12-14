@@ -8,6 +8,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { dateToIstDayHour, formatExamDetailsMessage, rankLevelAttempts } from './competition.rules.js';
 import { sendMessage } from './messaging.service.js';
+import { autoSubmitExpired } from './competition.attempt.js';
 
 let running = false;
 
@@ -120,38 +121,6 @@ async function closeRegistrationFor(compId, now) {
   await cancelRazorpayLinks(linkIds);
 }
 
-async function autoSubmitExpiredAttempts(now) {
-  await query(
-    `UPDATE competition_attempts ca
-        SET status = 'auto_submitted',
-            submitted_at = LEAST(
-              ca.started_at + make_interval(mins => c.time_limit_minutes),
-              ((date_trunc('day', c.exam_opens_at AT TIME ZONE 'Asia/Kolkata')
-                + make_interval(hours => r.slot + 1)) AT TIME ZONE 'Asia/Kolkata')
-            ),
-            time_taken_seconds = GREATEST(
-              0,
-              floor(extract(epoch FROM (
-                LEAST(
-                  ca.started_at + make_interval(mins => c.time_limit_minutes),
-                  ((date_trunc('day', c.exam_opens_at AT TIME ZONE 'Asia/Kolkata')
-                    + make_interval(hours => r.slot + 1)) AT TIME ZONE 'Asia/Kolkata')
-                ) - ca.started_at
-              )))::int
-            )
-       FROM registrations r
-       JOIN competitions c ON c.id = r.competition_id
-      WHERE ca.registration_id = r.id
-        AND ca.status = 'started'
-        AND LEAST(
-              ca.started_at + make_interval(mins => c.time_limit_minutes),
-              ((date_trunc('day', c.exam_opens_at AT TIME ZONE 'Asia/Kolkata')
-                + make_interval(hours => r.slot + 1)) AT TIME ZONE 'Asia/Kolkata')
-            ) <= $1`,
-    [now],
-  );
-}
-
 async function markAndRankCompetition(compId, now) {
   await inTransaction(async (client) => {
     const { rows } = await client.query(
@@ -218,7 +187,7 @@ export async function tickCompetitions(now = new Date()) {
   );
   for (const c of toClose) await closeRegistrationFor(c.id, now);
 
-  await autoSubmitExpiredAttempts(now);
+  await autoSubmitExpired(now);
 
   const { rows: toMark } = await query(
     `SELECT id FROM competitions WHERE status = 'exam_live' AND exam_closes_at <= $1`,

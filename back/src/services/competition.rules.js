@@ -130,6 +130,14 @@ export function computeAttemptDeadline({ startedAt, timeLimitMinutes, slotEndAt 
 }
 
 /**
+ * Absent (glossary, D-71): a paid Student with no attempt at all.
+ * A Student who started and is still inside the exam is not Absent.
+ */
+export function isAbsent(attemptId) {
+  return attemptId === null || attemptId === undefined;
+}
+
+/**
  * Ranks marked attempts within a single level across all slots (#16, D-67):
  * higher score first -> lower timeTakenSeconds first -> shared rank on ties.
  * Absent students (no score / not submitted) get rankInLevel: null.

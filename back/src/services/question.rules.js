@@ -60,6 +60,11 @@ export function computeAnswer(type, numbers) {
 }
 
 /** Checks an owner's question and returns it with the exact answer. */
+/** Is this answer right? Answers may have decimals, so allow a tiny rounding gap. */
+export function isCorrectAnswer(given, right) {
+  return Math.abs(Number(given) - Number(right)) <= 0.00005;
+}
+
 export function questionInput(b = {}) {
   if (!isLevel(b.level)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
   if (!QUESTION_TYPES.includes(b.type))
@@ -70,7 +75,7 @@ export function questionInput(b = {}) {
     throw new AppError(400, 'REQUIRED', 'Enter the answer.', 'answer');
   }
   const right = computeAnswer(b.type, numbers);
-  if (Math.abs(answer - right) > 0.00005) {
+  if (!isCorrectAnswer(answer, right)) {
     throw new AppError(
       400,
       'WRONG_ANSWER',
