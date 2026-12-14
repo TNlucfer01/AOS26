@@ -14,6 +14,10 @@ _Avoid_: Admin, super admin
 An abacus school that uses Abacus Online to test its own students.
 _Avoid_: Institute, centre, client
 
+**Academy standing**:
+Where an **Academy** stands right now: Not paid yet, Active, Expired (read-only, D-26) or Login paused. It is worked out from the plan end date every time, never stored, and it decides what the Academy may do (add or approve Students, buy **Add-ons**, change **Package**). Login paused shows first, but the expiry rules still apply.
+_Avoid_: Academy status (the stored column, which stays 'active' after the plan ends)
+
 **Sign-up**:
 An **Academy** joining Markitech and starting a **Subscription**—either entered by the **Owner** or self-registering online.
 _Avoid_: Academy registration, onboarding
