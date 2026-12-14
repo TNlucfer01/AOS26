@@ -2,15 +2,13 @@
 // or WhatsApp. Each message gets a row in the message log
 // (notification_logs) with who it went to, its subject and whether it went.
 //
-// Email goes through mail.service.js, WhatsApp through whatsapp.service.js.
+// Each channel goes through its Message transport (transport.js, D-73).
 // While a channel has no real provider set (MAIL_PROVIDER=log or
 // WHATSAPP_PROVIDER=none) the message is logged as "not sent", so nobody is
 // told a message went when it didn't.
 
-import { mailer } from './mail.service.js';
-import { whatsapp } from './whatsapp.service.js';
+import { transportFor } from './transport.js';
 import { notificationStore } from '../models/notification.model.js';
-import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { email } from '../utils/validate.js';
 
@@ -26,41 +24,21 @@ async function logStep(fn) {
   }
 }
 
-async function sendWhatsApp({ to, text, whatsappTemplate }) {
-  if (!whatsapp.isOn()) {
-    return { status: 'failed', error: "Not sent: WhatsApp isn't set up yet." };
-  }
-  try {
-    await whatsapp.send({ to, text, template: whatsappTemplate });
-    return { status: 'sent' };
-  } catch (err) {
-    console.error('WhatsApp failed:', err.message);
-    return { status: 'failed', error: err.message };
-  }
-}
-
-async function sendEmail(message) {
-  try {
-    await mailer.send(message);
-    return config.mailProvider === 'log'
-      ? { status: 'failed', error: 'Not sent: no email provider set up yet.' }
-      : { status: 'sent' };
-  } catch (err) {
-    console.error('Email failed:', err.message);
-    return { status: 'failed', error: err.message };
-  }
-}
-
 /** Is this channel set up to really send? (email: MAIL_PROVIDER, WhatsApp: WHATSAPP_PROVIDER) */
 export function channelReady(channel) {
-  return channel === 'email' ? config.mailProvider !== 'log' : whatsapp.isOn();
+  return transportFor(channel).ready;
 }
 
-/** Sends on the right channel. Returns { status: 'sent' | 'failed', error? }. */
-function deliver(msg) {
-  return msg.channel === 'email'
-    ? sendEmail({ to: msg.to, subject: msg.subject, text: msg.text, secrets: msg.secrets })
-    : sendWhatsApp(msg);
+/** Sends on the right channel's transport. Returns { status: 'sent' | 'failed', error? }. */
+async function deliver(msg) {
+  const transport = transportFor(msg.channel);
+  try {
+    await transport.send(msg);
+  } catch (err) {
+    console.error(`${msg.channel === 'email' ? 'Email' : 'WhatsApp'} failed:`, err.message);
+    return { status: 'failed', error: err.message };
+  }
+  return transport.ready ? { status: 'sent' } : { status: 'failed', error: transport.notReady };
 }
 
 /**

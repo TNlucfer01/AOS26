@@ -75,8 +75,12 @@ The fixed set of questions one student answers in a competition, drawn at random
 _Avoid_: Question set, test, exam sheet
 
 **Absent**:
-A paid student who did not start the exam inside their slot; they get no rank.
+A paid student who did not start the exam inside their slot; they get no rank. A student who started and is still inside the exam is not Absent (D-71).
 _Avoid_: No-show, missed
+
+**Competition attempt**:
+One **Student**'s sitting of their **Paper** in one **Competition**: started inside their **Slot**, then submitted by them or submitted for them at the deadline (the earlier of the time limit and the Slot's end). One attempt per **Registration**, no retake (D-66, D-71).
+_Avoid_: Exam session, try
 
 **Withdrawal**:
 An academy taking back an unpaid registration, which frees its seat.

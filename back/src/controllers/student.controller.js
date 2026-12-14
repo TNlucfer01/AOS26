@@ -16,7 +16,13 @@ import { AppError } from '../utils/httpError.js';
 import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
-import { channelsInput, makeLogin, sendLogin } from '../services/login.service.js';
+import { channelsInput } from '../services/login.service.js';
+import {
+  approveStudent as approve,
+  deleteDecision,
+  giveNewLogin,
+  removeStudent,
+} from '../services/student.lifecycle.js';
 import { sendCsv } from '../utils/csv.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 
@@ -91,29 +97,6 @@ async function studentOr404(id) {
   return student;
 }
 
-/** Makes a new password and sends it; returns what the owner sees once. */
-async function giveLogin(student, channels) {
-  const login = await makeLogin(student.roll_no);
-  await studentStore.setLogin(Number(student.id), login);
-  const results = await sendLogin(
-    {
-      greeting: student.father_name || student.mother_name || student.name,
-      label: `${student.name} (${student.academy_name})`,
-      email: student.email,
-      whatsapp: student.whatsapp ?? student.parent_phone,
-      academyId: Number(student.academy_id),
-      studentId: Number(student.id),
-    },
-    login,
-    channels,
-  );
-  return {
-    username: login.username,
-    password: login.password,
-    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
-  };
-}
-
 export async function listStudents(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const { rows, total } = await studentStore.list({
@@ -148,11 +131,12 @@ export async function exportStudents(req, res) {
 export async function getStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentOr404(id);
-  const [history, messages, results, counts] = await Promise.all([
+  const [history, messages, results, counts, canDelete] = await Promise.all([
     studentStore.levelHistory(id),
     notificationStore.listForStudent(id),
     studentStore.results(id),
     studentStore.deleteCounts(id),
+    deleteDecision(id),
   ]);
   res.json({
     student: studentOut(student),
@@ -170,6 +154,8 @@ export async function getStudent(req, res) {
       timeTakenSeconds: r.time_taken_seconds,
       autoSubmitted: r.status === 'auto_submitted',
     })),
+    // May this student be deleted, and if not, why (D-72). The dialog shows it as is.
+    canDelete,
     // What a delete would remove (the delete dialog says it).
     willDelete: {
       results: counts.results,
@@ -209,7 +195,7 @@ export async function updateStudent(req, res) {
 export async function deleteStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   await studentOr404(id);
-  await studentStore.remove(id);
+  await removeStudent(id);
   res.status(204).end();
 }
 
@@ -217,16 +203,12 @@ export async function newStudentLogin(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentOr404(id);
   const channels = channelsInput(req.body?.sendBy);
-  res.json({ login: await giveLogin(student, channels) });
+  res.json({ login: await giveNewLogin(student, channels) });
 }
 
 export async function approveStudent(req, res) {
   const id = idParam(req.params.id, 'student');
-  // The academy's plan must be running to approve (D-26, spec #44).
-  const student = await studentStore.setStatus(id, 'active', 'waiting_approval', {
-    academyAction: 'approveStudent',
-  });
-  const login = await giveLogin(student, ['email']);
-  const updated = await studentStore.findById(id);
-  res.json({ student: studentOut(updated), login });
+  // The academy's plan must be running to approve (D-26, D-70); status and login save together (D-72).
+  const { student, login } = await approve(id, await studentOr404(id));
+  res.json({ student: studentOut(student), login });
 }
