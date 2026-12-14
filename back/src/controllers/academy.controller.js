@@ -39,7 +39,7 @@ import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/
 import { sendCsv } from '../utils/csv.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { studentOut } from './student.controller.js';
-import { assertCan, standingOf } from '../services/academy.standing.js';
+import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
 
 export { PLAN_MONTHS };
 
@@ -192,6 +192,8 @@ export function academyOut(row) {
     nextPackageName: row.next_package_name ?? null,
     paymentsPending: Number(row.payments_pending ?? 0),
     createdAt: row.created_at,
+    // The server decides what the academy can do now (D-26); pages only show it.
+    ...standingOut(row),
   };
 }
 
@@ -361,7 +363,9 @@ export async function unpauseAcademy(req, res) {
 
 export async function academyNames(req, res) {
   const rows = await academyStore.names();
-  res.json({ academies: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })) });
+  res.json({
+    academies: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status, ...standingOut(r) })),
+  });
 }
 
 export async function exportAcademies(req, res) {

@@ -1,14 +1,15 @@
-// AOS26: an academy's state as a Badge: always a word, never colour alone
-// (Figma rule). Used by the Academies table and the academy's own page.
+// AOS26: an academy's standing as a Badge: always a word, never colour alone
+// (Figma rule). The server sends the standing and its words; this only picks
+// the colour. Used by the Academies table and the academy's own page.
 import { Badge } from '../../../components/ui/Badge.jsx';
 
-export function StatusBadge({ status, paused = false }) {
-  if (paused) return <Badge tone="warning">Login paused</Badge>;
-  if (status === 'active') return <Badge tone="success">Active</Badge>;
-  if (status === 'expired') return <Badge tone="danger">Expired</Badge>;
+const TONES = { active: 'success', expired: 'danger', paused: 'warning', pending_payment: 'warning' };
+
+export function StatusBadge({ academy }) {
+  const tone = TONES[academy.standing] ?? 'warning';
   return (
-    <Badge tone="warning" icon="circle">
-      Not paid yet
+    <Badge tone={tone} icon={academy.standing === 'pending_payment' ? 'circle' : undefined}>
+      {academy.standingWords}
     </Badge>
   );
 }

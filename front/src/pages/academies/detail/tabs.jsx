@@ -477,6 +477,7 @@ export function StudentsTab({ academy, onChanged }) {
     if (message) setToast(message);
   };
   const full = academy.studentsUsed >= academy.studentLimit;
+  const canAdd = academy.actions?.addStudent ?? { ok: false };
 
   async function approveStudent(student) {
     try {
@@ -494,13 +495,10 @@ export function StudentsTab({ academy, onChanged }) {
         <p className="flex-1 text-sm text-secondary">
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
           {full && ' The academy is full: raise the limit or change package to add more.'}
+          {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reload} />
-        <Button
-          icon="plus"
-          disabled={full || academy.status !== 'active'}
-          onClick={() => setDialog({ kind: 'add' })}
-        >
+        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => setDialog({ kind: 'add' })}>
           Add student
         </Button>
       </div>

@@ -131,3 +131,40 @@ test('an expired academy cannot buy an add-on, but the owner can still move its 
   assert.equal(limits.status, 200, JSON.stringify(limits.body));
   assert.equal((await get(`/academies/${id}`)).body.academy.status, 'active');
 });
+
+// ---- #48: the API sends the standing and what the academy can do --------------
+
+test('the academy page and the names list say what an expired academy can do', async () => {
+  const id = await academy({ ends: "now() - interval '1 day'" });
+
+  const one = (await get(`/academies/${id}`).expect(200)).body.academy;
+  assert.equal(one.standing, 'expired');
+  assert.equal(one.standingWords, 'Expired');
+  assert.equal(one.actions.addStudent.ok, false);
+  assert.match(one.actions.addStudent.reason, /can't add students: its plan ended on/);
+  assert.equal(one.actions.renew.ok, true);
+  assert.equal(one.actions.editStudent.ok, true);
+
+  const listed = (await get('/academies/names').expect(200)).body.academies.find((a) => a.id === id);
+  assert.equal(listed.standing, 'expired');
+  assert.equal(listed.actions.addStudent.ok, false);
+});
+
+test('a paused academy shows "Login paused" first but expiry still blocks', async () => {
+  const id = await academy({ ends: "now() - interval '1 day'" });
+  await query(`UPDATE academies SET login_paused_at = now(), login_paused_reason = 'Test' WHERE id = $1`, [
+    id,
+  ]);
+  const one = (await get(`/academies/${id}`).expect(200)).body.academy;
+  assert.equal(one.standing, 'paused');
+  assert.equal(one.standingWords, 'Login paused');
+  assert.equal(one.actions.addStudent.ok, false);
+});
+
+test('an active academy can add students', async () => {
+  const id = await academy();
+  const one = (await get(`/academies/${id}`).expect(200)).body.academy;
+  assert.equal(one.standing, 'active');
+  assert.equal(one.actions.addStudent.ok, true);
+  assert.equal(one.actions.recordFirstPayment.ok, false);
+});
