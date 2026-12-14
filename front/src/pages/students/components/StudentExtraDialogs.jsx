@@ -96,7 +96,10 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
             .join(' and ')}, so their record must be kept.`}
         />
       ) : (
-        <p>This removes {student.name} and their login for good, freeing their academy seat. It can’t be undone.</p>
+        <p>
+          This removes {student.name} and their login for good, freeing their academy seat. It can’t be
+          undone.
+        </p>
       )}
       {parts.length > 0 && !blocked && (
         <>
@@ -108,9 +111,7 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
           </ul>
         </>
       )}
-      <p className="mt-3">
-        Messages already sent stay in the academy’s “Emails and history” tab.
-      </p>
+      <p className="mt-3">Messages already sent stay in the academy’s “Emails and history” tab.</p>
     </Dialog>
   );
 }

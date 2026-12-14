@@ -24,9 +24,9 @@ export let pool = config.databaseUrl
     })
   : null;
 
-/** Test-only hook to swap the pool (e.g. for an in-memory PGlite adapter). */
-export function _setTestPool(testPool) {
-  pool = testPool;
+if (!pool && process.env.AOS26_DB_TEST === '1') {
+  const { createPglitePool } = await import('../utils/pglitePool.js');
+  pool = await createPglitePool();
 }
 
 if (pool) {

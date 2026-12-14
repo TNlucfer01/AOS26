@@ -22,7 +22,6 @@ import {
 export { changeQuote } from './academyPlan.model.js';
 import { onPaid, openPayment } from './payment.model.js';
 
-
 onPaid('renew', renewPlan);
 onPaid('upgrade', async (client, payment) => {
   if (await planEnded(client, payment.academy_id)) {

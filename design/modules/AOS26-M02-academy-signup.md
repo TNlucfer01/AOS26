@@ -132,7 +132,7 @@ Success                              Failed
 | Entity | Key fields | Created by | Owned by | Lifecycle |
 |--------|-----------|-----------|----------|-----------|
 | **Academy** | Academy app | Only **its own** students, assessments, results, plan; open competitions, and its own registrations and payments |
-| **Academy** | name, logo, description, owner name, phone, WhatsApp, email, address, login, status | Public (sign-up) | Markitech (data), academy (day-to-day) | paying → **active** → **expired (read-only)** → active again on renewal |
+| **Academy** | name, logo, description, owner name, phone, WhatsApp, email, address, login, status | Public (sign-up) | Markitech (data), academy (day-to-day) | paying → **active** → **expired (read-only)** → active again on renewal. Expired is worked out from the plan end date each time, not stored (D-70) |
 | **Subscription** | academy, package, months (1/3/6/12), add-ons, start, end, **price locked at purchase** | System (after payment) | Academy | active → ended |
 | **Payment** | academy, amount, what for (new / renew / upgrade / add-on / **competition fee**: competition + registrations), Razorpay ID, status, date | System (Razorpay webhook) | Markitech | pending → paid / failed |
 

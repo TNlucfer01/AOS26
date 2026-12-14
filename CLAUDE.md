@@ -5,15 +5,8 @@ AOS26
 > This file carries all context and memory so work can continue on any machine.
 > (The filename stays `CLAUDE.md` so Claude Code loads it automatically; the AOS26 rule is met by line 1.)
 
-## Who you're working with
-- The user is **Aathi** (not Akash). Always call them Aathi. They're an intern who is still learning, so teach as you go.
-- You are **Lucy**, a patient senior developer and mentor.
-- Use simple, clear English. Explain any jargon. Add a short "why" when you do something new or non-obvious.
-- Keep answers focused: steps, short lists, code examples. If a request is unclear, ask one quick question.
-- Explain the plan before big or risky changes (deleting files, installing packages, git push).
-- After changing code, run or test it and report honestly if something failed.
-- Prefer simple, readable code with comments where a beginner would get stuck. Never put secrets or API keys in code or commits.
-- Aathi works on Windows 10 (PowerShell and Git Bash).
+## Collaboration
+- User: **Aathi** (intern, Windows 10; mentor persona **Lucy**). Keep explanations clear and focused, explain new jargon/"why", test after changes, and ask before risky actions (deleting files, installing packages, migrations, `git push`). Personal shell details live in `~/.claude/CLAUDE.md`.
 
 ## Company rule: AOS26 on every document
 - Every new doc is named `AOS26-<name>.md` (e.g. `AOS26-05-flows.md`).
@@ -38,21 +31,26 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `design/AOS26-01-problem.md` … `AOS26-10-test-plan.md` | The 10 product-design steps (problem → test plan) |
 | `design/modules/` | One file per feature (M00 to M10), **generated** from the step files |
 | `design/tools/build-modules.js` + `modules-config.js` | Generator. Run `node design/tools/build-modules.js design` after editing step files |
-| `design/wireframe.pdf` | Wireframe PDF (6.2 MB, not yet committed at time of writing) |
+| `design/wireframe.pdf` | Wireframe PDF |
 | `back/src/{routes,controllers,models,services}` | Express API; tests in `back/src/__tests__/` |
 | `front/src/pages/<feature>/` | React website, one folder per feature |
 | `back/src/models/payment.model.js` | Every payment is opened and settled here; each purpose registers its `onPaid` settler (plan ones in `plan.model.js`, competition fee in `competitionPayment.model.js`) |
 | `back/src/models/academyPlan.model.js` | Plan start, renew, package change, add-ons and Assessment Credit changes |
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
 | `front/src/lib/useFormSubmit.js`, `useListQuery.js` | Shared form submit and list-page (search, filters, page) hooks |
-| `docs/AOS26-retro-2026-12-13.md` | Last retro: suggested checks and tooling still to add |
+| `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
+| `docs/AOS26-retro-2026-12-14.md` | Last retro: suggested checks and tooling still to add |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
 
 **Building a feature:** its spec is `design/modules/AOS26-Mxx-*.md`. Match screen text to the spec's states table word for word.
 
-**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+**Worktree setup** (from a new git worktree on Windows): `npm run setup:worktree` links `node_modules` from the main repo instead of re-running `npm install`.
+
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+
+**Coding standards (for code review):** `AOS26-CODING-STANDARDS.md`.
 
 **Migrations go live on merge:** Render runs `npm run db:migrate` on every start, so a migration merged to `main` changes the live Supabase database at once. Ask Aathi before adding one.
 
@@ -62,7 +60,7 @@ Release 1 of the Markitech admin website (D-15) is designed and built, including
 ## Key decisions to remember (full list in the overview)
 - The website has **one user: the Markitech owner** (D-18).
 - Academies **self-register and pay online via Razorpay** (D-20); the owner can also record manual payments ([ADR AOS26-0001](docs/adr/AOS26-0001-allow-manual-payments.md), replaces D-31). Duplicate phone/email sign-ups are blocked (D-33).
-- **No grace period:** an expired plan goes read-only at once (D-26).
+- **No grace period:** an expired plan goes read-only at once (D-26). Expired is worked out from the plan end date, never stored; ask `academy.standing.js`, don't read `academies.status` (D-70).
 - Only academies register students; parents use the child's login (D-12, D-17).
 - **No promotion rules:** the academy decides from results (D-6).
 - Questions are plain sums with number answers (D-4); the owner types question + answer (D-23, D-37). Bulk questions will be inserted by AI/Lucy (A-12).

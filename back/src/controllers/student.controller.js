@@ -222,7 +222,10 @@ export async function newStudentLogin(req, res) {
 
 export async function approveStudent(req, res) {
   const id = idParam(req.params.id, 'student');
-  const student = await studentStore.setStatus(id, 'active', 'waiting_approval');
+  // The academy's plan must be running to approve (D-26, spec #44).
+  const student = await studentStore.setStatus(id, 'active', 'waiting_approval', {
+    academyAction: 'approveStudent',
+  });
   const login = await giveLogin(student, ['email']);
   const updated = await studentStore.findById(id);
   res.json({ student: studentOut(updated), login });

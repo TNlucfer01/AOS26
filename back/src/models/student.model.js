@@ -9,6 +9,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { assertCan } from '../services/academy.standing.js';
 
 const LIST_SQL = `
   SELECT s.id, s.academy_id, a.name AS academy_name, s.name, s.father_name, s.mother_name,
@@ -21,24 +22,17 @@ function likeParam(text) {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-/** Locks the academy row, then checks there is a free seat. */
+/** Locks the academy row, then checks its plan is running (D-26) and there is a free seat. */
 async function assertSeat(client, academyId) {
   const { rows } = await client.query(
-    `SELECT a.status, a.student_limit,
+    `SELECT a.name, a.status, a.plan_ends_at, a.login_paused_at, a.student_limit,
             (SELECT count(*)::int FROM students s WHERE s.academy_id = a.id) AS used
        FROM academies a WHERE a.id = $1 FOR UPDATE`,
     [academyId],
   );
   const a = rows[0];
   if (!a) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
-  if (a.status !== 'active') {
-    throw new AppError(
-      409,
-      'NOT_ACTIVE',
-      "This academy's plan isn't running, so it can't add students.",
-      'academyId',
-    );
-  }
+  assertCan(a, 'addStudent', { field: 'academyId' });
   if (a.used >= a.student_limit) {
     throw new AppError(
       409,
@@ -133,17 +127,29 @@ export const studentStore = {
     return this.findById(id);
   },
 
-  /** Changes a student's status (seat limit was already checked on creation). */
-  async setStatus(id, nextStatus, allowedFrom) {
+  /**
+   * Changes a student's status (seat limit was already checked on creation).
+   * `academyAction` (e.g. 'approveStudent') also asks the Academy standing
+   * module, with the academy row locked, whether the academy may do it.
+   */
+  async setStatus(id, nextStatus, allowedFrom, { academyAction } = {}) {
     await inTransaction(async (client) => {
-      const { rows } = await client.query(`SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`, [
-        id,
-      ]);
+      const { rows } = await client.query(
+        `SELECT academy_id, status FROM students WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
       const s = rows[0];
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       const allowed = Array.isArray(allowedFrom) ? allowedFrom : [allowedFrom];
       if (!allowed.includes(s.status)) {
         throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to ${nextStatus}.`);
+      }
+      if (academyAction) {
+        const academy = await client.query(
+          `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
+          [s.academy_id],
+        );
+        assertCan(academy.rows[0], academyAction);
       }
       await client.query(`UPDATE students SET status = $2, updated_at = now() WHERE id = $1`, [
         id,

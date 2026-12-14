@@ -23,7 +23,10 @@ import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaid
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import { DeleteStudentDialog, StudentApprovedDialog } from '../../students/components/StudentExtraDialogs.jsx';
+import {
+  DeleteStudentDialog,
+  StudentApprovedDialog,
+} from '../../students/components/StudentExtraDialogs.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 import { ResendMessageDialog } from './ResendMessageDialog.jsx';
@@ -474,6 +477,7 @@ export function StudentsTab({ academy, onChanged }) {
     if (message) setToast(message);
   };
   const full = academy.studentsUsed >= academy.studentLimit;
+  const canAdd = academy.actions?.addStudent ?? { ok: false };
 
   async function approveStudent(student) {
     try {
@@ -491,13 +495,10 @@ export function StudentsTab({ academy, onChanged }) {
         <p className="flex-1 text-sm text-secondary">
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
           {full && ' The academy is full: raise the limit or change package to add more.'}
+          {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reload} />
-        <Button
-          icon="plus"
-          disabled={full || academy.status !== 'active'}
-          onClick={() => setDialog({ kind: 'add' })}
-        >
+        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => setDialog({ kind: 'add' })}>
           Add student
         </Button>
       </div>

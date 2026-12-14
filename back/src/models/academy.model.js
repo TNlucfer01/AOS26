@@ -5,17 +5,18 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { openPayment } from './payment.model.js';
 import { lockAcademy, startPlan } from './academyPlan.model.js';
+import { assertCan, planStateSql } from '../services/academy.standing.js';
 
 // One row per academy with what the Academies table shows:
-// * status: "expired" as soon as the plan end has passed (D-26), even before
-//   any job has updated the row
+// * status: worked out by the Academy standing module's SQL (D-26): "expired"
+//   as soon as the plan end has passed, though the row itself still says "active"
 // * students_used: all students in the academy (each one holds a seat)
 // * the package of its latest plan
 const LIST_SQL = `
   SELECT a.id, a.name, a.owner_name, a.phone, a.whatsapp, a.email, a.address, a.description,
          a.logo_url IS NOT NULL AS has_logo, a.login_username, a.login_paused_at, a.login_paused_reason,
          a.next_package_id, np.name AS next_package_name,
-         CASE WHEN a.status = 'active' AND a.plan_ends_at <= now() THEN 'expired' ELSE a.status END AS status,
+         ${planStateSql('a')} AS status,
          a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
            WHERE s.academy_id = a.id) AS students_used,
@@ -64,9 +65,7 @@ function explainDuplicate(err) {
  */
 async function startFirstPlan(client, academyId, plan, login) {
   const academy = await lockAcademy(client, academyId);
-  if (academy.status !== 'pending_payment') {
-    throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
-  }
+  assertCan(academy, 'recordFirstPayment');
   // The first payment goes through the same Payment door as a renewal, and
   // the plan starts through the same Academy plan door (decision Q3).
   const { id: paymentId } = await openPayment(client, {
@@ -222,6 +221,11 @@ export const academyStore = {
 
   /** For pick lists (e.g. Record payment): every academy's id and name. */
   async names() {
-    return (await query(`SELECT id, name, status FROM academies ORDER BY lower(name)`)).rows;
+    return (
+      await query(
+        `SELECT a.id, a.name, ${planStateSql('a')} AS status, a.plan_ends_at, a.login_paused_at
+           FROM academies a ORDER BY lower(a.name)`,
+      )
+    ).rows;
   },
 };

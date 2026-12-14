@@ -6,7 +6,14 @@ import { Alert } from '../../../components/ui/Alert.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { formatCount, formatPaise, gstFromBase, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
+import {
+  formatCount,
+  formatPaise,
+  gstFromBase,
+  inputToWhole,
+  paiseToInput,
+  withGst,
+} from '../../../lib/money.js';
 import { planEndFromToday } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
 

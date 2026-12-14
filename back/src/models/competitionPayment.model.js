@@ -18,11 +18,16 @@ const REG_WITH_STUDENT = `
     JOIN students s ON s.id = r.student_id`;
 
 onPaid('competition_fee', async (client, payment) => {
-  const comp = (await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [payment.competition_id]))
-    .rows[0];
-  const regs = (await client.query(`${REG_WITH_STUDENT} WHERE r.payment_id = $1 FOR UPDATE OF r`, [payment.id])).rows;
+  const comp = (
+    await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [payment.competition_id])
+  ).rows[0];
+  const regs = (
+    await client.query(`${REG_WITH_STUDENT} WHERE r.payment_id = $1 FOR UPDATE OF r`, [payment.id])
+  ).rows;
   if (!comp || !['draft', 'registration_open'].includes(comp.status) || !regs.length) {
-    return { needsLook: 'Paid after registration closed or the registrations were removed. Nothing was added.' };
+    return {
+      needsLook: 'Paid after registration closed or the registrations were removed. Nothing was added.',
+    };
   }
   await client.query(`UPDATE registrations SET paid = true WHERE payment_id = $1`, [payment.id]);
   return {
@@ -48,9 +53,10 @@ export async function releaseRegistrationPayments(client, regIds, reason) {
   );
   const paymentIds = rows.map((r) => r.payment_id);
   if (!paymentIds.length) return [];
-  await client.query(`UPDATE registrations SET payment_id = NULL WHERE payment_id = ANY($1::bigint[]) AND NOT paid`, [
-    paymentIds,
-  ]);
+  await client.query(
+    `UPDATE registrations SET payment_id = NULL WHERE payment_id = ANY($1::bigint[]) AND NOT paid`,
+    [paymentIds],
+  );
   return cancelPendingPayments(client, paymentIds, reason);
 }
 
@@ -71,7 +77,11 @@ export async function openCompetitionFee(client, { academyId, comp, regIds }) {
   if (rows.length !== new Set(regIds).size) {
     throw new AppError(409, 'INVALID_REGISTRATIONS', 'Some registrations are already paid or invalid.');
   }
-  const oldLinkIds = await releaseRegistrationPayments(client, regIds, 'Replaced by a new payment for these students.');
+  const oldLinkIds = await releaseRegistrationPayments(
+    client,
+    regIds,
+    'Replaced by a new payment for these students.',
+  );
   const amountPaise = comp.fee_per_student_paise * regIds.length;
   const { id } = await openPayment(client, {
     academyId,

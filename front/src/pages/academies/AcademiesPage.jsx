@@ -119,7 +119,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'status',
       header: 'Status',
-      render: (a) => <StatusBadge status={a.status} paused={Boolean(a.loginPausedAt)} />,
+      render: (a) => <StatusBadge academy={a} />,
     },
     {
       key: 'actions',

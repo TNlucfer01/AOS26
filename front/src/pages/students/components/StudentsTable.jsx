@@ -15,15 +15,7 @@ const STATUS_BADGE = {
   waiting_approval: { tone: 'warning', label: 'Waiting approval' },
 };
 
-export function StudentsTable({
-  students,
-  showAcademy = true,
-  onLogin,
-  onEdit,
-  onDelete,
-  onApprove,
-  empty,
-}) {
+export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onDelete, onApprove, empty }) {
   const columns = [
     {
       key: 'name',

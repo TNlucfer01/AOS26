@@ -1,15 +1,14 @@
 // AOS26: numbers for the owner's Dashboard (M03).
 
 import { query } from '../config/db.js';
+import { planActiveSql, planExpiredSql } from '../services/academy.standing.js';
 
 export const dashboardStore = {
   async summary() {
     const { rows } = await query(
       `SELECT
-         (SELECT count(*)::int FROM academies
-           WHERE status = 'active' AND (plan_ends_at IS NULL OR plan_ends_at > now())) AS active_academies,
-         (SELECT count(*)::int FROM academies
-           WHERE status = 'expired' OR (status = 'active' AND plan_ends_at <= now())) AS expired_academies,
+         (SELECT count(*)::int FROM academies a WHERE ${planActiveSql('a')}) AS active_academies,
+         (SELECT count(*)::int FROM academies a WHERE ${planExpiredSql('a')}) AS expired_academies,
          (SELECT count(*)::int FROM academies WHERE status = 'pending_payment') AS waiting_first_payment,
          (SELECT count(*)::int FROM students) AS students,
          (SELECT count(*)::int FROM payments WHERE status = 'pending') AS payments_pending,

@@ -146,7 +146,13 @@ test('SMTP: a wrong password is logged as failed with the reason', async () => {
       throw new Error('Invalid login');
     },
   });
-  const result = await sendMessage({ channel: 'email', to: 'a@example.com', subject: 'Hi', text: 'Hi', trigger: 't' });
+  const result = await sendMessage({
+    channel: 'email',
+    to: 'a@example.com',
+    subject: 'Hi',
+    text: 'Hi',
+    trigger: 't',
+  });
   assert.equal(result.status, 'failed');
   assert.match(result.error, /SMTP refused the email: Invalid login/);
 });

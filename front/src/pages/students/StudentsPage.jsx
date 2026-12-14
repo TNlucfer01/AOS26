@@ -31,7 +31,8 @@ export function StudentsPage() {
   const close = () => setDialog(null);
   const academies = names.data?.academies ?? [];
   // Students can only be added to an academy whose plan is running.
-  const canAddTo = academies.filter((a) => a.status === 'active');
+  // The server says which academies can take a new Student right now.
+  const canAddTo = academies.filter((a) => a.actions?.addStudent?.ok);
 
   async function approveStudent(student) {
     try {

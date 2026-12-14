@@ -9,14 +9,7 @@ import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatDate } from '../../lib/dates.js';
-
-export const COMP_STATUS_BADGE = {
-  draft: { tone: 'neutral', label: 'Draft' },
-  registration_open: { tone: 'info', label: 'Registration' },
-  exam_live: { tone: 'warning', label: 'Exam live' },
-  marked: { tone: 'warning', label: 'Marked' },
-  results_released: { tone: 'success', label: 'Results out' },
-};
+import { COMP_STATUS_BADGE } from './competitionStatus.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 

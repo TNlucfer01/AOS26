@@ -19,6 +19,7 @@ let app;
 let query;
 let pool;
 let signToken;
+let OWNER;
 const stamp = Date.now() % 1_000_000;
 let linkNo = 0;
 const cancelled = [];
@@ -30,14 +31,14 @@ async function setup() {
   const { createApp } = await import('../app.js');
   ({ signToken } = await import('../middlewares/auth.js'));
   const { sessionLookups } = await import('../services/session.service.js');
-  const owner = (
+  OWNER = (
     await query(
       `INSERT INTO owners (name, email, password_hash) VALUES ('Pay owner', $1, 'x') RETURNING id`,
       [`payowner${stamp}@test.local`],
     )
   ).rows[0].id;
-  sessionLookups.owner = async (id) => (id === owner ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const token = signToken({ sub: owner, role: 'owner' });
+  sessionLookups.owner = async (id) => (id === OWNER ? new Date('2026-01-01T00:00:00Z') : undefined);
+  const token = signToken({ sub: OWNER, role: 'owner' });
   ownerAuth = (req) => req.set('Authorization', `Bearer ${token}`);
   config.razorpay.keyId = 'rzp_test_x';
   config.razorpay.keySecret = 'secret';
@@ -261,32 +262,34 @@ test('payment settlement on a real database', { skip }, async (t) => {
 
     // Seed paid package (renew, upgrade), paid addon, unpaid addon, old package, and competition fee
     await query(
-      `INSERT INTO payments (academy_id, purpose, package_id, amount_paise, status, method, paid_at)
-       VALUES ($1, 'renew', $2, 118000, 'paid', 'manual', now()),
-              ($1, 'upgrade', $2, 59000, 'paid', 'manual', now() - interval '2 days'),
-              ($1, 'renew', $2, 99900, 'pending', 'manual', NULL),
-              ($1, 'renew', $2, 77700, 'paid', 'manual', now() - interval '45 days'),
-              ($3, 'renew', $2, 236000, 'paid', 'manual', now())`,
-      [A, pkgId, B],
+      `INSERT INTO payments (academy_id, purpose, package_id, amount_paise, status, method, recorded_by_owner_id, paid_at)
+       VALUES ($1, 'renew', $2, 118000, 'paid', 'manual', $4, now()),
+              ($1, 'upgrade', $2, 59000, 'paid', 'manual', $4, now() - interval '2 days'),
+              ($1, 'renew', $2, 99900, 'pending', 'manual', NULL, NULL),
+              ($1, 'renew', $2, 77700, 'paid', 'manual', $4, now() - interval '45 days'),
+              ($3, 'renew', $2, 236000, 'paid', 'manual', $4, now())`,
+      [A, pkgId, B, OWNER],
     );
     await query(
-      `INSERT INTO payments (academy_id, purpose, addon_id, amount_paise, status, method, paid_at)
-       VALUES ($1, 'addon', $2, 59000, 'paid', 'manual', now()),
-              ($1, 'addon', $2, 11800, 'pending', 'manual', NULL),
-              ($3, 'addon', $2, 29500, 'paid', 'manual', now())`,
-      [A, addonId, B],
+      `INSERT INTO payments (academy_id, purpose, addon_id, amount_paise, status, method, recorded_by_owner_id, paid_at)
+       VALUES ($1, 'addon', $2, 59000, 'paid', 'manual', $4, now()),
+              ($1, 'addon', $2, 11800, 'pending', 'manual', NULL, NULL),
+              ($3, 'addon', $2, 29500, 'paid', 'manual', $4, now())`,
+      [A, addonId, B, OWNER],
     );
     const C = await openCompetition();
     await query(
-      `INSERT INTO payments (academy_id, purpose, competition_id, amount_paise, status, method, paid_at)
-       VALUES ($1, 'competition_fee', $2, 23600, 'paid', 'manual', now())`,
-      [A, C],
+      `INSERT INTO payments (academy_id, purpose, competition_id, amount_paise, status, method, recorded_by_owner_id, paid_at)
+       VALUES ($1, 'competition_fee', $2, 23600, 'paid', 'manual', $3, now())`,
+      [A, C, OWNER],
     );
 
     const pkgList = await owner.get(`/payments?academyId=${A}&purpose=packages`);
     assert.equal(pkgList.status, 200);
     assert.equal(pkgList.body.payments.length, 4);
-    assert.ok(pkgList.body.payments.every((p) => ['new', 'renew', 'upgrade', 'downgrade'].includes(p.purpose)));
+    assert.ok(
+      pkgList.body.payments.every((p) => ['new', 'renew', 'upgrade', 'downgrade'].includes(p.purpose)),
+    );
 
     const addonList = await owner.get(`/payments?academyId=${A}&purpose=addons`);
     assert.equal(addonList.status, 200);

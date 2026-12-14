@@ -31,7 +31,12 @@ export function paidInput(b = {}) {
 function proofImageInput(v) {
   if (v === undefined || v === null || v === '') return null;
   if (typeof v !== 'string' || !/^data:image\/(jpeg|png);base64,/.test(v) || v.length > 2_000_000) {
-    throw new AppError(400, 'INVALID_IMAGE', 'The proof picture must be a JPG or PNG under 1.5 MB.', 'proofImage');
+    throw new AppError(
+      400,
+      'INVALID_IMAGE',
+      'The proof picture must be a JPG or PNG under 1.5 MB.',
+      'proofImage',
+    );
   }
   return v;
 }

@@ -29,14 +29,7 @@
 
 import { AppError } from '../utils/httpError.js';
 import { splitGstFromTotal } from '../utils/gst.js';
-import {
-  email,
-  idParam,
-  mobileNumber,
-  optionalText,
-  requiredText,
-  wholeNumber,
-} from '../utils/validate.js';
+import { email, idParam, mobileNumber, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
@@ -46,6 +39,7 @@ import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/
 import { sendCsv } from '../utils/csv.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { studentOut } from './student.controller.js';
+import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
 
 export { PLAN_MONTHS };
 
@@ -198,6 +192,8 @@ export function academyOut(row) {
     nextPackageName: row.next_package_name ?? null,
     paymentsPending: Number(row.payments_pending ?? 0),
     createdAt: row.created_at,
+    // The server decides what the academy can do now (D-26); pages only show it.
+    ...standingOut(row),
   };
 }
 
@@ -262,9 +258,7 @@ export async function recordFirstPayment(req, res) {
   const id = idParam(req.params.id, 'academy');
   const existing = await academyStore.findById(id);
   if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
-  if (existing.status !== 'pending_payment') {
-    throw new AppError(409, 'ALREADY_PAID', 'This academy has already paid for its first plan.');
-  }
+  assertCan(existing, 'recordFirstPayment');
   const plan = await planInput(req.body, req.user.id);
   const channels = startChannels(req.body);
   const login = await newLogin({ email: existing.email });
@@ -343,9 +337,7 @@ export async function getAssessment(req, res) {
 export async function newAcademyLogin(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
-  if (academy.status === 'pending_payment') {
-    throw new AppError(409, 'NOT_STARTED', 'The login starts when the first payment is marked paid.');
-  }
+  assertCan(academy, 'newLogin');
   const channels = channelsInput(req.body?.sendBy);
   const login = await newLogin({ email: academy.email });
   await academyStore.setLogin(id, login);
@@ -356,9 +348,7 @@ export async function newAcademyLogin(req, res) {
 export async function pauseAcademy(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
-  if (academy.status === 'pending_payment') {
-    throw new AppError(409, 'NOT_STARTED', 'This academy has not started a plan yet.');
-  }
+  assertCan(academy, 'pauseLogin');
   const reason = requiredText(req.body?.reason, 'reason', { label: 'Reason', max: 300 });
   res.json({ academy: academyOut(await academyStore.setPaused(id, reason)) });
 }
@@ -373,7 +363,9 @@ export async function unpauseAcademy(req, res) {
 
 export async function academyNames(req, res) {
   const rows = await academyStore.names();
-  res.json({ academies: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status })) });
+  res.json({
+    academies: rows.map((r) => ({ id: Number(r.id), name: r.name, status: r.status, ...standingOut(r) })),
+  });
 }
 
 export async function exportAcademies(req, res) {
@@ -390,7 +382,7 @@ export async function exportAcademies(req, res) {
       ['Phone', (r) => r.phone],
       ['WhatsApp', (r) => r.whatsapp],
       ['Email', (r) => r.email],
-      ['Status', (r) => (r.login_paused_at ? 'paused' : r.status)],
+      ['Status', (r) => standingOf(r)],
       ['Package', (r) => r.package_name],
       ['Students', (r) => `${r.students_used ?? 0} / ${r.student_limit ?? 0}`],
       ['Credits left', (r) => (r.credits_total ?? 0) - (r.credits_used ?? 0)],

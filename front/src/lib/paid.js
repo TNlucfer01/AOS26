@@ -26,7 +26,12 @@ export function paidToBody(paid) {
   else if (paid.paidOn > todayInIndia()) errors.paidOn = "The date paid can't be in the future.";
   if (!paid.paidBy) errors.paidBy = 'Choose how it was paid.';
   return [
-    { paidOn: paid.paidOn, paidBy: paid.paidBy, reference: paid.reference, proofImage: paid.proofImage || undefined },
+    {
+      paidOn: paid.paidOn,
+      paidBy: paid.paidBy,
+      reference: paid.reference,
+      proofImage: paid.proofImage || undefined,
+    },
     errors,
   ];
 }
