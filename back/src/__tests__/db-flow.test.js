@@ -47,6 +47,12 @@ const put = (path, body = {}) => auth(request(app).put(`/api/owner${path}`).send
 const del = (path) => auth(request(app).delete(`/api/owner${path}`));
 const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const paidNow = { paidOn: today, paidBy: 'upi', reference: 'UPI123' };
+// The price the website would show: the server's Quote for this purchase.
+async function price(params) {
+  const r = await get(`/quote?${new URLSearchParams(params)}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.quote.amountPaise;
+}
 
 after(async () => pool?.end());
 
@@ -92,13 +98,26 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
   assert.match(one.body.academy.logo, /^data:image\/png/);
 
   await t.test('renew: waiting, then marked paid by hand', async () => {
-    const r = await post(`/academies/${A}/renew`, { packageId: B, months: 3 });
+    const shown = await price({ purchase: 'renew', academyId: A, packageId: B, months: 3 });
+    assert.equal(shown, 354000);
+    const stale = await post(`/academies/${A}/renew`, {
+      packageId: B,
+      months: 3,
+      expectedAmountPaise: 300000,
+    });
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    assert.equal(stale.body.error.code, 'PRICE_CHANGED');
+    const r = await post(`/academies/${A}/renew`, { packageId: B, months: 3, expectedAmountPaise: shown });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.payment.status, 'pending');
     assert.equal(r.body.payment.baseAmountPaise, 300000);
     assert.equal(r.body.payment.gstPaise, 54000);
     assert.equal(r.body.payment.amountPaise, 354000);
-    const again = await post(`/academies/${A}/renew`, { packageId: B, months: 1 });
+    const again = await post(`/academies/${A}/renew`, {
+      packageId: B,
+      months: 1,
+      expectedAmountPaise: 118000,
+    });
     assert.equal(again.status, 409); // one waiting renewal at a time
     const before = (await get(`/academies/${A}`)).body.academy;
     const paid = await post(`/payments/${r.body.payment.id}/mark-paid`, paidNow);
@@ -116,7 +135,14 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     const q = await get(`/academies/${A}/change-package/quote?packageId=${P}`);
     assert.equal(q.status, 200, JSON.stringify(q.body));
     assert.ok(q.body.amountPaise > 0);
-    const c = await post(`/academies/${A}/change-package`, { packageId: P, when: 'now', markPaid: paidNow });
+    const shown = await price({ purchase: 'change_package', academyId: A, packageId: P });
+    assert.equal(shown, q.body.amountPaise);
+    const c = await post(`/academies/${A}/change-package`, {
+      packageId: P,
+      when: 'now',
+      markPaid: paidNow,
+      expectedAmountPaise: shown,
+    });
     assert.equal(c.status, 201, JSON.stringify(c.body));
     const a = (await get(`/academies/${A}`)).body.academy;
     assert.equal(a.packageName, `Pro ${stamp}`);
@@ -128,7 +154,9 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
 
   await t.test('add-on recorded by hand on the Payments page', async () => {
     const before = (await get(`/academies/${A}`)).body.academy;
-    const r = await post('/payments', { academyId: A, addonId: addon.body.addon.id, ...paidNow });
+    const addonId = addon.body.addon.id;
+    const shown = await price({ purchase: 'addon', academyId: A, addonId });
+    const r = await post('/payments', { academyId: A, addonId, expectedAmountPaise: shown, ...paidNow });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const a = (await get(`/academies/${A}`)).body.academy;
     assert.equal(a.creditsTotal, before.creditsTotal + 500);
@@ -166,7 +194,8 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
       json: async () =>
         url.endsWith('/cancel') ? {} : { id: `plink_${stamp}`, short_url: 'https://rzp.io/i/x' },
     });
-    const r = await post(`/academies/${A}/renew`, { packageId: P, months: 1 });
+    const shown = await price({ purchase: 'renew', academyId: A, packageId: P, months: 1 });
+    const r = await post(`/academies/${A}/renew`, { packageId: P, months: 1, expectedAmountPaise: shown });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const link = await post(`/payments/${r.body.payment.id}/razorpay-link`);
     assert.equal(link.status, 200, JSON.stringify(link.body));

@@ -13,9 +13,9 @@
 //   transaction; the caller locks the academy with lockAcademy() first.
 
 import { AppError } from '../utils/httpError.js';
-import { gstFromBase } from '../utils/gst.js';
 import { recordCreditChange } from './creditHistory.model.js';
 import { planActiveSql } from '../services/academy.standing.js';
+import { quoteChange } from '../services/plan.quote.js';
 
 /** Days (rounded up) left on the academy's plan; 0 when it has ended. */
 export async function daysLeft(client, academyId) {
@@ -39,6 +39,22 @@ export async function currentPackage(client, academyId) {
   return rows[0];
 }
 
+/** How many students the academy has: each one holds a seat. */
+export async function studentsUsed(client, academyId) {
+  const { rows } = await client.query(`SELECT count(*)::int AS used FROM students WHERE academy_id = $1`, [
+    academyId,
+  ]);
+  return rows[0].used;
+}
+
+/**
+ * True when the academy's students don't fit `pkg`'s student limit. Run
+ * it with the academy locked, so no student is added in between.
+ */
+export async function studentsDontFit(client, academyId, pkg) {
+  return (await studentsUsed(client, academyId)) > pkg.student_limit;
+}
+
 export async function lockAcademy(client, academyId) {
   const { rows } = await client.query(`SELECT * FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
   if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
@@ -47,21 +63,6 @@ export async function lockAcademy(client, academyId) {
 
 export async function findPackage(client, id) {
   return (await client.query(`SELECT * FROM packages WHERE id = $1`, [id])).rows[0];
-}
-
-/**
- * What a change of package costs and gives for the days left:
- * the price difference and the credit difference, per day of a 30-day month.
- * A smaller package costs nothing extra (no refunds in version 1).
- */
-export function changeQuote({ fromPackage, toPackage, days }) {
-  const priceDiff = (toPackage.price_per_month_paise - fromPackage.price_per_month_paise) * (days / 30);
-  // Round base to whole rupees, never below zero; then add 18% GST.
-  const baseAmountPaise = Math.max(0, Math.round(priceDiff / 100) * 100);
-  const gstPaise = gstFromBase(baseAmountPaise);
-  const amountPaise = baseAmountPaise + gstPaise;
-  const credits = Math.round((toPackage.credits_per_month - fromPackage.credits_per_month) * (days / 30));
-  return { baseAmountPaise, gstPaise, amountPaise, credits, days };
 }
 
 /**
@@ -163,7 +164,7 @@ export async function changePackage(client, payment) {
   const to = await findPackage(client, payment.package_id);
   const days = await daysLeft(client, academy.id);
   const creditsDelta =
-    payment.credits_delta ?? changeQuote({ fromPackage: from, toPackage: to, days }).credits;
+    payment.credits_delta ?? quoteChange({ fromPackage: from, toPackage: to, days }).credits;
   // Never take away credits already used.
   const newTotal = Math.max(academy.credits_used, academy.credits_total + creditsDelta);
   const creditChange = newTotal - academy.credits_total;

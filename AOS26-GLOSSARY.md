@@ -99,6 +99,10 @@ _Avoid_: Extra, booster
 One active or ended billing period of a **Package** for an **Academy**, recording the price locked at purchase.
 _Avoid_: Membership, contract
 
+**Quote**:
+What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved.
+_Avoid_: Estimate, price check
+
 **Assessment Credits**:
 The quota of **Attempts** an **Academy** can use across its **Assessments**; granted by its **Package** and **Add-ons**, with one credit spent per student sitting and unused credits cleared on renewal.
 _Avoid_: Quota, tokens
