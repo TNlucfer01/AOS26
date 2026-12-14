@@ -152,16 +152,18 @@ export function PackagesPage() {
       key: 'price',
       header: 'Price per month',
       align: 'right',
-      render: (p) => (
-        <div className="tabular-nums">
-          <span>{formatPaise(p.pricePerMonthPaise)}</span>
-          {p.pricePerMonthPaise !== null && (
+      // What the academy pays (with GST) on top; the breakdown below it.
+      render: (p) =>
+        p.pricePerMonthPaise === null ? (
+          formatPaise(null)
+        ) : (
+          <div className="tabular-nums">
+            <span className="font-semibold">{formatPaise(p.priceWithGstPerMonthPaise)}</span>
             <span className="block text-xs text-secondary">
-              {formatPaise(p.priceWithGstPerMonthPaise)} incl. 18% GST
+              {formatPaise(p.pricePerMonthPaise)} + 18% GST
             </span>
-          )}
-        </div>
-      ),
+          </div>
+        ),
     },
     {
       key: 'students',
@@ -220,10 +222,8 @@ export function PackagesPage() {
       align: 'right',
       render: (a) => (
         <div className="tabular-nums">
-          <span>{formatPaise(a.pricePaise)}</span>
-          <span className="block text-xs text-secondary">
-            {formatPaise(a.priceWithGstPaise)} incl. 18% GST
-          </span>
+          <span className="font-semibold">{formatPaise(a.priceWithGstPaise)}</span>
+          <span className="block text-xs text-secondary">{formatPaise(a.pricePaise)} + 18% GST</span>
         </div>
       ),
     },
