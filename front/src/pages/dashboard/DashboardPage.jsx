@@ -42,18 +42,7 @@ export function DashboardPage() {
     }
   }
 
-  const header = (
-    <PageHeader
-      title="Dashboard"
-      subtitle="What needs your attention today"
-      actions={
-        // There is no public sign-up page: the owner adds every academy.
-        <Button icon="plus" onClick={() => navigate('/academies/new')}>
-          Add academy
-        </Button>
-      }
-    />
-  );
+  const header = <PageHeader title="Dashboard" subtitle="What needs your attention today" />;
   if (error)
     return (
       <>
