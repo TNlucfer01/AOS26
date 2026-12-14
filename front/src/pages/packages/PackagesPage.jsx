@@ -154,10 +154,13 @@ export function PackagesPage() {
       align: 'right',
       render: (p) => (
         <div className="tabular-nums">
-          <span>{formatPaise(p.pricePerMonthPaise)}</span>
+          <span className={p.pricePerMonthPaise === null ? undefined : 'block font-semibold'}>
+            {formatPaise(withGst(p.pricePerMonthPaise))}
+          </span>
           {p.pricePerMonthPaise !== null && (
             <span className="block text-xs text-secondary">
-              {formatPaise(withGst(p.pricePerMonthPaise))} incl. 18% GST
+              {formatPaise(p.pricePerMonthPaise)} base +{' '}
+              {formatPaise(withGst(p.pricePerMonthPaise) - p.pricePerMonthPaise)} GST (18%)
             </span>
           )}
         </div>
