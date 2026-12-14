@@ -4,6 +4,7 @@
 // changed, e.g. for a discount.
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import {
@@ -44,7 +45,7 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         error={errors.packageId}
         options={ready.map((p) => ({
           value: String(p.id),
-          label: `${p.name} · ${formatPaise(p.pricePerMonthPaise)} a month`,
+          label: `${p.name} · ${formatPaise(withGst(p.pricePerMonthPaise))} a month incl. GST`,
         }))}
       />
       <Select
@@ -69,9 +70,13 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         onChange={set('amount')}
         error={errors.amountPaise}
         hint={
-          pkg
-            ? `Base: ${formatPaise(pkg.pricePerMonthPaise * months)} + 18% GST (${formatPaise(gstFromBase(pkg.pricePerMonthPaise * months))}) = ${formatPaise(withGst(pkg.pricePerMonthPaise * months))}`
-            : undefined
+          pkg ? (
+            <GstPriceBreakdown
+              totalPaise={withGst(pkg.pricePerMonthPaise * months)}
+              basePaise={pkg.pricePerMonthPaise * months}
+              gstPaise={gstFromBase(pkg.pricePerMonthPaise * months)}
+            />
+          ) : undefined
         }
       />
       <TextField

@@ -5,10 +5,11 @@
 import { Link } from 'react-router';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { useApi } from '../../../lib/useApi.js';
 import { formatDate, formatDateTime } from '../../../lib/dates.js';
-import { formatCount, formatPaise } from '../../../lib/money.js';
+import { formatCount } from '../../../lib/money.js';
 import { methodText } from '../../../lib/paid.js';
 import { PaymentStatusBadge } from './PaymentBadges.jsx';
 
@@ -63,23 +64,13 @@ export function PaymentDetailDialog({ paymentId, onClose }) {
             </Link>
           </Row>
           <Row label="Purpose">{p.description}</Row>
-          {p.baseAmountPaise !== null && p.gstPaise !== null ? (
-            <>
-              <Row label="Subtotal">
-                <span className="tabular-nums">{formatPaise(p.baseAmountPaise)}</span>
-              </Row>
-              <Row label="GST (18%)">
-                <span className="tabular-nums">{formatPaise(p.gstPaise)}</span>
-              </Row>
-              <Row label="Total amount">
-                <span className="font-semibold tabular-nums">{formatPaise(p.amountPaise)}</span>
-              </Row>
-            </>
-          ) : (
-            <Row label="Amount">
-              <span className="font-semibold tabular-nums">{formatPaise(p.amountPaise)}</span>
-            </Row>
-          )}
+          <Row label="Total amount">
+            <GstPriceBreakdown
+              totalPaise={p.amountPaise}
+              basePaise={p.baseAmountPaise}
+              gstPaise={p.gstPaise}
+            />
+          </Row>
           <Row label="Status">
             <PaymentStatusBadge status={p.status} />
           </Row>

@@ -5,12 +5,19 @@
 // added and retired, so there are no longer always exactly 3).
 import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
-import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
+import {
+  gstFromBase,
+  inputToPaise,
+  inputToWhole,
+  paiseToInput,
+  withGst,
+} from '../../../lib/money.js';
 
 const FORM_ID = 'package-form';
 
@@ -30,9 +37,15 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const parsedPrice = inputToPaise(form.price);
   const priceHint =
-    parsedPrice !== null
-      ? `Before 18% GST. With GST: ${formatPaise(withGst(parsedPrice))} a month.`
-      : 'Before 18% GST. A 3-month plan costs 3 times this plus 18% GST.';
+    parsedPrice !== null ? (
+      <GstPriceBreakdown
+        totalPaise={withGst(parsedPrice)}
+        basePaise={parsedPrice}
+        gstPaise={gstFromBase(parsedPrice)}
+      />
+    ) : (
+      'Enter the monthly base amount before 18% GST.'
+    );
 
   async function save(e) {
     e.preventDefault();
@@ -79,7 +92,7 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
         {problem && <Alert tone="danger" title={problem} />}
         <TextField label="Name" value={form.name} onChange={set('name')} error={errors.name} maxLength={40} />
         <TextField
-          label="Price per month (₹)"
+          label="Base price per month (₹)"
           inputMode="decimal"
           value={form.price}
           onChange={set('price')}

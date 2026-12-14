@@ -10,6 +10,7 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Radio } from '../../../components/ui/Radio.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
@@ -174,17 +175,13 @@ export function RenewDialog({ academy, onClose, onDone }) {
                 <span className="block text-xs text-secondary">includes {daysLeft} days left now</span>
               )}
             </dd>
-            <dt>Base amount</dt>
-            <dd className="text-right text-primary tabular-nums">
-              {formatPaise(pkg.pricePerMonthPaise * Number(months))}
-            </dd>
-            <dt>GST (18%)</dt>
-            <dd className="text-right text-primary tabular-nums">
-              {formatPaise(gstFromBase(pkg.pricePerMonthPaise * Number(months)))}
-            </dd>
             <dt className="font-semibold">Total amount</dt>
-            <dd className="text-right font-semibold text-primary tabular-nums">
-              {formatPaise(withGst(pkg.pricePerMonthPaise * Number(months)))}
+            <dd className="text-right text-primary">
+              <GstPriceBreakdown
+                totalPaise={withGst(pkg.pricePerMonthPaise * Number(months))}
+                basePaise={pkg.pricePerMonthPaise * Number(months)}
+                gstPaise={gstFromBase(pkg.pricePerMonthPaise * Number(months))}
+              />
             </dd>
             <dt>Credits</dt>
             <dd className="text-right text-primary tabular-nums">
@@ -287,19 +284,13 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
             <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
               <dt>Days left on the plan</dt>
               <dd className="text-right text-primary tabular-nums">{shown.daysLeft}</dd>
-              {shown.amountPaise > 0 && shown.baseAmountPaise != null && (
-                <>
-                  <dt>Base difference</dt>
-                  <dd className="text-right text-primary tabular-nums">
-                    {formatPaise(shown.baseAmountPaise)}
-                  </dd>
-                  <dt>GST (18%)</dt>
-                  <dd className="text-right text-primary tabular-nums">{formatPaise(shown.gstPaise)}</dd>
-                </>
-              )}
               <dt>To pay now</dt>
-              <dd className="text-right font-semibold text-primary tabular-nums">
-                {formatPaise(shown.amountPaise)}
+              <dd className="text-right text-primary">
+                <GstPriceBreakdown
+                  totalPaise={shown.amountPaise}
+                  basePaise={shown.baseAmountPaise}
+                  gstPaise={shown.gstPaise}
+                />
               </dd>
               <dt>Credits</dt>
               <dd className="text-right text-primary tabular-nums">
@@ -391,7 +382,7 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               { value: '', label: 'Choose…' },
               ...addons.map((a) => ({
                 value: String(a.id),
-                label: `${a.name} · ${formatPaise(withGst(a.pricePaise))} (incl. 18% GST)`,
+                label: `${a.name} · ${formatPaise(withGst(a.pricePaise))} incl. GST`,
               })),
             ]}
           />
@@ -404,10 +395,11 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
               {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
               ends.
             </p>
-            <p className="tabular-nums">
-              Price: {formatPaise(addon.pricePaise)} + 18% GST ({formatPaise(gstFromBase(addon.pricePaise))})
-              = <span className="font-semibold text-primary">{formatPaise(withGst(addon.pricePaise))}</span>
-            </p>
+            <GstPriceBreakdown
+              totalPaise={withGst(addon.pricePaise)}
+              basePaise={addon.pricePaise}
+              gstPaise={gstFromBase(addon.pricePaise)}
+            />
           </div>
         )}
         <MarkPaidNow

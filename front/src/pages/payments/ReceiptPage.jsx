@@ -6,11 +6,11 @@
 // it keeps the API free of extra packages.
 import { useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
+import { GstPriceBreakdown } from '../../components/GstPriceBreakdown.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { LogoEmblem } from '../../components/Logo.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
-import { formatPaise } from '../../lib/money.js';
 import { methodText } from '../../lib/paid.js';
 
 function Line({ label, children }) {
@@ -94,20 +94,13 @@ export function ReceiptPage() {
         )}
         <Line label="Paid by">{methodText(p)}</Line>
         <Line label="Reference">{p.razorpayPaymentId ?? p.reference}</Line>
-        {p.baseAmountPaise !== null && p.gstPaise !== null && (
-          <>
-            <Line label="Subtotal">
-              <span className="tabular-nums">{formatPaise(p.baseAmountPaise)}</span>
-            </Line>
-            <Line label="GST (18%)">
-              <span className="tabular-nums">{formatPaise(p.gstPaise)}</span>
-            </Line>
-          </>
-        )}
-        <div className="grid grid-cols-[160px_1fr] gap-3 py-3 text-base font-semibold">
-          <dt>Amount paid</dt>
-          <dd className="tabular-nums">{formatPaise(p.amountPaise)}</dd>
-        </div>
+        <Line label="Amount paid">
+          <GstPriceBreakdown
+            totalPaise={p.amountPaise}
+            basePaise={p.baseAmountPaise}
+            gstPaise={p.gstPaise}
+          />
+        </Line>
       </dl>
 
       <p className="mt-10 text-xs text-secondary">

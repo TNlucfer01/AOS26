@@ -7,8 +7,8 @@ import { useEffect, useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { api } from '../../../api/client.js';
-import { formatPaise } from '../../../lib/money.js';
 
 export function RazorpayLinkDialog({ payment, onClose, onDone }) {
   const [url, setUrl] = useState(payment.razorpayLinkUrl);
@@ -51,16 +51,13 @@ export function RazorpayLinkDialog({ payment, onClose, onDone }) {
       <div className="flex flex-col gap-4">
         <div>
           <p>
-            {payment.academyName} · {payment.description} ·{' '}
-            <span className="font-semibold text-primary tabular-nums">
-              {formatPaise(payment.amountPaise)}
-            </span>
+            {payment.academyName} · {payment.description}
           </p>
-          {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
-            <p className="mt-1 text-xs text-secondary tabular-nums">
-              Base: {formatPaise(payment.baseAmountPaise)} + 18% GST ({formatPaise(payment.gstPaise)})
-            </p>
-          )}
+          <GstPriceBreakdown
+            totalPaise={payment.amountPaise}
+            basePaise={payment.baseAmountPaise}
+            gstPaise={payment.gstPaise}
+          />
         </div>
         {problem && <Alert tone="danger" title={problem} />}
         {!problem && !url && <p role="status">Making the link…</p>}

@@ -6,11 +6,11 @@ import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
-import { formatPaise } from '../../../lib/money.js';
 
 const FORM_ID = 'mark-payment-paid';
 
@@ -49,17 +49,13 @@ export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
         {problem && <Alert tone="danger" title={problem} />}
         <div>
           <p>
-            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description}{' '}
-            ·{' '}
-            <span className="font-semibold text-primary tabular-nums">
-              {formatPaise(payment.amountPaise)}
-            </span>
+            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description}
           </p>
-          {payment.baseAmountPaise !== null && payment.gstPaise !== null && (
-            <p className="mt-1 text-xs text-secondary tabular-nums">
-              Base: {formatPaise(payment.baseAmountPaise)} + 18% GST ({formatPaise(payment.gstPaise)})
-            </p>
-          )}
+          <GstPriceBreakdown
+            totalPaise={payment.amountPaise}
+            basePaise={payment.baseAmountPaise}
+            gstPaise={payment.gstPaise}
+          />
         </div>
         {payment.razorpayLinkUrl && (
           <Alert tone="info" title="The Razorpay link for this payment will be cancelled." />

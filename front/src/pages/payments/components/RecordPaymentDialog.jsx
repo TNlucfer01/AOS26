@@ -4,6 +4,7 @@
 // then how it was paid. Saving marks it paid and adds what it bought.
 import { useEffect, useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
@@ -122,12 +123,13 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
         )}
         {(() => {
           const picked = choices?.find((c) => c.value === forWhat);
-          if (!picked || picked.basePaise == null) return null;
+          if (!picked || picked.totalPaise === null || picked.totalPaise === undefined) return null;
           return (
-            <p className="text-xs text-secondary tabular-nums">
-              Base: {formatPaise(picked.basePaise)} + 18% GST ({formatPaise(picked.gstPaise)}) ={' '}
-              <span className="font-semibold text-primary">{formatPaise(picked.totalPaise)}</span>
-            </p>
+            <GstPriceBreakdown
+              totalPaise={picked.totalPaise}
+              basePaise={picked.basePaise}
+              gstPaise={picked.gstPaise}
+            />
           );
         })()}
         <p className="text-xs text-secondary">

@@ -9,6 +9,7 @@
 // assessment uses 1 credit. Unused credits end with the plan.
 import { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
+import { GstPriceBreakdown } from '../../components/GstPriceBreakdown.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
@@ -16,7 +17,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { api } from '../../api/client.js';
-import { formatCount, formatPaise, withGst } from '../../lib/money.js';
+import { formatCount, gstFromBase, withGst } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
 import { AddonDialog } from './components/AddonDialog.jsx';
 
@@ -153,17 +154,11 @@ export function PackagesPage() {
       header: 'Price per month',
       align: 'right',
       render: (p) => (
-        <div className="tabular-nums">
-          <span className={p.pricePerMonthPaise === null ? undefined : 'block font-semibold'}>
-            {formatPaise(withGst(p.pricePerMonthPaise))}
-          </span>
-          {p.pricePerMonthPaise !== null && (
-            <span className="block text-xs text-secondary">
-              {formatPaise(p.pricePerMonthPaise)} base +{' '}
-              {formatPaise(withGst(p.pricePerMonthPaise) - p.pricePerMonthPaise)} GST (18%)
-            </span>
-          )}
-        </div>
+        <GstPriceBreakdown
+          totalPaise={withGst(p.pricePerMonthPaise)}
+          basePaise={p.pricePerMonthPaise}
+          gstPaise={gstFromBase(p.pricePerMonthPaise)}
+        />
       ),
     },
     {
@@ -222,12 +217,11 @@ export function PackagesPage() {
       header: 'Price',
       align: 'right',
       render: (a) => (
-        <div className="tabular-nums">
-          <span>{formatPaise(a.pricePaise)}</span>
-          <span className="block text-xs text-secondary">
-            {formatPaise(withGst(a.pricePaise))} incl. 18% GST
-          </span>
-        </div>
+        <GstPriceBreakdown
+          totalPaise={withGst(a.pricePaise)}
+          basePaise={a.pricePaise}
+          gstPaise={gstFromBase(a.pricePaise)}
+        />
       ),
     },
     {

@@ -3,13 +3,20 @@
 // "Offered" to hide one from new purchases.
 import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
-import { formatPaise, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
+import {
+  gstFromBase,
+  inputToPaise,
+  inputToWhole,
+  paiseToInput,
+  withGst,
+} from '../../../lib/money.js';
 
 const FORM_ID = 'addon-form';
 
@@ -27,9 +34,15 @@ export function AddonDialog({ addon, onClose, onSaved }) {
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const parsedPrice = inputToPaise(form.price);
   const priceHint =
-    parsedPrice !== null
-      ? `Before 18% GST. With GST: ${formatPaise(withGst(parsedPrice))}.`
-      : "Before 18% GST. Paid once; adds to the academy's current plan and ends with it.";
+    parsedPrice !== null ? (
+      <GstPriceBreakdown
+        totalPaise={withGst(parsedPrice)}
+        basePaise={parsedPrice}
+        gstPaise={gstFromBase(parsedPrice)}
+      />
+    ) : (
+      "Enter the one-time base price before 18% GST. This add-on ends with the academy's current plan."
+    );
 
   async function save(e) {
     e.preventDefault();
@@ -86,7 +99,7 @@ export function AddonDialog({ addon, onClose, onSaved }) {
           placeholder="500 extra credits"
         />
         <TextField
-          label="Price (₹)"
+          label="Base price (₹)"
           inputMode="decimal"
           value={form.price}
           onChange={set('price')}
