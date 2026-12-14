@@ -16,16 +16,6 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 
-// The words for each reminder, in the order of the Figma table.
-const REMINDERS = {
-  usage_80: { name: 'Usage at 80%', when: 'Students or credits reach 80% of the limit' },
-  usage_100: { name: 'Usage at 100%', when: 'Students or credits reach the limit' },
-  days_7: { name: 'Plan ends in 7 days', when: '7 days before the end date' },
-  days_3: { name: 'Plan ends in 3 days', when: '3 days before the end date' },
-  days_1: { name: 'Plan ends in 1 day', when: '1 day before the end date' },
-  expired: { name: 'Plan expired', when: 'On the day the plan ends' },
-};
-
 const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
 
 function sentBy(channels) {
@@ -49,12 +39,12 @@ export function SettingsPage() {
   // What the boxes show right after a tick, before the reload comes back.
   const [ticked, setTicked] = useState({});
 
-  async function toggle(trigger, enabled) {
+  async function toggle({ trigger, name }, enabled) {
     setSaving(trigger);
     setTicked((t) => ({ ...t, [trigger]: enabled }));
     try {
       await api(`/api/owner/settings/reminders/${trigger}`, { method: 'PUT', body: { enabled } });
-      setToast(`${REMINDERS[trigger]?.name ?? 'Reminder'} switched ${enabled ? 'on' : 'off'}.`);
+      setToast(`${name} switched ${enabled ? 'on' : 'off'}.`);
       reload();
     } catch (err) {
       // Put the box back the way it was, and say why.
@@ -108,8 +98,8 @@ export function SettingsPage() {
 
   const notReady = ['email', 'whatsapp'].filter((c) => !data.channelsReady[c]);
   const columns = [
-    { key: 'name', header: 'Reminder', render: (r) => REMINDERS[r.trigger]?.name ?? r.trigger },
-    { key: 'when', header: 'Sent when', render: (r) => REMINDERS[r.trigger]?.when ?? '' },
+    { key: 'name', header: 'Reminder', render: (r) => r.name },
+    { key: 'when', header: 'Sent when', render: (r) => r.when ?? '' },
     { key: 'by', header: 'Sent by', render: (r) => sentBy(r.channels) },
     {
       key: 'on',
@@ -121,8 +111,8 @@ export function SettingsPage() {
             label={on ? 'On' : 'Off'}
             checked={on}
             disabled={saving === r.trigger}
-            aria-label={`${REMINDERS[r.trigger]?.name ?? r.trigger}: switched on`}
-            onChange={(e) => toggle(r.trigger, e.target.checked)}
+            aria-label={`${r.name}: switched on`}
+            onChange={(e) => toggle(r, e.target.checked)}
           />
         );
       },

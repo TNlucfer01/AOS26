@@ -80,14 +80,16 @@ beforeEach(() => {
         s.has_login = true;
       }
     },
-    async setStatus(id, nextStatus, allowedFrom) {
+    async approve(id, login) {
       const s = students.find((x) => x.id === Number(id));
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-      const allowed = Array.isArray(allowedFrom) ? allowedFrom : [allowedFrom];
-      if (!allowed.includes(s.status)) {
-        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to ${nextStatus}.`);
+      if (s.status !== 'waiting_approval') {
+        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to active.`);
       }
-      s.status = nextStatus;
+      s.status = 'active';
+      setLoginCalls.push({ id: Number(id), login });
+      s.login_username = login.username;
+      s.has_login = true;
       return { ...s };
     },
   });
