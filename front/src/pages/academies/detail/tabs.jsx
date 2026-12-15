@@ -1,9 +1,10 @@
 // AOS26: the academy page's tabs (agreed with Aathi on 12 Dec):
 // Limits and usage, Assessments, Payments, Students, Emails and history.
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { ProgressBar } from '../../../components/ui/ProgressBar.jsx';
 import { Toast } from '../../../components/ui/Toast.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
@@ -95,6 +96,8 @@ export function LimitsTab({ academy, onAction, version }) {
     badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
   );
   const [undoing, setUndoing] = useState(null);
+  // The change the owner pressed Undo on, waiting for them to confirm.
+  const [confirmUndo, setConfirmUndo] = useState(null); // { id, what }
   const [toast, setToast] = useState(null);
 
   if (academy.status === 'pending_payment') {
@@ -112,6 +115,7 @@ export function LimitsTab({ academy, onAction, version }) {
   }
 
   async function undo(changeId) {
+    setConfirmUndo(null);
     setUndoing(changeId);
     try {
       await api(`/api/owner/academies/${academy.id}/limits/${changeId}/undo`, {
@@ -180,7 +184,11 @@ export function LimitsTab({ academy, onAction, version }) {
       align: 'right',
       render: (h) =>
         h.canUndo ? (
-          <Button variant="tertiary" busy={undoing === h.changeId} onClick={() => undo(h.changeId)}>
+          <Button
+            variant="tertiary"
+            busy={undoing === h.changeId}
+            onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}
+          >
             Undo
           </Button>
         ) : null,
@@ -233,7 +241,12 @@ export function LimitsTab({ academy, onAction, version }) {
           <Button
             variant="tertiary"
             busy={undoing === c.id}
-            onClick={() => undo(c.id)}
+            onClick={() =>
+              setConfirmUndo({
+                id: c.id,
+                what: `${LIMIT_FIELDS[c.field] ?? 'Limit'}: ${limitValue(c.field, c.oldValue)} → ${limitValue(c.field, c.newValue)}`,
+              })
+            }
             aria-label={`Undo the ${LIMIT_FIELDS[c.field] ?? 'limit'} change`}
           >
             Undo
@@ -343,6 +356,23 @@ export function LimitsTab({ academy, onAction, version }) {
           <Table caption="Limit changes by hand" columns={changeColumns} rows={data.changes} />
         </Panel>
       )}
+      <Dialog
+        open={Boolean(confirmUndo)}
+        title="Undo this change?"
+        onClose={() => setConfirmUndo(null)}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmUndo(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => undo(confirmUndo.id)}>Undo change</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-secondary">
+          {confirmUndo?.what}. The undo is saved as a new change in the history.
+        </p>
+      </Dialog>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
@@ -366,6 +396,9 @@ export function AssessmentsTab({ academyId }) {
 
 /** Also used by the all-academies Assessments page (showAcademy). */
 export function AssessmentsTable({ assessments, showAcademy = false, empty, sort, onSortChange }) {
+  // The results page's back link returns here (this tab or the Assessments page).
+  const here = useLocation();
+  const from = { from: `${here.pathname}${here.search}`, fromLabel: showAcademy ? 'Assessments' : null };
   const columns = [
     {
       key: 'name',
@@ -374,6 +407,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
       render: (a) => (
         <Link
           to={`/academies/${a.academyId}/assessments/${a.id}`}
+          state={from}
           className="flex flex-col font-semibold text-brand hover:underline"
         >
           {a.name}

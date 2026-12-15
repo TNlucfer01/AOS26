@@ -3,7 +3,7 @@
 // Each student's answers and time per question are already stored; the
 // screen to show them is planned for version 2, so rows don't open yet.
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -15,6 +15,7 @@ import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
 
 export function AssessmentResultsPage() {
   const { id, assessmentId } = useParams();
+  const location = useLocation();
   const [data, setData] = useState(null);
   const [problem, setProblem] = useState(null);
 
@@ -28,13 +29,16 @@ export function AssessmentResultsPage() {
     };
   }, [id, assessmentId]);
 
+  // Back goes where the owner came from (the academy's tab or the Assessments
+  // page); opened directly, it goes to the academy's Assessments tab.
+  const from = location.state?.from;
   const back = (
     <Link
-      to={`/academies/${id}?tab=assessments`}
+      to={from ?? `/academies/${id}?tab=assessments`}
       className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
     >
       <Icon name="chevron-left" size={16} />
-      {data ? data.academy.name : 'Academy'}
+      {location.state?.fromLabel ?? (data ? data.academy.name : 'Academy')}
     </Link>
   );
 

@@ -3,7 +3,8 @@
 // Aathi on 12 Dec: Limits and usage, Assessments, Payments, Students, Emails
 // and history. Renew plan, Change package, Add-on and Change limits open
 // dialogs (detail/dialogs.jsx); after each one the page reloads the academy.
-import { useState } from 'react';
+// ?dialog=renew (the Dashboard's Renew button) opens Renew plan straight away.
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -22,6 +23,7 @@ import {
   ChangeLimitsDialog,
   ChangePackageDialog,
   PauseDialog,
+  ArchiveDialog,
   RenewDialog,
 } from './detail/dialogs.jsx';
 
@@ -48,6 +50,8 @@ function doneMessage(kind, academy, result) {
       return 'Limits changed.';
     case 'pause':
       return academy.loginPausedAt ? 'Login unpaused.' : 'Login paused.';
+    case 'archive':
+      return academy.archivedAt ? 'Academy unarchived.' : 'Academy archived.';
     default:
       return null;
   }
@@ -59,10 +63,25 @@ export function AcademyDetailPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
-  const [dialog, setDialog] = useState(null);
+  // Opened from the Dashboard's Renew (?dialog=renew): start with the Renew dialog open.
+  const [dialog, setDialog] = useState(() => (params.get('dialog') === 'renew' ? 'renew' : null));
   const [toast, setToast] = useState(null);
   // Bumped after a change, so the tabs load their tables again.
   const [version, setVersion] = useState(0);
+  const askedFor = params.get('dialog');
+
+  // Drop ?dialog= once it has been read, so a reload doesn't open it again.
+  useEffect(() => {
+    if (!askedFor) return;
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('dialog');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [askedFor, setParams]);
 
   if (error) return <LoadFailed what="the academy" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the academy" />;
@@ -129,6 +148,9 @@ export function AcademyDetailPage() {
               </Button>
             </>
           )}
+          <Button variant="secondary" onClick={() => setDialog('archive')}>
+            {academy.archivedAt ? 'Unarchive' : 'Archive'}
+          </Button>
           <Button variant="secondary" icon="edit" onClick={() => navigate(`/academies/${academy.id}/edit`)}>
             Edit
           </Button>
@@ -166,7 +188,9 @@ export function AcademyDetailPage() {
       {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
 
-      {dialog === 'renew' && <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />}
+      {dialog === 'renew' && started && (
+        <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />
+      )}
       {dialog === 'change-package' && (
         <ChangePackageDialog academy={academy} onClose={close} onDone={done('change-package')} />
       )}
@@ -175,6 +199,7 @@ export function AcademyDetailPage() {
         <ChangeLimitsDialog academy={academy} onClose={close} onDone={done('limits')} />
       )}
       {dialog === 'pause' && <PauseDialog academy={academy} onClose={close} onDone={done('pause')} />}
+      {dialog === 'archive' && <ArchiveDialog academy={academy} onClose={close} onDone={done('archive')} />}
       {dialog === 'first-payment' && <MarkPaidDialog academy={academy} onClose={close} onPaid={changed} />}
       {dialog === 'login' && (
         <SendLoginDialog

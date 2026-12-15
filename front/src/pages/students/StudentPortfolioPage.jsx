@@ -1,6 +1,7 @@
 // AOS26: S-14 Student portfolio (M09, US-16). One student on one page:
 // details, a growth graph (accuracy and time per test), every test they took,
-// their level history and the messages we sent them. The owner can also send
+// and their level history (the Messages sent card was taken off in the owner's
+// review, 15 Dec: students get no messages from us). The owner can also send
 // a new login, edit or delete the student from here.
 // Opened by clicking a student's name (Students page, or an academy's
 // Students tab).
@@ -20,7 +21,6 @@ import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
-import { MessagesTable } from './components/MessagesTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
@@ -173,10 +173,6 @@ export function StudentPortfolioPage() {
           rows={[...data.results].reverse()}
           empty={{ icon: 'book', title: 'No tests yet' }}
         />
-      </Card>
-
-      <Card title="Messages sent">
-        <MessagesTable messages={data.messages} showStudent={false} />
       </Card>
 
       {dialog === 'login' && (

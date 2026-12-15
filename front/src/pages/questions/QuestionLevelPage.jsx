@@ -3,16 +3,19 @@
 // in columns: 2 to 20 numbers, a minus number subtracts. Multiply and divide
 // are always 2 numbers. The owner types the answer (D-37); the API checks it
 // against the sum so a typing mistake can't reach a student.
+// The list below has one tab per type (owner review, D-78): addition shows
+// each number in its own column, top to bottom like the sum on paper;
+// multiply and divide show the two numbers and the answer.
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { Radio } from '../../components/ui/Radio.jsx';
-import { Select } from '../../components/ui/Select.jsx';
 import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Table } from '../../components/ui/Table.jsx';
+import { Tabs } from '../../components/ui/Tabs.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
@@ -20,7 +23,7 @@ import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { useDebounced } from '../../lib/useDebounced.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
-import { TYPE_OPTIONS, TYPE_WORDS, questionText } from './questionText.js';
+import { TYPE_OPTIONS } from './questionText.js';
 
 function emptyForm(type = 'add_sub') {
   return { type, numbers: ['', ''], answer: '' };
@@ -30,12 +33,14 @@ function fromQuestion(q) {
   return { type: q.type, numbers: q.numbers.map(String), answer: String(q.answer) };
 }
 
+const typeLabel = (type) => TYPE_OPTIONS.find((o) => o.value === type)?.label ?? '';
+
 const isWhole = (v) => /^-?\d{1,9}$/.test(v.trim());
 const isDecimal = (v) => /^-?\d{1,7}(\.\d{1,2})?$/.test(v.trim());
 
 /** The add / edit form. `editing` is the question being edited, or null. */
-function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
-  const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm()));
+function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
+  const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm(startType)));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const allowDecimal = level === 8 && form.type === 'add_sub';
@@ -164,7 +169,8 @@ function QuestionForm({ level, editing, onSaved, onCancelEdit }) {
 
 export function QuestionLevelPage() {
   const level = Number(useParams().level);
-  const [type, setType] = useState('');
+  const [params, setParams] = useSearchParams();
+  const type = TYPE_OPTIONS.some((o) => o.value === params.get('type')) ? params.get('type') : 'add_sub';
   const [search, setSearch] = useState('');
   const query = useDebounced(search.trim(), 300);
   const [editing, setEditing] = useState(null);
@@ -172,7 +178,7 @@ export function QuestionLevelPage() {
   const [problem, setProblem] = useState(null);
 
   const filters = new URLSearchParams({ level: String(level) });
-  if (type) filters.set('type', type);
+  filters.set('type', type);
   if (/^-?\d+(\.\d+)?$/.test(query)) filters.set('search', query);
   const valid = LEVELS.includes(level);
   const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
@@ -202,6 +208,24 @@ export function QuestionLevelPage() {
     }
   }
 
+  const signed = (n) => (n < 0 ? `−${-n}` : String(n));
+  const number = (key, header, pick) => ({
+    key,
+    header,
+    align: 'right',
+    sortValue: pick,
+    render: (q) => <span className="font-mono tabular-nums">{pick(q) == null ? '' : signed(pick(q))}</span>,
+  });
+  // Addition: as many number columns as the longest sum in the list.
+  const most = Math.max(2, ...(data?.questions ?? []).map((q) => q.numbers.length));
+  const numberColumns =
+    type === 'add_sub'
+      ? Array.from({ length: most }, (_, i) => number(`n${i}`, `No. ${i + 1}`, (q) => q.numbers[i]))
+      : [
+          number('first', 'First number', (q) => q.numbers[0]),
+          number('second', type === 'multiply' ? '× Second number' : '÷ Second number', (q) => q.numbers[1]),
+        ];
+
   const columns = [
     {
       key: 'n',
@@ -209,20 +233,14 @@ export function QuestionLevelPage() {
       sortable: false, // row number, not data
       render: (q, i) => <span className="tabular-nums text-secondary">{(i ?? 0) + 1}</span>,
     },
-    {
-      key: 'question',
-      header: 'Question',
-      sortValue: (r) => questionText(r),
-      render: (q) => <span className="font-mono tabular-nums">{questionText(q)}</span>,
-    },
+    ...numberColumns,
     {
       key: 'answer',
       header: 'Answer',
       sortValue: (r) => r.answer,
       align: 'right',
-      render: (q) => <span className="font-mono tabular-nums">{q.answer}</span>,
+      render: (q) => <span className="font-mono font-semibold tabular-nums">{q.answer}</span>,
     },
-    { key: 'type', header: 'Type', sortValue: (r) => TYPE_WORDS[r.type], render: (q) => TYPE_WORDS[q.type] },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
@@ -249,7 +267,7 @@ export function QuestionLevelPage() {
         title={levelName(level)}
         subtitle={
           data
-            ? `${data.questions.length} question${data.questions.length === 1 ? '' : 's'}${type || query ? ' match' : ''}`
+            ? `${data.questions.length} ${typeLabel(type).toLowerCase()} question${data.questions.length === 1 ? '' : 's'}${query ? ' match' : ''}`
             : ''
         }
       />
@@ -258,6 +276,7 @@ export function QuestionLevelPage() {
           key={editing?.id ?? 'new'}
           level={level}
           editing={editing}
+          startType={type}
           onCancelEdit={() => setEditing(null)}
           onSaved={(q, wasEdit) => {
             reload();
@@ -266,6 +285,12 @@ export function QuestionLevelPage() {
           }}
         />
         {problem && <Alert tone="danger" title={problem} />}
+        <Tabs
+          label="Question types"
+          tabs={TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }))}
+          value={type}
+          onChange={(next) => setParams(next === 'add_sub' ? {} : { type: next }, { replace: true })}
+        />
         <div className="flex flex-wrap items-end gap-3">
           <SearchField
             label="Search by number or answer"
@@ -274,18 +299,12 @@ export function QuestionLevelPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="min-w-64 flex-1"
           />
-          <Select
-            prefix="Type"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-            options={[{ value: '', label: 'All' }, ...TYPE_OPTIONS]}
-          />
         </div>
         {error && <LoadFailed what="questions" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="questions" />}
         {data && (
           <Table
-            caption={`${levelName(level)} questions`}
+            caption={`${levelName(level)} ${typeLabel(type).toLowerCase()} questions`}
             columns={columns}
             rows={data.questions}
             empty={{ icon: 'book', title: 'No questions here yet', message: 'Add the first one above.' }}

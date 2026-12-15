@@ -15,7 +15,7 @@ import { assertCan, planStateSql } from '../services/academy.standing.js';
 const LIST_SQL = `
   SELECT a.id, a.name, a.owner_name, a.phone, a.whatsapp, a.email, a.address, a.description,
          a.logo_url IS NOT NULL AS has_logo, a.login_username, a.login_paused_at, a.login_paused_reason,
-         a.next_package_id, np.name AS next_package_name,
+         a.archived_at, a.next_package_id, np.name AS next_package_name,
          ${planStateSql('a')} AS status,
          a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
@@ -114,7 +114,7 @@ export const academyStore = {
     if (status) where.push(STATUS_FILTERS[status]);
     const sql = `SELECT * FROM (${LIST_SQL}) x
                  ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-                 ORDER BY lower(name)`;
+                 ORDER BY archived_at IS NOT NULL, lower(name)`; // archived at the bottom (D-77)
     return (await query(sql, params)).rows;
   },
 
@@ -215,6 +215,15 @@ export const academyStore = {
               login_paused_reason = $2
         WHERE id = $1`,
       [id, reason],
+    );
+    return this.findById(id);
+  },
+
+  /** Archive (true) or unarchive (false). Only moves it in the list (D-77). */
+  async setArchived(id, archived) {
+    await query(
+      `UPDATE academies SET archived_at = CASE WHEN $2::boolean THEN coalesce(archived_at, now()) END WHERE id = $1`,
+      [id, archived],
     );
     return this.findById(id);
   },

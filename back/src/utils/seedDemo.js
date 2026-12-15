@@ -22,6 +22,7 @@ import { hashPassword } from '../services/password.service.js';
 import { gstFromBase, splitGstFromTotal } from './gst.js';
 import { planTriggerDue, usageTriggerDue, reminderMessage } from '../services/reminder.service.js';
 import { rankLevelAttempts } from '../services/competition.rules.js';
+import { DEMO_LINK_PREFIX } from '../services/razorpay.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
@@ -432,7 +433,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
           row.reference = paidBy === 'cash' ? null : `REF-${tag}`;
         }
       } else {
-        row.razorpay_link_id = `plink_DEMO${tag}`;
+        row.razorpay_link_id = `${DEMO_LINK_PREFIX}${tag}`;
         if (status !== 'pending') row.razorpay_order_id = `order_DEMO${tag}`;
         if (status === 'paid') row.razorpay_payment_id = `pay_DEMO${tag}`;
       }

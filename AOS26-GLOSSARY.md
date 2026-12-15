@@ -30,6 +30,10 @@ _Avoid_: Pending academy, unpaid academy
 A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running.
 _Avoid_: Suspended, deactivated
 
+**Archived academy**:
+An **Academy** the **Owner** has put aside instead of deleting it (D-77). It shows an Archived badge at the bottom of the Academies list; its logins, **Students** and **Subscription** carry on as before, and the **Owner** can unarchive it.
+_Avoid_: Deleted academy, inactive academy
+
 **Student**:
 A child enrolled under an **Academy**; entered by the **Academy** or by the **Owner** on the academy's behalf.
 _Avoid_: Learner, candidate, user

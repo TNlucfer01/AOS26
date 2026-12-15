@@ -1,6 +1,7 @@
 // AOS26: the students table (Figma: Students page and the academy's Students
-// tab). Columns agreed with Aathi: name, father's name, mother's name, parent
-// contact, WhatsApp, level, email. The name opens the student's portfolio
+// tab). Columns agreed with Aathi: name, father's name, parent contact,
+// WhatsApp, level. Mother's name and email are kept but not shown in the
+// table (owner's review, 15 Dec); Edit still shows them. The name opens the student's portfolio
 // (S-14). Each row has Send login, Edit, Delete. Logins are never sent on
 // their own: the owner presses Send login.
 import { Link } from 'react-router';
@@ -66,12 +67,6 @@ export function StudentsTable({
       render: (s) => dash(s.fatherName),
     },
     {
-      key: 'mother',
-      header: "Mother's name",
-      sortValue: (r) => r.motherName,
-      render: (s) => dash(s.motherName),
-    },
-    {
       key: 'phone',
       header: 'Parent contact',
       sortValue: (r) => r.parentPhone,
@@ -84,7 +79,6 @@ export function StudentsTable({
       render: (s) => <span className="tabular-nums">{dash(s.whatsapp)}</span>,
     },
     { key: 'level', header: 'Level', sortValue: (r) => r.level, render: (s) => levelName(s.level) },
-    { key: 'email', header: 'Email', sortValue: (r) => r.email, render: (s) => dash(s.email) },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,

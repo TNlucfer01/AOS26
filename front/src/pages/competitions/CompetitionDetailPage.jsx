@@ -122,7 +122,6 @@ export function CompetitionDetailPage() {
   const registrations = regsRes.data?.registrations ?? [];
   const slotCounts = regsRes.data?.slotCounts ?? {};
   const results = resultsRes.data?.results ?? [];
-  const markedResults = results.filter((r) => !r.absent);
 
   const regColumns = [
     {
@@ -276,14 +275,6 @@ export function CompetitionDetailPage() {
       minMarks,
       academyId,
     });
-  }
-
-  function openCertificates() {
-    const p = new URLSearchParams();
-    if (appliedResultFilters.level !== '') p.set('level', appliedResultFilters.level);
-    if (appliedResultFilters.minMarks !== '') p.set('minMarks', appliedResultFilters.minMarks);
-    if (appliedResultFilters.academyId) p.set('academyId', appliedResultFilters.academyId);
-    window.open(`/competitions/${id}/certificates?${p}`, '_blank', 'noopener');
   }
 
   return (
@@ -454,16 +445,6 @@ export function CompetitionDetailPage() {
                 Refresh
               </Button>
             </form>
-            <Button
-              icon="printer"
-              disabled={markedResults.length === 0}
-              onClick={openCertificates}
-              title={markedResults.length === 0 ? 'No results to print' : undefined}
-            >
-              {markedResults.length === 0
-                ? 'No results to print'
-                : `Print certificates (${markedResults.length})`}
-            </Button>
           </div>
           {resultsRes.error && (
             <LoadFailed what="results" error={resultsRes.error} onRetry={resultsRes.reload} />
