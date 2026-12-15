@@ -1,6 +1,7 @@
 // AOS26: Settings, My account, messages, reminders and the revenue chart
 // against a REAL Postgres (migrations up to 008). Skipped unless AOS26_DB_TEST=1.
-// fetch is faked, so no email or WhatsApp ever leaves this computer.
+// Email goes through a test transport (useTransports, D-73), so no email or
+// WhatsApp ever leaves this computer.
 //
 //   AOS26_DB_TEST=1 DATABASE_URL="postgres://postgres@localhost:5433/aos26dev?sslmode=disable" \
 //   DATABASE_SSL=false node --test src/__tests__/db-settings.test.js
@@ -17,8 +18,8 @@ let pool;
 let config;
 let auth;
 let OWNER;
-let sent; // what the fake email service received
-const realFetch = globalThis.fetch;
+let sent; // what the test email transport received
+let undoTransports = () => {};
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
@@ -27,6 +28,7 @@ async function setup() {
   const { signToken } = await import('../middlewares/auth.js');
   const { sessionLookups } = await import('../services/session.service.js');
   const { hashPassword } = await import('../services/password.service.js');
+  const { useTransports } = await import('../services/transport.js');
   const { rows } = await query(
     `INSERT INTO owners (name, email, password_hash, password_changed_at)
      VALUES ('Test owner', $1, $2, '2026-01-01') RETURNING id`,
@@ -36,17 +38,20 @@ async function setup() {
   sessionLookups.owner = async (id) => (id === OWNER ? new Date('2026-01-01T00:00:00Z') : undefined);
   auth = (req) => req.set('Authorization', `Bearer ${signToken({ sub: OWNER, role: 'owner' })}`);
   app = createApp();
-  // Email through a fake "Resend": fetch is replaced, nothing is really sent.
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'test@test.local' });
+  // Email through a test transport that keeps each message; a subject of
+  // "Please fail" is refused. WhatsApp stays off (WHATSAPP_PROVIDER=none).
   config.whatsapp.provider = 'none';
   sent = [];
-  globalThis.fetch = async (url, options) => {
-    const body = JSON.parse(options.body);
-    sent.push(body);
-    const fail = body.subject === 'Please fail';
-    return { ok: !fail, status: fail ? 500 : 200, json: async () => ({ message: 'fake failure' }) };
-  };
+  undoTransports = useTransports({
+    email: {
+      ready: true,
+      notReady: '',
+      async send(message) {
+        if (message.subject === 'Please fail') throw new Error('Test email refused (HTTP 500): fake failure');
+        sent.push(message);
+      },
+    },
+  });
 }
 
 const get = (path) => auth(request(app).get(`/api/owner${path}`));
@@ -54,7 +59,7 @@ const post = (path, body = {}) => auth(request(app).post(`/api/owner${path}`).se
 const put = (path, body = {}) => auth(request(app).put(`/api/owner${path}`).send(body));
 
 after(async () => {
-  globalThis.fetch = realFetch;
+  undoTransports();
   await pool?.end();
 });
 
@@ -87,14 +92,14 @@ test('settings, account, messages, reminders and revenue on a real database', { 
     const first = await post('/settings/reminders/run');
     assert.equal(first.status, 200, JSON.stringify(first.body));
     assert.deepEqual(first.body.summary.skippedChannels, ['whatsapp']);
-    const mine = sent.filter((m) => m.to[0] === `rem${stamp}@test.local`);
+    const mine = sent.filter((m) => m.to === `rem${stamp}@test.local`);
     assert.equal(mine.length, 1, 'only the 3-day plan reminder');
     assert.match(mine[0].subject, /ends in 3 days/);
     await post('/settings/reminders/run');
-    assert.equal(sent.filter((m) => m.to[0] === `rem${stamp}@test.local`).length, 1, 'not sent twice');
+    assert.equal(sent.filter((m) => m.to === `rem${stamp}@test.local`).length, 1, 'not sent twice');
     await put('/settings/reminders/usage_80', { enabled: true });
     await post('/settings/reminders/run');
-    const after80 = sent.filter((m) => m.to[0] === `rem${stamp}@test.local`);
+    const after80 = sent.filter((m) => m.to === `rem${stamp}@test.local`);
     assert.equal(after80.length, 2);
     assert.match(after80[1].subject, /80% of its assessment credits/);
     const log = await get(`/academies/${A}/messages`);
