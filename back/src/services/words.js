@@ -1,0 +1,50 @@
+// AOS26: the words for every code the API sends in a row (spec #55, ticket #59, D-74).
+//
+// The server sends the words with the code, and the website shows them as
+// they are, so the same code always reads the same on every page. Colours and
+// icons stay on the website; only the words live here. Payment purposes have
+// their own words in plan.controller.js (PURPOSE_WORDS), sent as `description`.
+
+/** What a message in the message log was. Reminders use the Settings page's words. */
+export const TRIGGER_WORDS = {
+  login_details: 'Login details',
+  manual_whatsapp: 'Renewal reminder',
+  owner_message: 'Message from you',
+  usage_80: 'Usage at 80%',
+  usage_100: 'Usage at 100%',
+  days_7: 'Plan ends in 7 days',
+  days_3: 'Plan ends in 3 days',
+  days_1: 'Plan ends in 1 day',
+  expired: 'Plan expired',
+  competition_exam_details: 'Competition exam details',
+};
+
+/** When each automatic reminder goes (Settings page). */
+export const REMINDER_WHEN = {
+  usage_80: 'Students or credits reach 80% of the limit',
+  usage_100: 'Students or credits reach the limit',
+  days_7: '7 days before the end date',
+  days_3: '3 days before the end date',
+  days_1: '1 day before the end date',
+  expired: 'On the day the plan ends',
+};
+
+/** A student's status. */
+export const STUDENT_STATUS_WORDS = {
+  waiting_approval: 'Waiting approval',
+  active: 'Active',
+};
+
+/** A competition's status (the badge on the list and detail pages). */
+export const COMPETITION_STATUS_WORDS = {
+  draft: 'Draft',
+  registration_open: 'Registration',
+  exam_live: 'Exam live',
+  marked: 'Marked',
+  results_released: 'Results out',
+};
+
+/** The words for a code, or the code itself if it has none yet. */
+export function wordsFor(map, code) {
+  return map[code] ?? code;
+}

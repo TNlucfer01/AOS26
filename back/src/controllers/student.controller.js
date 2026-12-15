@@ -17,6 +17,7 @@ import { email, idParam, mobileNumber, optionalText, requiredText } from '../uti
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput } from '../services/login.service.js';
+import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import {
   approveStudent as approve,
   deleteDecision,
@@ -47,6 +48,7 @@ export function studentOut(row) {
     username: row.login_username,
     hasLogin: Boolean(row.has_login),
     status: row.status,
+    statusWords: wordsFor(STUDENT_STATUS_WORDS, row.status),
     createdAt: row.created_at,
   };
 }

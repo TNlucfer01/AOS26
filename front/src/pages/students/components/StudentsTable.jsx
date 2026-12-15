@@ -11,9 +11,8 @@ import { levelName } from '../../../lib/levels.js';
 
 const dash = (v) => v || <span className="text-secondary">—</span>;
 
-const STATUS_BADGE = {
-  waiting_approval: { tone: 'warning', label: 'Waiting approval' },
-};
+// Only a waiting student gets a badge; its words come from the server (D-74).
+const STATUS_TONE = { waiting_approval: 'warning' };
 
 export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, onDelete, onApprove, empty }) {
   const columns = [
@@ -21,14 +20,14 @@ export function StudentsTable({ students, showAcademy = true, onLogin, onEdit, o
       key: 'name',
       header: 'Name',
       render: (s) => {
-        const badge = STATUS_BADGE[s.status];
+        const tone = STATUS_TONE[s.status];
         return (
           <span className="flex flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-2">
               <Link to={`/students/${s.id}`} className="font-semibold text-brand hover:underline">
                 {s.name}
               </Link>
-              {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+              {tone && <Badge tone={tone}>{s.statusWords}</Badge>}
             </span>
             <span className="text-xs text-secondary">{s.username ?? s.rollNo}</span>
           </span>

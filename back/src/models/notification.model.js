@@ -5,6 +5,7 @@
 // academy page's "Emails and history" tab and the student page read it.
 
 import { query } from '../config/db.js';
+import { TRIGGER_WORDS, wordsFor } from '../services/words.js';
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
@@ -112,6 +113,7 @@ export function messageOut(row) {
     studentName: row.student_name ?? null,
     // login_details, usage_80, days_7, expired, ... (what the message was)
     trigger: row.trigger,
+    triggerWords: wordsFor(TRIGGER_WORDS, row.trigger),
     channel: row.channel, // email | whatsapp
     recipient: row.recipient,
     subject: row.subject,

@@ -42,7 +42,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/competition.attempt.js` | Competition attempt (D-71): start, answer, submit, auto-submit and a student's result, clock passed in. The deadline rule lives here in JS and SQL side by side |
 | `back/src/services/student.lifecycle.js` | Student lifecycle (D-72): approve and delete, each with the reason the website shows. `canDelete` is the one delete rule |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
-| `docs/AOS26-retro-2026-12-14.md` | Last retro: suggested checks and tooling still to add |
+| `back/src/services/words.js` | The words for every code the API sends in a row (D-74). Pages show `statusWords`, `triggerWords`, `name`; the website keeps only badge colours |
+| `docs/AOS26-retro-2026-12-14-arch-3-6.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-14.md`): suggested checks and tooling still to add |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.

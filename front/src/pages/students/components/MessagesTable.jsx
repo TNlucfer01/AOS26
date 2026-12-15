@@ -8,19 +8,6 @@ import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { formatDate } from '../../../lib/dates.js';
 
-const TRIGGER_WORDS = {
-  login_details: 'Login details',
-  manual_whatsapp: 'Renewal reminder',
-  owner_message: 'Message from you',
-  usage_80: 'Usage at 80%',
-  usage_100: 'Usage at 100%',
-  days_7: 'Plan ends in 7 days',
-  days_3: 'Plan ends in 3 days',
-  days_1: 'Plan ends tomorrow',
-  expired: 'Plan ended',
-  competition_exam_details: 'Competition exam details',
-};
-
 function StatusOf({ m }) {
   if (m.status === 'sent') return <Badge tone="success">Sent</Badge>;
   if (m.status === 'sending') return <Badge tone="neutral">Sending</Badge>;
@@ -39,7 +26,7 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
       header: 'Date',
       render: (m) => <span className="tabular-nums">{formatDate(m.sentAt ?? m.createdAt)}</span>,
     },
-    { key: 'what', header: 'Message', render: (m) => m.subject || TRIGGER_WORDS[m.trigger] || m.trigger },
+    { key: 'what', header: 'Message', render: (m) => m.subject || m.triggerWords },
     { key: 'channel', header: 'Channel', render: (m) => (m.channel === 'whatsapp' ? 'WhatsApp' : 'Email') },
     { key: 'to', header: 'Sent to', render: (m) => m.recipient || '—' },
     ...(showStudent ? [{ key: 'student', header: 'Student', render: (m) => m.studentName || '—' }] : []),
