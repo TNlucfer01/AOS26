@@ -7,9 +7,17 @@ const TONES = { active: 'success', expired: 'danger', paused: 'warning', pending
 
 export function StatusBadge({ academy }) {
   const tone = TONES[academy.standing] ?? 'warning';
-  return (
+  const standing = (
     <Badge tone={tone} icon={academy.standing === 'pending_payment' ? 'circle' : undefined}>
       {academy.standingWords}
     </Badge>
+  );
+  if (!academy.archivedAt) return standing;
+  // D-77: archived only moves it in the list, so its standing still shows.
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      {standing}
+      <Badge tone="neutral">Archived</Badge>
+    </span>
   );
 }

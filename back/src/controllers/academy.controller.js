@@ -175,6 +175,7 @@ export function academyOut(row) {
     logo: row.logo_url ?? null,
     loginPausedAt: row.login_paused_at ?? null,
     loginPausedReason: row.login_paused_reason ?? null,
+    archivedAt: row.archived_at ?? null, // D-77: only moves it to the bottom of the list
     nextPackageId: row.next_package_id ? Number(row.next_package_id) : null,
     nextPackageName: row.next_package_name ?? null,
     paymentsPending: Number(row.payments_pending ?? 0),
@@ -344,6 +345,19 @@ export async function unpauseAcademy(req, res) {
   const id = idParam(req.params.id, 'academy');
   await academyOr404(id);
   res.json({ academy: academyOut(await academyStore.setPaused(id, null)) });
+}
+
+/** D-77 Archive: only moves the academy to the bottom of the list. Logins keep working. */
+export async function archiveAcademy(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  res.json({ academy: academyOut(await academyStore.setArchived(id, true)) });
+}
+
+export async function unarchiveAcademy(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  await academyOr404(id);
+  res.json({ academy: academyOut(await academyStore.setArchived(id, false)) });
 }
 
 // ---- lists for other pages ---------------------------------------------------

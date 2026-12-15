@@ -22,6 +22,8 @@ academiesRouter.post('/academies/:id/first-payment', academyController.recordFir
 academiesRouter.post('/academies/:id/new-login', academyController.newAcademyLogin);
 academiesRouter.post('/academies/:id/pause', academyController.pauseAcademy);
 academiesRouter.post('/academies/:id/unpause', academyController.unpauseAcademy);
+academiesRouter.post('/academies/:id/archive', academyController.archiveAcademy);
+academiesRouter.post('/academies/:id/unarchive', academyController.unarchiveAcademy);
 academiesRouter.post('/academies/:id/reminder', overviewController.remindAcademy);
 // Plan and money
 academiesRouter.post('/academies/:id/renew', planController.renew);

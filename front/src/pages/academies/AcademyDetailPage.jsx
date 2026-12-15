@@ -23,6 +23,7 @@ import {
   ChangeLimitsDialog,
   ChangePackageDialog,
   PauseDialog,
+  ArchiveDialog,
   RenewDialog,
 } from './detail/dialogs.jsx';
 
@@ -49,6 +50,8 @@ function doneMessage(kind, academy, result) {
       return 'Limits changed.';
     case 'pause':
       return academy.loginPausedAt ? 'Login unpaused.' : 'Login paused.';
+    case 'archive':
+      return academy.archivedAt ? 'Academy unarchived.' : 'Academy archived.';
     default:
       return null;
   }
@@ -145,6 +148,9 @@ export function AcademyDetailPage() {
               </Button>
             </>
           )}
+          <Button variant="secondary" onClick={() => setDialog('archive')}>
+            {academy.archivedAt ? 'Unarchive' : 'Archive'}
+          </Button>
           <Button variant="secondary" icon="edit" onClick={() => navigate(`/academies/${academy.id}/edit`)}>
             Edit
           </Button>
@@ -193,6 +199,7 @@ export function AcademyDetailPage() {
         <ChangeLimitsDialog academy={academy} onClose={close} onDone={done('limits')} />
       )}
       {dialog === 'pause' && <PauseDialog academy={academy} onClose={close} onDone={done('pause')} />}
+      {dialog === 'archive' && <ArchiveDialog academy={academy} onClose={close} onDone={done('archive')} />}
       {dialog === 'first-payment' && <MarkPaidDialog academy={academy} onClose={close} onPaid={changed} />}
       {dialog === 'login' && (
         <SendLoginDialog

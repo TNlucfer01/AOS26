@@ -570,3 +570,36 @@ export function PauseDialog({ academy, onClose, onDone }) {
     </FormDialog>
   );
 }
+
+// ---- Archive (D-77) ------------------------------------------------------------
+
+export function ArchiveDialog({ academy, onClose, onDone }) {
+  const { problem, saving, run } = useSave(onDone);
+  const archiving = !academy.archivedAt;
+
+  function save(e) {
+    e.preventDefault();
+    run(() =>
+      api(`/api/owner/academies/${academy.id}/${archiving ? 'archive' : 'unarchive'}`, { method: 'POST' }),
+    );
+  }
+
+  return (
+    <FormDialog
+      title={archiving ? `Archive ${academy.name}?` : `Unarchive ${academy.name}?`}
+      formId="archive"
+      busy={saving}
+      label={archiving ? 'Archive' : 'Unarchive'}
+      onClose={onClose}
+    >
+      <form id="archive" onSubmit={save} noValidate className="flex flex-col gap-4">
+        {problem && <Alert tone="danger" title={problem} />}
+        <p>
+          {archiving
+            ? 'It moves to the bottom of the Academies list with an Archived badge. Its logins, students and plan keep working, and nothing is deleted.'
+            : 'It goes back to its place in the Academies list.'}
+        </p>
+      </form>
+    </FormDialog>
+  );
+}
