@@ -231,6 +231,33 @@ test('demo seeder', { skip }, async (t) => {
     assert.ok(Number(certs.n) >= 15);
   });
 
+  await t.test("Payments: Bright Beads' waiting renewal can be marked paid by hand", async () => {
+    // Its demo Razorpay link is made up, so marking it paid must not need
+    // Razorpay (not set up here, as on the live server before keys).
+    const { config } = await import('../config/env.js');
+    const keys = { ...config.razorpay };
+    config.razorpay.keyId = '';
+    config.razorpay.keySecret = '';
+    try {
+      const waiting = await one(
+        `SELECT p.id, p.razorpay_link_id FROM payments p JOIN academies a ON a.id = p.academy_id
+          WHERE a.name = 'Bright Beads Centre' AND p.status = 'pending'`,
+      );
+      assert.match(waiting.razorpay_link_id, /^plink_DEMO/);
+      const res = await ownerAuth(request(app).post(`/api/owner/payments/${waiting.id}/mark-paid`)).send({
+        paidOn: new Date().toISOString().slice(0, 10),
+        paidBy: 'upi',
+        reference: 'UPI-TEST',
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.payment.status, 'paid');
+      const after = await one(`SELECT razorpay_link_id FROM payments WHERE id = $1`, [waiting.id]);
+      assert.equal(after.razorpay_link_id, null);
+    } finally {
+      Object.assign(config.razorpay, keys);
+    }
+  });
+
   await t.test('after changes, --reset brings the same demo back', async () => {
     const id = await academyId('Kids Math');
     const raise = await ownerAuth(request(app).post(`/api/owner/academies/${id}/limits`)).send({

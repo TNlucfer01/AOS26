@@ -19,6 +19,17 @@ import { AppError } from '../utils/httpError.js';
 
 const API = 'https://api.razorpay.com/v1';
 
+/**
+ * The demo data (utils/seedDemo.js) gives its Razorpay payments made-up link
+ * ids that start with this. Razorpay never made them, so there is nothing
+ * to cancel there.
+ */
+export const DEMO_LINK_PREFIX = 'plink_DEMO';
+
+export function isDemoLink(linkId) {
+  return typeof linkId === 'string' && linkId.startsWith(DEMO_LINK_PREFIX);
+}
+
 export function razorpayReady() {
   return Boolean(config.razorpay.keyId && config.razorpay.keySecret);
 }
@@ -75,8 +86,13 @@ export const razorpay = {
     return { id: data.id, url: data.short_url };
   },
 
-  /** Cancels a link, e.g. when the owner marks the payment paid by hand. */
+  /**
+   * Cancels a link, e.g. when the owner marks the payment paid by hand.
+   * A demo link was never made on Razorpay, so it counts as cancelled
+   * without asking Razorpay (which may not even be set up).
+   */
   async cancelLink(linkId) {
+    if (isDemoLink(linkId)) return { id: linkId, status: 'cancelled' };
     return call(`/payment_links/${encodeURIComponent(linkId)}/cancel`);
   },
 };

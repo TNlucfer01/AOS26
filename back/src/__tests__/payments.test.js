@@ -68,3 +68,60 @@ test('GET /api/owner/payments/revenue returns packagesPaise and addonsPaise scop
   assert.equal(res.body.packagesPaise, 100000);
   assert.equal(res.body.addonsPaise, 50000);
 });
+
+test('POST /api/owner/payments/:id/mark-paid clears a demo Razorpay link without Razorpay, but not a real one', async () => {
+  const { paymentStore } = await import('../models/payment.model.js');
+  const { config } = await import('../config/env.js');
+  const { razorpay } = await import('../services/razorpay.service.js');
+  const keys = { ...config.razorpay };
+  const fetchBefore = razorpay.fetch;
+  config.razorpay.keyId = '';
+  config.razorpay.keySecret = '';
+  let calledRazorpay = false;
+  razorpay.fetch = async () => {
+    calledRazorpay = true;
+    return { ok: true, json: async () => ({}) };
+  };
+  const row = {
+    id: '7',
+    academy_id: '3',
+    academy_name: 'Bright Beads Centre',
+    purpose: 'renew',
+    amount_paise: 295000,
+    status: 'pending',
+    method: 'razorpay',
+  };
+  let found;
+  const cleared = [];
+  const marked = [];
+  planStore.findPayment = async () => found;
+  paymentStore.clearRazorpayLink = async (id) => cleared.push(id);
+  paymentStore.markPaid = async (id) => {
+    marked.push(id);
+    found = { ...found, status: 'paid', method: 'manual', razorpay_link_id: null };
+  };
+  const post = () =>
+    request(app)
+      .post('/api/owner/payments/7/mark-paid')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ paidOn: '2026-12-01', paidBy: 'upi', reference: 'UPI-1' });
+  try {
+    found = { ...row, razorpay_link_id: 'plink_DEMOBRIGHT11' };
+    let res = await post();
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.payment.status, 'paid');
+    assert.deepEqual(cleared, ['7']);
+    assert.deepEqual(marked, [7]);
+    assert.equal(calledRazorpay, false);
+
+    // A real link might have been paid online, so it still has to be cancelled on Razorpay first.
+    found = { ...row, razorpay_link_id: 'plink_Q2abcXYZ123456' };
+    res = await post();
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error.code, 'LINK_NOT_CANCELLED');
+    assert.deepEqual(marked, [7]);
+  } finally {
+    Object.assign(config.razorpay, keys);
+    razorpay.fetch = fetchBefore;
+  }
+});
