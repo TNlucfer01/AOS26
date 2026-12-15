@@ -10,6 +10,7 @@ import * as overviewController from '../controllers/overview.controller.js';
 export const academiesRouter = Router();
 
 // Fixed paths before "/academies/:id", so "export.csv" isn't read as an id.
+academiesRouter.get('/quote', planController.getQuote);
 academiesRouter.get('/academies/export.csv', academyController.exportAcademies);
 academiesRouter.get('/academies/names', academyController.academyNames);
 academiesRouter.get('/academies', academyController.listAcademies);
@@ -24,7 +25,7 @@ academiesRouter.post('/academies/:id/unpause', academyController.unpauseAcademy)
 academiesRouter.post('/academies/:id/reminder', overviewController.remindAcademy);
 // Plan and money
 academiesRouter.post('/academies/:id/renew', planController.renew);
-academiesRouter.get('/academies/:id/change-package/quote', planController.quoteChange);
+academiesRouter.get('/academies/:id/change-package/quote', planController.quoteChangePackage);
 academiesRouter.post('/academies/:id/change-package', planController.changePackage);
 academiesRouter.post('/academies/:id/addons', planController.buyAddon);
 // Tabs

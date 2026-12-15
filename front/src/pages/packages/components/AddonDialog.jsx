@@ -10,13 +10,7 @@ import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
-import {
-  gstFromBase,
-  inputToPaise,
-  inputToWhole,
-  paiseToInput,
-  withGst,
-} from '../../../lib/money.js';
+import { gstFromBase, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
 
 const FORM_ID = 'addon-form';
 

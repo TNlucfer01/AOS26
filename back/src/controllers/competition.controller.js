@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
-import { idParam, wholeNumber } from '../utils/validate.js';
+import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { competitionStore } from '../models/competition.model.js';
@@ -12,9 +12,8 @@ import { academyStore } from '../models/academy.model.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
 import { openCompetitionFee } from '../models/competitionPayment.model.js';
 import {
-  computeAttemptDeadline,
   dateToIstDayHour,
-  istHourToDate,
+  isAbsent,
   slotsFromCompetition,
   validateCompetitionInput,
 } from '../services/competition.rules.js';
@@ -24,6 +23,7 @@ import {
   tickCompetitionsSafely,
 } from '../services/competition.clock.js';
 import { razorpay, razorpayReady } from '../services/razorpay.service.js';
+import { saveAnswer, startAttempt, studentResult, submitAttempt } from '../services/competition.attempt.js';
 
 const COMP_STATUSES = ['draft', 'registration_open', 'exam_live', 'marked', 'results_released'];
 
@@ -61,7 +61,7 @@ function competitionOut(row) {
     unpaidCount: Number(row.unpaid_count ?? 0),
     receivedPaise: Number(row.received_paise ?? 0),
     satCount,
-    absentCount: Math.max(0, paidCount - satCount),
+    absentCount: Math.max(0, paidCount - satCount - Number(row.inside_count ?? 0)),
     feePerStudentPaise: Number(row.fee_per_student_paise),
     resultsReleaseAt: row.results_release_at,
     resultsReleasedAt: row.results_released_at,
@@ -305,7 +305,7 @@ export async function listResultsOwner(req, res) {
       level: Number(r.level),
       slot: Number(r.slot),
       attemptId: r.attempt_id ? Number(r.attempt_id) : null,
-      absent: !r.attempt_id || r.attempt_status === 'started',
+      absent: isAbsent(r.attempt_id),
       score: r.score,
       outOf: Number(comp.question_count),
       timeTakenSeconds: r.time_taken_seconds,
@@ -485,7 +485,7 @@ export async function academyResults(req, res) {
       outOf: Number(comp.question_count),
       timeTakenSeconds: r.time_taken_seconds,
       rankInLevel: r.rank_in_level,
-      absent: !r.attempt_id || r.attempt_status === 'started',
+      absent: isAbsent(r.attempt_id),
     })),
   });
 }
@@ -509,179 +509,30 @@ export async function listStudentCompetitions(req, res) {
   res.json({ competitions: rows });
 }
 
-async function studentRegOr404(competitionId, studentId) {
-  const { rows } = await query(
-    `SELECT r.*, c.status AS competition_status, c.exam_opens_at, c.time_limit_minutes, c.question_count
-       FROM registrations r
-       JOIN competitions c ON c.id = r.competition_id
-      WHERE r.competition_id = $1 AND r.student_id = $2 AND r.paid = true`,
-    [competitionId, studentId],
-  );
-  if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No paid registration found.');
-  return rows[0];
-}
-
-function slotWindowForReg(reg) {
-  const { day } = dateToIstDayHour(reg.exam_opens_at);
-  return {
-    slotStart: istHourToDate(day, reg.slot),
-    slotEnd: istHourToDate(day, reg.slot + 1),
-  };
-}
-
 export async function startStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
-  const id = idParam(req.params.id, 'competition');
-  const reg = await studentRegOr404(id, req.user.id);
-  const { slotStart, slotEnd } = slotWindowForReg(reg);
-  if (reg.competition_status !== 'exam_live' || now < slotStart || now >= slotEnd) {
-    throw new AppError(403, 'NOT_YOUR_SLOT', 'Not your slot.');
-  }
-
-  let attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
-    .rows[0];
-  if (!attempt) {
-    attempt = (
-      await query(
-        `INSERT INTO competition_attempts (registration_id, status, started_at)
-         VALUES ($1, 'started', $2)
-         RETURNING *`,
-        [reg.id, now],
-      )
-    ).rows[0];
-  }
-  // A submitted paper is final (FL-12): don't hand it back, even inside the slot.
-  if (attempt.status !== 'started') {
-    throw new AppError(409, 'SUBMITTED', 'Your exam is already submitted.');
-  }
-  const deadline = computeAttemptDeadline({
-    startedAt: attempt.started_at,
-    timeLimitMinutes: reg.time_limit_minutes,
-    slotEndAt: slotEnd,
-  });
-  const papers = (
-    await query(
-      `SELECT cp.id, cp.position, cp.type, cp.numbers, ans.answer_given
-         FROM competition_papers cp
-         LEFT JOIN competition_answers ans
-           ON ans.competition_paper_id = cp.id AND ans.competition_attempt_id = $2
-        WHERE cp.registration_id = $1
-        ORDER BY cp.position`,
-      [reg.id, attempt.id],
-    )
-  ).rows;
-  res.json({
-    attempt: {
-      id: Number(attempt.id),
-      status: attempt.status,
-      startedAt: attempt.started_at,
-      deadline: deadline.toISOString(),
-    },
-    questions: papers.map((p) => ({
-      id: Number(p.id),
-      position: p.position,
-      type: p.type,
-      numbers: p.numbers,
-      answerGiven: p.answer_given === null ? null : Number(p.answer_given),
-    })),
-  });
+  const competitionId = idParam(req.params.id, 'competition');
+  res.json(await startAttempt({ competitionId, studentId: req.user.id, now }));
 }
 
 export async function saveStudentAnswer(req, res) {
   const now = new Date();
   await tickCompetitions(now);
-  const id = idParam(req.params.id, 'competition');
-  const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
-    .rows[0];
-  if (!attempt || attempt.status !== 'started') {
-    throw new AppError(409, 'SUBMITTED', 'Your exam is already submitted.');
-  }
-  const { slotEnd } = slotWindowForReg(reg);
-  const deadline = computeAttemptDeadline({
-    startedAt: attempt.started_at,
-    timeLimitMinutes: reg.time_limit_minutes,
-    slotEndAt: slotEnd,
-  });
-  if (now >= deadline) {
-    throw new AppError(409, 'TIME_UP', 'Time is up.');
-  }
-  const paperId = Number(req.body?.paperId);
-  const answerGiven = Number(req.body?.answerGiven);
-  if (!Number.isInteger(paperId)) throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
-  if (!Number.isFinite(answerGiven)) throw new AppError(400, 'INVALID', 'Enter a number.', 'answerGiven');
-  const timeTakenMs =
-    req.body?.timeTakenMs !== undefined ? wholeNumber(req.body.timeTakenMs, 'timeTakenMs') : null;
-
-  const paper = (
-    await query(`SELECT id, answer FROM competition_papers WHERE id = $1 AND registration_id = $2`, [
-      paperId,
-      reg.id,
-    ])
-  ).rows[0];
-  if (!paper) throw new AppError(404, 'NOT_FOUND', 'No such question.');
-  const isCorrect = Math.abs(answerGiven - Number(paper.answer)) <= 0.00005;
-
-  await query(
-    `INSERT INTO competition_answers (competition_attempt_id, competition_paper_id, answer_given, is_correct, time_taken_ms)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (competition_attempt_id, competition_paper_id) DO UPDATE
-     SET answer_given = EXCLUDED.answer_given,
-         is_correct = EXCLUDED.is_correct,
-         time_taken_ms = EXCLUDED.time_taken_ms,
-         answered_at = now()`,
-    [attempt.id, paper.id, answerGiven, isCorrect, timeTakenMs],
-  );
-  res.json({ ok: true });
+  const competitionId = idParam(req.params.id, 'competition');
+  res.json(await saveAnswer({ competitionId, studentId: req.user.id, body: req.body ?? {}, now }));
 }
 
 export async function submitStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
-  const id = idParam(req.params.id, 'competition');
-  const reg = await studentRegOr404(id, req.user.id);
-  const attempt = (await query(`SELECT * FROM competition_attempts WHERE registration_id = $1`, [reg.id]))
-    .rows[0];
-  if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
-  if (attempt.status !== 'started') {
-    res.json({ ok: true, status: attempt.status });
-    return;
-  }
-  const seconds = Math.max(0, Math.floor((now.getTime() - new Date(attempt.started_at).getTime()) / 1000));
-  await query(
-    `UPDATE competition_attempts SET status = 'submitted', submitted_at = $2, time_taken_seconds = $3 WHERE id = $1`,
-    [attempt.id, now, seconds],
-  );
-  res.json({ ok: true, status: 'submitted' });
+  const competitionId = idParam(req.params.id, 'competition');
+  res.json(await submitAttempt({ competitionId, studentId: req.user.id, now }));
 }
 
 export async function studentResults(req, res) {
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  if (comp.status !== 'results_released') {
-    res.json({ result: null });
-    return;
-  }
-  const { rows } = await query(
-    `SELECT r.level, ca.score, ca.time_taken_seconds, ca.rank_in_level, ca.status AS attempt_status
-       FROM registrations r
-       LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-      WHERE r.competition_id = $1 AND r.student_id = $2 AND r.paid = true`,
-    [id, req.user.id],
-  );
-  const row = rows[0];
-  if (!row) throw new AppError(404, 'NOT_FOUND', 'No registration found.');
-  res.json({
-    result: {
-      level: Number(row.level),
-      score: row.score,
-      outOf: Number(comp.question_count),
-      timeTakenSeconds: row.time_taken_seconds,
-      rankInLevel: row.rank_in_level,
-      absent: !row.attempt_status || row.attempt_status === 'started',
-    },
-  });
+  const competition = await competitionOr404(idParam(req.params.id, 'competition'));
+  res.json({ result: await studentResult({ competition, studentId: req.user.id }) });
 }
 
 // ---- Cron endpoint (#14) --------------------------------------------------

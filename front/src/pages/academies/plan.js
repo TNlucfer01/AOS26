@@ -1,17 +1,18 @@
 // AOS26: the rules behind the first-payment boxes (PlanFields.jsx), kept in
 // their own file so React's fast refresh keeps working while editing.
-import { inputToPaise, paiseToInput, withGst } from '../../lib/money.js';
+import { inputToPaise } from '../../lib/money.js';
 import { todayInIndia } from '../../lib/dates.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12];
 
-/** Starting values. Picks the first package that has a price. */
+/** Starting values. Picks the first package that can be sold. The amount
+ * is filled in from the server's Quote (PlanFields.jsx). */
 export function emptyPlan(packages) {
   const first = packages.find(isReady);
   return {
     packageId: first ? String(first.id) : '',
     months: '3',
-    amount: first ? paiseToInput(withGst(first.pricePerMonthPaise * 3)) : '',
+    amount: '',
     amountTouched: false, // once the owner types an amount, stop filling it in
     paidOn: todayInIndia(),
     paidBy: 'upi',
@@ -21,9 +22,9 @@ export function emptyPlan(packages) {
   };
 }
 
-/** A package can be sold once its price and limits are set. */
+/** Can the package be sold now? The server decides (not retired, price and limits set). */
 export function isReady(p) {
-  return p.pricePerMonthPaise !== null && p.studentLimit && p.creditsPerMonth;
+  return Boolean(p.usable);
 }
 
 /** Checks the boxes. Returns [body for the API, errors by field]. */

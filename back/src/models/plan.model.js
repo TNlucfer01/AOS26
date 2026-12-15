@@ -16,25 +16,35 @@ import {
   currentPackage,
   daysLeft,
   lockAcademy,
+  findPackage,
   planEnded,
   renewPlan,
+  studentsDontFit,
+  studentsUsed,
 } from './academyPlan.model.js';
-export { changeQuote } from './academyPlan.model.js';
 import { onPaid, openPayment } from './payment.model.js';
 
 onPaid('renew', renewPlan);
-onPaid('upgrade', async (client, payment) => {
+/**
+ * A package change is settled only while the plan runs and the students
+ * still fit the new package; otherwise the payment is flagged for a look
+ * and nothing changes. (A waiting payment can be paid days later.)
+ */
+async function settlePackageChange(client, payment) {
+  await lockAcademy(client, payment.academy_id);
   if (await planEnded(client, payment.academy_id)) {
     return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
   }
-  await changePackage(client, payment);
-});
-onPaid('downgrade', async (client, payment) => {
-  if (await planEnded(client, payment.academy_id)) {
-    return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
+  if (await studentsDontFit(client, payment.academy_id, await findPackage(client, payment.package_id))) {
+    return {
+      needsLook:
+        'Paid after more students were added than the new package allows, so the package was not changed.',
+    };
   }
   await changePackage(client, payment);
-});
+}
+onPaid('upgrade', settlePackageChange);
+onPaid('downgrade', settlePackageChange);
 onPaid('addon', async (client, payment) => {
   if (await planEnded(client, payment.academy_id)) {
     return { needsLook: 'Paid after the plan ended, so the add-on was not added.' };
@@ -237,9 +247,18 @@ export const planStore = {
    * With `paid`, it is marked paid by hand and settled at once; without,
    * it waits (status pending) to be marked paid or paid through Razorpay.
    */
+  /**
+   * Opens a plan payment with the academy locked. p.mustFit = { pkg, fail }
+   * checks the students fit pkg first (a package change): fail(used) gives
+   * the error to throw when they don't.
+   */
   async createPayment(p) {
     return inTransaction(async (client) => {
       await lockAcademy(client, p.academyId);
+      if (p.mustFit) {
+        const used = await studentsUsed(client, p.academyId);
+        if (used > p.mustFit.pkg.student_limit) throw p.mustFit.fail(used);
+      }
       const paid = p.paid ? { ...p.paid, ownerId: p.ownerId } : undefined;
       const { id } = await openPayment(client, { ...p, paid });
       return id;

@@ -2,10 +2,7 @@ import { formatPaise, GST_PERCENT } from '../lib/money.js';
 
 export function GstPriceBreakdown({ totalPaise, basePaise, gstPaise }) {
   const hasBreakdown =
-    basePaise !== null &&
-    basePaise !== undefined &&
-    gstPaise !== null &&
-    gstPaise !== undefined;
+    basePaise !== null && basePaise !== undefined && gstPaise !== null && gstPaise !== undefined;
   const hasTotal = totalPaise !== null && totalPaise !== undefined;
 
   return (
