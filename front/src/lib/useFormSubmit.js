@@ -17,7 +17,7 @@ import { useState } from 'react';
  *   errors: Record<string, string>, setErrors: Function,
  *   problem: string | null, setProblem: Function,
  *   saving: boolean, setSaving: Function,
- *   submit: (send: () => Promise<any>) => Promise<{ ok: boolean, value?: any }>,
+ *   submit: (send: () => Promise<any>) => Promise<{ ok: boolean, value?: any, error?: Error }>,
  * }}
  */
 export function useFormSubmit({ mapField } = {}) {
@@ -38,7 +38,7 @@ export function useFormSubmit({ mapField } = {}) {
       if (field) setErrors({ [field]: err.message });
       else setProblem(err.message);
       setSaving(false);
-      return { ok: false };
+      return { ok: false, error: err };
     }
   }
 

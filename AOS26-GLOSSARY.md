@@ -75,8 +75,12 @@ The fixed set of questions one student answers in a competition, drawn at random
 _Avoid_: Question set, test, exam sheet
 
 **Absent**:
-A paid student who did not start the exam inside their slot; they get no rank.
+A paid student who did not start the exam inside their slot; they get no rank. A student who started and is still inside the exam is not Absent (D-71).
 _Avoid_: No-show, missed
+
+**Competition attempt**:
+One **Student**'s sitting of their **Paper** in one **Competition**: started inside their **Slot**, then submitted by them or submitted for them at the deadline (the earlier of the time limit and the Slot's end). One attempt per **Registration**, no retake (D-66, D-71).
+_Avoid_: Exam session, try
 
 **Withdrawal**:
 An academy taking back an unpaid registration, which frees its seat.
@@ -98,6 +102,10 @@ _Avoid_: Extra, booster
 **Subscription**:
 One active or ended billing period of a **Package** for an **Academy**, recording the price locked at purchase.
 _Avoid_: Membership, contract
+
+**Quote**:
+What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved.
+_Avoid_: Estimate, price check
 
 **Assessment Credits**:
 The quota of **Attempts** an **Academy** can use across its **Assessments**; granted by its **Package** and **Add-ons**, with one credit spent per student sitting and unused credits cleared on renewal.

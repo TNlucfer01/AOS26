@@ -112,7 +112,7 @@ export function StudentPortfolioPage() {
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold text-primary">{s.name}</h1>
             <Badge tone="neutral">{levelName(s.level)}</Badge>
-            {s.status === 'waiting_approval' && <Badge tone="warning">Waiting approval</Badge>}
+            {s.status === 'waiting_approval' && <Badge tone="warning">{s.statusWords}</Badge>}
           </div>
           <p className="text-sm text-secondary">
             <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">

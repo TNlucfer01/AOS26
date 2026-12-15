@@ -105,9 +105,9 @@ async function makeAcademy(n, extra = '') {
   );
 }
 
-async function makeStudents(academyId, count) {
+async function makeStudents(academyId, count, from = 0) {
   const ids = [];
-  for (let i = 0; i < count; i += 1) {
+  for (let i = from; i < from + count; i += 1) {
     ids.push(
       Number(
         (
@@ -228,7 +228,13 @@ test('payment settlement on a real database', { skip }, async (t) => {
       extraCredits: 100,
     });
     assert.equal(addon.status, 201, JSON.stringify(addon.body));
-    const buy = await owner.post(`/academies/${A}/addons`, { addonId: addon.body.addon.id });
+    const q = await owner.get(`/quote?purchase=addon&academyId=${A}&addonId=${addon.body.addon.id}`);
+    assert.equal(q.status, 200, JSON.stringify(q.body));
+    assert.equal(q.body.quote.amountPaise, 13924); // 11800 + 18% GST
+    const buy = await owner.post(`/academies/${A}/addons`, {
+      addonId: addon.body.addon.id,
+      expectedAmountPaise: q.body.quote.amountPaise,
+    });
     assert.equal(buy.status, 201, JSON.stringify(buy.body));
     const link = await owner.post(`/payments/${buy.body.payment.id}/razorpay-link`);
     assert.equal(link.status, 200, JSON.stringify(link.body));
@@ -242,6 +248,76 @@ test('payment settlement on a real database', { skip }, async (t) => {
     assert.match(after.note, /^Needs a look/);
     const a = (await query(`SELECT credits_total FROM academies WHERE id = $1`, [A])).rows[0];
     assert.equal(a.credits_total, 0);
+  });
+
+  // #53: a package with fewer student places. Big (10 places) -> Small (2 places, dearer).
+  async function onBigPackage(n) {
+    const A = await makeAcademy(n);
+    const { rows } = await query(
+      `INSERT INTO packages (name, price_per_month_paise, student_limit, credits_per_month, sort_order)
+       VALUES ($1, 100000, 10, 500, $3), ($2, 200000, 2, 800, $3 + 1) RETURNING id`,
+      [`Big ${stamp}-${n}`, `Small ${stamp}-${n}`, 80 + n * 2],
+    );
+    const [big, small] = rows.map((r) => Number(r.id));
+    await query(
+      `INSERT INTO subscriptions (academy_id, package_id, months, price_per_month_paise, total_paise, starts_at, ends_at)
+       VALUES ($1, $2, 1, 100000, 100000, now() - interval '1 day', now() + interval '30 days')`,
+      [A, big],
+    );
+    await query(`UPDATE academies SET student_limit = 10 WHERE id = $1`, [A]);
+    return { A, big, small };
+  }
+  const changeQuote = (A, packageId) =>
+    owner.get(`/quote?purchase=change_package&academyId=${A}&packageId=${packageId}`);
+
+  await t.test('a package change is refused when the students do not fit the new package', async () => {
+    const { A, small } = await onBigPackage(6);
+    await makeStudents(A, 3);
+    const q = await changeQuote(A, small);
+    assert.equal(q.status, 200, JSON.stringify(q.body));
+    assert.equal(q.body.quote.studentsFit, false);
+    const r = await owner.post(`/academies/${A}/change-package`, {
+      packageId: small,
+      when: 'now',
+      expectedAmountPaise: q.body.quote.amountPaise,
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.error.code, 'STUDENTS_DONT_FIT');
+    assert.match(r.body.error.message, /At next renewal/);
+    const waiting = await query(`SELECT count(*)::int AS n FROM payments WHERE academy_id = $1`, [A]);
+    assert.equal(waiting.rows[0].n, 0);
+  });
+
+  await t.test('a package change paid after students were added is flagged and changes nothing', async () => {
+    const { A, big, small } = await onBigPackage(7);
+    await makeStudents(A, 1);
+    const q = await changeQuote(A, small);
+    assert.equal(q.body.quote.studentsFit, true);
+    assert.ok(q.body.quote.amountPaise > 0, JSON.stringify(q.body));
+    const r = await owner.post(`/academies/${A}/change-package`, {
+      packageId: small,
+      when: 'now',
+      expectedAmountPaise: q.body.quote.amountPaise,
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.payment.status, 'pending');
+    const link = await owner.post(`/payments/${r.body.payment.id}/razorpay-link`);
+    assert.equal(link.status, 200, JSON.stringify(link.body));
+    const p = await paymentRow(r.body.payment.id);
+
+    await makeStudents(A, 2, 1); // now 3 students; the new package has 2 places
+    const hook = await payWebhook(p.razorpay_link_id, p.amount_paise);
+    assert.equal(hook.body.result, 'needs_look');
+    const after = await paymentRow(p.id);
+    assert.equal(after.status, 'paid');
+    assert.match(after.note, /more students were added/);
+    const sub = await query(
+      `SELECT package_id FROM subscriptions WHERE academy_id = $1 ORDER BY starts_at DESC, id DESC LIMIT 1`,
+      [A],
+    );
+    assert.equal(Number(sub.rows[0].package_id), big);
+    const a = (await query(`SELECT student_limit FROM academies WHERE id = $1`, [A])).rows[0];
+    assert.equal(a.student_limit, 10);
   });
 
   await t.test('payments purpose filter and Packages vs Add-ons revenue summary (#40)', async () => {

@@ -21,6 +21,7 @@ import { AppError } from '../utils/httpError.js';
 import { withGst } from '../utils/gst.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { packageStore } from '../models/package.model.js';
+import { isUsablePackage } from '../services/plan.quote.js';
 
 // ---- input checks (each error names the form field it is about) --------
 
@@ -73,6 +74,8 @@ function packageOut(row) {
     creditsPerMonth: row.credits_per_month,
     academiesUsing: Number(row.academies_using ?? 0),
     retiredAt: row.retired_at ?? null,
+    // Can it be sold now? The website lists only these in its plan dialogs.
+    usable: isUsablePackage(row),
     updatedAt: row.updated_at,
   };
 }

@@ -2,6 +2,7 @@
 // academies the reminder check looks at.
 
 import { query } from '../config/db.js';
+import { REMINDER_WHEN, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 
 export const AUTO_TRIGGERS = ['usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired'];
 
@@ -47,5 +48,12 @@ export const reminderStore = {
 };
 
 export function reminderOut(row) {
-  return { trigger: row.trigger, enabled: row.enabled, channels: row.channels, updatedAt: row.updated_at };
+  return {
+    trigger: row.trigger,
+    name: wordsFor(TRIGGER_WORDS, row.trigger),
+    when: REMINDER_WHEN[row.trigger] ?? null,
+    enabled: row.enabled,
+    channels: row.channels,
+    updatedAt: row.updated_at,
+  };
 }

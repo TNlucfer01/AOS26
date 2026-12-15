@@ -95,11 +95,7 @@ export function ReceiptPage() {
         <Line label="Paid by">{methodText(p)}</Line>
         <Line label="Reference">{p.razorpayPaymentId ?? p.reference}</Line>
         <Line label="Amount paid">
-          <GstPriceBreakdown
-            totalPaise={p.amountPaise}
-            basePaise={p.baseAmountPaise}
-            gstPaise={p.gstPaise}
-          />
+          <GstPriceBreakdown totalPaise={p.amountPaise} basePaise={p.baseAmountPaise} gstPaise={p.gstPaise} />
         </Line>
       </dl>
 

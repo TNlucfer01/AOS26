@@ -113,7 +113,13 @@ test('credit filters, payment details, student portfolio on a real database', { 
     assert.equal(d.body.creditsAdded, 500);
 
     // A waiting payment has no receipt yet.
-    const r = await post(`/academies/${A}/renew`, { packageId: pkg.body.package.id, months: 1 });
+    const q = await get(`/quote?purchase=renew&academyId=${A}&packageId=${pkg.body.package.id}&months=1`);
+    assert.equal(q.status, 200, JSON.stringify(q.body));
+    const r = await post(`/academies/${A}/renew`, {
+      packageId: pkg.body.package.id,
+      months: 1,
+      expectedAmountPaise: q.body.quote.amountPaise,
+    });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const w = await get(`/payments/${r.body.payment.id}`);
     assert.equal(w.body.payment.receiptNo, null);

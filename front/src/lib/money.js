@@ -43,6 +43,10 @@ export function formatCount(n) {
 
 export const GST_PERCENT = 18;
 
+// For showing a package or add-on's own price with GST (the Packages page and
+// its edit forms). Every purchase price comes from the server's Quote
+// (lib/quote.js).
+
 /** 18% GST on a base amount in paise. */
 export function gstFromBase(basePaise) {
   if (basePaise === null || basePaise === undefined) return null;
