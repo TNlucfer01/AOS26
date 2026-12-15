@@ -201,10 +201,7 @@ export function PackagesPage() {
           >
             Edit
           </Button>
-          <Button
-            variant="tertiary"
-            onClick={() => (p.retiredAt ? setRetired(p, false) : setRetiring(p))}
-          >
+          <Button variant="tertiary" onClick={() => (p.retiredAt ? setRetired(p, false) : setRetiring(p))}>
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
           <Button

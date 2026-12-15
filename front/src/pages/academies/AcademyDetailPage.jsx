@@ -60,18 +60,16 @@ export function AcademyDetailPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
-  const [dialog, setDialog] = useState(null);
+  // Opened from the Dashboard's Renew (?dialog=renew): start with the Renew dialog open.
+  const [dialog, setDialog] = useState(() => (params.get('dialog') === 'renew' ? 'renew' : null));
   const [toast, setToast] = useState(null);
   // Bumped after a change, so the tabs load their tables again.
   const [version, setVersion] = useState(0);
   const askedFor = params.get('dialog');
-  const loadedStatus = data?.academy.status;
 
-  // Opened from the Dashboard's Renew: show the Renew dialog once the academy
-  // has loaded, then drop ?dialog= so a reload doesn't open it again.
+  // Drop ?dialog= once it has been read, so a reload doesn't open it again.
   useEffect(() => {
-    if (askedFor !== 'renew' || !loadedStatus) return;
-    if (loadedStatus !== 'pending_payment') setDialog('renew');
+    if (!askedFor) return;
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
@@ -80,7 +78,7 @@ export function AcademyDetailPage() {
       },
       { replace: true },
     );
-  }, [askedFor, loadedStatus, setParams]);
+  }, [askedFor, setParams]);
 
   if (error) return <LoadFailed what="the academy" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the academy" />;
@@ -184,7 +182,9 @@ export function AcademyDetailPage() {
       {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
 
-      {dialog === 'renew' && <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />}
+      {dialog === 'renew' && started && (
+        <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />
+      )}
       {dialog === 'change-package' && (
         <ChangePackageDialog academy={academy} onClose={close} onDone={done('change-package')} />
       )}
