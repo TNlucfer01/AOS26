@@ -17,7 +17,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { api } from '../../api/client.js';
-import { formatCount, gstFromBase, withGst } from '../../lib/money.js';
+import { formatCount } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
 import { AddonDialog } from './components/AddonDialog.jsx';
 
@@ -157,9 +157,9 @@ export function PackagesPage() {
       align: 'right',
       render: (p) => (
         <GstPriceBreakdown
-          totalPaise={withGst(p.pricePerMonthPaise)}
+          totalPaise={p.priceWithGstPerMonthPaise}
           basePaise={p.pricePerMonthPaise}
-          gstPaise={gstFromBase(p.pricePerMonthPaise)}
+          gstPaise={p.gstPerMonthPaise}
         />
       ),
     },
@@ -228,11 +228,7 @@ export function PackagesPage() {
       sortValue: (r) => r.pricePaise,
       align: 'right',
       render: (a) => (
-        <GstPriceBreakdown
-          totalPaise={withGst(a.pricePaise)}
-          basePaise={a.pricePaise}
-          gstPaise={gstFromBase(a.pricePaise)}
-        />
+        <GstPriceBreakdown totalPaise={a.priceWithGstPaise} basePaise={a.pricePaise} gstPaise={a.gstPaise} />
       ),
     },
     {

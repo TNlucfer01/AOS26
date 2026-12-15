@@ -18,7 +18,7 @@
 // every assessment draws from (1 credit per student who takes it).
 
 import { AppError } from '../utils/httpError.js';
-import { withGst } from '../utils/gst.js';
+import { gstFromBase, withGst } from '../utils/gst.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { packageStore } from '../models/package.model.js';
 import { isUsablePackage } from '../services/plan.quote.js';
@@ -66,10 +66,15 @@ function packageOut(row) {
     sortOrder: row.sort_order,
     name: row.name,
     pricePerMonthPaise: row.price_per_month_paise,
+    // The website shows these as they are and does no GST maths (#54, D-76).
     priceWithGstPerMonthPaise:
       row.price_per_month_paise === null || row.price_per_month_paise === undefined
         ? null
         : withGst(row.price_per_month_paise),
+    gstPerMonthPaise:
+      row.price_per_month_paise === null || row.price_per_month_paise === undefined
+        ? null
+        : gstFromBase(row.price_per_month_paise),
     studentLimit: row.student_limit,
     creditsPerMonth: row.credits_per_month,
     academiesUsing: Number(row.academies_using ?? 0),
@@ -86,6 +91,7 @@ function addonOut(row) {
     name: row.name,
     pricePaise: row.price_paise,
     priceWithGstPaise: withGst(row.price_paise),
+    gstPaise: gstFromBase(row.price_paise),
     extraStudents: row.extra_students,
     extraCredits: row.extra_credits,
     isOffered: row.is_offered,

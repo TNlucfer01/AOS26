@@ -1,4 +1,5 @@
 // AOS26: the Student lifecycle module on a real database (spec #55, ticket #57, D-72).
+// Email goes through the in-memory transport, so nothing is really sent.
 // Runs on a real Postgres or in-memory PGlite (npm run test:db). Skipped unless AOS26_DB_TEST=1.
 
 import { test, after } from 'node:test';
@@ -61,6 +62,40 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     assert.equal(rows[0].login_username, login.username);
     assert.ok(rows[0].password_hash);
     await rejects(life.approveStudent(id, student), 'INVALID_STATUS');
+  });
+
+  await t.test('approve keeps the student active with a login when the email fails', async () => {
+    const { memoryTransport, useTransports } = await import('../services/transport.js');
+    const undo = useTransports({
+      email: memoryTransport({ fail: 'Resend refused the email (HTTP 500): test failure' }),
+    });
+    try {
+      const id = await addStudent(running, 'Devi', `LF${stamp}E`, 'waiting_approval');
+      const { student, login } = await life.approveStudent(id, await studentStore.findById(id));
+      assert.equal(student.status, 'active');
+      assert.deepEqual(
+        login.sent.map((s) => [s.channel, s.status]),
+        [['email', 'failed']],
+      );
+      assert.match(login.sent[0].error, /test failure/);
+      const { rows } = await query(
+        `SELECT status, login_username, password_hash FROM students WHERE id = $1`,
+        [id],
+      );
+      assert.equal(rows[0].status, 'active');
+      assert.equal(rows[0].login_username, login.username);
+      assert.ok(rows[0].password_hash);
+      const log = await query(
+        `SELECT status FROM notification_logs WHERE student_id = $1 AND trigger = 'login_details'`,
+        [id],
+      );
+      assert.deepEqual(
+        log.rows.map((r) => r.status),
+        ['failed'],
+      );
+    } finally {
+      undo();
+    }
   });
 
   await t.test('an expired academy cannot approve, and nothing is saved', async () => {

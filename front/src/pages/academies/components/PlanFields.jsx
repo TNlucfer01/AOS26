@@ -8,7 +8,7 @@ import { PaidFields } from '../../../components/PaidFields.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { formatCount, formatPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
+import { formatCount, formatPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
 import { useQuote } from '../../../lib/quote.js';
 import { planEndFromToday } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
@@ -48,7 +48,7 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         error={errors.packageId}
         options={ready.map((p) => ({
           value: String(p.id),
-          label: `${p.name} · ${formatPaise(withGst(p.pricePerMonthPaise))} a month incl. GST`,
+          label: `${p.name} · ${formatPaise(p.priceWithGstPerMonthPaise)} a month incl. GST`,
         }))}
       />
       <Select

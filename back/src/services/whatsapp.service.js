@@ -27,15 +27,19 @@ export function whatsappNumber(phone, countryCode = config.whatsapp.countryCode)
 }
 
 /** Builds the JSON body for Meta's /messages call. */
-export function metaBody({ to, text, template }) {
-  const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to: whatsappNumber(to) };
+export function metaBody({ to, text, template }, settings = config.whatsapp) {
+  const base = {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: whatsappNumber(to, settings.countryCode),
+  };
   if (template?.name) {
     return {
       ...base,
       type: 'template',
       template: {
         name: template.name,
-        language: { code: config.whatsapp.templateLanguage },
+        language: { code: settings.templateLanguage },
         components: [
           {
             type: 'body',
@@ -48,30 +52,38 @@ export function metaBody({ to, text, template }) {
   return { ...base, type: 'text', text: { preview_url: false, body: text } };
 }
 
-async function sendMeta(message) {
-  const { token, phoneNumberId, apiVersion } = config.whatsapp;
-  if (!token || !phoneNumberId) {
-    throw new Error('WhatsApp not sent: WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID is empty.');
-  }
-  const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(metaBody(message)),
-  });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      detail = (await res.json()).error?.message ?? '';
-    } catch {
-      // Not JSON; the status code is enough.
+/**
+ * The Meta adapter: async (message) that sends one message and throws on a
+ * refusal. Takes the settings and fetch as arguments (D-73, ticket #58), so a
+ * test can pass a stand-in fetch and check the request.
+ * @param {{ settings?: object, fetch?: Function }} [deps]
+ */
+export function metaAdapter({ settings = config.whatsapp, fetch = globalThis.fetch } = {}) {
+  return async function sendMeta(message) {
+    const { token, phoneNumberId, apiVersion } = settings;
+    if (!token || !phoneNumberId) {
+      throw new Error('WhatsApp not sent: WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID is empty.');
     }
-    throw new Error(`WhatsApp refused the message (HTTP ${res.status})${detail ? `: ${detail}` : ''}`);
-  }
+    const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(metaBody(message, settings)),
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.json()).error?.message ?? '';
+      } catch {
+        // Not JSON; the status code is enough.
+      }
+      throw new Error(`WhatsApp refused the message (HTTP ${res.status})${detail ? `: ${detail}` : ''}`);
+    }
+  };
 }
 
 export const WHATSAPP_PROVIDERS = ['none', 'meta'];
 
-// Tests replace whatsapp.send to catch messages.
+// Tests swap the WhatsApp transport for memoryTransport (transport.js) instead.
 export const whatsapp = {
   /** Is a real provider switched on? */
   isOn() {
@@ -79,7 +91,7 @@ export const whatsapp = {
   },
   /** Send one message: { to, text, template?: { name, params } }. Throws on failure. */
   async send(message) {
-    if (config.whatsapp.provider === 'meta') return sendMeta(message);
+    if (config.whatsapp.provider === 'meta') return metaAdapter()(message);
     throw new Error(
       `Unknown WHATSAPP_PROVIDER "${config.whatsapp.provider}". Known: ${WHATSAPP_PROVIDERS.join(', ')}`,
     );

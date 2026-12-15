@@ -109,6 +109,7 @@ test('the owner can set a package price and limits', async () => {
   assert.equal(res.body.package.studentLimit, 50);
   assert.equal(res.body.package.creditsPerMonth, 500);
   assert.equal(res.body.package.priceWithGstPerMonthPaise, 117882);
+  assert.equal(res.body.package.gstPerMonthPaise, 17982);
   assert.equal(res.body.academiesKeepingOldPrice, 0);
 });
 
@@ -147,6 +148,8 @@ test('the owner can add, edit and hide a credit top-up', async () => {
   assert.equal(add.body.addon.extraCredits, 500);
   assert.equal(add.body.addon.extraStudents, 0);
   assert.equal(add.body.addon.isOffered, true);
+  assert.equal(add.body.addon.priceWithGstPaise, 59000);
+  assert.equal(add.body.addon.gstPaise, 9000);
 
   const hide = await asOwner(
     request(app)

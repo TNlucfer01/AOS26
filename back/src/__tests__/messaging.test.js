@@ -1,6 +1,8 @@
-// AOS26: tests for real email and WhatsApp sending.
-// fetch is replaced with a fake, so nothing ever leaves this computer and no
-// real person gets a message. The keys here are made-up test words.
+// AOS26: tests for email and WhatsApp messages (D-73, ticket #58).
+// Messages go through the in-memory transport (useTransports), and each
+// provider adapter is given a stand-in fetch or SMTP transport, so nothing
+// ever leaves this computer and nothing global is patched. The keys here are
+// made-up test words.
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,30 +15,33 @@ import { config } from '../config/env.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { sendLogin } from '../services/login.service.js';
-import { parseFrom, smtp } from '../services/mail.service.js';
-import { whatsappNumber } from '../services/whatsapp.service.js';
+import { emailAdapters, parseFrom } from '../services/mail.service.js';
+import { metaAdapter, metaBody, whatsappNumber } from '../services/whatsapp.service.js';
+import { memoryTransport, useTransports } from '../services/transport.js';
 
 const saved = {
   mailProvider: config.mailProvider,
-  mail: { ...config.mail },
   whatsapp: { ...config.whatsapp },
 };
-const realFetch = globalThis.fetch;
-const realCreateTransport = smtp.createTransport;
 const realNotificationStore = { ...notificationStore };
 const realOwnerLookup = sessionLookups.owner;
-let calls; // every fetch the code made
 let logs; // every message-log row
-let reply; // what the fake fetch answers
+let undo = () => {};
 
-beforeEach(() => {
-  calls = [];
-  logs = [];
-  reply = { ok: true, status: 200, json: async () => ({ id: 'fake' }) };
-  globalThis.fetch = async (url, options) => {
-    calls.push({ url, options, body: JSON.parse(options.body), headers: options.headers });
+/** A stand-in fetch that keeps each request and answers with `reply`. */
+function fakeFetch(reply = { ok: true, status: 200, json: async () => ({ id: 'fake' }) }) {
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push({ url, headers: options.headers, body: JSON.parse(options.body) });
     return reply;
   };
+  return { fetch, calls };
+}
+
+const message = { to: 'owner@example.com', subject: 'Hi', text: 'Hello there' };
+
+beforeEach(() => {
+  logs = [];
   Object.assign(notificationStore, {
     start: async (entry) => {
       logs.push({ id: logs.length + 1, status: 'sending', ...entry });
@@ -56,12 +61,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  globalThis.fetch = realFetch;
-  smtp.createTransport = realCreateTransport;
+  undo();
+  undo = () => {};
   Object.assign(notificationStore, realNotificationStore);
   sessionLookups.owner = realOwnerLookup;
   config.mailProvider = saved.mailProvider;
-  Object.assign(config.mail, saved.mail);
   Object.assign(config.whatsapp, saved.whatsapp);
 });
 
@@ -74,11 +78,13 @@ const who = {
   academyId: 7,
 };
 
-test('with no providers set, nothing is sent and the log says "not sent"', async () => {
+// ---- messages through the transports ------------------------------------
+
+test('with no providers set, nothing is sent and the log says "not sent"', async (t) => {
   config.mailProvider = 'log';
   config.whatsapp.provider = 'none';
+  t.mock.method(console, 'log', () => {}); // the log adapter prints the email
   const results = await sendLogin(who, login, ['email', 'whatsapp']);
-  assert.equal(calls.length, 0);
   assert.deepEqual(
     results.map((r) => r.status),
     ['failed', 'failed'],
@@ -87,149 +93,46 @@ test('with no providers set, nothing is sent and the log says "not sent"', async
   assert.match(results[1].error, /WhatsApp isn't set up/);
 });
 
-test('Resend: the login email goes to the right address with the key from settings', async () => {
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+test('the login email goes to the right address, and its password is never logged', async () => {
+  const email = memoryTransport();
+  undo = useTransports({ email });
   const [result] = await sendLogin(who, login, ['email']);
   assert.equal(result.status, 'sent');
-  assert.equal(calls[0].url, 'https://api.resend.com/emails');
-  assert.equal(calls[0].headers.Authorization, 'Bearer test-key');
-  assert.deepEqual(calls[0].body.to, ['owner@example.com']);
-  assert.equal(calls[0].body.from, 'Markitech <login@example.com>');
-  assert.match(calls[0].body.text, /Username: sunrise-academy/);
+  assert.equal(email.sent[0].to, 'owner@example.com');
+  assert.match(email.sent[0].text, /Username: sunrise-academy/);
+  assert.deepEqual(email.sent[0].secrets, [login.password]);
   assert.equal(logs[0].status, 'sent');
-  // The password is never written to the message log.
   assert.ok(!JSON.stringify(logs).includes(login.password));
 });
 
-test('Brevo: sender is split into name and address', async () => {
-  config.mailProvider = 'brevo';
-  Object.assign(config.mail, { brevoApiKey: 'test-key', from: 'Markitech <login@example.com>' });
-  const [result] = await sendLogin(who, login, ['email']);
+test('the WhatsApp login carries the template with who it is for, username and password', async () => {
+  config.whatsapp.loginTemplate = 'login_details';
+  const whatsapp = memoryTransport();
+  undo = useTransports({ whatsapp });
+  const [result] = await sendLogin(who, login, ['whatsapp']);
   assert.equal(result.status, 'sent');
-  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
-  assert.equal(calls[0].headers['api-key'], 'test-key');
-  assert.deepEqual(calls[0].body.sender, { name: 'Markitech', email: 'login@example.com' });
-  assert.deepEqual(calls[0].body.to, [{ email: 'owner@example.com' }]);
-});
-
-test('SMTP: logs in with the settings and sends from MAIL_FROM', async () => {
-  config.mailProvider = 'smtp';
-  Object.assign(config.mail, {
-    from: 'Markitech <login@example.com>',
-    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'test-pass' },
+  assert.equal(whatsapp.sent[0].to, '98765 43210');
+  assert.deepEqual(whatsapp.sent[0].whatsappTemplate, {
+    name: 'login_details',
+    params: ['Sunrise Academy', 'sunrise-academy', 'Secret123abc'],
   });
-  const sent = [];
-  let options;
-  smtp.createTransport = (o) => {
-    options = o;
-    return { sendMail: async (mail) => sent.push(mail) };
-  };
-  const [result] = await sendLogin(who, login, ['email']);
-  assert.equal(result.status, 'sent');
-  assert.equal(options.host, 'smtp.example.com');
-  assert.equal(options.secure, false); // port 587 upgrades with STARTTLS
-  assert.deepEqual(options.auth, { user: 'login@example.com', pass: 'test-pass' });
-  assert.equal(sent[0].to, 'owner@example.com');
-  assert.equal(sent[0].from, 'Markitech <login@example.com>');
-  assert.match(sent[0].text, /Username: sunrise-academy/);
-});
-
-test('SMTP: a wrong password is logged as failed with the reason', async () => {
-  config.mailProvider = 'smtp';
-  Object.assign(config.mail, {
-    from: 'login@example.com',
-    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'wrong' },
-  });
-  smtp.createTransport = () => ({
-    sendMail: async () => {
-      throw new Error('Invalid login');
-    },
-  });
-  const result = await sendMessage({
-    channel: 'email',
-    to: 'a@example.com',
-    subject: 'Hi',
-    text: 'Hi',
-    trigger: 't',
-  });
-  assert.equal(result.status, 'failed');
-  assert.match(result.error, /SMTP refused the email: Invalid login/);
-});
-
-test('a missing key is logged as failed with a clear reason, not sent', async () => {
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: '', from: 'login@example.com' });
-  const result = await sendMessage({
-    channel: 'email',
-    to: 'a@example.com',
-    subject: 'Hi',
-    text: 'Hi',
-    trigger: 't',
-  });
-  assert.equal(calls.length, 0);
-  assert.equal(result.status, 'failed');
-  assert.match(result.error, /RESEND_API_KEY is empty/);
+  assert.ok(!JSON.stringify(logs).includes(login.password));
 });
 
 test('a provider refusal is logged as failed with its reason', async () => {
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'login@example.com' });
-  reply = { ok: false, status: 403, json: async () => ({ message: 'Domain not verified' }) };
-  const result = await sendMessage({
-    channel: 'email',
-    to: 'a@example.com',
-    subject: 'Hi',
-    text: 'Hi',
-    trigger: 't',
+  undo = useTransports({
+    email: memoryTransport({ fail: 'Resend refused the email (HTTP 403): Domain not verified' }),
   });
+  const result = await sendMessage({ channel: 'email', ...message, trigger: 't' });
   assert.equal(result.status, 'failed');
   assert.match(result.error, /HTTP 403\): Domain not verified/);
   assert.equal(logs[0].status, 'failed');
 });
 
-test('WhatsApp (Meta): login goes as the approved template with username and password', async () => {
-  Object.assign(config.whatsapp, {
-    provider: 'meta',
-    token: 'test-token',
-    phoneNumberId: '12345',
-    apiVersion: 'v21.0',
-    loginTemplate: 'login_details',
-  });
-  const [result] = await sendLogin(who, login, ['whatsapp']);
-  assert.equal(result.status, 'sent');
-  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/12345/messages');
-  assert.equal(calls[0].headers.Authorization, 'Bearer test-token');
-  const body = calls[0].body;
-  assert.equal(body.to, '919876543210');
-  assert.equal(body.type, 'template');
-  assert.equal(body.template.name, 'login_details');
-  assert.deepEqual(
-    body.template.components[0].parameters.map((p) => p.text),
-    ['Sunrise Academy', 'sunrise-academy', 'Secret123abc'],
-  );
-  assert.ok(!JSON.stringify(logs).includes(login.password));
-});
-
-test('WhatsApp (Meta) with no template falls back to plain text', async () => {
-  Object.assign(config.whatsapp, { provider: 'meta', token: 't', phoneNumberId: '1', loginTemplate: '' });
-  await sendLogin(who, login, ['whatsapp']);
-  assert.equal(calls[0].body.type, 'text');
-  assert.match(calls[0].body.text.body, /Username: sunrise-academy/);
-});
-
-test('WhatsApp (Meta) with no token is not sent', async () => {
-  Object.assign(config.whatsapp, { provider: 'meta', token: '', phoneNumberId: '' });
-  const [result] = await sendLogin(who, login, ['whatsapp']);
-  assert.equal(calls.length, 0);
-  assert.equal(result.status, 'failed');
-  assert.match(result.error, /WHATSAPP_TOKEN/);
-});
-
 test('Student login email and WhatsApp message instruct changing password in the Student app', async () => {
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
-  Object.assign(config.whatsapp, { provider: 'meta', token: 't', phoneNumberId: '1', loginTemplate: '' });
+  const email = memoryTransport();
+  const whatsapp = memoryTransport();
+  undo = useTransports({ email, whatsapp });
 
   const studentWho = {
     greeting: 'Ravi',
@@ -246,13 +149,172 @@ test('Student login email and WhatsApp message instruct changing password in the
     results.map((r) => r.status),
     ['sent', 'sent'],
   );
-  assert.match(calls[0].body.text, /change your password after logging into the Student app/i);
-  assert.match(calls[1].body.text.body, /change your password after logging into the Student app/i);
+  assert.match(email.sent[0].text, /change your password after logging into the Student app/i);
+  assert.match(whatsapp.sent[0].text, /change your password after logging into the Student app/i);
   assert.ok(!JSON.stringify(logs).includes(studentLogin.password));
 
   // Academy login emails do not mention the Student app.
   await sendLogin(who, login, ['email']);
-  assert.doesNotMatch(calls[2].body.text, /Student app/);
+  assert.doesNotMatch(email.sent[1].text, /Student app/);
+});
+
+// ---- email adapters, each with a stand-in fetch or SMTP transport -------
+
+test('log adapter: prints the email with its secrets hidden, and sends nothing', async (t) => {
+  const printed = t.mock.method(console, 'log', () => {});
+  const { fetch, calls } = fakeFetch();
+  await emailAdapters({ settings: {}, fetch }).log({
+    ...message,
+    text: `Password: ${login.password}`,
+    secrets: [login.password],
+  });
+  assert.equal(calls.length, 0);
+  const out = printed.mock.calls[0].arguments[0];
+  assert.match(out, /To: owner@example.com/);
+  assert.match(out, /Password: \[hidden in log\]/);
+  assert.ok(!out.includes(login.password));
+});
+
+test('Resend adapter: posts the email with the key from settings', async () => {
+  const { fetch, calls } = fakeFetch();
+  const settings = { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' };
+  await emailAdapters({ settings, fetch }).resend(message);
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-key');
+  assert.deepEqual(calls[0].body, {
+    from: 'Markitech <login@example.com>',
+    to: ['owner@example.com'],
+    subject: 'Hi',
+    text: 'Hello there',
+  });
+});
+
+test('Resend adapter: a missing key fails with a clear reason and calls nothing', async () => {
+  const { fetch, calls } = fakeFetch();
+  const settings = { resendApiKey: '', from: 'login@example.com' };
+  await assert.rejects(emailAdapters({ settings, fetch }).resend(message), /RESEND_API_KEY is empty/);
+  assert.equal(calls.length, 0);
+});
+
+test('Resend adapter: a refusal gives the status and the reason', async () => {
+  const { fetch } = fakeFetch({
+    ok: false,
+    status: 403,
+    json: async () => ({ message: 'Domain not verified' }),
+  });
+  const settings = { resendApiKey: 'test-key', from: 'login@example.com' };
+  await assert.rejects(
+    emailAdapters({ settings, fetch }).resend(message),
+    /Resend refused the email \(HTTP 403\): Domain not verified/,
+  );
+});
+
+test('Brevo adapter: sender is split into name and address', async () => {
+  const { fetch, calls } = fakeFetch();
+  const settings = { brevoApiKey: 'test-key', from: 'Markitech <login@example.com>' };
+  await emailAdapters({ settings, fetch }).brevo(message);
+  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(calls[0].headers['api-key'], 'test-key');
+  assert.deepEqual(calls[0].body, {
+    sender: { name: 'Markitech', email: 'login@example.com' },
+    to: [{ email: 'owner@example.com' }],
+    subject: 'Hi',
+    textContent: 'Hello there',
+  });
+});
+
+test('SMTP adapter: logs in with the settings and sends from MAIL_FROM', async () => {
+  const sent = [];
+  let options;
+  const createTransport = (o) => {
+    options = o;
+    return { sendMail: async (mail) => sent.push(mail) };
+  };
+  const settings = {
+    from: 'Markitech <login@example.com>',
+    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'test-pass' },
+  };
+  await emailAdapters({ settings, createTransport }).smtp(message);
+  assert.equal(options.host, 'smtp.example.com');
+  assert.equal(options.secure, false); // port 587 upgrades with STARTTLS
+  assert.deepEqual(options.auth, { user: 'login@example.com', pass: 'test-pass' });
+  assert.equal(sent[0].to, 'owner@example.com');
+  assert.equal(sent[0].from, 'Markitech <login@example.com>');
+  assert.equal(sent[0].text, 'Hello there');
+});
+
+test('SMTP adapter: a wrong password fails with the reason', async () => {
+  const createTransport = () => ({
+    sendMail: async () => {
+      throw new Error('Invalid login');
+    },
+  });
+  const settings = {
+    from: 'login@example.com',
+    smtp: { host: 'smtp.example.com', port: 587, user: 'login@example.com', pass: 'wrong' },
+  };
+  await assert.rejects(
+    emailAdapters({ settings, createTransport }).smtp(message),
+    /SMTP refused the email: Invalid login/,
+  );
+});
+
+// ---- WhatsApp (Meta) adapter, with a stand-in fetch ---------------------
+
+const meta = {
+  provider: 'meta',
+  token: 'test-token',
+  phoneNumberId: '12345',
+  apiVersion: 'v21.0',
+  countryCode: '91',
+  templateLanguage: 'en',
+};
+
+test('Meta adapter: a template message goes with its values in order', async () => {
+  const { fetch, calls } = fakeFetch();
+  await metaAdapter({ settings: meta, fetch })({
+    to: '98765 43210',
+    text: 'Hello',
+    template: { name: 'login_details', params: ['Sunrise Academy', 'sunrise-academy', 'Secret123abc'] },
+  });
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/12345/messages');
+  assert.equal(calls[0].headers.Authorization, 'Bearer test-token');
+  const body = calls[0].body;
+  assert.equal(body.to, '919876543210');
+  assert.equal(body.type, 'template');
+  assert.equal(body.template.name, 'login_details');
+  assert.equal(body.template.language.code, 'en');
+  assert.deepEqual(
+    body.template.components[0].parameters.map((p) => p.text),
+    ['Sunrise Academy', 'sunrise-academy', 'Secret123abc'],
+  );
+});
+
+test('Meta adapter: with no template it falls back to plain text', () => {
+  const body = metaBody({ to: '9876543210', text: 'Username: sunrise-academy' }, meta);
+  assert.equal(body.type, 'text');
+  assert.equal(body.text.body, 'Username: sunrise-academy');
+});
+
+test('Meta adapter: with no token nothing is called', async () => {
+  const { fetch, calls } = fakeFetch();
+  await assert.rejects(
+    metaAdapter({ settings: { ...meta, token: '', phoneNumberId: '' }, fetch })({ to: '1', text: 'x' }),
+    /WHATSAPP_TOKEN/,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test('Meta adapter: a refusal gives the status and the reason', async () => {
+  const { fetch } = fakeFetch({
+    ok: false,
+    status: 400,
+    json: async () => ({ error: { message: 'Template not approved' } }),
+  });
+  await assert.rejects(
+    metaAdapter({ settings: meta, fetch })({ to: '9876543210', text: 'x' }),
+    /WhatsApp refused the message \(HTTP 400\): Template not approved/,
+  );
 });
 
 test('phone numbers are put in WhatsApp format', () => {
@@ -266,12 +328,14 @@ test('sender text is split for Brevo', () => {
   assert.deepEqual(parseFrom('a@b.in'), { email: 'a@b.in' });
 });
 
-test('POST /api/owner/messages/:id/resend updates recipient email and resends failed message', async () => {
+// ---- Resend a failed message from the message log -----------------------
+
+function ownerApp() {
   sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const token = signToken({ sub: 1, role: 'owner' });
-  const app = createApp();
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
+  return { app: createApp(), token: signToken({ sub: 1, role: 'owner' }) };
+}
+
+function failedRow(overrides) {
   logs.push({
     id: 1,
     academy_id: 7,
@@ -283,7 +347,15 @@ test('POST /api/owner/messages/:id/resend updates recipient email and resends fa
     body: 'Please renew your plan.',
     status: 'failed',
     error: 'Mailbox not found',
+    ...overrides,
   });
+}
+
+test('POST /api/owner/messages/:id/resend updates recipient email and resends failed message', async () => {
+  const { app, token } = ownerApp();
+  const email = memoryTransport();
+  undo = useTransports({ email });
+  failedRow();
 
   const res = await request(app)
     .post('/api/owner/messages/1/resend')
@@ -299,27 +371,14 @@ test('POST /api/owner/messages/:id/resend updates recipient email and resends fa
   });
   assert.equal(logs[0].recipient, 'fixed@example.com');
   assert.equal(logs[0].status, 'sent');
-  assert.deepEqual(calls[0].body.to, ['fixed@example.com']);
+  assert.equal(email.sent[0].to, 'fixed@example.com');
 });
 
 test('POST /api/owner/messages/:id/resend rejects invalid email without changing log or sending', async () => {
-  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const token = signToken({ sub: 1, role: 'owner' });
-  const app = createApp();
-  config.mailProvider = 'resend';
-  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'Markitech <login@example.com>' });
-  logs.push({
-    id: 1,
-    academy_id: 7,
-    student_id: null,
-    trigger: 'owner_message',
-    channel: 'email',
-    recipient: 'typo@example.com',
-    subject: 'Payment reminder',
-    body: 'Please renew your plan.',
-    status: 'failed',
-    error: 'Mailbox not found',
-  });
+  const { app, token } = ownerApp();
+  const email = memoryTransport();
+  undo = useTransports({ email });
+  failedRow();
 
   const bad = await request(app)
     .post('/api/owner/messages/1/resend')
@@ -339,25 +398,14 @@ test('POST /api/owner/messages/:id/resend rejects invalid email without changing
 
   assert.equal(logs[0].recipient, 'typo@example.com');
   assert.equal(logs[0].status, 'failed');
-  assert.equal(calls.length, 0);
+  assert.equal(email.sent.length, 0);
 });
 
 test('POST /api/owner/messages/:id/resend blocks login_details without body even if recipient is given', async () => {
-  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const token = signToken({ sub: 1, role: 'owner' });
-  const app = createApp();
-  logs.push({
-    id: 1,
-    academy_id: 7,
-    student_id: null,
-    trigger: 'login_details',
-    channel: 'email',
-    recipient: 'typo@example.com',
-    subject: 'Your Abacus Online login',
-    body: null,
-    status: 'failed',
-    error: 'Mailbox not found',
-  });
+  const { app, token } = ownerApp();
+  const email = memoryTransport();
+  undo = useTransports({ email });
+  failedRow({ trigger: 'login_details', subject: 'Your Abacus Online login', body: null });
 
   const res = await request(app)
     .post('/api/owner/messages/1/resend')
@@ -366,23 +414,16 @@ test('POST /api/owner/messages/:id/resend blocks login_details without body even
   assert.equal(res.status, 409);
   assert.equal(res.body.error.code, 'CANT_RESEND');
   assert.equal(logs[0].recipient, 'typo@example.com');
-  assert.equal(calls.length, 0);
+  assert.equal(email.sent.length, 0);
 });
 
 test('POST /api/owner/messages/:id/resend rejects recipient edit on whatsapp messages', async () => {
-  sessionLookups.owner = async (id) => (id === 1 ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const token = signToken({ sub: 1, role: 'owner' });
-  const app = createApp();
-  logs.push({
-    id: 1,
-    academy_id: 7,
-    student_id: null,
-    trigger: 'owner_message',
+  const { app, token } = ownerApp();
+  failedRow({
     channel: 'whatsapp',
     recipient: '9876543210',
     subject: null,
     body: 'Please renew.',
-    status: 'failed',
     error: 'WhatsApp not set up',
   });
 
