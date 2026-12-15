@@ -1,5 +1,6 @@
 // AOS26: top strip of every screen (Figma: Top bar, 6:140): where you are on
-// the left, help and the owner menu on the right. The owner chip opens
+// the left, the owner menu on the right. The WhatsApp Support item was taken
+// off in the owner's review (15 Dec). The owner chip opens
 // My account (S-20).
 import { Link, useMatches } from 'react-router';
 import { Icon } from './ui/Icon.jsx';
@@ -18,11 +19,6 @@ export function TopBar() {
   return (
     <header className="flex h-12 items-center gap-4 border-b border-subtle bg-surface px-4 md:px-8">
       <p className="flex-1 truncate text-sm font-medium text-secondary">{crumb}</p>
-      {/* The support WhatsApp number is still to come from the supervisor. */}
-      <span className="hidden items-center gap-1.5 text-sm text-secondary sm:flex">
-        <Icon name="whatsapp" size={16} className="text-icon" />
-        Support
-      </span>
       <Link
         to="/account"
         aria-label={`${name}: my account`}

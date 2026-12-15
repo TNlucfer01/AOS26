@@ -40,6 +40,8 @@ export function PackagesPage() {
   const [toast, setToast] = useState(null);
   // What the owner asked to delete: { kind: 'package' | 'addon', item }
   const [deleting, setDeleting] = useState(null);
+  // The package the owner pressed Retire on, waiting for them to confirm.
+  const [retiring, setRetiring] = useState(null);
 
   // Load the packages when the page opens, and again after "Try again".
   // `attempt` changing is what starts a new load.
@@ -74,6 +76,7 @@ export function PackagesPage() {
   }
 
   async function setRetired(p, retire) {
+    setRetiring(null);
     try {
       const { package: saved } = await api(`/api/owner/packages/${p.id}/${retire ? 'retire' : 'unretire'}`, {
         method: 'POST',
@@ -198,7 +201,10 @@ export function PackagesPage() {
           >
             Edit
           </Button>
-          <Button variant="tertiary" onClick={() => setRetired(p, !p.retiredAt)}>
+          <Button
+            variant="tertiary"
+            onClick={() => (p.retiredAt ? setRetired(p, false) : setRetiring(p))}
+          >
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
           <Button
@@ -364,6 +370,23 @@ export function PackagesPage() {
         <p className="text-sm text-secondary">
           This can't be undone. If an academy has already bought it, it can't be deleted:
           {deleting?.kind === 'package' ? ' retire it instead.' : ' hide it instead.'}
+        </p>
+      </Dialog>
+      <Dialog
+        open={Boolean(retiring)}
+        title={`Retire ${retiring?.name ?? ''}?`}
+        onClose={() => setRetiring(null)}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setRetiring(null)}>
+              Cancel
+            </Button>
+            <Button onClick={() => setRetired(retiring, true)}>Retire</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-secondary">
+          New academies can't pick it. Academies on it keep it until they renew. You can offer it again later.
         </p>
       </Dialog>
       {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}

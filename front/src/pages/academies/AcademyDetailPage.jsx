@@ -3,7 +3,8 @@
 // Aathi on 12 Dec: Limits and usage, Assessments, Payments, Students, Emails
 // and history. Renew plan, Change package, Add-on and Change limits open
 // dialogs (detail/dialogs.jsx); after each one the page reloads the academy.
-import { useState } from 'react';
+// ?dialog=renew (the Dashboard's Renew button) opens Renew plan straight away.
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -63,6 +64,23 @@ export function AcademyDetailPage() {
   const [toast, setToast] = useState(null);
   // Bumped after a change, so the tabs load their tables again.
   const [version, setVersion] = useState(0);
+  const askedFor = params.get('dialog');
+  const loadedStatus = data?.academy.status;
+
+  // Opened from the Dashboard's Renew: show the Renew dialog once the academy
+  // has loaded, then drop ?dialog= so a reload doesn't open it again.
+  useEffect(() => {
+    if (askedFor !== 'renew' || !loadedStatus) return;
+    if (loadedStatus !== 'pending_payment') setDialog('renew');
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('dialog');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [askedFor, loadedStatus, setParams]);
 
   if (error) return <LoadFailed what="the academy" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the academy" />;

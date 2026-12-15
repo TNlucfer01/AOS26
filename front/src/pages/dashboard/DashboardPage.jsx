@@ -1,6 +1,7 @@
 // AOS26: S-01 Dashboard (M03). What needs the owner today: plans that end in
-// the next 14 days (or have ended), money this month, and how many academies
-// and students there are. "Remind" sends a WhatsApp reminder; WhatsApp isn't
+// the next 14 days (or have ended), the payments still waiting (each one
+// named, with Mark as paid), money this month, and how many academies and
+// students there are. Renew opens the academy with its Renew dialog open. "Remind" sends a WhatsApp reminder; WhatsApp isn't
 // connected yet, so the API logs it as not sent and the page says so.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -16,6 +17,48 @@ import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
 import { StatusBadge } from '../academies/components/StatusBadge.jsx';
+import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
+import { MarkPaymentPaidDialog } from '../payments/components/MarkPaymentPaidDialog.jsx';
+import { RazorpayLinkDialog } from '../payments/components/RazorpayLinkDialog.jsx';
+import { PaymentDetailDialog } from '../payments/components/PaymentDetailDialog.jsx';
+
+/** The payments still waiting, by name, so the owner sees which ones they are. */
+function WaitingPayments({ onChanged }) {
+  const { data, error, reload } = useApi('/api/owner/payments?status=pending');
+  const [marking, setMarking] = useState(null);
+  const [linking, setLinking] = useState(null);
+  const [viewing, setViewing] = useState(null);
+  if (error) return <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
+  if (!data) return <Loading what="the waiting payments" />;
+  if (data.payments.length === 0) return null;
+
+  function done() {
+    setMarking(null);
+    reload();
+    onChanged();
+  }
+
+  return (
+    <Card title="Payments waiting">
+      <div className="flex flex-col gap-3">
+        <PaymentsTable
+          payments={data.payments}
+          onMarkPaid={setMarking}
+          onLink={setLinking}
+          onDetails={setViewing}
+        />
+        {data.total > data.payments.length && (
+          <Link to="/payments?status=pending" className="text-sm font-semibold text-brand hover:underline">
+            See all {formatCount(data.total)} waiting payments
+          </Link>
+        )}
+      </div>
+      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
+      {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
+      {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
+    </Card>
+  );
+}
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -111,7 +154,7 @@ export function DashboardPage() {
           >
             Remind
           </Button>
-          <Button variant="secondary" onClick={() => navigate(`/academies/${r.academyId}`)}>
+          <Button variant="secondary" onClick={() => navigate(`/academies/${r.academyId}?dialog=renew`)}>
             Renew
           </Button>
         </div>
@@ -123,12 +166,7 @@ export function DashboardPage() {
     <>
       {header}
       <div className="flex flex-col gap-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Renewals due"
-            value={formatCount(data.renewalsDue.length)}
-            helper="Next 14 days or ended"
-          />
+        <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
             label="Money this month"
             value={formatPaise(data.moneyThisMonthPaise)}
@@ -148,17 +186,7 @@ export function DashboardPage() {
             to="/students"
           />
         </div>
-        {data.paymentsPending > 0 && (
-          <Card title="Payments waiting">
-            <p className="text-sm text-secondary">
-              {formatCount(data.paymentsPending)} payment{data.paymentsPending === 1 ? ' is' : 's are'}{' '}
-              waiting to be paid.{' '}
-              <Link to="/payments?status=pending" className="font-semibold text-brand hover:underline">
-                Open payments
-              </Link>
-            </p>
-          </Card>
-        )}
+        {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} />}
         <Table
           caption="Renewals due"
           columns={columns}
