@@ -104,7 +104,7 @@ One active or ended billing period of a **Package** for an **Academy**, recordin
 _Avoid_: Membership, contract
 
 **Quote**:
-What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved.
+What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved, and refused with "The price changed, check it again." if it no longer matches what the owner was shown (D-76).
 _Avoid_: Estimate, price check
 
 **Assessment Credits**:
