@@ -142,6 +142,7 @@ export function PackagesPage() {
     {
       key: 'name',
       header: 'Package',
+      sortValue: (r) => r.name,
       render: (p) => (
         <span className="flex items-center gap-2">
           <span className="font-semibold">{p.name}</span>
@@ -152,6 +153,7 @@ export function PackagesPage() {
     {
       key: 'price',
       header: 'Price per month',
+      sortValue: (r) => r.pricePerMonthPaise,
       align: 'right',
       render: (p) => (
         <GstPriceBreakdown
@@ -164,18 +166,21 @@ export function PackagesPage() {
     {
       key: 'students',
       header: 'Student limit',
+      sortValue: (r) => r.studentLimit,
       align: 'right',
       render: (p) => <span className="tabular-nums">{formatCount(p.studentLimit)}</span>,
     },
     {
       key: 'credits',
       header: 'Credits per month',
+      sortValue: (r) => r.creditsPerMonth,
       align: 'right',
       render: (p) => <span className="tabular-nums">{formatCount(p.creditsPerMonth)}</span>,
     },
     {
       key: 'using',
       header: 'Academies on it',
+      sortValue: (r) => r.academiesUsing,
       align: 'right',
       render: (p) => <span className="tabular-nums">{p.academiesUsing}</span>,
     },
@@ -210,11 +215,17 @@ export function PackagesPage() {
   ];
 
   const addonColumns = [
-    { key: 'name', header: 'Add-on', render: (a) => <span className="font-semibold">{a.name}</span> },
-    { key: 'gives', header: 'Gives', render: addonGives },
+    {
+      key: 'name',
+      header: 'Add-on',
+      sortValue: (r) => r.name,
+      render: (a) => <span className="font-semibold">{a.name}</span>,
+    },
+    { key: 'gives', header: 'Gives', sortValue: (r) => addonGives(r), render: addonGives },
     {
       key: 'price',
       header: 'Price',
+      sortValue: (r) => r.pricePaise,
       align: 'right',
       render: (a) => (
         <GstPriceBreakdown
@@ -227,6 +238,7 @@ export function PackagesPage() {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (r) => (r.isOffered ? 'Offered' : 'Hidden'),
       render: (a) =>
         a.isOffered ? (
           <Badge tone="success" icon="check">
@@ -241,6 +253,7 @@ export function PackagesPage() {
     {
       key: 'using',
       header: 'Academies using it',
+      sortValue: (r) => r.academiesUsing,
       align: 'right',
       render: (a) => <span className="tabular-nums">{a.academiesUsing}</span>,
     },

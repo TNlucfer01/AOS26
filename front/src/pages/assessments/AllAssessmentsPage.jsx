@@ -17,7 +17,7 @@ const STATUS_OPTIONS = [
 ];
 
 export function AllAssessmentsPage() {
-  const { data, error, reload, search, setSearch, values, setFilter, setPage } = useListQuery(
+  const { data, error, reload, search, setSearch, values, setFilter, setPage, sort, setSort } = useListQuery(
     '/api/owner/assessments',
     { filters: ['academyId', 'status'] },
   );
@@ -59,6 +59,8 @@ export function AllAssessmentsPage() {
             <AssessmentsTable
               assessments={data.assessments}
               showAcademy
+              sort={sort}
+              onSortChange={setSort}
               empty={{ icon: 'book', title: 'No assessments found', message: 'Try other filters.' }}
             />
             <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />

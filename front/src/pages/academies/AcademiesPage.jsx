@@ -79,6 +79,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'name',
       header: 'Academy',
+      sortValue: (r) => r.name,
       render: (a) => (
         <Link to={`/academies/${a.id}`} className="flex flex-col font-semibold text-brand hover:underline">
           {a.name}
@@ -89,23 +90,27 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'package',
       header: 'Package',
+      sortValue: (r) => r.packageName,
       render: (a) => (a.packageName ? `${a.packageName} · ${a.months} mo` : '—'),
     },
     {
       key: 'students',
       header: 'Students',
+      sortValue: (r) => (r.status === 'pending_payment' ? null : r.studentsUsed),
       render: (a) =>
         a.status === 'pending_payment' ? '—' : <ProgressBar used={a.studentsUsed} limit={a.studentLimit} />,
     },
     {
       key: 'credits',
       header: 'Assessment credits',
+      sortValue: (r) => (r.status === 'pending_payment' ? null : r.creditsUsed),
       render: (a) =>
         a.status === 'pending_payment' ? '—' : <ProgressBar used={a.creditsUsed} limit={a.creditsTotal} />,
     },
     {
       key: 'ends',
       header: 'Plan ends',
+      sortValue: (r) => r.planEndsAt,
       render: (a) =>
         a.planEndsAt ? (
           <div className="flex flex-col">
@@ -119,6 +124,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'status',
       header: 'Status',
+      sortValue: (a) => a.standingWords,
       render: (a) => <StatusBadge academy={a} />,
     },
     {

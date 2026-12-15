@@ -9,11 +9,21 @@ import { formatPaise } from '../../../lib/money.js';
 import { PaymentStatusBadge } from './PaymentBadges.jsx';
 import { methodText } from '../../../lib/paid.js';
 
-export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink, onDetails, empty }) {
+export function PaymentsTable({
+  payments,
+  showAcademy = true,
+  onMarkPaid,
+  onLink,
+  onDetails,
+  empty,
+  sort,
+  onSortChange,
+}) {
   const columns = [
     {
       key: 'date',
       header: 'Date',
+      sortValue: (r) => r.paidAt ?? r.createdAt,
       render: (p) => <span className="tabular-nums">{formatDate(p.paidAt ?? p.createdAt)}</span>,
     },
     ...(showAcademy
@@ -21,6 +31,7 @@ export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink
           {
             key: 'academy',
             header: 'Academy',
+            sortValue: (r) => r.academyName,
             render: (p) => (
               <Link
                 to={`/academies/${p.academyId}?tab=payments`}
@@ -32,18 +43,30 @@ export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink
           },
         ]
       : []),
-    { key: 'purpose', header: 'Purpose', render: (p) => p.description },
+    { key: 'purpose', header: 'Purpose', sortValue: (r) => r.description, render: (p) => p.description },
     {
       key: 'amount',
       header: 'Amount',
+      sortValue: (r) => r.amountPaise,
       align: 'right',
       render: (p) => <span className="tabular-nums">{formatPaise(p.amountPaise)}</span>,
     },
-    { key: 'method', header: 'Method', render: (p) => (p.status === 'pending' ? '—' : methodText(p)) },
-    { key: 'status', header: 'Status', render: (p) => <PaymentStatusBadge status={p.status} /> },
+    {
+      key: 'method',
+      header: 'Method',
+      sortValue: (r) => (r.status === 'pending' ? null : methodText(r)),
+      render: (p) => (p.status === 'pending' ? '—' : methodText(p)),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortValue: (r) => r.status,
+      render: (p) => <PaymentStatusBadge status={p.status} />,
+    },
     {
       key: 'reference',
       header: 'Reference',
+      sortValue: (r) => r.razorpayPaymentId ?? r.reference ?? r.note,
       render: (p) => (
         <span className="text-secondary">{p.razorpayPaymentId ?? p.reference ?? p.note ?? '—'}</span>
       ),
@@ -75,5 +98,14 @@ export function PaymentsTable({ payments, showAcademy = true, onMarkPaid, onLink
       ),
     },
   ];
-  return <Table caption="Payments" columns={columns} rows={payments} empty={empty} />;
+  return (
+    <Table
+      caption="Payments"
+      columns={columns}
+      rows={payments}
+      empty={empty}
+      sort={sort}
+      onSortChange={onSortChange}
+    />
+  );
 }

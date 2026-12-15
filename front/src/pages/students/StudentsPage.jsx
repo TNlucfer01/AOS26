@@ -19,10 +19,8 @@ import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
-  const { data, error, reload, search, setSearch, values, filters, setFilter, setPage } = useListQuery(
-    '/api/owner/students',
-    { filters: ['academyId', 'level', 'status'] },
-  );
+  const { data, error, reload, search, setSearch, values, filters, setFilter, setPage, sort, setSort } =
+    useListQuery('/api/owner/students', { filters: ['academyId', 'level', 'status'] });
   const { academyId, level, status } = values;
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
@@ -105,6 +103,8 @@ export function StudentsPage() {
           <>
             <StudentsTable
               students={data.students}
+              sort={sort}
+              onSortChange={setSort}
               onLogin={(s) => setDialog({ kind: 'login', student: s })}
               onEdit={(s) => setDialog({ kind: 'edit', student: s })}
               onDelete={(s) => setDialog({ kind: 'delete', student: s })}

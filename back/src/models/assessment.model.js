@@ -3,6 +3,7 @@
 // so an assessment id from another academy finds nothing (multi-tenant rule).
 
 import { query } from '../config/db.js';
+import { orderBySql } from '../utils/sort.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
 // out_of: questions per paper. Every level gets the same number of each
@@ -29,8 +30,19 @@ const ALL_SQL = `
     JOIN academies a ON a.id = t.academy_id
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id`;
 
+// Columns of the Assessments table that sort (keys match the website's columns).
+// took and average are the SELECT's own names, which ORDER BY may use.
+const SORT_COLUMNS = {
+  name: 'lower(t.name)',
+  academy: 'lower(a.name)',
+  date: 't.sent_at',
+  took: 'students_took',
+  average: 'average_score',
+  status: 't.status',
+};
+
 export const assessmentStore = {
-  /** f = { search, academyId, status, limit, offset } -> { rows, total } */
+  /** f = { search, academyId, status, sort, limit, offset } -> { rows, total } */
   async listAll(f = {}) {
     const where = [`t.status <> 'draft'`];
     const params = [];
@@ -53,7 +65,8 @@ export const assessmentStore = {
     );
     const { rows } = await query(
       `${ALL_SQL} ${whereSql} GROUP BY t.id, a.name
-        ORDER BY t.sent_at DESC NULLS LAST, t.id DESC LIMIT ${f.limit ?? 25} OFFSET ${f.offset ?? 0}`,
+        ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 't.sent_at DESC NULLS LAST, t.id DESC', 't.id DESC')}
+        LIMIT ${f.limit ?? 25} OFFSET ${f.offset ?? 0}`,
       params,
     );
     return { rows, total: total.rows[0].n };

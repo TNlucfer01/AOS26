@@ -25,6 +25,7 @@ import {
   removeStudent,
 } from '../services/student.lifecycle.js';
 import { sendCsv } from '../utils/csv.js';
+import { sortParam } from '../utils/sort.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
@@ -90,6 +91,7 @@ function filters(q) {
     academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
     level: LEVELS.includes(level) ? level : undefined,
     status: STUDENT_STATUSES.includes(q.status) ? q.status : undefined,
+    sort: sortParam(q),
   };
 }
 

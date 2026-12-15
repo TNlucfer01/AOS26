@@ -1,7 +1,7 @@
 // AOS26: one way to run a list page (Students, Payments, Assessments,
 // Competitions).
 //
-// Each list keeps its search box, filters and page number in the address bar,
+// Each list keeps its search box, filters, sort and page number in the address bar,
 // so a refresh or a shared link shows the same table. The search box waits for
 // typing to stop before it changes the address. Changing a filter goes back to
 // page 1. Before this hook each list page copied all of that.
@@ -27,6 +27,14 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
   const filters = new URLSearchParams();
   if (query) filters.set('search', query);
   for (const key of keys) if (values[key]) filters.set(key, values[key]);
+  // Column sort (client ask, 14 Dec). The server sorts across every page, so
+  // it goes in the address too; the CSV export comes out in the same order.
+  const sortKey = params.get('sort');
+  const sort = sortKey ? { key: sortKey, dir: params.get('dir') === 'desc' ? 'desc' : 'asc' } : null;
+  if (sort) {
+    filters.set('sort', sort.key);
+    filters.set('dir', sort.dir);
+  }
   const list = useApi(paged ? `${path}?${filters}&page=${page}` : `${path}?${filters}`);
 
   function setFilter(key, value) {
@@ -35,6 +43,20 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     else next.delete(key);
     next.delete('page');
     setParams(next, { replace: true });
+  }
+
+  /** next = { key, dir } or null for the normal order. Goes back to page 1. */
+  function setSort(next) {
+    const p = new URLSearchParams(params);
+    if (next) {
+      p.set('sort', next.key);
+      p.set('dir', next.dir);
+    } else {
+      p.delete('sort');
+      p.delete('dir');
+    }
+    p.delete('page');
+    setParams(p, { replace: true });
   }
 
   function setPage(n) {
@@ -54,5 +76,18 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  return { ...list, search, setSearch, query, values, filters, setFilter, page, setPage, clearFilters };
+  return {
+    ...list,
+    search,
+    setSearch,
+    query,
+    values,
+    filters,
+    setFilter,
+    page,
+    setPage,
+    clearFilters,
+    sort,
+    setSort,
+  };
 }

@@ -2,7 +2,7 @@
 //
 //   GET  /api/owner/dashboard                    M03 Dashboard
 //   POST /api/owner/academies/:id/reminder       Dashboard "Remind" (WhatsApp)
-//   GET  /api/owner/assessments?search=&academyId=&status=&page=
+//   GET  /api/owner/assessments?search=&academyId=&status=&sort=&dir=&page=
 //                                                Assessments page (all academies)
 
 import { AppError } from '../utils/httpError.js';
@@ -12,6 +12,7 @@ import { assessmentStore } from '../models/assessment.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { config } from '../config/env.js';
+import { sortParam } from '../utils/sort.js';
 import { assessmentOut } from './academy.controller.js';
 import { standingOut } from '../services/academy.standing.js';
 
@@ -83,6 +84,7 @@ export async function listAllAssessments(req, res) {
     search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '',
     academyId: req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined,
     status: ['sent', 'closed'].includes(req.query.status) ? req.query.status : undefined,
+    sort: sortParam(req.query),
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });

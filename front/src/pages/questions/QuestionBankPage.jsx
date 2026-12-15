@@ -35,6 +35,7 @@ export function QuestionBankPage() {
     {
       key: 'level',
       header: 'Level',
+      sortValue: (r) => r.level,
       render: (l) => (
         <Link to={`/questions/${l.level}`} className="font-semibold text-brand hover:underline">
           {l.name}
@@ -44,24 +45,28 @@ export function QuestionBankPage() {
     {
       key: 'count',
       header: 'Questions',
+      sortValue: (r) => r.total,
       align: 'right',
       render: (l) => <span className="font-semibold tabular-nums">{formatCount(l.total)}</span>,
     },
     {
       key: 'add',
       header: 'Addition',
+      sortValue: (r) => r.addSub,
       align: 'right',
       render: (l) => <span className="tabular-nums">{formatCount(l.addSub)}</span>,
     },
     {
       key: 'mul',
       header: 'Multiply',
+      sortValue: (r) => r.multiply,
       align: 'right',
       render: (l) => <span className="tabular-nums">{formatCount(l.multiply)}</span>,
     },
     {
       key: 'div',
       header: 'Divide',
+      sortValue: (r) => r.divide,
       align: 'right',
       render: (l) => <span className="tabular-nums">{formatCount(l.divide)}</span>,
     },

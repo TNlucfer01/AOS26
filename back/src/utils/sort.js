@@ -1,0 +1,26 @@
+// AOS26: column sorting for the lists with pages (Students, Payments,
+// Assessments). Client ask, 14 Dec: every table sorts both ways.
+//
+// The website sends ?sort=<column key>&dir=asc|desc. Each list names the
+// columns it can sort and the SQL for each, so a column name from the address
+// never reaches SQL by itself. An unknown column falls back to the list's
+// normal order.
+
+/** Reads ?sort= and ?dir= from a request's query. */
+export function sortParam(q = {}) {
+  const key = typeof q.sort === 'string' && /^[a-zA-Z]{1,40}$/.test(q.sort) ? q.sort : undefined;
+  return key ? { key, dir: q.dir === 'desc' ? 'desc' : 'asc' } : undefined;
+}
+
+/**
+ * The ORDER BY list (without the words ORDER BY).
+ * @param {{ key: string, dir: 'asc' | 'desc' } | undefined} sort
+ * @param {Record<string, string>} columns column key -> SQL expression
+ * @param {string} normal the list's normal order
+ * @param {string} tieBreak keeps rows with the same value in a fixed order
+ */
+export function orderBySql(sort, columns, normal, tieBreak) {
+  const expr = sort && Object.hasOwn(columns, sort.key) ? columns[sort.key] : undefined;
+  if (!expr) return normal;
+  return `${expr} ${sort.dir === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, ${tieBreak}`;
+}

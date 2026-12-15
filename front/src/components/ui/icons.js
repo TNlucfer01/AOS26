@@ -2,6 +2,9 @@
 // their Figma names. Icon.jsx draws them; this list lives in its own file so
 // the gallery page can show them all.
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   BookOpen,
   EyeOff,
   Building2,
@@ -67,6 +70,10 @@ export const icons = {
   eye: Eye,
   // Not in the Figma frame: the "hide password" state of the eye button (S-01).
   'eye-off': EyeOff,
+  // Not in the Figma frame: data table sort arrows (client ask, 14 Dec).
+  'sort-none': ArrowUpDown,
+  'sort-asc': ArrowUp,
+  'sort-desc': ArrowDown,
   check: Check,
   'check-circle': CircleCheck,
   alert: TriangleAlert,
