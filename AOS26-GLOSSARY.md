@@ -120,8 +120,12 @@ A manual adjustment by the **Owner** to an **Academy**'s student limit, **Assess
 _Avoid_: Manual override, exception
 
 **Payment**:
-A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner** or via a Razorpay payment link.
+A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner** or via a **Payment link**.
 _Avoid_: Transaction, invoice
+
+**Payment link**:
+A Razorpay-hosted page for paying one waiting **Payment** in full, opened by the **Academy** from the website, WhatsApp, email or the Academy app. The **Payment** counts as paid only when Razorpay tells us so.
+_Avoid_: Checkout, pay page (those mean paying inside our own screens, which Abacus Online doesn't do yet)
 
 ## Questions, Assessments and Progress
 
