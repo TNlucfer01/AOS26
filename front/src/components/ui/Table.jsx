@@ -1,7 +1,7 @@
-// AOS26: data table built on DataTables (datatables.net-dt + datatables.net-buttons-dt).
+// AOS26: data table built on DataTables (datatables.net-dt).
 // DataTables manages the <table>, multi-column sorting, search, page-length dropdown,
-// New button, info summary, and full_numbers pagination. React renders each cell via
-// portals so links, badges, progress bars, and row actions keep full React state/context/router support.
+// info summary, and full_numbers pagination. React renders each cell via portals so
+// links, badges, progress bars, and row actions keep full React state/context/router support.
 //
 // Two modes:
 // - Client-side (default): DataTables handles search, multi-column sorting (Shift+click),
@@ -12,7 +12,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DataTables from 'datatables.net-dt';
-import 'datatables.net-buttons-dt';
 import { EmptyState } from './EmptyState.jsx';
 import { compareValues, nextSort } from '../../lib/sortRows.js';
 
@@ -126,7 +125,6 @@ function Grid({
   onRowClick,
   sort,
   onSortChange,
-  onNew,
   pageLength = 10,
   server,
 }) {
@@ -156,7 +154,6 @@ function Grid({
   useLayoutEffect(() => {
     latest.current = {
       onRowClick,
-      onNew,
       onSortChange,
       sort,
       byTr: new Map(items.map((i) => [i.tr, i.row])),
@@ -169,16 +166,6 @@ function Grid({
 
     if (!apiRef.current) {
       hostRef.current.appendChild(table);
-
-      const buttons = onNew
-        ? [
-            {
-              name: 'new',
-              text: 'New',
-              action: () => latest.current.onNew?.(),
-            },
-          ]
-        : null;
 
       const dtColumns = columns.map((c, idx) => ({
         title: typeof c.header === 'string' ? c.header : '',
@@ -194,11 +181,10 @@ function Grid({
       }));
 
       const topStartFeatures = isServer
-        ? [...(buttons ? [{ buttons }] : []), ...(server.onPageSizeChange ? [nodes.serverLengthHost] : [])]
-        : [
-            ...(buttons ? [{ buttons }] : []),
-            { pageLength: { menu: PAGE_LENGTH_OPTIONS, text: 'Show _MENU_ rows' } },
-          ];
+        ? server.onPageSizeChange
+          ? nodes.serverLengthHost
+          : null
+        : { pageLength: { menu: PAGE_LENGTH_OPTIONS, text: 'Show _MENU_ rows' } };
 
       apiRef.current = new DataTables(table, {
         autoWidth: false,

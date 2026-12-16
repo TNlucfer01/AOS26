@@ -177,7 +177,6 @@ export function PaymentsPage() {
               search,
               onSearchChange: setSearch,
             }}
-            onNew={() => setDialog({ kind: 'record' })}
             onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
             onLink={(p) => setDialog({ kind: 'link', payment: p })}
             onDetails={(p) => setDialog({ kind: 'details', payment: p })}

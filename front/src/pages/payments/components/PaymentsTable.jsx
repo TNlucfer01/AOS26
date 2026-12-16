@@ -12,7 +12,6 @@ import { methodText } from '../../../lib/paid.js';
 export function PaymentsTable({
   payments,
   showAcademy = true,
-  onNew,
   onMarkPaid,
   onLink,
   onDetails,
@@ -109,7 +108,6 @@ export function PaymentsTable({
       sort={sort}
       onSortChange={onSortChange}
       server={server}
-      onNew={onNew}
     />
   );
 }

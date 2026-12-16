@@ -116,7 +116,6 @@ export function StudentsPage() {
               search,
               onSearchChange: setSearch,
             }}
-            onNew={() => setDialog({ kind: 'add' })}
             onLogin={(s) => setDialog({ kind: 'login', student: s })}
             onEdit={(s) => setDialog({ kind: 'edit', student: s })}
             onDelete={(s) => setDialog({ kind: 'delete', student: s })}

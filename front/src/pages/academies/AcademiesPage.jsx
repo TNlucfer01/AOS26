@@ -206,7 +206,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
           caption="Academies"
           columns={columns}
           rows={result.academies}
-          onNew={() => setAdding(true)}
           empty={{
             icon: 'academy',
             title: 'No academies yet',

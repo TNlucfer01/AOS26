@@ -104,7 +104,6 @@ export function CompetitionsPage() {
             caption="Competitions"
             columns={columns}
             rows={data.competitions}
-            onNew={() => navigate('/competitions/new')}
             onRowClick={(c) => navigate(`/competitions/${c.id}`)}
             empty={
               status

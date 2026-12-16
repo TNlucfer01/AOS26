@@ -564,7 +564,6 @@ export function StudentsTab({ academy, onChanged }) {
       <StudentsTable
         students={data.students}
         showAcademy={false}
-        onNew={full || !canAdd.ok ? undefined : () => setDialog({ kind: 'add' })}
         onApprove={approveStudent}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
