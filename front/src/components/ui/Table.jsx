@@ -132,6 +132,7 @@ function Grid({
 }) {
   const hostRef = useRef(null);
   const apiRef = useRef(null);
+  const mountedRef = useRef(false);
   const prevRowsRef = useRef(null);
   const latest = useRef({});
 
@@ -164,84 +165,88 @@ function Grid({
 
   useLayoutEffect(() => {
     const { table } = nodes;
-    hostRef.current.appendChild(table);
+    mountedRef.current = true;
 
-    const buttons = onNew
-      ? [
-          {
-            name: 'new',
-            text: 'New',
-            action: () => latest.current.onNew?.(),
-          },
-        ]
-      : null;
+    if (!apiRef.current) {
+      hostRef.current.appendChild(table);
 
-    const dtColumns = columns.map((c, idx) => ({
-      title: typeof c.header === 'string' ? c.header : '',
-      orderable: !isServer && isSortable(c),
-      searchable: typeof c.header === 'string' && c.header !== '',
-      type: 'aos',
-      data: {
-        _: `${idx}.display`,
-        sort: `${idx}.@data-order`,
-        type: `${idx}.@data-order`,
-        filter: `${idx}.@data-search`,
-      },
-    }));
-
-    const topStartFeatures = isServer
-      ? [...(buttons ? [{ buttons }] : []), ...(server.onPageSizeChange ? [nodes.serverLengthHost] : [])]
-      : [
-          ...(buttons ? [{ buttons }] : []),
-          { pageLength: { menu: PAGE_LENGTH_OPTIONS, text: 'Show _MENU_ rows' } },
-        ];
-
-    apiRef.current = new DataTables(table, {
-      autoWidth: false,
-      order: [],
-      orderMulti: true,
-      ordering: !isServer,
-      paging: !isServer,
-      pageLength,
-      searching: !isServer,
-      info: !isServer,
-      columns: dtColumns,
-      language: {
-        search: 'Search:',
-        emptyTable: 'No matching records found',
-        zeroRecords: 'No matching records found',
-        info: 'Showing _START_ to _END_ of _TOTAL_ entries',
-        infoEmpty: 'Showing 0 to 0 of 0 entries',
-        infoFiltered: '(filtered from _MAX_ total entries)',
-      },
-      layout: {
-        topStart: topStartFeatures,
-        topEnd: isServer ? nodes.serverSearchHost : 'search',
-        bottomStart: isServer ? nodes.serverInfoHost : 'info',
-        bottomEnd: isServer
-          ? nodes.serverPagingHost
-          : {
-              paging: {
-                type: 'full_numbers',
-                buttons: 7,
-                firstLast: true,
-                previousNext: true,
-                numbers: true,
-              },
+      const buttons = onNew
+        ? [
+            {
+              name: 'new',
+              text: 'New',
+              action: () => latest.current.onNew?.(),
             },
-      },
-      initComplete: () => {
-        setTitles(
-          nodes.headers.map((th) => {
-            const titleEl = th.querySelector('.dt-column-title') || th;
-            titleEl.textContent = '';
-            return titleEl;
-          }),
-        );
-      },
-    });
+          ]
+        : null;
 
-    prevRowsRef.current = null;
+      const dtColumns = columns.map((c, idx) => ({
+        title: typeof c.header === 'string' ? c.header : '',
+        orderable: !isServer && isSortable(c),
+        searchable: typeof c.header === 'string' && c.header !== '',
+        type: 'aos',
+        data: {
+          _: `${idx}.display`,
+          sort: `${idx}.@data-order`,
+          type: `${idx}.@data-order`,
+          filter: `${idx}.@data-search`,
+        },
+      }));
+
+      const topStartFeatures = isServer
+        ? [...(buttons ? [{ buttons }] : []), ...(server.onPageSizeChange ? [nodes.serverLengthHost] : [])]
+        : [
+            ...(buttons ? [{ buttons }] : []),
+            { pageLength: { menu: PAGE_LENGTH_OPTIONS, text: 'Show _MENU_ rows' } },
+          ];
+
+      apiRef.current = new DataTables(table, {
+        autoWidth: false,
+        order: [],
+        orderMulti: true,
+        ordering: !isServer,
+        paging: !isServer,
+        pageLength,
+        searching: !isServer,
+        info: !isServer,
+        columns: dtColumns,
+        language: {
+          search: 'Search:',
+          emptyTable: 'No matching records found',
+          zeroRecords: 'No matching records found',
+          info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+          infoEmpty: 'Showing 0 to 0 of 0 entries',
+          infoFiltered: '(filtered from _MAX_ total entries)',
+        },
+        layout: {
+          topStart: topStartFeatures,
+          topEnd: isServer ? nodes.serverSearchHost : 'search',
+          bottomStart: isServer ? nodes.serverInfoHost : 'info',
+          bottomEnd: isServer
+            ? nodes.serverPagingHost
+            : {
+                paging: {
+                  type: 'full_numbers',
+                  buttons: 7,
+                  firstLast: true,
+                  previousNext: true,
+                  numbers: true,
+                },
+              },
+        },
+        initComplete: () => {
+          setTitles(
+            nodes.headers.map((th) => {
+              const titleEl = th.querySelector('.dt-column-title') || th;
+              titleEl.textContent = '';
+              return titleEl;
+            }),
+          );
+        },
+      });
+
+      prevRowsRef.current = null;
+    }
 
     const tbody = table.tBodies[0];
     const open = (tr) => {
@@ -261,11 +266,16 @@ function Grid({
     tbody.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      mountedRef.current = false;
       tbody.removeEventListener('click', handleClick);
       tbody.removeEventListener('keydown', handleKeyDown);
-      apiRef.current.destroy();
-      apiRef.current = null;
-      table.remove();
+      // Defer DataTables destroy until after React finishes unmounting portals
+      // in this commit; otherwise cleanHeader() removes portal targets mid-unmount.
+      queueMicrotask(() => {
+        if (mountedRef.current || !apiRef.current) return;
+        apiRef.current.destroy(true);
+        apiRef.current = null;
+      });
     };
     // Grid re-mounts whenever columns change (via key on Grid).
     // eslint-disable-next-line react-hooks/exhaustive-deps
