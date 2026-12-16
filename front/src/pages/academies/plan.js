@@ -27,6 +27,22 @@ export function isReady(p) {
   return Boolean(p.usable);
 }
 
+/**
+ * Checks the boxes for a first payment sent as a payment link: only the
+ * package, months and amount to pay. Returns [body for the API, errors by field].
+ */
+export function planToLinkBody(plan) {
+  const body = {
+    packageId: Number(plan.packageId),
+    months: Number(plan.months),
+    amountPaise: inputToPaise(plan.amount),
+  };
+  const errors = {};
+  if (!plan.packageId) errors.packageId = 'Choose a package.';
+  if (body.amountPaise === null) errors.amountPaise = 'Enter the amount to pay in rupees.';
+  return [body, errors];
+}
+
 /** Checks the boxes. Returns [body for the API, errors by field]. */
 export function planToBody(plan) {
   const body = {

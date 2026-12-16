@@ -60,6 +60,9 @@ export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
         {payment.razorpayLinkUrl && (
           <Alert tone="info" title="The Razorpay link for this payment will be cancelled." />
         )}
+        {payment.purpose === 'new' && (
+          <Alert tone="info" title="The plan starts now, and the academy’s login is emailed to it." />
+        )}
         <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
       </form>
     </Dialog>

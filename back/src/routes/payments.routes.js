@@ -13,3 +13,5 @@ paymentsRouter.post('/payments', planController.recordPayment);
 paymentsRouter.get('/payments/:id', planController.getPayment);
 paymentsRouter.post('/payments/:id/mark-paid', planController.markPaid);
 paymentsRouter.post('/payments/:id/razorpay-link', planController.makeRazorpayLink);
+paymentsRouter.post('/payments/:id/send-link', planController.sendLinkAgain);
+paymentsRouter.post('/payments/:id/cancel', planController.cancelPayment);

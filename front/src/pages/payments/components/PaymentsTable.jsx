@@ -1,6 +1,7 @@
 // AOS26: the payments table (Figma S-09), used on the Payments page and on
 // an academy's Payments tab. Every row has "Details" (D-26: payment details
-// and receipt). A waiting payment also has "Mark as paid" and "Razorpay link".
+// and receipt). A waiting payment also has "Mark as paid", "Razorpay link"
+// and, unless it is a competition fee, "Cancel payment".
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -14,6 +15,7 @@ export function PaymentsTable({
   showAcademy = true,
   onMarkPaid,
   onLink,
+  onCancel,
   onDetails,
   empty,
   sort,
@@ -62,7 +64,7 @@ export function PaymentsTable({
       key: 'status',
       header: 'Status',
       sortValue: (r) => r.status,
-      render: (p) => <PaymentStatusBadge status={p.status} />,
+      render: (p) => <PaymentStatusBadge status={p.status} cancelled={p.cancelled} />,
     },
     {
       key: 'reference',
@@ -90,6 +92,15 @@ export function PaymentsTable({
               <Button variant="tertiary" icon="link" onClick={() => onLink(p)} aria-label="Razorpay link">
                 Razorpay link
               </Button>
+              {onCancel && p.purpose !== 'competition_fee' && (
+                <Button
+                  variant="tertiary"
+                  onClick={() => onCancel(p)}
+                  aria-label={`Cancel payment ${p.description}`}
+                >
+                  Cancel payment
+                </Button>
+              )}
             </>
           )}
           <Button variant="tertiary" onClick={() => onDetails(p)} aria-label={`Details of ${p.description}`}>

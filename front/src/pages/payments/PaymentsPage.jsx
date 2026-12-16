@@ -18,6 +18,7 @@ import { formatPaise } from '../../lib/money.js';
 import { PaymentsTable } from './components/PaymentsTable.jsx';
 import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
 import { RazorpayLinkDialog } from './components/RazorpayLinkDialog.jsx';
+import { CancelPaymentDialog } from './components/CancelPaymentDialog.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
 import { RevenueChart } from './components/RevenueChart.jsx';
 import { PaymentDetailDialog } from './components/PaymentDetailDialog.jsx';
@@ -179,6 +180,7 @@ export function PaymentsPage() {
             }}
             onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
             onLink={(p) => setDialog({ kind: 'link', payment: p })}
+            onCancel={(p) => setDialog({ kind: 'cancel', payment: p })}
             onDetails={(p) => setDialog({ kind: 'details', payment: p })}
             empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
           />
@@ -193,6 +195,13 @@ export function PaymentsPage() {
       )}
       {dialog?.kind === 'link' && (
         <RazorpayLinkDialog payment={dialog.payment} onClose={() => setDialog(null)} onDone={reload} />
+      )}
+      {dialog?.kind === 'cancel' && (
+        <CancelPaymentDialog
+          payment={dialog.payment}
+          onClose={() => setDialog(null)}
+          onDone={() => done('Payment cancelled.')}
+        />
       )}
       {dialog?.kind === 'details' && (
         <PaymentDetailDialog paymentId={dialog.payment.id} onClose={() => setDialog(null)} />

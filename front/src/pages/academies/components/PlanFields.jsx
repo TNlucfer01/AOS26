@@ -1,7 +1,9 @@
 // AOS26: the first-payment boxes, used by Add academy and by "Mark as paid".
 // The owner takes the money outside the system (cash, UPI, bank) and
 // records it here (11 Dec call). Amount starts as the server's Quote and can
-// be changed, e.g. for a discount.
+// be changed, e.g. for a discount. With byLink, the academy pays through a
+// payment link instead (ADR AOS26-0002), so only the package, length and
+// amount to pay are asked.
 import { useEffect } from 'react';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
@@ -13,7 +15,7 @@ import { useQuote } from '../../../lib/quote.js';
 import { planEndFromToday } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
 
-export function PlanFields({ plan, setPlan, packages, errors }) {
+export function PlanFields({ plan, setPlan, packages, errors, byLink = false }) {
   const ready = packages.filter(isReady);
   const pkg = ready.find((p) => String(p.id) === plan.packageId);
   const months = inputToWhole(plan.months) ?? 1;
@@ -72,7 +74,7 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
         </div>
       )}
       <TextField
-        label="Amount received (₹)"
+        label={byLink ? 'Amount to pay (₹)' : 'Amount received (₹)'}
         inputMode="decimal"
         value={plan.amount}
         onChange={set('amount')}
@@ -87,16 +89,20 @@ export function PlanFields({ plan, setPlan, packages, errors }) {
           ) : undefined
         }
       />
-      <TextField
-        label="Note (optional)"
-        value={plan.note}
-        onChange={set('note')}
-        error={errors.note}
-        maxLength={300}
-      />
-      <div className="sm:col-span-2">
-        <PaidFields paid={plan} setPaid={setPlan} errors={errors} />
-      </div>
+      {!byLink && (
+        <>
+          <TextField
+            label="Note (optional)"
+            value={plan.note}
+            onChange={set('note')}
+            error={errors.note}
+            maxLength={300}
+          />
+          <div className="sm:col-span-2">
+            <PaidFields paid={plan} setPaid={setPlan} errors={errors} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -5,6 +5,8 @@
 //   POST /api/owner/academies                   "Add academy"
 //   PUT  /api/owner/academies/:id               "Edit academy" (contact details)
 //   POST /api/owner/academies/:id/first-payment mark the first payment as paid
+//   POST /api/owner/academies/:id/first-payment-link
+//                                               first payment by payment link, emailed
 //   GET  /api/owner/academies/:id/assessments   Assessments tab: all it has run
 //   GET  /api/owner/academies/:id/assessments/:assessmentId
 //                                               one assessment and the students
@@ -38,6 +40,16 @@ import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
+import { paymentStore } from '../models/payment.model.js';
+import { planStore } from '../models/plan.model.js';
+import { describe, paymentOut } from './plan.controller.js';
+import { assertRazorpayReady } from '../services/razorpay.service.js';
+import {
+  cancelLinkOrRefuse,
+  emailOut,
+  emailPaymentLink,
+  makePaymentLink,
+} from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
 import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
 
@@ -78,14 +90,21 @@ function profileInput(b = {}) {
 }
 
 /** Checks the first payment and fills in the package's price and limits (the Quote). */
-async function planInput(b, ownerId) {
+/**
+ * The package, months and total the owner picked for a first plan, priced
+ * by the server (D-76). The total is the amount to be received (includes
+ * 18% GST): the website fills in the Quote's total, and the owner can
+ * change it, e.g. for a discount.
+ */
+async function planChoice(b) {
   if (!b || typeof b !== 'object') throw new AppError(400, 'REQUIRED', 'Choose a package.', 'packageId');
   const packageId = Number(b.packageId);
   const pkg = Number.isInteger(packageId) ? await packageStore.findPackage(packageId) : undefined;
   quoteFirstPlan({ pkg, months: b.months }); // the package and months are checked first
-  const paid = paidInput(b);
-  // The amount actually received (includes 18% GST). The website fills in
-  // the Quote's total, and the owner can change it, e.g. for a discount.
+  return { pkg, packageId, b };
+}
+
+function pricedPlan({ pkg, packageId, b }) {
   const typedTotalPaise = wholeNumber(b.amountPaise, 'amountPaise', { label: 'Amount' });
   const quote = quoteFirstPlan({ pkg, months: b.months, typedTotalPaise });
   return {
@@ -97,6 +116,15 @@ async function planInput(b, ownerId) {
     amountPaise: quote.amountPaise,
     baseAmountPaise: quote.baseAmountPaise,
     gstPaise: quote.gstPaise,
+  };
+}
+
+/** A first plan marked paid by hand: the plan and how it was paid. */
+async function planInput(b, ownerId) {
+  const choice = await planChoice(b);
+  const paid = paidInput(b);
+  return {
+    ...pricedPlan(choice),
     ...paid,
     note: paid.note ?? optionalText(b.note, 'note', { max: 300 }),
     ownerId,
@@ -249,9 +277,47 @@ export async function recordFirstPayment(req, res) {
   assertCan(existing, 'recordFirstPayment');
   const plan = await planInput(req.body, req.user.id);
   const channels = startChannels(req.body);
+  // A first payment waiting with a payment link is the one marked paid:
+  // cancel its link first, so it can't also be paid online.
+  const waiting = await academyStore.waitingFirstPayment(id);
+  if (waiting) await cancelLinkOrRefuse(waiting.razorpay_link_id);
   const login = await newLogin({ email: existing.email });
   const academy = await academyStore.recordFirstPayment(id, plan, login);
   await planStarted(res, 200, academy, login, channels);
+}
+
+/**
+ * First payment by payment link (ADR AOS26-0002, issue #74): opens the
+ * waiting first payment for the package, months and total the owner
+ * picked, makes its Razorpay link and emails it to the academy. When
+ * Razorpay says it is paid, the plan starts and the login is emailed.
+ */
+export async function sendFirstPaymentLink(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  const existing = await academyStore.findById(id);
+  if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  assertCan(existing, 'recordFirstPayment');
+  assertRazorpayReady();
+  const plan = pricedPlan(await planChoice(req.body));
+  if (plan.amountPaise < 100) {
+    throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.', 'amountPaise');
+  }
+  const paymentId = await academyStore.openFirstPayment(id, plan);
+  const payment = await planStore.findPayment(paymentId);
+  const what = describe(payment);
+  let link;
+  try {
+    link = await makePaymentLink(payment, existing, what);
+  } catch (err) {
+    // No link, so nothing can be paid: don't leave a payment waiting.
+    await paymentStore.linkNotMade(paymentId);
+    throw err;
+  }
+  const email = await emailPaymentLink(existing, payment, { url: link.url, what });
+  res.status(201).json({
+    payment: paymentOut(await planStore.findPayment(paymentId)),
+    email: emailOut(email),
+  });
 }
 
 // ---- academy detail: Assessments tab (read only) --------------------------
