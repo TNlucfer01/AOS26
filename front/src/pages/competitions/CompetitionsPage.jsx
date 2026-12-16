@@ -112,6 +112,7 @@ export function CompetitionsPage() {
             caption="Competitions"
             columns={columns}
             rows={data.competitions}
+            globalSearch={false}
             onRowClick={(c) => navigate(`/competitions/${c.id}`)}
             empty={
               query || status

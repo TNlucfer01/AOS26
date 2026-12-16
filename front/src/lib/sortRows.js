@@ -7,7 +7,7 @@
 // because the browser only has the rows of one page.
 
 /** Empty cells (null, undefined, '', '—') always go to the bottom. */
-function isEmpty(v) {
+export function isEmpty(v) {
   return v === null || v === undefined || v === '' || v === '—';
 }
 
