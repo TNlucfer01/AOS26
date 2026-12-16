@@ -4,7 +4,6 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Table } from '../../components/ui/Table.jsx';
@@ -49,14 +48,12 @@ export function CompetitionDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState('');
   const [academyId, setAcademyId] = useState('');
   const [level, setLevel] = useState('');
   const [slot, setSlot] = useState('');
   const [paidFilter, setPaidFilter] = useState('');
   const [minMarks, setMinMarks] = useState('');
   const [appliedResultFilters, setAppliedResultFilters] = useState({
-    search: '',
     level: '',
     minMarks: '',
     academyId: '',
@@ -72,14 +69,12 @@ export function CompetitionDetailPage() {
   const isPostExam = comp && (comp.status === 'marked' || comp.status === 'results_released');
 
   const regParams = new URLSearchParams();
-  if (search.trim()) regParams.set('search', search.trim());
   if (academyId) regParams.set('academyId', academyId);
   if (level !== '') regParams.set('level', level);
   if (slot !== '') regParams.set('slot', slot);
   if (paidFilter !== '') regParams.set('paid', paidFilter);
 
   const resParams = new URLSearchParams();
-  if (appliedResultFilters.search) resParams.set('search', appliedResultFilters.search);
   if (appliedResultFilters.academyId) resParams.set('academyId', appliedResultFilters.academyId);
   if (appliedResultFilters.level !== '') resParams.set('level', appliedResultFilters.level);
   if (appliedResultFilters.minMarks !== '') resParams.set('minMarks', appliedResultFilters.minMarks);
@@ -270,7 +265,6 @@ export function CompetitionDetailPage() {
   function applyResultFilters(e) {
     e?.preventDefault();
     setAppliedResultFilters({
-      search: search.trim(),
       level,
       minMarks,
       academyId,
@@ -334,13 +328,6 @@ export function CompetitionDetailPage() {
       {!isPostExam ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">
-            <SearchField
-              label="Search students"
-              placeholder="Student, roll no., academy…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="min-w-56 flex-1"
-            />
             <Select
               prefix="Academy"
               value={academyId}
@@ -408,13 +395,6 @@ export function CompetitionDetailPage() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <form onSubmit={applyResultFilters} className="flex flex-wrap items-end gap-3">
-              <SearchField
-                label="Search students"
-                placeholder="Student or roll no.…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="min-w-56 flex-1"
-              />
               <Select
                 prefix="Level"
                 value={level}
@@ -438,8 +418,8 @@ export function CompetitionDetailPage() {
                   ...academies.map((a) => ({ value: String(a.id), label: a.name })),
                 ]}
               />
-              <Button type="submit" variant="secondary" icon="search">
-                Search
+              <Button type="submit" variant="secondary">
+                Apply
               </Button>
               <Button variant="secondary" icon="refresh" onClick={refreshAll}>
                 Refresh

@@ -25,7 +25,7 @@ import {
   removeStudent,
 } from '../services/student.lifecycle.js';
 import { sendCsv } from '../utils/csv.js';
-import { sortParam } from '../utils/sort.js';
+import { sortParam, pageSizeParam } from '../utils/sort.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
@@ -103,12 +103,13 @@ async function studentOr404(id) {
 
 export async function listStudents(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = pageSizeParam(req.query, PAGE_SIZE);
   const { rows, total } = await studentStore.list({
     ...filters(req.query),
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
   });
-  res.json({ students: rows.map(studentOut), total, page, pageSize: PAGE_SIZE });
+  res.json({ students: rows.map(studentOut), total, page, pageSize });
 }
 
 export async function exportStudents(req, res) {

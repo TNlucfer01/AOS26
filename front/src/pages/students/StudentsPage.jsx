@@ -4,11 +4,9 @@
 import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
-import { Pagination } from '../../components/Pagination.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { api, download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
@@ -19,8 +17,20 @@ import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
 export function StudentsPage() {
-  const { data, error, reload, search, setSearch, values, filters, setFilter, setPage, sort, setSort } =
-    useListQuery('/api/owner/students', { filters: ['academyId', 'level', 'status'] });
+  const {
+    data,
+    error,
+    reload,
+    search,
+    setSearch,
+    values,
+    filters,
+    setFilter,
+    setPage,
+    setPageSize,
+    sort,
+    setSort,
+  } = useListQuery('/api/owner/students', { filters: ['academyId', 'level', 'status'] });
   const { academyId, level, status } = values;
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
@@ -64,13 +74,6 @@ export function StudentsPage() {
       />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
-          <SearchField
-            label="Search students"
-            placeholder="Name, parent, phone, email…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-64 flex-1"
-          />
           <Select
             prefix="Academy"
             value={academyId}
@@ -100,23 +103,30 @@ export function StudentsPage() {
         {error && <LoadFailed what="students" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="students" />}
         {data && (
-          <>
-            <StudentsTable
-              students={data.students}
-              sort={sort}
-              onSortChange={setSort}
-              onLogin={(s) => setDialog({ kind: 'login', student: s })}
-              onEdit={(s) => setDialog({ kind: 'edit', student: s })}
-              onDelete={(s) => setDialog({ kind: 'delete', student: s })}
-              onApprove={approveStudent}
-              empty={{
-                icon: 'users',
-                title: 'No students found',
-                message: 'Add a student, or try other filters.',
-              }}
-            />
-            <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-          </>
+          <StudentsTable
+            students={data.students}
+            sort={sort}
+            onSortChange={setSort}
+            server={{
+              page: data.page,
+              pageSize: data.pageSize,
+              total: data.total,
+              onPageChange: setPage,
+              onPageSizeChange: setPageSize,
+              search,
+              onSearchChange: setSearch,
+            }}
+            onNew={() => setDialog({ kind: 'add' })}
+            onLogin={(s) => setDialog({ kind: 'login', student: s })}
+            onEdit={(s) => setDialog({ kind: 'edit', student: s })}
+            onDelete={(s) => setDialog({ kind: 'delete', student: s })}
+            onApprove={approveStudent}
+            empty={{
+              icon: 'users',
+              title: 'No students found',
+              message: 'Add a student, or try other filters.',
+            }}
+          />
         )}
       </div>
       {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (

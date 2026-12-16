@@ -12,7 +12,7 @@ import { assessmentStore } from '../models/assessment.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { config } from '../config/env.js';
-import { sortParam } from '../utils/sort.js';
+import { sortParam, pageSizeParam } from '../utils/sort.js';
 import { assessmentOut } from './academy.controller.js';
 import { standingOut } from '../services/academy.standing.js';
 
@@ -80,13 +80,14 @@ export async function remindAcademy(req, res) {
 
 export async function listAllAssessments(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = pageSizeParam(req.query, PAGE_SIZE);
   const { rows, total } = await assessmentStore.listAll({
     search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '',
     academyId: req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined,
     status: ['sent', 'closed'].includes(req.query.status) ? req.query.status : undefined,
     sort: sortParam(req.query),
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
   });
   res.json({
     assessments: rows.map((r) => ({
@@ -96,6 +97,6 @@ export async function listAllAssessments(req, res) {
     })),
     total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   });
 }

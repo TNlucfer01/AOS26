@@ -9,12 +9,10 @@ import { Table } from '../../components/ui/Table.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { api } from '../../api/client.js';
-import { useDebounced } from '../../lib/useDebounced.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
@@ -32,10 +30,8 @@ const STATUS_OPTIONS = [
 export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const settledSearch = useDebounced(search.trim());
-  const [result, setResult] = useState(null); // { academies, search, status }
+  const [result, setResult] = useState(null); // { academies, status }
   const [loadError, setLoadError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [paying, setPaying] = useState(null);
@@ -57,19 +53,18 @@ export function AcademiesPage({ initialAddOpen = false }) {
   useEffect(() => {
     let current = true;
     const params = new URLSearchParams();
-    if (settledSearch) params.set('search', settledSearch);
     if (status) params.set('status', status);
     api(`/api/owner/academies?${params}`)
       .then((d) => {
         if (!current) return;
-        setResult({ academies: d.academies, search: settledSearch, status });
+        setResult({ academies: d.academies, status });
         setLoadError(null);
       })
       .catch((err) => current && setLoadError(err.message));
     return () => {
       current = false;
     };
-  }, [settledSearch, status, attempt]);
+  }, [status, attempt]);
 
   function paid(academy) {
     setResult((r) => ({ ...r, academies: r.academies.map((a) => (a.id === academy.id ? academy : a)) }));
@@ -151,9 +146,8 @@ export function AcademiesPage({ initialAddOpen = false }) {
     },
   ];
 
-  const filtered = Boolean(result?.search || result?.status);
+  const filtered = Boolean(result?.status);
   const clear = () => {
-    setSearch('');
     setStatus('');
   };
 
@@ -172,13 +166,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SearchField
-          label="Search academies"
-          placeholder="Search name, owner, phone or email"
-          className="w-80"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
         <Select
           prefix="Status"
           value={status}
@@ -207,10 +194,10 @@ export function AcademiesPage({ initialAddOpen = false }) {
         <EmptyState
           icon="search"
           title="No academies match"
-          message={result.search ? `Nothing matches “${result.search}”.` : 'No academy has this status.'}
+          message="No academy has this status."
           action={
             <Button variant="secondary" onClick={clear}>
-              Clear search and filter
+              Clear filter
             </Button>
           }
         />
@@ -219,6 +206,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
           caption="Academies"
           columns={columns}
           rows={result.academies}
+          onNew={() => setAdding(true)}
           empty={{
             icon: 'academy',
             title: 'No academies yet',

@@ -6,13 +6,11 @@
 import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
-import { Pagination } from '../../components/Pagination.jsx';
 import { download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { useListQuery } from '../../lib/useListQuery.js';
@@ -53,6 +51,7 @@ export function PaymentsPage() {
     filters,
     setFilter,
     setPage,
+    setPageSize,
     sort,
     setSort,
   } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
@@ -137,13 +136,6 @@ export function PaymentsPage() {
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
-          <SearchField
-            label="Search payments"
-            placeholder="Academy, package, reference…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-64 flex-1"
-          />
           <Select
             prefix="Academy"
             value={academyId}
@@ -172,18 +164,25 @@ export function PaymentsPage() {
         {error && <LoadFailed what="payments" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="payments" />}
         {data && (
-          <>
-            <PaymentsTable
-              payments={data.payments}
-              sort={sort}
-              onSortChange={setSort}
-              onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
-              onLink={(p) => setDialog({ kind: 'link', payment: p })}
-              onDetails={(p) => setDialog({ kind: 'details', payment: p })}
-              empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
-            />
-            <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
-          </>
+          <PaymentsTable
+            payments={data.payments}
+            sort={sort}
+            onSortChange={setSort}
+            server={{
+              page: data.page,
+              pageSize: data.pageSize,
+              total: data.total,
+              onPageChange: setPage,
+              onPageSizeChange: setPageSize,
+              search,
+              onSearchChange: setSearch,
+            }}
+            onNew={() => setDialog({ kind: 'record' })}
+            onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
+            onLink={(p) => setDialog({ kind: 'link', payment: p })}
+            onDetails={(p) => setDialog({ kind: 'details', payment: p })}
+            empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
+          />
         )}
       </div>
       {dialog?.kind === 'mark' && (

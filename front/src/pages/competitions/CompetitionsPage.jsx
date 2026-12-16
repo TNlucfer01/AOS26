@@ -2,7 +2,6 @@
 import { useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Table } from '../../components/ui/Table.jsx';
@@ -15,10 +14,10 @@ const pad = (n) => String(n).padStart(2, '0');
 
 export function CompetitionsPage() {
   const navigate = useNavigate();
-  const { data, error, reload, search, setSearch, query, values, setFilter, clearFilters } = useListQuery(
-    '/api/owner/competitions',
-    { filters: ['status'], paged: false },
-  );
+  const { data, error, reload, values, setFilter, clearFilters } = useListQuery('/api/owner/competitions', {
+    filters: ['status'],
+    paged: false,
+  });
   const { status } = values;
 
   const columns = [
@@ -84,13 +83,6 @@ export function CompetitionsPage() {
       />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end gap-3">
-          <SearchField
-            label="Search competitions"
-            placeholder="Name or code…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-64 flex-1"
-          />
           <Select
             prefix="Status"
             value={status}
@@ -112,15 +104,16 @@ export function CompetitionsPage() {
             caption="Competitions"
             columns={columns}
             rows={data.competitions}
+            onNew={() => navigate('/competitions/new')}
             onRowClick={(c) => navigate(`/competitions/${c.id}`)}
             empty={
-              query || status
+              status
                 ? {
                     icon: 'trophy',
-                    title: `No competitions match '${query || status}'`,
+                    title: `No competitions match '${status}'`,
                     action: (
                       <Button variant="secondary" onClick={clearFilters}>
-                        Clear filters
+                        Clear filter
                       </Button>
                     ),
                   }

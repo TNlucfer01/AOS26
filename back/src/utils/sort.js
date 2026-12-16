@@ -24,3 +24,11 @@ export function orderBySql(sort, columns, normal, tieBreak) {
   if (!expr) return normal;
   return `${expr} ${sort.dir === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, ${tieBreak}`;
 }
+
+const ALLOWED_PAGE_SIZES = new Set([10, 25, 50, 100]);
+
+/** Reads ?pageSize= from a request's query, falling back to 25 if missing or invalid. */
+export function pageSizeParam(q = {}, fallback = 25) {
+  const n = Number.parseInt(q.pageSize, 10);
+  return ALLOWED_PAGE_SIZES.has(n) ? n : fallback;
+}

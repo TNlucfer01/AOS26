@@ -13,7 +13,6 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { Radio } from '../../components/ui/Radio.jsx';
-import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
@@ -21,7 +20,6 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
-import { useDebounced } from '../../lib/useDebounced.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
 import { TYPE_OPTIONS } from './questionText.js';
 
@@ -171,15 +169,12 @@ export function QuestionLevelPage() {
   const level = Number(useParams().level);
   const [params, setParams] = useSearchParams();
   const type = TYPE_OPTIONS.some((o) => o.value === params.get('type')) ? params.get('type') : 'add_sub';
-  const [search, setSearch] = useState('');
-  const query = useDebounced(search.trim(), 300);
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
 
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
-  if (/^-?\d+(\.\d+)?$/.test(query)) filters.set('search', query);
   const valid = LEVELS.includes(level);
   const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
 
@@ -267,7 +262,7 @@ export function QuestionLevelPage() {
         title={levelName(level)}
         subtitle={
           data
-            ? `${data.questions.length} ${typeLabel(type).toLowerCase()} question${data.questions.length === 1 ? '' : 's'}${query ? ' match' : ''}`
+            ? `${data.questions.length} ${typeLabel(type).toLowerCase()} question${data.questions.length === 1 ? '' : 's'}`
             : ''
         }
       />
@@ -291,15 +286,6 @@ export function QuestionLevelPage() {
           value={type}
           onChange={(next) => setParams(next === 'add_sub' ? {} : { type: next }, { replace: true })}
         />
-        <div className="flex flex-wrap items-end gap-3">
-          <SearchField
-            label="Search by number or answer"
-            placeholder="e.g. 45"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-w-64 flex-1"
-          />
-        </div>
         {error && <LoadFailed what="questions" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="questions" />}
         {data && (

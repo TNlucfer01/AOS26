@@ -7,6 +7,7 @@ import { AuthProvider } from './context/index.js';
 // Order matters: the Figma tokens first, then Tailwind (which reads them).
 import './tokens.css';
 import './index.css';
+import './datatables.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

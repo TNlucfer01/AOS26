@@ -23,7 +23,7 @@
 import { AppError } from '../utils/httpError.js';
 import { idParam, isoDate, requiredText, wholeNumber } from '../utils/validate.js';
 import { sendCsv } from '../utils/csv.js';
-import { sortParam } from '../utils/sort.js';
+import { sortParam, pageSizeParam } from '../utils/sort.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { planStore } from '../models/plan.model.js';
@@ -321,16 +321,17 @@ function paymentFilters(q) {
 
 export async function listPayments(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const pageSize = pageSizeParam(req.query, PAGE_SIZE);
   const filters = paymentFilters(req.query);
   const [result, last30] = await Promise.all([
-    planStore.listPayments({ ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
+    planStore.listPayments({ ...filters, limit: pageSize, offset: (page - 1) * pageSize }),
     planStore.moneyReceived(30),
   ]);
   res.json({
     payments: result.rows.map(paymentOut),
     total: result.total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
     receivedLast30DaysPaise: last30,
     razorpayReady: razorpayReady(),
   });

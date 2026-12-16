@@ -21,6 +21,7 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
   const [search, setSearch] = useState(params.get('search') ?? '');
   const query = useDebounced(search.trim(), 300);
   const page = Number(params.get('page')) || 1;
+  const pageSize = Number(params.get('pageSize')) || 25;
 
   const values = Object.fromEntries(keys.map((key) => [key, params.get(key) ?? '']));
   // The filters as the API takes them; also used for the CSV export.
@@ -35,7 +36,7 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     filters.set('sort', sort.key);
     filters.set('dir', sort.dir);
   }
-  const list = useApi(paged ? `${path}?${filters}&page=${page}` : `${path}?${filters}`);
+  const list = useApi(paged ? `${path}?${filters}&page=${page}&pageSize=${pageSize}` : `${path}?${filters}`);
 
   function setFilter(key, value) {
     const next = new URLSearchParams(params);
@@ -65,6 +66,13 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     setParams(next);
   }
 
+  function setPageSize(n) {
+    const next = new URLSearchParams(params);
+    next.set('pageSize', String(n));
+    next.delete('page');
+    setParams(next, { replace: true });
+  }
+
   function clearFilters() {
     setSearch('');
     setParams({}, { replace: true });
@@ -86,6 +94,8 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     setFilter,
     page,
     setPage,
+    pageSize,
+    setPageSize,
     clearFilters,
     sort,
     setSort,

@@ -12,12 +12,14 @@ import { methodText } from '../../../lib/paid.js';
 export function PaymentsTable({
   payments,
   showAcademy = true,
+  onNew,
   onMarkPaid,
   onLink,
   onDetails,
   empty,
   sort,
   onSortChange,
+  server,
 }) {
   const columns = [
     {
@@ -106,6 +108,8 @@ export function PaymentsTable({
       empty={empty}
       sort={sort}
       onSortChange={onSortChange}
+      server={server}
+      onNew={onNew}
     />
   );
 }

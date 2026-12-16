@@ -18,6 +18,7 @@ const STATUS_TONE = { waiting_approval: 'warning' };
 export function StudentsTable({
   students,
   showAcademy = true,
+  onNew,
   onLogin,
   onEdit,
   onDelete,
@@ -25,6 +26,7 @@ export function StudentsTable({
   empty,
   sort,
   onSortChange,
+  server,
 }) {
   const columns = [
     {
@@ -117,6 +119,8 @@ export function StudentsTable({
       empty={empty}
       sort={sort}
       onSortChange={onSortChange}
+      server={server}
+      onNew={onNew}
     />
   );
 }

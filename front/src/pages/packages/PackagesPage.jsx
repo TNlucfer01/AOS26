@@ -306,7 +306,12 @@ export function PackagesPage() {
           <h2 id="packages-heading" className="text-lg font-semibold text-primary">
             Packages
           </h2>
-          <Table caption="Packages" columns={packageColumns} rows={data.packages} />
+          <Table
+            caption="Packages"
+            columns={packageColumns}
+            rows={data.packages}
+            onNew={() => setEditingPackage('new')}
+          />
           <p className="text-sm text-secondary">
             Credits are one pool per academy: each student who takes an assessment uses 1 credit. A plan of 3
             months gets 3 times the monthly credits at the start, and unused credits end with the plan.
@@ -326,6 +331,7 @@ export function PackagesPage() {
             caption="Add-ons"
             columns={addonColumns}
             rows={data.addons}
+            onNew={() => setEditingAddon('new')}
             empty={{
               icon: 'package',
               title: 'No add-ons yet',

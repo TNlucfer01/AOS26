@@ -395,7 +395,7 @@ export function AssessmentsTab({ academyId }) {
 }
 
 /** Also used by the all-academies Assessments page (showAcademy). */
-export function AssessmentsTable({ assessments, showAcademy = false, empty, sort, onSortChange }) {
+export function AssessmentsTable({ assessments, showAcademy = false, empty, sort, onSortChange, server }) {
   // The results page's back link returns here (this tab or the Assessments page).
   const here = useLocation();
   const from = { from: `${here.pathname}${here.search}`, fromLabel: showAcademy ? 'Assessments' : null };
@@ -467,6 +467,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
       rows={assessments}
       sort={sort}
       onSortChange={onSortChange}
+      server={server}
       empty={
         empty ?? {
           icon: 'book',
@@ -563,6 +564,7 @@ export function StudentsTab({ academy, onChanged }) {
       <StudentsTable
         students={data.students}
         showAcademy={false}
+        onNew={full || !canAdd.ok ? undefined : () => setDialog({ kind: 'add' })}
         onApprove={approveStudent}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
