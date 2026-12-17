@@ -13,46 +13,17 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DataTables from 'datatables.net-dt';
 import { EmptyState } from './EmptyState.jsx';
-import { compareValues, nextSort } from '../../lib/sortRows.js';
+import { compareSortKeys, nextSort, sortKey } from '../../lib/sortRows.js';
 
 const PAGE_LENGTH_OPTIONS = [10, 25, 50, 100];
 const isSortable = (c) => c.sortable !== false && typeof c.header === 'string' && c.header !== '';
 const align = (c) => (c.align === 'right' ? 'text-right' : 'text-left');
 
-function encodeSortValue(v) {
-  if (v === null || v === undefined || v === '' || v === '—') return 'e:';
-  if (v instanceof Date) return `n:${v.getTime()}`;
-  if (typeof v === 'number') return Number.isNaN(v) ? 'e:' : `n:${v}`;
-  if (typeof v === 'boolean') return `n:${v ? 1 : 0}`;
-  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) {
-    const ts = Date.parse(v);
-    if (Number.isFinite(ts)) return `n:${ts}`;
-  }
-  return `s:${String(v)}`;
-}
-
-function decodeSortValue(v) {
-  if (typeof v !== 'string') return v;
-  if (v === '' || v === 'e:') return null;
-  if (v.startsWith('n:')) return Number(v.slice(2));
-  if (v.startsWith('s:')) return v.slice(2);
-  return v;
-}
-
-function compareEncoded(rawA, rawB, sign) {
-  const a = decodeSortValue(rawA);
-  const b = decodeSortValue(rawB);
-  const emptyA = a === null || a === undefined || a === '';
-  const emptyB = b === null || b === undefined || b === '';
-  if (emptyA || emptyB) return emptyA === emptyB ? 0 : emptyA ? 1 : -1;
-  return sign * compareValues(a, b);
-}
-
 // Register the custom 'aos' sort type once so numbers, dates, natural text
 // ("Level 2" < "Level 10"), and empty-last rules match AOS26 everywhere.
 if (!DataTables.ext.type.order['aos-asc']) {
-  DataTables.ext.type.order['aos-asc'] = (a, b) => compareEncoded(a, b, 1);
-  DataTables.ext.type.order['aos-desc'] = (a, b) => compareEncoded(a, b, -1);
+  DataTables.ext.type.order['aos-asc'] = (a, b) => compareSortKeys(a, b, 'asc');
+  DataTables.ext.type.order['aos-desc'] = (a, b) => compareSortKeys(a, b, 'desc');
 }
 
 function extractCellText(node) {
@@ -300,7 +271,7 @@ function Grid({
         const col = columns[i];
         td.className = align(col);
         const sortVal = col.sortValue ? col.sortValue(row) : row[col.key];
-        td.setAttribute('data-order', encodeSortValue(sortVal));
+        td.setAttribute('data-order', sortKey(sortVal));
         const searchText =
           extractCellText(td) || (typeof sortVal === 'string' && sortVal !== '—' ? sortVal : '');
         td.setAttribute('data-search', searchText);
