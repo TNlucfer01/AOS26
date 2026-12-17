@@ -72,6 +72,7 @@ flowchart TD
 |------|--------------------|-------------------|
 | Edit a question used in sent tests | "Saved. Past results keep the old version" (D-27) | New tests use the new version |
 | Delete | Confirm dialog (it can't be undone) | Gone from the bank; past results keep their copy (D-30) |
+| Delete or move a question an open competition needs | "L3 would have 99 questions, and Spring Cup needs 100." *(D-79)* | Nothing changes. Add a question to that level first, or lower the competition's count |
 
 ## Screens (wireframes)
 

@@ -75,7 +75,7 @@ A one-hour exam time inside a competition's day (for example 10:00 to 11:00); th
 _Avoid_: Session, batch, shift
 
 **Paper**:
-The fixed set of questions one student answers in a competition, drawn at random for them from the question bank at their level; no two students need to share a paper.
+The fixed set of questions one student answers in a competition, drawn at random for them from the question bank at their level; no two students need to share a paper. A student is marked out of the questions on their own paper, which is the competition's number of questions unless the bank ran short when papers were drawn (D-79).
 _Avoid_: Question set, test, exam sheet
 
 **Absent**:
@@ -132,6 +132,10 @@ _Avoid_: Checkout, pay page (those mean paying inside our own screens, which Aba
 **Question**:
 An arithmetic sum (`add_sub`, `multiply`, or `divide`) in the question bank tagged to one **Level**, verified by the server on save and copied into **Assessments** or **Papers** when used.
 _Avoid_: Sum, problem, item
+
+**Question bank**:
+All the **Questions** for every **Level**, kept by the **Owner**. **Assessments** and competition **Papers** are drawn from it. While a **Competition** is open for registration, no level can drop below that competition's number of questions (D-59, D-79).
+_Avoid_: Question pool, library
 
 **Assessment**:
 A timed test created and sent by an **Academy** to its **Students**, spending one **Assessment Credit** for each **Student** who takes it.
