@@ -111,6 +111,24 @@ async function closeRegistrationFor(compId, now) {
       );
     }
 
+    // Safety net (D-79): the bank guard should make this impossible, but if a
+    // level ran short anyway, the papers go out as drawn and are marked out of
+    // their own length. The competition page shows how many papers are short.
+    const { rows: short } = await client.query(
+      `SELECT r.level, count(p.id)::int AS drawn
+         FROM registrations r
+         LEFT JOIN competition_papers p ON p.registration_id = r.id
+        WHERE r.competition_id = $1 AND r.paid
+        GROUP BY r.id, r.level
+       HAVING count(p.id) < $2`,
+      [compId, comp.question_count],
+    );
+    if (short.length > 0) {
+      console.warn(
+        `[competition ${compId}] ${short.length} paper(s) drawn short of ${comp.question_count} questions`,
+      );
+    }
+
     await client.query(
       `UPDATE competitions
           SET status = 'exam_live', registration_closed_at = coalesce(registration_closed_at, $2)

@@ -79,6 +79,7 @@ const owner = {
   get: (path) => ownerAuth(request(app).get(`/api/owner${path}`)),
   post: (path, body = {}) => ownerAuth(request(app).post(`/api/owner${path}`).send(body)),
   put: (path, body = {}) => ownerAuth(request(app).put(`/api/owner${path}`).send(body)),
+  del: (path) => ownerAuth(request(app).delete(`/api/owner${path}`)),
 };
 const academy = {
   get: (path) => academyAuth(request(app).get(`/api/academy${path}`)),
@@ -225,5 +226,134 @@ test('competition rules on a real database', { skip }, async (t) => {
     assert.equal(studentAfter.status, 200);
     assert.ok(studentAfter.body.result);
     assert.equal(studentAfter.body.result.level, 1);
+  });
+
+  // ---- Short papers (D-79) -------------------------------------------------
+  const levelCounts = async () =>
+    (
+      await query(`SELECT level, count(*)::int AS n FROM questions GROUP BY level ORDER BY n, level`)
+    ).rows.map((r) => ({ level: Number(r.level), n: r.n }));
+
+  await t.test(
+    'opening registration on a short bank is refused and the competition stays a draft',
+    async () => {
+      const [smallest] = await levelCounts();
+      const made = await owner.post(
+        '/competitions',
+        form({ name: `Short ${stamp}`, questionCount: smallest.n + 1 }),
+      );
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      const id = made.body.competition.id;
+      const open = await owner.post(`/competitions/${id}/open`);
+      assert.equal(open.status, 409, JSON.stringify(open.body));
+      assert.equal(open.body.error.code, 'SHORT_BANK');
+      assert.equal((await owner.get(`/competitions/${id}`)).body.competition.status, 'draft');
+      assert.equal((await owner.post(`/competitions/${id}/open`)).status, 409, 'still short');
+    },
+  );
+
+  await t.test(
+    'a question delete or level move that would shorten an open competition is refused',
+    async () => {
+      const counts = await levelCounts();
+      const smallest = counts[0];
+      const other = counts.find((c) => c.level !== smallest.level);
+      const made = await owner.post(
+        '/competitions',
+        form({ name: `Guard ${stamp}`, questionCount: smallest.n }),
+      );
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      const G = made.body.competition.id;
+      assert.equal((await owner.post(`/competitions/${G}/open`)).status, 200);
+
+      const { questionStore } = await import('../models/question.model.js');
+      const one = (
+        await query(
+          `SELECT id, type, numbers, answer::text AS answer FROM questions WHERE level = $1 LIMIT 1`,
+          [smallest.level],
+        )
+      ).rows[0];
+
+      const del = await owner.del(`/questions/${one.id}`);
+      assert.equal(del.status, 409, JSON.stringify(del.body));
+      assert.equal(del.body.error.code, 'BANK_IN_USE');
+      assert.match(
+        del.body.error.message,
+        new RegExp(`would have ${smallest.n - 1} questions, and Guard ${stamp} needs ${smallest.n}`),
+      );
+
+      await assert.rejects(
+        questionStore.update(one.id, {
+          level: other.level,
+          type: one.type,
+          numbers: one.numbers.map(Number),
+          answer: Number(one.answer),
+        }),
+        (err) => err.code === 'BANK_IN_USE',
+      );
+      const still = (await query(`SELECT level FROM questions WHERE id = $1`, [one.id])).rows[0];
+      assert.equal(Number(still.level), smallest.level, 'the question stayed in its level');
+
+      // With one spare question in that level, the delete goes through.
+      await query(
+        `INSERT INTO questions (level, type, numbers, answer) VALUES ($1, 'add_sub', ARRAY[7, 5], 12)`,
+        [smallest.level],
+      );
+      assert.equal((await owner.del(`/questions/${one.id}`)).status, 200);
+
+      // Back to draft so it doesn't hold the bank for the rest of this file.
+      await query(`UPDATE competitions SET status = 'draft' WHERE id = $1`, [G]);
+    },
+  );
+
+  await t.test(
+    'a paper drawn short is marked out of its own length and counted on the competition',
+    async () => {
+      const made = await owner.post('/competitions', form({ name: `Backstop ${stamp}` }));
+      assert.equal(made.status, 201, JSON.stringify(made.body));
+      const B = made.body.competition.id;
+      assert.equal((await owner.post(`/competitions/${B}/open`)).status, 200);
+      const reg = await owner.post(`/competitions/${B}/registrations`, {
+        registrations: [{ studentId, slot: 10 }],
+      });
+      assert.equal(reg.status, 201, JSON.stringify(reg.body));
+      await query(`UPDATE registrations SET paid = true WHERE competition_id = $1`, [B]);
+
+      // Something slipped past the guard: the count is now one more than Level 1 holds.
+      const level1 = (await query(`SELECT count(*)::int AS n FROM questions WHERE level = 1`)).rows[0].n;
+      const now = dateToIstDayHour(new Date());
+      await query(
+        `UPDATE competitions SET question_count = $2, exam_opens_at = $3, exam_closes_at = $4 WHERE id = $1`,
+        [
+          B,
+          level1 + 1,
+          istHourToDate(now.day, now.hour),
+          new Date(istHourToDate(now.day, now.hour).getTime() + 3600e3),
+        ],
+      );
+      await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [B, now.hour]);
+
+      const started = await student.post(`/competitions/${B}/start`);
+      assert.equal(started.status, 200, JSON.stringify(started.body));
+      assert.equal(started.body.questions.length, level1, 'the paper has what the bank could give');
+      assert.equal((await owner.get(`/competitions/${B}`)).body.competition.shortPapers, 1);
+      assert.equal((await student.post(`/competitions/${B}/submit`)).status, 200);
+
+      const { tickCompetitions } = await import('../services/competition.clock.js');
+      await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
+      const results = await owner.get(`/competitions/${B}/results`);
+      assert.equal(results.status, 200, JSON.stringify(results.body));
+      assert.equal(results.body.results[0].outOf, level1);
+
+      assert.equal((await owner.put(`/competitions/${B}/release`, { at: 'now' })).status, 200);
+      assert.equal((await student.get(`/competitions/${B}/result`)).body.result.outOf, level1);
+      assert.equal((await academy.get(`/competitions/${B}/results`)).body.results[0].outOf, level1);
+    },
+  );
+
+  await t.test('a full paper is still marked out of the question count', async () => {
+    const results = await owner.get(`/competitions/${C}/results`);
+    assert.equal(results.body.results[0].outOf, 1);
+    assert.equal((await owner.get(`/competitions/${C}`)).body.competition.shortPapers, 0);
   });
 });

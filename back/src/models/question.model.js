@@ -1,9 +1,12 @@
 // AOS26: the question bank (M08). Questions are plain sums the owner types
 // (D-4, D-23). Assessments copy each question when they are sent (D-27,
 // D-30), so editing or deleting one here never changes a past result.
+// While a competition is open for registration, a delete or a move to another
+// level that would leave its level short is refused (D-79).
 
-import { query } from '../config/db.js';
+import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { questionBank } from './questionBank.model.js';
 
 const COLUMNS = `id, level, type, numbers, answer::text AS answer, created_at, updated_at`;
 
@@ -62,17 +65,28 @@ export const questionStore = {
   },
 
   async update(id, q) {
-    const { rowCount } = await query(
-      `UPDATE questions SET level = $2, type = $3, numbers = $4::numeric[], answer = $5, updated_at = now()
-        WHERE id = $1`,
-      [id, q.level, q.type, q.numbers, q.answer],
-    );
-    if (!rowCount) throw new AppError(404, 'NOT_FOUND', 'No such question.');
+    await inTransaction(async (client) => {
+      await questionBank.lock(client);
+      const { rows } = await client.query(`SELECT level FROM questions WHERE id = $1 FOR UPDATE`, [id]);
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such question.');
+      if (Number(rows[0].level) !== q.level) await questionBank.assertCanLoseOne(client, rows[0].level);
+      await client.query(
+        `UPDATE questions SET level = $2, type = $3, numbers = $4::numeric[], answer = $5, updated_at = now()
+          WHERE id = $1`,
+        [id, q.level, q.type, q.numbers, q.answer],
+      );
+    });
     return this.findById(id);
   },
 
   async remove(id) {
-    const { rows } = await query(`DELETE FROM questions WHERE id = $1 RETURNING ${COLUMNS}`, [id]);
-    return rows[0];
+    return inTransaction(async (client) => {
+      await questionBank.lock(client);
+      const { rows } = await client.query(`SELECT level FROM questions WHERE id = $1 FOR UPDATE`, [id]);
+      if (!rows[0]) return undefined;
+      await questionBank.assertCanLoseOne(client, rows[0].level);
+      const removed = await client.query(`DELETE FROM questions WHERE id = $1 RETURNING ${COLUMNS}`, [id]);
+      return removed.rows[0];
+    });
   },
 };

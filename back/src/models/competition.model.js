@@ -5,9 +5,9 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { LEVELS } from '../services/question.rules.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
+import { questionBank } from './questionBank.model.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -24,7 +24,14 @@ const COMP_LIST_SQL = `
          (SELECT count(*)::int
             FROM competition_attempts ca
             JOIN registrations r ON r.id = ca.registration_id
-           WHERE r.competition_id = c.id AND ca.status = 'started') AS inside_count
+           WHERE r.competition_id = c.id AND ca.status = 'started') AS inside_count,
+         -- Papers drawn shorter than the question count (D-79): should stay 0.
+         (SELECT count(*)::int
+            FROM registrations r
+           WHERE r.competition_id = c.id AND r.paid
+             AND c.status NOT IN ('draft', 'registration_open')
+             AND (SELECT count(*) FROM competition_papers p WHERE p.registration_id = r.id) < c.question_count
+         ) AS short_paper_count
     FROM competitions c`;
 
 function likeParam(text) {
@@ -79,11 +86,17 @@ export const competitionStore = {
 
   async update(id, c) {
     await inTransaction(async (client) => {
+      // Bank lock first, then the row: the same order as openRegistration (D-79).
+      await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
       const existing = rows[0];
       if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
       if (!['draft', 'registration_open'].includes(existing.status)) {
         throw new AppError(409, 'LOCKED', 'This competition can no longer be edited.');
+      }
+      // Once registration is open the bank was already checked; re-check if the count goes up.
+      if (existing.status === 'registration_open' && c.questionCount > existing.question_count) {
+        await questionBank.assertEnough(client, c.questionCount);
       }
       const counts = (
         await client.query(
@@ -125,16 +138,26 @@ export const competitionStore = {
     return rowCount > 0;
   },
 
-  async questionCountsByLevel() {
-    const { rows } = await query(
-      `SELECT level, count(*)::int AS count FROM questions GROUP BY level ORDER BY level`,
-    );
-    const map = new Map(rows.map((r) => [Number(r.level), r.count]));
-    return LEVELS.map((level) => ({ level, count: map.get(level) ?? 0 }));
-  },
-
-  async openRegistration(id) {
-    await query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
+  /**
+   * Draft -> registration open, only if the exam is still ahead and every
+   * level has enough questions (D-59). The check and the change happen under
+   * the bank lock, so a count change or a question delete can't slip between.
+   */
+  async openRegistration(id, now = new Date()) {
+    await inTransaction(async (client) => {
+      await questionBank.lock(client);
+      const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
+      const comp = rows[0];
+      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+      if (comp.status !== 'draft') {
+        throw new AppError(409, 'NOT_DRAFT', 'Registration is already open or finished.');
+      }
+      if (new Date(comp.exam_opens_at) <= now) {
+        throw new AppError(409, 'IN_PAST', 'Exam must open in the future before opening registration.');
+      }
+      await questionBank.assertEnough(client, comp.question_count);
+      await client.query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
+    });
     return this.findById(id);
   },
 
@@ -368,7 +391,8 @@ export const competitionStore = {
       `SELECT r.id AS registration_id, r.student_id, r.academy_id, r.level, r.slot,
               s.name AS student_name, s.roll_no, a.name AS academy_name,
               ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
-              ca.time_taken_seconds, ca.rank_in_level
+              ca.time_taken_seconds, ca.rank_in_level,
+              (SELECT count(*)::int FROM competition_papers p WHERE p.registration_id = r.id) AS paper_length
          FROM registrations r
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id

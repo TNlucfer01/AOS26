@@ -9,6 +9,7 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
+import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
@@ -314,6 +315,16 @@ export function CompetitionDetailPage() {
           )}
         </div>
       </div>
+
+      {comp.shortPapers > 0 && (
+        <Alert
+          tone="warning"
+          title={`${comp.shortPapers} ${comp.shortPapers === 1 ? 'paper has' : 'papers have'} fewer than ${comp.questionCount} questions`}
+        >
+          The question bank ran short when the papers were drawn. These students are marked out of the
+          questions they got.
+        </Alert>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Seats" value={`${comp.seatsUsed} / ${comp.seats}`} />
