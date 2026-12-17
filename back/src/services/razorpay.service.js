@@ -1,9 +1,11 @@
-// AOS26: Razorpay, for paying renewals and add-ons online (release 1).
+// AOS26: Razorpay, for paying online by payment link (ADR AOS26-0002).
 //
 // How it works:
-// 1. The owner makes a renewal or add-on that waits for payment.
+// 1. The owner makes a payment that waits: a first payment, renewal,
+//    package change or add-on.
 // 2. "Razorpay link" asks Razorpay for a payment link for that exact amount
-//    (Payment Links API). The owner sends the link to the academy.
+//    (Payment Links API). Abacus Online emails it to the academy
+//    (services/paymentLink.service.js), and the owner can also copy it.
 // 3. The academy pays on Razorpay's own page.
 // 4. Razorpay calls our webhook (/api/public/razorpay/webhook). We check the
 //    signature (so nobody can fake a "paid" message), then mark the payment
@@ -34,7 +36,8 @@ export function razorpayReady() {
   return Boolean(config.razorpay.keyId && config.razorpay.keySecret);
 }
 
-async function call(path, body) {
+/** Throws a clear 503 when the Razorpay keys aren't set on the server. */
+export function assertRazorpayReady() {
   if (!razorpayReady()) {
     throw new AppError(
       503,
@@ -42,6 +45,10 @@ async function call(path, body) {
       "Razorpay isn't set up yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET on the server, or mark the payment paid by hand.",
     );
   }
+}
+
+async function call(path, body) {
+  assertRazorpayReady();
   const auth = Buffer.from(`${config.razorpay.keyId}:${config.razorpay.keySecret}`).toString('base64');
   let res;
   try {
@@ -78,7 +85,7 @@ export const razorpay = {
       description: p.description.slice(0, 2048),
       reference_id: `aos26-payment-${p.paymentId}`,
       customer: { name: p.academy.name, email: p.academy.email, contact: `+91${p.academy.phone}` },
-      // We send the link ourselves (the owner copies it), so Razorpay doesn't.
+      // We email the link ourselves (and the owner can copy it), so Razorpay doesn't.
       notify: { sms: false, email: false },
       reminder_enable: false,
       notes: { aos26_payment_id: String(p.paymentId) },

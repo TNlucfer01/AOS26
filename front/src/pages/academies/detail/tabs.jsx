@@ -22,6 +22,7 @@ import { PaymentsTable } from '../../payments/components/PaymentsTable.jsx';
 import { PaymentDetailDialog } from '../../payments/components/PaymentDetailDialog.jsx';
 import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaidDialog.jsx';
 import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
+import { CancelPaymentDialog } from '../../payments/components/CancelPaymentDialog.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
 import { StudentDialog } from '../../students/components/StudentDialog.jsx';
 import {
@@ -104,11 +105,11 @@ export function LimitsTab({ academy, onAction, version }) {
     return (
       <Alert tone="warning" title="Not paid yet.">
         <p>
-          This academy has no plan or login yet. Marking its first payment as paid starts the plan and makes
-          the login.
+          This academy has no plan or login yet. Mark its first payment as paid, or send it a payment link.
+          The plan starts and the login is made once it is paid.
         </p>
         <Button className="mt-3" onClick={() => onAction('first-payment')}>
-          Mark as paid
+          First payment
         </Button>
       </Alert>
     );
@@ -485,6 +486,7 @@ export function PaymentsTab({ academy, onChanged }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
   const [marking, setMarking] = useState(null);
   const [linking, setLinking] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
   const [viewing, setViewing] = useState(null);
   if (error) return <LoadFailed what="payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="payments" />;
@@ -492,6 +494,7 @@ export function PaymentsTab({ academy, onChanged }) {
   function done() {
     setMarking(null);
     setLinking(null);
+    setCancelling(null);
     reload();
     onChanged();
   }
@@ -510,12 +513,16 @@ export function PaymentsTab({ academy, onChanged }) {
         showAcademy={false}
         onMarkPaid={setMarking}
         onLink={setLinking}
+        onCancel={setCancelling}
         onDetails={setViewing}
         empty={{ icon: 'rupee', title: 'No payments yet' }}
       />
       {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
       {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
       {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
+      {cancelling && (
+        <CancelPaymentDialog payment={cancelling} onClose={() => setCancelling(null)} onDone={done} />
+      )}
     </div>
   );
 }

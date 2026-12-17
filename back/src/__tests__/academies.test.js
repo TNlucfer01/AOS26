@@ -104,6 +104,9 @@ Object.assign(academyStore, {
     Object.assign(a, row(profile, id), { status: a.status });
     return { ...a };
   },
+  async waitingFirstPayment() {
+    return undefined;
+  },
   async recordFirstPayment(id, plan, login) {
     start(
       academies.find((x) => x.id === id),

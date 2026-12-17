@@ -21,6 +21,9 @@ import { splitGstFromTotal } from '../utils/gst.js';
 /** The note that marks a paid payment the owner should look at. */
 export const NEEDS_LOOK = 'Needs a look';
 
+/** The note on a waiting payment the owner cancelled (status 'failed'). */
+export const CANCELLED_BY_OWNER = 'Cancelled by the Owner';
+
 // purpose -> async (client, payment) => undefined | { needsLook: reason, afterCommit?: () => Promise }
 const settlers = new Map();
 
@@ -180,6 +183,31 @@ export const paymentStore = {
     return rowCount > 0;
   },
 
+  /**
+   * The owner cancelled a waiting payment (its Razorpay link is already
+   * cancelled). It is kept as failed with the note CANCELLED_BY_OWNER and
+   * keeps its link id, so a late Razorpay payment can still be found and
+   * flagged. A Razorpay "link cancelled" webhook may have marked it failed
+   * a moment before; that is overwritten. Returns false when it was paid.
+   */
+  async cancelByOwner(paymentId) {
+    const { rowCount } = await query(
+      `UPDATE payments SET status = 'failed', note = $2
+        WHERE id = $1 AND status IN ('pending', 'failed')`,
+      [paymentId, CANCELLED_BY_OWNER],
+    );
+    return rowCount > 0;
+  },
+
+  /** Razorpay couldn't make the link for a payment just opened: it fails at once. */
+  async linkNotMade(paymentId) {
+    await query(
+      `UPDATE payments SET status = 'failed', note = 'The Razorpay link could not be made.'
+        WHERE id = $1 AND status = 'pending'`,
+      [paymentId],
+    );
+  },
+
   /** The link was cancelled (owner is marking it paid by hand instead). */
   async clearRazorpayLink(paymentId) {
     await query(
@@ -192,9 +220,11 @@ export const paymentStore = {
   /**
    * Razorpay says a payment link was paid (webhook). Marks it paid and
    * settles it once. Returns 'paid', 'needs_look', 'already', 'mismatch'
-   * or 'unknown'. A payment marked failed (a failed try, or cancelled here)
-   * is still settled, since the money came in: its settler flags it if what
-   * it bought no longer applies.
+   * or 'unknown'. A payment marked failed after a failed try (or cancelled
+   * with its plan) is still settled, since the money came in: its settler
+   * flags it if what it bought no longer applies. One the owner cancelled
+   * (CANCELLED_BY_OWNER) is kept as paid with a "Needs a look" note and adds
+   * nothing, since the owner chose not to sell it.
    * r = { linkId, razorpayPaymentId, razorpayOrderId, amountPaise }
    */
   async recordRazorpayPaid(r) {
@@ -205,6 +235,22 @@ export const paymentStore = {
       const payment = found.rows[0];
       if (!payment) return { result: 'unknown', afterCommit: [] };
       if (payment.status === 'paid') return { result: 'already', afterCommit: [] };
+      if (payment.status === 'failed' && payment.note?.startsWith(CANCELLED_BY_OWNER)) {
+        await client.query(
+          `UPDATE payments
+              SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
+                  razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(),
+                  applied_at = now(), note = $4
+            WHERE id = $1`,
+          [
+            payment.id,
+            r.razorpayPaymentId,
+            r.razorpayOrderId ?? null,
+            `${NEEDS_LOOK}: paid on Razorpay after you cancelled it, so nothing was added. Check it in Razorpay.`,
+          ],
+        );
+        return { result: 'needs_look', afterCommit: [] };
+      }
       if (r.amountPaise !== payment.amount_paise) {
         // Should never happen (the link fixes the amount). Keep it waiting
         // for the owner to look at, rather than add the wrong thing.

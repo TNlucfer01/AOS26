@@ -1,0 +1,78 @@
+// AOS26: Payment links (ADR AOS26-0002, issue #74). A Razorpay-hosted page
+// for paying one waiting Payment in full. Abacus Online, not Razorpay,
+// emails the link to the academy as soon as it is made, and the owner can
+// send it again. The Payment counts as paid only when Razorpay's webhook
+// says so (plan.controller.js razorpayWebhook).
+
+import { razorpay } from './razorpay.service.js';
+import { AppError } from '../utils/httpError.js';
+import { sendMessage } from './messaging.service.js';
+import { paymentStore } from '../models/payment.model.js';
+
+/** ₹1,234.50 style, as the website shows money. */
+export function rupees(paise) {
+  const value = paise / 100;
+  return `₹${value.toLocaleString('en-IN', {
+    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/**
+ * Makes the Razorpay link for a waiting payment and saves it on the payment.
+ * Returns { id, url }. `what` is the line Razorpay shows, e.g. "Renew · Standard".
+ */
+export async function makePaymentLink(payment, academy, what) {
+  const link = await razorpay.createLink({
+    paymentId: Number(payment.id),
+    amountPaise: payment.amount_paise,
+    description: `${academy.name}: ${what}`,
+    academy: { name: academy.name, email: academy.email, phone: academy.phone },
+  });
+  await paymentStore.saveRazorpayLink(payment.id, link);
+  return link;
+}
+
+/**
+ * Emails a payment link to the academy. The message is logged in the
+ * academy's Emails and history tab as "Message from you", since the owner
+ * sends it. Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
+ */
+export async function emailPaymentLink(academy, payment, { url, what }) {
+  const text =
+    `Hello ${academy.owner_name},\n\n` +
+    `Please pay ${rupees(payment.amount_paise)} for ${academy.name} (${what}) on this Razorpay page:\n\n` +
+    `${url}\n\n` +
+    `The link doesn't expire, so you can pay whenever suits you.\n\nMarkitech`;
+  return sendMessage({
+    channel: 'email',
+    to: academy.email,
+    subject: 'Your Abacus Online payment link',
+    text,
+    trigger: 'owner_message',
+    academyId: Number(academy.id),
+  });
+}
+
+/** What the website shows about the link email. */
+export function emailOut(result) {
+  return { status: result.status, to: result.to ?? null, error: result.error ?? null };
+}
+
+/**
+ * Cancels a payment's Razorpay link before the payment is marked paid by
+ * hand or cancelled, so it can't also be paid online. If Razorpay refuses,
+ * the link may have been paid already, so nothing else may change.
+ */
+export async function cancelLinkOrRefuse(linkId) {
+  if (!linkId) return;
+  try {
+    await razorpay.cancelLink(linkId);
+  } catch (err) {
+    throw new AppError(
+      409,
+      'LINK_NOT_CANCELLED',
+      `The Razorpay link couldn't be cancelled, so it may have been paid already. Check Razorpay, then refresh. (${err.message})`,
+    );
+  }
+}

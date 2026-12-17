@@ -14,7 +14,9 @@
 //   POST /api/owner/payments                       D-25 record a payment by hand
 //   GET  /api/owner/payments/:id                   D-26 payment details
 //   POST /api/owner/payments/:id/mark-paid         D-24 mark a waiting payment paid
-//   POST /api/owner/payments/:id/razorpay-link     a Razorpay link for a waiting payment
+//   POST /api/owner/payments/:id/razorpay-link     a Razorpay link for a waiting payment, emailed
+//   POST /api/owner/payments/:id/send-link         email the link again ("Send again")
+//   POST /api/owner/payments/:id/cancel            "Cancel payment" on a waiting payment
 //   POST /api/public/razorpay/webhook              Razorpay says a link was paid
 //
 // Both ways of paying stay possible (12 Dec): marked paid by hand, or paid
@@ -28,9 +30,15 @@ import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { planStore } from '../models/plan.model.js';
 import { CREDIT_REASONS, creditHistoryStore } from '../models/creditHistory.model.js';
-import { razorpay, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
+import { razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import { paidInput, todayInIndia } from '../utils/paymentInput.js';
-import { paymentStore } from '../models/payment.model.js';
+import { CANCELLED_BY_OWNER, paymentStore } from '../models/payment.model.js';
+import {
+  cancelLinkOrRefuse,
+  emailOut,
+  emailPaymentLink,
+  makePaymentLink,
+} from '../services/paymentLink.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import {
   PURCHASES,
@@ -61,7 +69,7 @@ const PURPOSE_WORDS = {
 };
 
 /** "Renew · Standard", "Add-on · +500 credits", ... as on the Figma tables. */
-function describe(row) {
+export function describe(row) {
   const what = row.addon_name ?? row.competition_name ?? row.package_name;
   return what ? `${PURPOSE_WORDS[row.purpose]} · ${what}` : PURPOSE_WORDS[row.purpose];
 }
@@ -80,6 +88,7 @@ export function paymentOut(row) {
     gstPaise: row.gst_paise ?? null,
     amountPaise: row.amount_paise,
     status: row.status, // pending | paid | failed
+    cancelled: row.status === 'failed' && Boolean(row.note?.startsWith(CANCELLED_BY_OWNER)),
     method: row.method, // manual | razorpay
     paidBy: row.paid_by ?? null,
     reference: row.reference,
@@ -459,15 +468,7 @@ export async function getPayment(req, res) {
 /** If a Razorpay link was made for it, cancel the link first, so it can't also be paid online. */
 async function cancelLinkFirst(payment) {
   if (!payment.razorpay_link_id) return;
-  try {
-    await razorpay.cancelLink(payment.razorpay_link_id);
-  } catch (err) {
-    throw new AppError(
-      409,
-      'LINK_NOT_CANCELLED',
-      `The Razorpay link couldn't be cancelled, so it may have been paid already. Check Razorpay, then refresh. (${err.message})`,
-    );
-  }
+  await cancelLinkOrRefuse(payment.razorpay_link_id);
   await paymentStore.clearRazorpayLink(payment.id);
 }
 
@@ -515,26 +516,68 @@ export async function recordPayment(req, res) {
   throw new AppError(400, 'REQUIRED', 'Choose what it pays for.', 'for');
 }
 
-export async function makeRazorpayLink(req, res) {
+/** A waiting payment by id, or a clear error. */
+async function waitingPayment(req) {
   const paymentId = idParam(req.params.id, 'payment');
   const payment = await planStore.findPayment(paymentId);
   if (!payment) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
   if (payment.status !== 'pending')
-    throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting.');
+    throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
+  return payment;
+}
+
+/**
+ * A Razorpay link for a waiting payment (ADR AOS26-0002). It is emailed to
+ * the academy as soon as it is made; asked again, the same link comes back
+ * and is not emailed again (that is "Send again").
+ */
+export async function makeRazorpayLink(req, res) {
+  const payment = await waitingPayment(req);
   if (payment.razorpay_link_url) {
-    res.json({ payment: paymentOut(payment) }); // one link per payment
+    res.json({ payment: paymentOut(payment), email: null }); // one link per payment
     return;
   }
   if (payment.amount_paise < 100) throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.');
   const academy = await academyOr404(Number(payment.academy_id));
-  const link = await razorpay.createLink({
-    paymentId,
-    amountPaise: payment.amount_paise,
-    description: `${academy.name}: ${describe(payment)}`,
-    academy: { name: academy.name, email: academy.email, phone: academy.phone },
+  const what = describe(payment);
+  const link = await makePaymentLink(payment, academy, what);
+  const email = await emailPaymentLink(academy, payment, { url: link.url, what });
+  res.json({ payment: paymentOut(await planStore.findPayment(payment.id)), email: emailOut(email) });
+}
+
+/** "Send again": emails a waiting payment's link to the academy once more. */
+export async function sendLinkAgain(req, res) {
+  const payment = await waitingPayment(req);
+  if (!payment.razorpay_link_url) {
+    throw new AppError(409, 'NO_LINK', 'This payment has no payment link yet. Make one first.');
+  }
+  const academy = await academyOr404(Number(payment.academy_id));
+  const email = await emailPaymentLink(academy, payment, {
+    url: payment.razorpay_link_url,
+    what: describe(payment),
   });
-  await paymentStore.saveRazorpayLink(paymentId, link);
-  res.json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
+  res.json({ payment: paymentOut(payment), email: emailOut(email) });
+}
+
+/**
+ * "Cancel payment" on a waiting payment. Its Razorpay link is cancelled
+ * first, so it can't be paid online after this; if Razorpay refuses, nothing
+ * changes. Competition fees keep their own rules (registrations close).
+ */
+export async function cancelPayment(req, res) {
+  const payment = await waitingPayment(req);
+  if (payment.purpose === 'competition_fee') {
+    throw new AppError(
+      409,
+      'COMPETITION_FEE',
+      'A competition fee is cancelled with its registrations, on the competition page.',
+    );
+  }
+  await cancelLinkOrRefuse(payment.razorpay_link_id);
+  if (!(await paymentStore.cancelByOwner(payment.id))) {
+    throw new AppError(409, 'NOT_PENDING', 'This payment was paid a moment ago. Refresh to see it.');
+  }
+  res.json({ payment: paymentOut(await planStore.findPayment(payment.id)) });
 }
 
 /**

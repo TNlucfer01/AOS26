@@ -18,6 +18,7 @@ academiesRouter.get('/academies/:id', academyController.getAcademy);
 academiesRouter.post('/academies', academyController.createAcademy);
 academiesRouter.put('/academies/:id', academyController.updateAcademy);
 academiesRouter.post('/academies/:id/first-payment', academyController.recordFirstPayment);
+academiesRouter.post('/academies/:id/first-payment-link', academyController.sendFirstPaymentLink);
 // Login: reset / send, pause
 academiesRouter.post('/academies/:id/new-login', academyController.newAcademyLogin);
 academiesRouter.post('/academies/:id/pause', academyController.pauseAcademy);
