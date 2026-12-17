@@ -9,6 +9,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatDate } from '../../lib/dates.js';
 import { COMP_STATUS_TONE } from './competitionStatus.js';
+import { COMPETITION_STATUS_CHOICES } from '../../lib/statusChoices.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -87,14 +88,7 @@ export function CompetitionsPage() {
             prefix="Status"
             value={status}
             onChange={(e) => setFilter('status', e.target.value)}
-            options={[
-              { value: '', label: 'All statuses' },
-              { value: 'draft', label: 'Draft' },
-              { value: 'registration_open', label: 'Registration' },
-              { value: 'exam_live', label: 'Exam live' },
-              { value: 'marked', label: 'Marked' },
-              { value: 'results_released', label: 'Results out' },
-            ]}
+            options={COMPETITION_STATUS_CHOICES}
           />
         </div>
         {error && <LoadFailed what="competitions" error={error} onRetry={reload} />}
