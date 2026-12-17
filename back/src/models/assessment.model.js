@@ -3,7 +3,7 @@
 // so an assessment id from another academy finds nothing (multi-tenant rule).
 
 import { query } from '../config/db.js';
-import { orderBySql } from '../utils/sort.js';
+import { orderBySql, textColumn } from '../utils/sort.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
 // out_of: questions per paper. Every level gets the same number of each
@@ -33,12 +33,12 @@ const ALL_SQL = `
 // Columns of the Assessments table that sort (keys match the website's columns).
 // took and average are the SELECT's own names, which ORDER BY may use.
 const SORT_COLUMNS = {
-  name: 'lower(t.name)',
-  academy: 'lower(a.name)',
+  name: textColumn('lower(t.name)'),
+  academy: textColumn('lower(a.name)'),
   date: 't.sent_at',
   took: 'students_took',
   average: 'average_score',
-  status: 't.status',
+  status: textColumn('t.status'),
 };
 
 export const assessmentStore = {

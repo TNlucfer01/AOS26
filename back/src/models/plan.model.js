@@ -9,7 +9,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { orderBySql } from '../utils/sort.js';
+import { orderBySql, textColumn } from '../utils/sort.js';
 import {
   addOn,
   changeCredits,
@@ -77,12 +77,12 @@ const PURPOSE_GROUPS = {
 // Columns of the Payments table that sort (keys match the website's columns).
 const PAYMENT_SORT = {
   date: 'coalesce(pm.paid_at, pm.created_at)',
-  academy: 'lower(a.name)',
-  purpose: 'pm.purpose',
+  academy: textColumn('lower(a.name)'),
+  purpose: textColumn('pm.purpose'),
   amount: 'pm.amount_paise',
-  method: 'pm.method',
-  status: 'pm.status',
-  reference: 'coalesce(pm.razorpay_payment_id, pm.reference, pm.note)',
+  method: textColumn('pm.method'),
+  status: textColumn('pm.status'),
+  reference: textColumn('coalesce(pm.razorpay_payment_id, pm.reference, pm.note)'),
 };
 
 export const planStore = {

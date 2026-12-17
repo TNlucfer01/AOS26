@@ -1,7 +1,7 @@
 // AOS26: column sorting for the lists with pages (client ask, 14 Dec).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderBySql, sortParam } from '../utils/sort.js';
+import { orderBySql, sortParam, textColumn } from '../utils/sort.js';
 
 const COLUMNS = { name: 'lower(s.name)', level: 's.level' };
 
@@ -33,4 +33,13 @@ test('orderBySql keeps the normal order for no sort or an unknown column', () =>
   assert.equal(orderBySql(undefined, COLUMNS, 'lower(s.name), s.id', 's.id'), 'lower(s.name), s.id');
   assert.equal(orderBySql({ key: 'password', dir: 'asc' }, COLUMNS, 'normal', 's.id'), 'normal');
   assert.equal(orderBySql({ key: 'toString', dir: 'asc' }, COLUMNS, 'normal', 's.id'), 'normal');
+});
+
+test('textColumn makes empty text blank, so it sorts last both ways (D-80)', () => {
+  assert.equal(textColumn('lower(s.email)'), "nullif(lower(s.email), '')");
+  const columns = { email: textColumn('lower(s.email)') };
+  assert.equal(
+    orderBySql({ key: 'email', dir: 'desc' }, columns, 'normal', 's.id'),
+    "nullif(lower(s.email), '') DESC NULLS LAST, s.id",
+  );
 });
