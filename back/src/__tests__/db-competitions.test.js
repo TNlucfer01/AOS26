@@ -112,7 +112,8 @@ test('competition rules on a real database', { skip }, async (t) => {
   await ensureOneQuestionPerLevel();
   const { academyId, studentId } = await makeStudent();
   const { signToken } = await import('../middlewares/auth.js');
-  const academyToken = signToken({ sub: academyId, role: 'academy' });
+  // The academy comes from academyId, not sub (#2), so sub is deliberately something else.
+  const academyToken = signToken({ sub: `user-of-${academyId}`, role: 'academy', academyId });
   academyAuth = (req) => req.set('Authorization', `Bearer ${academyToken}`);
   const studentToken = signToken({ sub: studentId, role: 'student' });
   studentAuth = (req) => req.set('Authorization', `Bearer ${studentToken}`);

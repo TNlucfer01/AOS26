@@ -63,11 +63,13 @@ const owner = {
   get: (path) => ownerAuth(request(app).get(`/api/owner${path}`)),
   post: (path, body = {}) => ownerAuth(request(app).post(`/api/owner${path}`).send(body)),
 };
-function academyApi(academyId) {
-  const token = signToken({ sub: academyId, role: 'academy', academyId });
+function academyApi(academyId, sub = academyId) {
+  const token = signToken({ sub, role: 'academy', academyId });
   const as = (req) => req.set('Authorization', `Bearer ${token}`);
   return {
+    get: (path) => as(request(app).get(`/api/academy${path}`)),
     post: (path, body = {}) => as(request(app).post(`/api/academy${path}`).send(body)),
+    put: (path, body = {}) => as(request(app).put(`/api/academy${path}`).send(body)),
     del: (path) => as(request(app).delete(`/api/academy${path}`)),
   };
 }
@@ -192,6 +194,53 @@ test('payment settlement on a real database', { skip }, async (t) => {
     ]);
     assert.equal(paid.rows[0].all, true);
     assert.equal((await payWebhook(p.razorpay_link_id, 23600)).body.result, 'already');
+  });
+
+  await t.test('competition routes act for the token academyId, never its sub (#2)', async () => {
+    const A = await makeAcademy(8);
+    const B = await makeAcademy(9);
+    // The academy login (#3) signs sub as the login, so sub is not the academy here.
+    const api = academyApi(A, `user-of-${A}`);
+    const C = await openCompetition();
+    const [mine] = await makeStudents(A, 1, 80);
+    const [theirs] = await makeStudents(B, 1, 90);
+
+    const list = await api.get('/competitions');
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    assert.ok(list.body.competitions.some((c) => c.id === C));
+
+    const [myReg] = await register(api, C, [mine]);
+    const regTheirs = await api.post(`/competitions/${C}/registrations`, {
+      registrations: [{ studentId: theirs, slot: 10 }],
+    });
+    assert.equal(regTheirs.status, 403, JSON.stringify(regTheirs.body));
+    const [theirReg] = await register(academyApi(B), C, [theirs]);
+
+    assert.equal((await api.put(`/competitions/${C}/registrations/${myReg}`, { slot: 11 })).status, 200);
+    assert.equal((await api.put(`/competitions/${C}/registrations/${theirReg}`, { slot: 11 })).status, 404);
+
+    const payTheirs = await api.post(`/competitions/${C}/pay`, { registrationIds: [theirReg] });
+    assert.equal(payTheirs.status, 409, JSON.stringify(payTheirs.body));
+    assert.equal(payTheirs.body.error.code, 'INVALID_REGISTRATIONS');
+    const pay = await api.post(`/competitions/${C}/pay`, { registrationIds: [myReg] });
+    assert.equal(pay.status, 200, JSON.stringify(pay.body));
+    assert.equal(Number((await paymentRow(pay.body.paymentId)).academy_id), A);
+
+    assert.equal((await api.del(`/competitions/${C}/registrations/${theirReg}`)).status, 404);
+    assert.equal((await api.del(`/competitions/${C}/registrations/${myReg}`)).status, 204);
+    const left = await query(`SELECT id FROM registrations WHERE competition_id = $1 ORDER BY id`, [C]);
+    assert.deepEqual(
+      left.rows.map((r) => Number(r.id)),
+      [theirReg],
+      "the other academy's entry is untouched",
+    );
+
+    // A token without an academyId reaches no academy route.
+    const noAcademy = signToken({ sub: String(A), role: 'academy' });
+    const refused = await request(app)
+      .get('/api/academy/competitions')
+      .set('Authorization', `Bearer ${noAcademy}`);
+    assert.equal(refused.status, 403, JSON.stringify(refused.body));
   });
 
   await t.test('withdrawing a registration cancels its waiting payment and link', async () => {

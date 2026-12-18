@@ -69,3 +69,16 @@ export function requireRole(role) {
     next();
   };
 }
+
+/**
+ * The academy a request acts for: the token's academyId, never `sub` (who
+ * signed in) and never the body or URL (multi-tenant rule). Every academy
+ * route asks here, so a token without an academyId can't reach any academy.
+ */
+export function academyOf(req) {
+  const academyId = Number(req.user?.academyId);
+  if (!Number.isInteger(academyId) || academyId <= 0) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have access to this page.');
+  }
+  return academyId;
+}
