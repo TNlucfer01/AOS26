@@ -235,12 +235,15 @@ test('payment settlement on a real database', { skip }, async (t) => {
       "the other academy's entry is untouched",
     );
 
-    // A token without an academyId reaches no academy route.
+    // A token without an academyId reaches no academy route. Since the academy
+    // login (app #3) the session check looks the academy up by academyId, so
+    // such a token is refused as an ended session (401) before the role check.
     const noAcademy = signToken({ sub: String(A), role: 'academy' });
     const refused = await request(app)
       .get('/api/academy/competitions')
       .set('Authorization', `Bearer ${noAcademy}`);
-    assert.equal(refused.status, 403, JSON.stringify(refused.body));
+    assert.equal(refused.status, 401, JSON.stringify(refused.body));
+    assert.equal(refused.body.error.code, 'SESSION_EXPIRED');
   });
 
   await t.test('withdrawing a registration cancels its waiting payment and link', async () => {
