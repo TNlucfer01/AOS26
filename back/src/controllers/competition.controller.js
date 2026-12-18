@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { config } from '../config/env.js';
+import { academyOf } from '../middlewares/auth.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
@@ -357,7 +358,7 @@ export async function listAcademyCompetitions(req, res) {
 }
 
 export async function academyRegisterStudents(req, res) {
-  const academyId = req.user.id;
+  const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
@@ -393,7 +394,7 @@ export async function academyRegisterStudents(req, res) {
 }
 
 export async function academyMoveSlot(req, res) {
-  const academyId = req.user.id;
+  const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
   const comp = await competitionOr404(id);
@@ -411,7 +412,7 @@ export async function academyMoveSlot(req, res) {
 }
 
 export async function academyWithdrawRegistration(req, res) {
-  const academyId = req.user.id;
+  const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
   const comp = await competitionOr404(id);
@@ -423,7 +424,7 @@ export async function academyWithdrawRegistration(req, res) {
 }
 
 export async function academyPayRegistrations(req, res) {
-  const academyId = req.user.id;
+  const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'registration_open') {
@@ -453,13 +454,14 @@ export async function academyPayRegistrations(req, res) {
 }
 
 export async function academyResults(req, res) {
+  const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'results_released') {
     res.json({ results: [] });
     return;
   }
-  const rows = await competitionStore.listResults(id, { academyId: req.user.id });
+  const rows = await competitionStore.listResults(id, { academyId });
   res.json({
     results: rows.map((r) => ({
       registrationId: Number(r.registration_id),

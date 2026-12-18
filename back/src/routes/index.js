@@ -9,7 +9,7 @@
 //   /api/student  Student app (later)
 
 import { Router } from 'express';
-import { requireRole } from '../middlewares/auth.js';
+import { requireAcademy, requireRole } from '../middlewares/auth.js';
 import { healthRouter } from './health.routes.js';
 import { ownerAuthRouter } from './auth.routes.js';
 import { packagesRouter } from './packages.routes.js';
@@ -48,7 +48,7 @@ ownerRouter.use(settingsRouter); // S-20 /account, S-21 /settings, M07 messages
 ownerRouter.use(ownerCompetitionsRouter); // M10: /competitions
 
 export const academyRouter = Router();
-academyRouter.use(requireRole('academy'));
+academyRouter.use(requireRole('academy'), requireAcademy);
 academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();

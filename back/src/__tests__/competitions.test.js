@@ -234,7 +234,7 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
     };
 
     const acadMarked = mockRes();
-    await academyResults({ params: { id: '7' }, user: { id: 5 } }, acadMarked);
+    await academyResults({ params: { id: '7' }, user: { id: 'someone-else', academyId: 5 } }, acadMarked);
     assert.deepEqual(acadMarked.out.body, { results: [] });
 
     const studentMarked = mockRes();
@@ -243,7 +243,7 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
 
     status = 'results_released';
     const acadReleased = mockRes();
-    await academyResults({ params: { id: '7' }, user: { id: 5 } }, acadReleased);
+    await academyResults({ params: { id: '7' }, user: { id: 'someone-else', academyId: 5 } }, acadReleased);
     assert.equal(acadReleased.out.body.results.length, 1);
     assert.equal(acadReleased.out.body.results[0].studentName, 'Asha Kumari');
   } finally {
