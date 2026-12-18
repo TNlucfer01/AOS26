@@ -55,6 +55,7 @@ function competitionOut(row) {
     slots,
     liveSlotHour,
     insideCount: Number(row.inside_count ?? 0),
+    shortPapers: Number(row.short_paper_count ?? 0),
     timeLimitMinutes: Number(row.time_limit_minutes),
     seats: Number(row.seats),
     seatsUsed,
@@ -102,6 +103,14 @@ function validateOrThrow(body) {
   return value;
 }
 
+/**
+ * What a result is marked out of: the questions on the student's own Paper.
+ * That is the question count, unless the bank ran short at the draw (D-79).
+ */
+function outOf(row, comp) {
+  return Number(row.paper_length) || Number(comp.question_count);
+}
+
 async function competitionOr404(id) {
   const c = await competitionStore.findById(id);
   if (!c) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
@@ -129,29 +138,10 @@ export async function createCompetition(req, res) {
   res.status(201).json({ competition: competitionOut(comp) });
 }
 
-// Throws SHORT_BANK if any level has fewer bank questions than `questionCount`.
-async function assertBankHasEnough(questionCount) {
-  const counts = await competitionStore.questionCountsByLevel();
-  const short = counts.find((c) => c.count < questionCount);
-  if (short) {
-    const label = short.level === 0 ? 'Pre-level' : `L${short.level}`;
-    throw new AppError(
-      409,
-      'SHORT_BANK',
-      `${label} has only ${short.count} questions, you asked for ${questionCount}.`,
-      'questionCount',
-    );
-  }
-}
-
 export async function updateCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   const input = validateOrThrow(req.body);
-  const existing = await competitionOr404(id);
-  // Once registration is open the bank was already checked; re-check if the count goes up.
-  if (existing.status === 'registration_open' && input.questionCount > existing.question_count) {
-    await assertBankHasEnough(input.questionCount);
-  }
+  // The store re-checks the bank under its lock if the count goes up (D-79).
   const comp = await competitionStore.update(id, input);
   res.json({ competition: competitionOut(comp) });
 }
@@ -168,14 +158,7 @@ export async function deleteCompetition(req, res) {
 
 export async function openCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  if (comp.status !== 'draft') {
-    throw new AppError(409, 'NOT_DRAFT', 'Registration is already open or finished.');
-  }
-  if (new Date(comp.exam_opens_at) <= new Date()) {
-    throw new AppError(409, 'IN_PAST', 'Exam must open in the future before opening registration.');
-  }
-  await assertBankHasEnough(comp.question_count);
+  // Status, date and bank are checked together under the bank lock (D-59, D-79).
   const updated = await competitionStore.openRegistration(id);
   res.json({ competition: competitionOut(updated) });
 }
@@ -309,7 +292,7 @@ export async function listResultsOwner(req, res) {
       attemptId: r.attempt_id ? Number(r.attempt_id) : null,
       absent: isAbsent(r.attempt_id),
       score: r.score,
-      outOf: Number(comp.question_count),
+      outOf: outOf(r, comp),
       timeTakenSeconds: r.time_taken_seconds,
       rankInLevel: r.rank_in_level,
     })),
@@ -359,7 +342,7 @@ export async function printCertificates(req, res) {
       levelName: levelName(Number(m.level)),
       rankInLevel: m.rank_in_level,
       score: m.score,
-      outOf: Number(comp.question_count),
+      outOf: outOf(m, comp),
       competitionName: comp.name,
       date: day,
     })),
@@ -484,7 +467,7 @@ export async function academyResults(req, res) {
       studentName: r.student_name,
       level: Number(r.level),
       score: r.score,
-      outOf: Number(comp.question_count),
+      outOf: outOf(r, comp),
       timeTakenSeconds: r.time_taken_seconds,
       rankInLevel: r.rank_in_level,
       absent: isAbsent(r.attempt_id),

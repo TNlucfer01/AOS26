@@ -12,9 +12,12 @@ Judgement-call rules for code review (`/code-review`). Mechanical rules (syntax,
 
 - **Use glossary terms consistently**: UI copy, API errors, models, and tests must use the canonical terms in `AOS26-GLOSSARY.md` rather than avoided synonyms.
 - **Seat-holding status transitions**: Transitions between statuses that already hold an Academy student seat (such as `waiting_approval` to `active`) must not re-run `assertSeat`; otherwise an Academy at 100% capacity cannot approve waiting students.
+- **Lock what a check depends on (D-79)**: When a rule reads one table to allow a change to another (enough questions in the bank to open a competition), every change that could break the rule takes the same lock, in the same order (for the question bank, `questionBank.lock` first, then the row). A count checked outside that lock can be wrong a moment later.
+- **Mark out of what the student got (D-79)**: A score is out of the questions on that student's own paper or attempt, never a setting that could differ from it.
 - **Payment uniformity (ADR `AOS26-0001`)**: All payment revenue, settlement, and visibility logic must flow through `payment.model.js` (`onPaid` settlers) and support both `razorpay` and `manual` payment methods unless a feature explicitly distinguishes them.
 
 ## Testing boundaries
 
 - **Test at the highest existing seam**: Prefer `supertest` against `createApp()` for backend API/DB checks and `node --test` pure-model helpers for frontend logic.
+- **Test the code that really runs (D-80)**: Test the function the screen or route actually calls. When a helper ends up used only by its tests, delete it rather than keep testing it.
 - **No ad-hoc test hooks in production modules**: Keep test-only database setup in dedicated test helpers or `db-*.test.js` harnesses rather than adding test-only mutators to production runtime modules.

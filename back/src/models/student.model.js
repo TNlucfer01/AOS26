@@ -9,7 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { assertCan } from '../services/academy.standing.js';
-import { orderBySql } from '../utils/sort.js';
+import { orderBySql, textColumn } from '../utils/sort.js';
 
 const LIST_SQL = `
   SELECT s.id, s.academy_id, a.name AS academy_name, s.name, s.father_name, s.mother_name,
@@ -20,14 +20,14 @@ const LIST_SQL = `
 
 // Columns of the Students table that sort (keys match the website's columns).
 const SORT_COLUMNS = {
-  name: 'lower(s.name)',
-  academy: 'lower(a.name)',
-  father: 'lower(s.father_name)',
-  mother: 'lower(s.mother_name)',
-  phone: 's.parent_phone',
-  whatsapp: 's.whatsapp',
+  name: textColumn('lower(s.name)'),
+  academy: textColumn('lower(a.name)'),
+  father: textColumn('lower(s.father_name)'),
+  mother: textColumn('lower(s.mother_name)'),
+  phone: textColumn('s.parent_phone'),
+  whatsapp: textColumn('s.whatsapp'),
   level: 's.level',
-  email: 'lower(s.email)',
+  email: textColumn('lower(s.email)'),
 };
 
 function likeParam(text) {

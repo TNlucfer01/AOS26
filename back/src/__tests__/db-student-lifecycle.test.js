@@ -127,6 +127,18 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     assert.equal(rows.length, 1);
   });
 
+  await t.test('a blank father name sorts last both ways on the Students list (D-80)', async () => {
+    const blank = await addStudent(running, 'Blank Father', `LF${stamp}S1`, 'active');
+    const named = await addStudent(running, 'Named Father', `LF${stamp}S2`, 'active');
+    await query(`UPDATE students SET father_name = '' WHERE id = $1`, [blank]);
+    await query(`UPDATE students SET father_name = 'Kumar' WHERE id = $1`, [named]);
+    for (const dir of ['asc', 'desc']) {
+      const { rows } = await studentStore.list({ academyId: running, sort: { key: 'father', dir } });
+      const ids = rows.map((r) => Number(r.id)).filter((id) => id === blank || id === named);
+      assert.deepEqual(ids, [named, blank], `blank should be last when sorting ${dir}`);
+    }
+  });
+
   await t.test('a student with no history is deleted, even in an expired academy', async () => {
     const id = await addStudent(expired, 'Dev', `LF${stamp}D`, 'active');
     assert.deepEqual(await life.deleteDecision(id), { ok: true });

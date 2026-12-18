@@ -87,6 +87,7 @@ flowchart TD
 |------|--------------------|-------------------|
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
 | Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
+| Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 
@@ -153,6 +154,7 @@ flowchart TD
 | Phone dies, back after the time ended | Whatever was saved is submitted |
 | Paid student never starts | Shown as "Absent" on S-17; no rank *(agreed, D-58)* |
 | Many students at once | Paper loads once at the start; load test before the first big competition (Obsidian rule 6) |
+| A paper comes out short anyway | That student is marked out of the questions they got. S-17 warns: "1 paper has fewer than 100 questions" *(D-79)* |
 
 ### FL-13 · Release results and print certificates (P-1, US-25, 29, 30)
 

@@ -189,7 +189,8 @@ export async function autoSubmitExpired(now = new Date()) {
 export async function studentResult({ competition, studentId }) {
   if (competition.status !== 'results_released') return null;
   const { rows } = await query(
-    `SELECT r.level, ca.id AS attempt_id, ca.score, ca.time_taken_seconds, ca.rank_in_level
+    `SELECT r.level, ca.id AS attempt_id, ca.score, ca.time_taken_seconds, ca.rank_in_level,
+            (SELECT count(*)::int FROM competition_papers p WHERE p.registration_id = r.id) AS paper_length
        FROM registrations r
        LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
       WHERE r.competition_id = $1 AND r.student_id = $2 AND r.paid = true`,
@@ -200,7 +201,8 @@ export async function studentResult({ competition, studentId }) {
   return {
     level: Number(row.level),
     score: row.score,
-    outOf: Number(competition.question_count),
+    // Out of the questions on this Paper, in case the bank ran short at the draw (D-79).
+    outOf: Number(row.paper_length) || Number(competition.question_count),
     timeTakenSeconds: row.time_taken_seconds,
     rankInLevel: row.rank_in_level,
     absent: isAbsent(row.attempt_id),

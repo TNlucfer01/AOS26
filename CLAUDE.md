@@ -44,7 +44,10 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |
 | `back/src/services/words.js` | The words for every code the API sends in a row (D-74). Pages show `statusWords`, `triggerWords`, `name`; the website keeps only badge colours |
-| `docs/AOS26-retro-2026-12-15-quote.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-14-arch-3-6.md`, `docs/AOS26-retro-2026-12-14.md`): suggested checks and tooling still to add |
+| `back/src/models/questionBank.model.js` | The question bank lock and checks (D-79). Opening registration, a count change, a question delete and a level move all take `questionBank.lock` first, then their own row |
+| `front/src/lib/sortRows.js`, `back/src/utils/sort.js` | Sorting (D-80): the website's one sort module, and the server's sort for lists with pages. Empty cells go last both ways on both |
+| `front/src/lib/statusChoices.js` | Status filter choices for Students and Competitions (D-80); a test checks them against `words.js` |
+| `docs/AOS26-retro-2026-12-17-short-papers.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-15-quote.md`, `docs/AOS26-retro-2026-12-14-arch-3-6.md`): suggested checks and tooling still to add |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.

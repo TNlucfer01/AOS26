@@ -15,6 +15,7 @@ import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
+import { STUDENT_STATUS_CHOICES } from '../../lib/statusChoices.js';
 
 export function StudentsPage() {
   const {
@@ -93,11 +94,7 @@ export function StudentsPage() {
             prefix="Status"
             value={status}
             onChange={(e) => setFilter('status', e.target.value)}
-            options={[
-              { value: '', label: 'All statuses' },
-              { value: 'active', label: 'Active' },
-              { value: 'waiting_approval', label: 'Waiting approval' },
-            ]}
+            options={STUDENT_STATUS_CHOICES}
           />
         </div>
         {error && <LoadFailed what="students" error={error} onRetry={reload} />}

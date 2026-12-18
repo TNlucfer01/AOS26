@@ -5,12 +5,25 @@
 // columns it can sort and the SQL for each, so a column name from the address
 // never reaches SQL by itself. An unknown column falls back to the list's
 // normal order.
+//
+// One difference from tables without pages is kept on purpose (D-80): text
+// here sorts letter by letter ("Level 10" before "Level 2"), not the natural
+// way the browser does. Changing that needs a database collation; these
+// columns are names, emails and phone numbers, so it rarely shows.
 
 /** Reads ?sort= and ?dir= from a request's query. */
 export function sortParam(q = {}) {
   const key = typeof q.sort === 'string' && /^[a-zA-Z]{1,40}$/.test(q.sort) ? q.sort : undefined;
   return key ? { key, dir: q.dir === 'desc' ? 'desc' : 'asc' } : undefined;
 }
+
+/**
+ * A text column for a sort list. Empty text counts as blank, so it goes to the
+ * bottom with NULLs in both directions, the same as tables without pages
+ * (D-80). Wrap text columns only: '' is not a number or a date.
+ * @param {string} expr SQL expression that gives text
+ */
+export const textColumn = (expr) => `nullif(${expr}, '')`;
 
 /**
  * The ORDER BY list (without the words ORDER BY).
