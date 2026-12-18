@@ -27,9 +27,13 @@ function readToken(req) {
   return req.cookies?.[SESSION_COOKIE] || null;
 }
 
-/** Make a login token. The login route calls this after checking the password. */
+/**
+ * Make a login token. The login route calls this after checking the password.
+ * expiresIn = null makes a token with no expiry time (the Academy app, AD-1):
+ * it then ends only through the session check below.
+ */
 export function signToken(payload, expiresIn = '12h') {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn });
+  return jwt.sign(payload, config.jwtSecret, expiresIn === null ? {} : { expiresIn });
 }
 
 /**

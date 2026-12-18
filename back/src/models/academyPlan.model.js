@@ -107,7 +107,9 @@ export async function startPlan(client, s) {
         SET status = 'active', student_limit = $2, credits_total = 0, credits_used = 0,
             plan_ends_at = now() + make_interval(months => $3, days => $4),
             next_package_id = NULL,
-            login_username = coalesce($5, login_username), password_hash = coalesce($6, password_hash)
+            login_username = coalesce($5, login_username), password_hash = coalesce($6, password_hash),
+            -- A new password logs the Academy app out everywhere (app ticket #3).
+            password_changed_at = CASE WHEN $6::text IS NULL THEN password_changed_at ELSE now() END
       WHERE id = $1
       RETURNING plan_ends_at`,
     [

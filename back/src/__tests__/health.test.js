@@ -46,10 +46,12 @@ test('an academy token cannot open owner routes', async () => {
 });
 
 test('an academy token without an academyId reaches no academy route (#2)', async () => {
+  // The academy session check (app #3) finds the academy by academyId, so
+  // such a token is never current.
   const token = signToken({ sub: '7', role: 'academy' });
   const res = await request(app).get('/api/academy/competitions').set('Authorization', `Bearer ${token}`);
-  assert.equal(res.status, 403);
-  assert.equal(res.body.error.code, 'FORBIDDEN');
+  assert.equal(res.status, 401);
+  assert.equal(res.body.error.code, 'SESSION_EXPIRED');
 });
 
 test('an owner token can open owner routes', async () => {

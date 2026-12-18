@@ -323,10 +323,16 @@ export const academyStore = {
     return this.findById(id);
   },
 
-  /** A new password (reset or "send login details"). */
+  /**
+   * A new password (reset or "send login details"). password_changed_at =
+   * now() logs the Academy app out everywhere (app ticket #3), and the lock clears.
+   */
   async setLogin(id, login) {
     const { rowCount } = await query(
-      `UPDATE academies SET login_username = $2, password_hash = $3 WHERE id = $1`,
+      `UPDATE academies
+          SET login_username = $2, password_hash = $3, password_changed_at = now(),
+              failed_logins = 0, locked_until = NULL
+        WHERE id = $1`,
       [id, login.username, login.passwordHash],
     );
     return rowCount > 0;
