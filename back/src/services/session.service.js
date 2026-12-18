@@ -5,10 +5,15 @@
 // example, a laptop that was left logged in). So for each request we look
 // up when the password last changed, and refuse tokens made before that.
 //
-// One lookup per role. Only the owner has one now; academy and student get
-// theirs the same way when their apps are built. Tests replace these functions so they run without
-// a database.
+// One lookup per role: owner, and academy (Academy app, ticket #3). The
+// student gets its own the same way when the Student app is built. Tests
+// replace these functions so they run without a database.
+//
+// The Academy app's token has no expiry time (AD-1), so for an academy this
+// check is the only thing that ends a session: a new password, or the owner
+// pausing its login.
 import { query } from '../config/db.js';
+import { academyLoginStore } from '../models/academyLogin.model.js';
 
 // A UUID looks like 8-4-4-4-12 hex digits. Checking first means a made-up
 // ID gets a clean "log in again" instead of a database error.
@@ -21,6 +26,14 @@ export const sessionLookups = {
     const { rows } = await query('SELECT password_changed_at FROM owners WHERE id = $1', [id]);
     return rows[0]?.password_changed_at;
   },
+
+  /**
+   * The academy is found by the token's academyId, never its `sub` (the same
+   * rule as the academy routes, #2). undefined = log out now.
+   */
+  async academy(sub, payload) {
+    return academyLoginStore.sessionChangedAt(payload?.academyId);
+  },
 };
 
 /**
@@ -29,8 +42,8 @@ export const sessionLookups = {
  */
 export async function isSessionCurrent(payload) {
   const lookup = sessionLookups[payload.role];
-  if (!lookup) return true; // no lookup for this role yet (academy, student: later)
-  const changedAt = await lookup(payload.sub);
-  if (!changedAt) return false; // the account was deleted
+  if (!lookup) return true; // no lookup for this role yet (student: later)
+  const changedAt = await lookup(payload.sub, payload);
+  if (!changedAt) return false; // the account was deleted (or, for an academy, paused)
   return payload.iat >= Math.floor(changedAt.getTime() / 1000);
 }

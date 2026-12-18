@@ -5,13 +5,14 @@
 //   /api/public   Razorpay webhook and the reminder timer (no login). There is no public
 //                 sign-up: the owner adds academies (M04).
 //   /api/owner    Markitech owner (website)                       M01, M03-M10
-//   /api/academy  Academy app (later)
+//   /api/academy  Academy app (login on /api/academy/auth, app ticket #3)
 //   /api/student  Student app (later)
 
 import { Router } from 'express';
 import { requireAcademy, requireRole } from '../middlewares/auth.js';
 import { healthRouter } from './health.routes.js';
 import { ownerAuthRouter } from './auth.routes.js';
+import { academyAuthRouter } from './academyAuth.routes.js';
 import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
 import { paymentsRouter } from './payments.routes.js';
@@ -61,5 +62,6 @@ apiRouter.use('/public', publicRouter);
 // Login routes first: they must work without a login.
 apiRouter.use('/owner/auth', ownerAuthRouter);
 apiRouter.use('/owner', ownerRouter);
+apiRouter.use('/academy/auth', academyAuthRouter);
 apiRouter.use('/academy', academyRouter);
 apiRouter.use('/student', studentRouter);
