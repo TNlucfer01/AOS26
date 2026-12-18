@@ -45,6 +45,13 @@ test('an academy token cannot open owner routes', async () => {
   assert.equal(res.status, 403);
 });
 
+test('an academy token without an academyId reaches no academy route (#2)', async () => {
+  const token = signToken({ sub: '7', role: 'academy' });
+  const res = await request(app).get('/api/academy/competitions').set('Authorization', `Bearer ${token}`);
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.code, 'FORBIDDEN');
+});
+
 test('an owner token can open owner routes', async () => {
   const token = signToken({ sub: OWNER_A, role: 'owner' });
   const res = await request(app).get('/api/owner/auth/me').set('Authorization', `Bearer ${token}`);

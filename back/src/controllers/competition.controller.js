@@ -353,7 +353,6 @@ export async function printCertificates(req, res) {
 // ---- Academy routes (#10, #11, #12, #17) ----------------------------------
 
 export async function listAcademyCompetitions(req, res) {
-  academyOf(req); // open competitions are the same for every academy, but only an academy may ask
   const rows = await competitionStore.list({ status: 'registration_open' });
   res.json({ competitions: rows.map(competitionOut) });
 }
