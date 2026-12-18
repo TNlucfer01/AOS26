@@ -53,7 +53,9 @@ async function setup() {
 
 const email = (key) => `login-${key}-${stamp}@test.local`;
 const login = (key, password = PASSWORD) =>
-  request(app).post('/api/academy/auth/login').send({ email: email(key).toUpperCase(), password });
+  request(app)
+    .post('/api/academy/auth/login')
+    .send({ email: email(key).toUpperCase(), password });
 const me = (token) => request(app).get('/api/academy/auth/me').set('Authorization', `Bearer ${token}`);
 const asOwner = (path, body = {}) =>
   request(app).post(`/api/owner${path}`).set('Authorization', `Bearer ${ownerToken}`).send(body);
@@ -77,7 +79,8 @@ test('Academy app login on a real database (#3)', { skip }, async (t) => {
     assert.equal(fifth.status, 423);
     assert.ok(fifth.body.error.retryAfterSeconds > 14 * 60);
     assert.equal((await login('b')).status, 423);
-    const row = (await query(`SELECT failed_logins, locked_until FROM academies WHERE id = $1`, [ids.b])).rows[0];
+    const row = (await query(`SELECT failed_logins, locked_until FROM academies WHERE id = $1`, [ids.b]))
+      .rows[0];
     assert.equal(row.failed_logins, 0, 'the count starts again after a lock');
     assert.ok(row.locked_until > new Date());
     // The owner sending a new login clears the lock.
@@ -106,21 +109,27 @@ test('Academy app login on a real database (#3)', { skip }, async (t) => {
     assert.equal((await me(fresh.body.token)).status, 200);
   });
 
-  await t.test('pausing logs the app out and the login shows the reason; unpausing lets it back in', async () => {
-    const password = (await asOwner(`/academies/${ids.b}/new-login`, { sendBy: [] })).body.login.password;
-    const signIn = () => request(app).post('/api/academy/auth/login').send({ email: email('b'), password });
-    const { token } = (await signIn()).body;
-    const paused = await asOwner(`/academies/${ids.b}/pause`, { reason: 'Fees not received' });
-    assert.equal(paused.status, 200, JSON.stringify(paused.body));
-    assert.equal((await me(token)).status, 401);
-    const blocked = await signIn();
-    assert.equal(blocked.status, 403);
-    assert.equal(blocked.body.error.code, 'LOGIN_PAUSED');
-    assert.equal(blocked.body.error.reason, 'Fees not received');
-    assert.ok(blocked.body.error.markitechWhatsapp, 'the owner phone from My account');
-    await asOwner(`/academies/${ids.b}/unpause`);
-    assert.equal((await signIn()).status, 200);
-  });
+  await t.test(
+    'pausing logs the app out and the login shows the reason; unpausing lets it back in',
+    async () => {
+      const password = (await asOwner(`/academies/${ids.b}/new-login`, { sendBy: [] })).body.login.password;
+      const signIn = () =>
+        request(app)
+          .post('/api/academy/auth/login')
+          .send({ email: email('b'), password });
+      const { token } = (await signIn()).body;
+      const paused = await asOwner(`/academies/${ids.b}/pause`, { reason: 'Fees not received' });
+      assert.equal(paused.status, 200, JSON.stringify(paused.body));
+      assert.equal((await me(token)).status, 401);
+      const blocked = await signIn();
+      assert.equal(blocked.status, 403);
+      assert.equal(blocked.body.error.code, 'LOGIN_PAUSED');
+      assert.equal(blocked.body.error.reason, 'Fees not received');
+      assert.ok(blocked.body.error.markitechWhatsapp, 'the owner phone from My account');
+      await asOwner(`/academies/${ids.b}/unpause`);
+      assert.equal((await signIn()).status, 200);
+    },
+  );
 
   await t.test('an academy that has not paid yet cannot log in', async () => {
     const res = await login('unpaid');

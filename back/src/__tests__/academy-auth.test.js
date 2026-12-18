@@ -125,7 +125,9 @@ test('empty email or password: a clear field error', async () => {
   const noEmail = await request(app).post('/api/academy/auth/login').send({ password: PASSWORD });
   assert.equal(noEmail.status, 400);
   assert.equal(noEmail.body.error.field, 'email');
-  const noPassword = await request(app).post('/api/academy/auth/login').send({ email: 'academy1@test.local' });
+  const noPassword = await request(app)
+    .post('/api/academy/auth/login')
+    .send({ email: 'academy1@test.local' });
   assert.equal(noPassword.status, 400);
   assert.equal(noPassword.body.error.field, 'password');
 });

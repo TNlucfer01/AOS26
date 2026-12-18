@@ -79,10 +79,9 @@ export const academyLoginStore = {
   async sessionChangedAt(id) {
     const n = positiveId(id);
     if (!n) return undefined;
-    const { rows } = await query(
-      `SELECT password_changed_at, login_paused_at FROM academies WHERE id = $1`,
-      [n],
-    );
+    const { rows } = await query(`SELECT password_changed_at, login_paused_at FROM academies WHERE id = $1`, [
+      n,
+    ]);
     if (!rows[0] || rows[0].login_paused_at) return undefined;
     return rows[0].password_changed_at;
   },
