@@ -2,6 +2,8 @@
 //
 //   POST /api/academy/auth/login  { email, password } -> { token, academy }
 //   GET  /api/academy/auth/me     the logged-in academy, or 401
+//   POST /api/academy/auth/forgot-password  { email }  -> emails a reset link (#4)
+//   POST /api/academy/auth/reset-password   { token, password }
 //
 // The app keeps the token on the phone and sends it as
 // "Authorization: Bearer <token>". It has no expiry time: the academy stays
@@ -16,10 +18,13 @@
 //   and the Markitech WhatsApp number to show on the login screen.
 // * Expired: logs in; the app shows the expired banner (AD-4).
 
+import jwt from 'jsonwebtoken';
+import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { academyOf, signToken } from '../middlewares/auth.js';
 import { academyLoginStore } from '../models/academyLogin.model.js';
-import { checkPassword } from '../services/password.service.js';
+import { assertGoodNewPassword, checkPassword, hashPassword } from '../services/password.service.js';
+import { mailer } from '../services/mail.service.js';
 import { planState, standingOut } from '../services/academy.standing.js';
 
 function text(value, field, label) {
@@ -95,4 +100,72 @@ export async function me(req, res) {
   const academy = await academyLoginStore.findById(academyOf(req));
   if (!academy) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   res.json({ academy: publicAcademy(academy) });
+}
+
+// ---- Forgot password (app ticket #4) ---------------------------------------
+//
+// The same way as the owner's reset (controllers/auth.controller.js): no
+// token table. The link holds a short JWT signed with JWT_SECRET + this
+// academy's current password hash. Setting a new password changes the hash,
+// so the link works once, and an older link stops working as soon as any new
+// password is set. The new password also moves password_changed_at, which
+// ends every older app session (services/session.service.js).
+//
+// The link opens a page on the owner website (front/: /academy/reset-password),
+// because a phone opens email links in its browser. After it, the academy
+// logs in on the app with the new password.
+
+const RESET_MINUTES = 15;
+const RESET_PURPOSE = 'academy_password_reset';
+
+function resetSecret(academy) {
+  return `${config.jwtSecret}.academy.${academy.password_hash}`;
+}
+
+export async function forgotPassword(req, res) {
+  const email = text(req.body?.email, 'email', 'email');
+  const academy = await academyLoginStore.findByLogin(email);
+
+  // No link for an academy that can't log in anyway (no password yet).
+  if (academy?.password_hash) {
+    const token = jwt.sign({ sub: String(academy.id), purpose: RESET_PURPOSE }, resetSecret(academy), {
+      expiresIn: `${RESET_MINUTES}m`,
+    });
+    const link = `${config.appUrl}/academy/reset-password?token=${encodeURIComponent(token)}`;
+    await mailer.send({
+      // The address the academy logs in with: the one that just matched.
+      to: academy.login_username,
+      subject: 'Reset your Abacus Online Academy app password',
+      text:
+        `Hi ${academy.name},\n\nUse this link to set a new password for the Academy app. ` +
+        `It works once and only for ${RESET_MINUTES} minutes:\n\n${link}\n\n` +
+        `If you didn't ask for this, you can ignore this email.`,
+    });
+  }
+
+  // Same answer either way, so nobody can find out which emails exist.
+  res.json({ ok: true });
+}
+
+export async function resetPassword(req, res) {
+  const token = typeof req.body?.token === 'string' ? req.body.token : '';
+  const password = req.body?.password;
+  const expired = new AppError(400, 'RESET_LINK_EXPIRED', 'This link has expired. Ask for a new one.');
+
+  // Read which academy the link claims (not trusted yet), then check it with
+  // that academy's own secret. A link made for one academy can't be turned
+  // into another's, because the other academy's hash is in its secret.
+  const claimed = jwt.decode(token);
+  if (!claimed?.sub || claimed.purpose !== RESET_PURPOSE) throw expired;
+  const academy = await academyLoginStore.findById(claimed.sub);
+  if (!academy?.password_hash) throw expired;
+  try {
+    jwt.verify(token, resetSecret(academy));
+  } catch {
+    throw expired;
+  }
+
+  assertGoodNewPassword(password);
+  await academyLoginStore.setPassword(academy.id, await hashPassword(password));
+  res.json({ ok: true });
 }

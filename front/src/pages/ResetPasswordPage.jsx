@@ -1,5 +1,9 @@
 // AOS26: set a new password from the emailed link (S-02, end of FL-02).
 // The link looks like /reset-password?token=...
+//
+// The Academy app's forgot password (app ticket #4) uses the same page at
+// /academy/reset-password: the phone opens the emailed link in its browser,
+// and afterwards the academy logs in on the app (AcademyResetPasswordPage).
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api/client.js';
@@ -8,7 +12,27 @@ import { PasswordField } from '../components/ui/PasswordField.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 
-export function ResetPasswordPage() {
+const OWNER = {
+  endpoint: '/api/owner/auth/reset-password',
+  doneText: "You've been logged out everywhere. Log in with the new password.",
+  expiredText: 'Reset links work once and only for 15 minutes. Ask for a new one from the log in page.',
+  showLoginLink: true,
+};
+
+const ACADEMY = {
+  endpoint: '/api/academy/auth/reset-password',
+  doneText:
+    "You've been logged out of the Academy app on every phone. Open the app and log in with the new password.",
+  expiredText:
+    'Reset links work once and only for 15 minutes. Ask for a new one with Forgot password in the Academy app.',
+  showLoginLink: false,
+};
+
+export function AcademyResetPasswordPage() {
+  return <ResetPasswordPage who={ACADEMY} />;
+}
+
+export function ResetPasswordPage({ who = OWNER }) {
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   const [password, setPassword] = useState('');
@@ -27,7 +51,7 @@ export function ResetPasswordPage() {
     setBusy(true);
     setError(null);
     try {
-      await api('/api/owner/auth/reset-password', { method: 'POST', body: { token, password } });
+      await api(who.endpoint, { method: 'POST', body: { token, password } });
       setDone(true);
     } catch (err) {
       setError(err);
@@ -40,14 +64,16 @@ export function ResetPasswordPage() {
       <AuthLayout title="Password changed">
         <div className="flex flex-col gap-4">
           <Alert tone="success" title="Your new password is set">
-            You've been logged out everywhere. Log in with the new password.
+            {who.doneText}
           </Alert>
-          <Link
-            to="/login"
-            className="inline-flex h-10 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-hover"
-          >
-            Go to log in
-          </Link>
+          {who.showLoginLink && (
+            <Link
+              to="/login"
+              className="inline-flex h-10 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-hover"
+            >
+              Go to log in
+            </Link>
+          )}
         </div>
       </AuthLayout>
     );
@@ -58,15 +84,15 @@ export function ResetPasswordPage() {
     return (
       <AuthLayout title="This link has expired">
         <div className="flex flex-col gap-4">
-          <p className="text-sm text-secondary">
-            Reset links work once and only for 15 minutes. Ask for a new one from the log in page.
-          </p>
-          <Link
-            to="/login"
-            className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-surface px-4 text-sm font-semibold text-primary hover:bg-subtle"
-          >
-            Back to log in
-          </Link>
+          <p className="text-sm text-secondary">{who.expiredText}</p>
+          {who.showLoginLink && (
+            <Link
+              to="/login"
+              className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-surface px-4 text-sm font-semibold text-primary hover:bg-subtle"
+            >
+              Back to log in
+            </Link>
+          )}
         </div>
       </AuthLayout>
     );
