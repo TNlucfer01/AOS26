@@ -4,10 +4,11 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { creditsShort } from '../services/academy.assessment.js';
+import { ATTEMPT_DEADLINE_SQL, closeCredits, creditsShort } from '../services/academy.assessment.js';
 import { assertCan } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
+import { useCredits } from './academyPlan.model.js';
 
 function makeCode() {
   return `AST-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -284,6 +285,98 @@ export const academyAssessmentStore = {
   },
 
   /**
+   * Close (app #19): at the end time, or by Close early. In one transaction:
+   * lock the academy (its credits) and the assessment, refuse unless it is
+   * running, give back the credits of students who never started and spend
+   * the rest (closeCredits), then mark it closed. A student who started
+   * keeps their full minutes and is auto-submitted by the clock afterwards.
+   * Returns { creditsReturned }.
+   */
+  async close(academyId, id, now = new Date()) {
+    return inTransaction(async (client) => {
+      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      const t = (
+        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
+          id,
+          academyId,
+        ])
+      ).rows[0];
+      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      if (t.status !== 'sent') throw notRunning(t.status);
+      const notStarted = (
+        await client.query(
+          `SELECT count(*)::int AS n FROM attempts
+            WHERE assessment_id = $1 AND academy_id = $2 AND status = 'assigned'`,
+          [id, academyId],
+        )
+      ).rows[0].n;
+      const { returned, used } = closeCredits({ held: t.credits_held, notStarted });
+      await useCredits(client, { academyId, count: used, assessmentId: Number(id) });
+      await client.query(
+        `UPDATE assessments SET status = 'closed', closed_at = $3, credits_held = 0
+          WHERE id = $1 AND academy_id = $2`,
+        [id, academyId, now],
+      );
+      return { creditsReturned: returned };
+    });
+  },
+
+  /** Moves the end time of a running assessment (app #19). */
+  async moveEnd(academyId, id, endsAt) {
+    const { rows } = await query(
+      `UPDATE assessments SET ends_at = $3 WHERE id = $1 AND academy_id = $2 AND status = 'sent' RETURNING id`,
+      [id, academyId, endsAt],
+    );
+    if (!rows[0]) {
+      const t = (
+        await query(`SELECT status FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
+      ).rows[0];
+      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      throw notRunning(t.status);
+    }
+  },
+
+  /**
+   * The assessment clock (app #19, AD-12), safe to run again and again:
+   *  1. Close every running assessment whose end time has come (close()).
+   *  2. Hand in every started attempt whose minutes are up
+   *     (ATTEMPT_DEADLINE_SQL), marked from its saved answers, whether the
+   *     assessment is still running or closed while they were in it.
+   * Returns how many it closed and handed in.
+   */
+  async tick(now = new Date()) {
+    const due = (
+      await query(
+        `SELECT id, academy_id, ends_at FROM assessments WHERE status = 'sent' AND ends_at <= $1 ORDER BY id`,
+        [now],
+      )
+    ).rows;
+    let closed = 0;
+    for (const t of due) {
+      try {
+        await this.close(Number(t.academy_id), Number(t.id), new Date(t.ends_at ?? now));
+        closed += 1;
+      } catch (err) {
+        // Closed by Close early in the meantime: nothing to do.
+        if (err?.code !== 'NOT_RUNNING') throw err;
+      }
+    }
+    const handedIn = await query(
+      `UPDATE attempts at
+          SET status = 'auto_submitted',
+              submitted_at = ${ATTEMPT_DEADLINE_SQL},
+              time_taken_seconds = t.time_limit_minutes::int * 60,
+              score = (SELECT count(*)::int FROM answers a WHERE a.attempt_id = at.id AND a.is_correct)
+         FROM assessments t
+        WHERE t.id = at.assessment_id
+          AND at.status = 'started'
+          AND ${ATTEMPT_DEADLINE_SQL} <= $1`,
+      [now],
+    );
+    return { closed, handedIn: handedIn.rowCount ?? 0 };
+  },
+
+  /**
    * Results (app #18): every attempt with its paper's level, marks and time,
    * and each level's paper length. Null if not this academy's.
    */
@@ -321,3 +414,11 @@ export const academyAssessmentStore = {
     };
   },
 };
+
+function notRunning(status) {
+  return new AppError(
+    409,
+    'NOT_RUNNING',
+    status === 'draft' ? 'Send the assessment first.' : 'This assessment has already closed.',
+  );
+}

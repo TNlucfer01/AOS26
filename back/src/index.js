@@ -5,6 +5,7 @@ import { config } from './config/env.js';
 import { pool } from './config/db.js';
 import { startReminderTimer } from './services/reminder.service.js';
 import { startCompetitionTimer } from './services/competition.clock.js';
+import { startAssessmentTimer } from './services/assessment.clock.js';
 
 const app = createApp();
 
@@ -12,9 +13,10 @@ const server = app.listen(config.port, () => {
   console.log(`AOS26 API listening on http://localhost:${config.port}`);
   if (!pool) console.warn('Warning: DATABASE_URL is not set, so database routes will fail.');
   else {
-    // Automatic reminders (M07) and competition clock (M10).
+    // Automatic reminders (M07), competition clock (M10) and assessment clock (app #19).
     startReminderTimer();
     startCompetitionTimer();
+    startAssessmentTimer();
   }
 });
 
