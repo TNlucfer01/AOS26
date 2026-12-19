@@ -44,6 +44,7 @@ test("lists the academy's own students with name, level and the server's status 
     id: 2,
     name: 'Kavin',
     level: 2,
+    levelName: 'Level 2',
     status: 'waiting_approval',
     statusWords: 'Waiting approval',
     rollNo: 'A1-002',
@@ -52,6 +53,9 @@ test("lists the academy's own students with name, level and the server's status 
     { value: 'waiting_approval', words: 'Waiting approval' },
     { value: 'active', words: 'Active' },
   ]);
+  assert.equal(res.body.levelChoices.length, 9);
+  assert.deepEqual(res.body.levelChoices[0], { value: 0, words: 'Pre-level' });
+  assert.deepEqual(res.body.levelChoices[8], { value: 8, words: 'Level 8' });
 });
 
 test('search, level and status filters', async () => {
@@ -67,7 +71,8 @@ test('search, level and status filters', async () => {
 });
 
 test('a bad level or status is a clear field error', async () => {
-  const level = await get(1, '?level=12');
+  assert.equal((await get(1, '?level=0')).status, 200, 'Pre-level is level 0');
+  const level = await get(1, '?level=9');
   assert.equal(level.status, 400);
   assert.equal(level.body.error.field, 'level');
   const status = await get(1, '?status=deleted');
