@@ -59,21 +59,20 @@ async function makeAcademy(n, credits) {
   return Number(rows[0].id);
 }
 
+// Counts every student made, so roll numbers stay unique when one academy
+// gets students more than once.
+let kids = 0;
+
 async function makeStudents(academyId, levels) {
   const ids = [];
   for (const [i, level] of levels.entries()) {
     const { rows } = await query(
       `INSERT INTO students (academy_id, name, level, roll_no, status, email)
        VALUES ($1, $2, $3, $4, 'active', $5) RETURNING id`,
-      [
-        academyId,
-        `Test kid ${i}`,
-        level,
-        `TST${stamp}${academyId}${i}`,
-        `kid${stamp}${academyId}${i}@test.local`,
-      ],
+      [academyId, `Test kid ${i}`, level, `TST${stamp}-${kids}`, `kid${stamp}-${kids}@test.local`],
     );
     ids.push(Number(rows[0].id));
+    kids += 1;
   }
   return ids;
 }
