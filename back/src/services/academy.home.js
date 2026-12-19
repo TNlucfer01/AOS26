@@ -9,6 +9,7 @@
 // * Expired: the end date, shown on a banner with Renew on every tab.
 
 import { planState } from './academy.standing.js';
+import { levelName } from './question.rules.js';
 
 export const WARN_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -54,5 +55,66 @@ export function homeSummary(row, now = new Date()) {
     daysLeft,
     planWarning,
     expiredMessage,
+  };
+}
+
+// ---- Home activity (app ticket #7) -------------------------------------------
+
+const num = (v) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * The lower part of Home, shaped for the app from the store's rows. Levels go
+ * with their names (Pre-level is level 0, then Level 1 to 8), so the app never
+ * words a level itself.
+ * (models/academyHome.model.js). Every row is already the academy's own.
+ */
+export function homeActivity({ waiting, unpaid, lastTest, top, recent }, statusWords) {
+  const first = lastTest[0];
+  return {
+    needsYou: {
+      waitingApproval: waiting.map((s) => ({
+        id: Number(s.id),
+        name: s.name,
+        level: Number(s.level),
+        levelName: levelName(Number(s.level)),
+      })),
+      unpaidEntries: unpaid.map((c) => ({
+        competitionId: Number(c.competition_id),
+        competitionName: c.competition_name,
+        entries: Number(c.entries),
+        amountPaise: Number(c.entries) * Number(c.fee_per_student_paise),
+      })),
+    },
+    lastTest: first
+      ? {
+          id: Number(first.id),
+          name: first.name,
+          sentAt: first.sent_at ? new Date(first.sent_at).toISOString() : null,
+          levels: lastTest.map((r) => ({
+            level: Number(r.level),
+            levelName: levelName(Number(r.level)),
+            took: Number(r.took),
+            averageAccuracy: num(r.average_accuracy),
+          })),
+        }
+      : null,
+    topStudents: top.map((s) => ({
+      level: Number(s.level),
+      levelName: levelName(Number(s.level)),
+      studentId: Number(s.id),
+      name: s.name,
+      averageAccuracy: num(s.average_accuracy),
+      tests: Number(s.tests),
+    })),
+    recentAssessments: recent.map((t) => ({
+      id: Number(t.id),
+      name: t.name,
+      status: t.status,
+      statusWords: statusWords[t.status] ?? t.status,
+      running: t.status === 'sent',
+      assigned: Number(t.assigned),
+      took: Number(t.took),
+      averageScore: num(t.average_score),
+    })),
   };
 }

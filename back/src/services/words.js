@@ -35,6 +35,13 @@ export const STUDENT_STATUS_WORDS = {
   active: 'Active',
 };
 
+/** An assessment's status (Academy app, #7 onward). "sent" is running until it closes. */
+export const ASSESSMENT_STATUS_WORDS = {
+  draft: 'Draft',
+  sent: 'Running',
+  closed: 'Closed',
+};
+
 /** A competition's status (the badge on the list and detail pages). */
 export const COMPETITION_STATUS_WORDS = {
   draft: 'Draft',
