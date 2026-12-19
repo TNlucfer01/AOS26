@@ -70,7 +70,7 @@ function personName(value, field, label) {
 }
 
 // Every field is required (owner's rule, 12 Dec): nothing is optional.
-function studentInput(b = {}) {
+export function studentInput(b = {}) {
   return {
     name: personName(b.name, 'name', "Student's name"),
     fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
