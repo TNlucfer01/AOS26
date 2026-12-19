@@ -4,6 +4,7 @@
 //   GET  /api/academy/auth/me     the logged-in academy, or 401
 //   POST /api/academy/auth/forgot-password  { email }  -> emails a reset link (#4)
 //   POST /api/academy/auth/reset-password   { token, password }
+//   POST /api/academy/auth/change-password  { currentPassword, newPassword } -> { token } (#5)
 //
 // The app keeps the token on the phone and sends it as
 // "Authorization: Bearer <token>". It has no expiry time: the academy stays
@@ -168,4 +169,32 @@ export async function resetPassword(req, res) {
   assertGoodNewPassword(password);
   await academyLoginStore.setPassword(academy.id, await hashPassword(password));
   res.json({ ok: true });
+}
+
+// ---- Change password (app ticket #5) ---------------------------------------
+
+/**
+ * Change the password while logged in. Every other phone is logged out
+ * (password_changed_at), and this phone gets a fresh token so it stays in.
+ */
+export async function changePassword(req, res) {
+  const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  if (!current) throw new AppError(400, 'REQUIRED', 'Enter your current password.', 'currentPassword');
+  const academyId = academyOf(req);
+  const academy = await academyLoginStore.findById(academyId);
+  if (!academy) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
+  if (!(await checkPassword(current, academy.password_hash))) {
+    throw new AppError(400, 'WRONG_PASSWORD', "That isn't your current password.", 'currentPassword');
+  }
+  const next = req.body?.newPassword;
+  assertGoodNewPassword(next, 'newPassword');
+  if (next === current) {
+    throw new AppError(400, 'SAME_PASSWORD', 'Choose a password you are not using now.', 'newPassword');
+  }
+  const changedAt = await academyLoginStore.setPassword(academyId, await hashPassword(next));
+  // The new token's "made at" time (iat) is the change time itself, so the
+  // session check (iat >= change time) lets it through. No expiry (AD-1).
+  const iat = Math.ceil(new Date(changedAt).getTime() / 1000);
+  const token = signToken({ sub: String(academyId), role: 'academy', academyId, iat }, null);
+  res.json({ token });
 }
