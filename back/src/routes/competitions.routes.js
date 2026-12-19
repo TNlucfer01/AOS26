@@ -35,6 +35,7 @@ export const academyCompetitionsRouter = Router();
 academyCompetitionsRouter.use('/competitions', upToDate);
 academyCompetitionsRouter.get('/competitions', comp.listAcademyCompetitions);
 academyCompetitionsRouter.get('/competitions/:id/registrations', comp.academyRegistrations);
+academyCompetitionsRouter.get('/competitions/:id/students', comp.academyStudentsToRegister);
 academyCompetitionsRouter.post('/competitions/:id/registrations', comp.academyRegisterStudents);
 academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', comp.academyMoveSlot);
 academyCompetitionsRouter.delete('/competitions/:id/registrations/:regId', comp.academyWithdrawRegistration);

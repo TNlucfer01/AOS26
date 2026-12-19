@@ -431,6 +431,40 @@ export async function academyRegistrations(req, res) {
   });
 }
 
+/**
+ * GET /api/academy/competitions/:id/students (app #14): this academy's active
+ * students with Pre-level to Level 8 chips; already registered ones are
+ * marked so the app greys them out.
+ */
+export async function academyStudentsToRegister(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'competition');
+  const comp = await competitionOr404(id);
+  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+  const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
+  const rows = await competitionStore.studentsForCompetition(academyId, id);
+  res.json({
+    students: rows
+      .filter((s) => level === undefined || !LEVELS.includes(level) || Number(s.level) === level)
+      .map((s) => ({
+        id: Number(s.id),
+        name: s.name,
+        rollNo: s.roll_no,
+        level: Number(s.level),
+        levelName: levelName(Number(s.level)),
+        registered: s.registration_id != null,
+      })),
+    levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
+    competition: academyCompetitionOut({ ...comp, my_count: 0, my_paid_count: 0 }),
+  });
+}
+
+/**
+ * Register students (app #14). All entries and their slots are saved in one
+ * transaction, with the seat check under a lock. At fee 0 they're paid at
+ * once; otherwise they wait for Pay or Pay later. Works with an expired plan
+ * (D-64).
+ */
 export async function academyRegisterStudents(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
@@ -438,6 +472,9 @@ export async function academyRegisterStudents(req, res) {
   const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
   const items = Array.isArray(req.body?.registrations) ? req.body.registrations : [];
   if (!items.length) throw new AppError(400, 'REQUIRED', 'Pick at least one student.', 'registrations');
+  if (new Set(items.map((i) => Number(i.studentId))).size !== items.length) {
+    throw new AppError(400, 'INVALID', 'Each student can be registered once.', 'registrations');
+  }
 
   for (const item of items) {
     if (!Number.isInteger(Number(item.studentId))) {
@@ -464,7 +501,15 @@ export async function academyRegisterStudents(req, res) {
       }
     }
   }
-  res.status(201).json({ registrations: created.map((r) => ({ id: Number(r.id), paid: r.paid })) });
+  const free = Number(comp.fee_per_student_paise) === 0;
+  res.status(201).json({
+    registrations: created.map((r) => ({ id: Number(r.id), paid: r.paid })),
+    count: created.length,
+    free,
+    // What Pay would cost now, for these entries (fee x count).
+    totalPaise: free ? 0 : created.length * Number(comp.fee_per_student_paise),
+    unpaidNote: free ? null : 'Unpaid entries are removed when the first slot opens.',
+  });
 }
 
 export async function academyMoveSlot(req, res) {
