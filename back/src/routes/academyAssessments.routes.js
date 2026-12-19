@@ -6,6 +6,8 @@
 //   GET  /api/academy/assessments/:id
 //   PUT  /api/academy/assessments/:id    change a draft
 //   POST /api/academy/assessments/:id/send   hold credits, copy questions, message parents (#17)
+//   GET  /api/academy/assessments/:id/results   by level, ranked (#18)
+//   POST /api/academy/assessments/:id/remind    message parents of those not taken yet (#18)
 
 import { Router } from 'express';
 import * as assessments from '../controllers/academyAssessments.controller.js';
@@ -18,3 +20,5 @@ academyAssessmentsRouter.post('/assessments', assessments.createDraft);
 academyAssessmentsRouter.get('/assessments/:id', assessments.getAssessment);
 academyAssessmentsRouter.put('/assessments/:id', assessments.updateDraft);
 academyAssessmentsRouter.post('/assessments/:id/send', assessments.sendAssessment);
+academyAssessmentsRouter.get('/assessments/:id/results', assessments.assessmentResults);
+academyAssessmentsRouter.post('/assessments/:id/remind', assessments.remindNotTaken);

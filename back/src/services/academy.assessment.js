@@ -8,6 +8,7 @@
 //   box and the server refuses a count for it.
 // * The academy never sees questions (D-46): nothing here returns them.
 
+import { rankLevelAttempts } from './competition.rules.js';
 import { LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
 
 export const DEFAULT_TIME_LIMIT_MINUTES = LEVEL_RULES.minutes;
@@ -201,5 +202,64 @@ export function assessmentReminderMessage({ studentName, academyName, assessment
       `${studentName} hasn't taken ${assessmentName} yet. It closes at ${istDayTime(endsAt)}.\n\n` +
       `Open it in the Student app: ${link}\n\n` +
       `${academyName}`,
+  };
+}
+
+const TOOK = new Set(['submitted', 'auto_submitted']);
+
+/**
+ * Results grouped by level (app #18): within each level sorted by marks,
+ * then time, with Rank in Level N (shared on a tie). Those who haven't taken
+ * it go in Not taken yet at the bottom. Students see their marks on submit,
+ * so there is no release step.
+ * attempts: [{ id, student_id, name, level, status, score, time_taken_seconds }]
+ */
+export function resultsByLevel(attempts, outOfByLevel = {}) {
+  const took = attempts.filter((a) => TOOK.has(a.status));
+  const levels = [...new Set(took.map((a) => Number(a.level)))].sort((a, b) => a - b);
+  const groups = levels.map((level) => {
+    const rows = took
+      .filter((a) => Number(a.level) === level)
+      .map((a) => ({
+        id: Number(a.id),
+        score: a.score == null ? null : Number(a.score),
+        timeTakenSeconds: a.time_taken_seconds == null ? null : Number(a.time_taken_seconds),
+        studentId: Number(a.student_id),
+        name: a.name,
+      }))
+      .sort(
+        (a, b) =>
+          (b.score ?? -1) - (a.score ?? -1) ||
+          (a.timeTakenSeconds ?? Infinity) - (b.timeTakenSeconds ?? Infinity) ||
+          a.name.localeCompare(b.name),
+      );
+    const ranks = rankLevelAttempts(rows);
+    const outOf = Number(outOfByLevel[level] ?? 0);
+    return {
+      level,
+      levelName: levelName(level),
+      outOf,
+      rows: rows.map((r) => ({
+        rank: ranks.get(r.id),
+        rankWords: `Rank ${ranks.get(r.id)} in ${levelName(level)}`,
+        studentId: r.studentId,
+        name: r.name,
+        score: r.score,
+        outOf,
+        marksWords: `${r.score ?? 0}/${outOf}`,
+        timeTakenSeconds: r.timeTakenSeconds,
+      })),
+    };
+  });
+  const notTaken = attempts
+    .filter((a) => !TOOK.has(a.status))
+    .map((a) => ({ studentId: Number(a.student_id), name: a.name, levelName: levelName(Number(a.level)) }));
+  const scores = took.map((a) => Number(a.score ?? 0));
+  return {
+    took: took.length,
+    assigned: attempts.length,
+    average: scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null,
+    levels: groups,
+    notTaken,
   };
 }

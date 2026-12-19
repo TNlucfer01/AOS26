@@ -7,11 +7,13 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { asAcademy } from './academyStudents.controller.js';
 import {
+  assessmentReminderMessage,
   assessmentSentMessage,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
+  resultsByLevel,
   validateDraft,
 } from '../services/academy.assessment.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
@@ -188,4 +190,66 @@ export async function sendAssessment(req, res) {
   });
   const row = await academyAssessmentStore.find(academyId, id);
   res.json({ assessment: assessmentOut(row), creditsHeld: Number(assessment.credits_held), messages });
+}
+
+/**
+ * GET /api/academy/assessments/:id/results (#18): grouped by level, sorted
+ * by marks, with Rank in Level N; Not taken yet at the bottom.
+ */
+export async function assessmentResults(req, res) {
+  const id = idParam(req.params.id, 'assessment');
+  const found = await academyAssessmentStore.results(academyOf(req), id);
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  const t = found.assessment;
+  res.json({
+    assessment: {
+      id: Number(t.id),
+      name: t.name,
+      status: t.status,
+      statusWords: wordsFor(ASSESSMENT_STATUS_WORDS, t.status),
+      endsAt: t.ends_at ?? null,
+      timeLimitMinutes: Number(t.time_limit_minutes),
+    },
+    ...resultsByLevel(found.attempts, found.outOfByLevel),
+  });
+}
+
+/**
+ * POST /api/academy/assessments/:id/remind (#18): messages only the parents
+ * of students who haven't taken it, while it is running.
+ */
+export async function remindNotTaken(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  const found = await academyAssessmentStore.results(academyId, id);
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  const t = found.assessment;
+  if (t.status !== 'sent') {
+    throw new AppError(
+      409,
+      'NOT_RUNNING',
+      t.status === 'draft'
+        ? 'Send the assessment first.'
+        : 'This assessment has closed, so there is nothing to remind.',
+    );
+  }
+  const notTaken = found.attempts.filter((a) => !['submitted', 'auto_submitted'].includes(a.status));
+  // A new key each time, so the academy can remind again later.
+  const messages = await messageParents(
+    notTaken.map((a) => ({
+      id: a.student_id,
+      name: a.name,
+      email: a.email,
+      whatsapp: a.whatsapp,
+      parent_phone: a.parent_phone,
+    })),
+    {
+      assessment: { ...t, id: `${t.id}:${Date.now()}` },
+      academyName: t.academy_name ?? '',
+      academyId,
+      trigger: 'assessment_reminder',
+      format: assessmentReminderMessage,
+    },
+  );
+  res.json({ reminded: notTaken.length, messages });
 }
