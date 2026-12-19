@@ -79,6 +79,20 @@ export async function changeCredits(client, entry) {
 }
 
 /**
+ * Spends `count` credits on an assessment (app #19): the credits its
+ * students used, turned from held into used when it closes. Writes the
+ * credit history row.
+ */
+export async function useCredits(client, { academyId, count, assessmentId }) {
+  if (!count) return;
+  await client.query(`UPDATE academies SET credits_used = credits_used + $2 WHERE id = $1`, [
+    academyId,
+    count,
+  ]);
+  await recordCreditChange(client, { academyId, change: -count, reason: 'assessment', assessmentId });
+}
+
+/**
  * Starts a plan on a package for some months: the first plan or a renewal.
  * Credits left from the old plan end with it (no rollover); days left on it
  * are added at the end. s = { academyId, pkg, months, paymentId,

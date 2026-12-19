@@ -15,6 +15,7 @@ import {
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
   validateDraft,
+  validateNewEnd,
 } from '../services/academy.assessment.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -252,4 +253,46 @@ export async function remindNotTaken(req, res) {
     },
   );
   res.json({ reminded: notTaken.length, messages });
+}
+
+// ---- End time and Close early (app #19, AD-12) ------------------------------
+
+/** The academy's running assessment, or 404 / 409 NOT_RUNNING. */
+async function runningAssessment(academyId, id) {
+  const row = await academyAssessmentStore.find(academyId, id);
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (row.status !== 'sent') {
+    throw new AppError(
+      409,
+      'NOT_RUNNING',
+      row.status === 'draft' ? 'Send the assessment first.' : 'This assessment has already closed.',
+    );
+  }
+  return row;
+}
+
+/**
+ * POST /api/academy/assessments/:id/close (#19): Close early. Students who
+ * never started get their credit back; one who has started keeps their
+ * full minutes, then is auto-submitted.
+ */
+export async function closeAssessment(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  await runningAssessment(academyId, id);
+  const { creditsReturned } = await academyAssessmentStore.close(academyId, id);
+  const row = await academyAssessmentStore.find(academyId, id);
+  res.json({ assessment: assessmentOut(row), creditsReturned });
+}
+
+/** POST /api/academy/assessments/:id/end-time (#19): move the end time while it is running. */
+export async function moveEndTime(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  await runningAssessment(academyId, id);
+  const { endsAt, error } = validateNewEnd(req.body?.endsAt);
+  if (error) throw new AppError(400, 'INVALID', error, 'endsAt');
+  await academyAssessmentStore.moveEnd(academyId, id, endsAt);
+  const row = await academyAssessmentStore.find(academyId, id);
+  res.json({ assessment: assessmentOut(row) });
 }

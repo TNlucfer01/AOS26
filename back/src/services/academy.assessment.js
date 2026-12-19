@@ -263,3 +263,37 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     notTaken,
   };
 }
+
+// ---- End time, Close early and auto-submit (app #19, AD-12) ----------------
+
+/**
+ * When an assessment closes (at its end time or by Close early), what
+ * happens to the credits it still holds: a student who never started gets
+ * theirs back, the rest are used. Never gives back more than it held.
+ */
+export function closeCredits({ held, notStarted }) {
+  const h = Math.max(0, Number(held ?? 0));
+  const returned = Math.min(h, Math.max(0, Number(notStarted ?? 0)));
+  return { returned, used: h - returned };
+}
+
+/**
+ * When a started attempt is handed in automatically: start + the time limit.
+ * The end time does not cut it short (AD-12): a student who started before
+ * the end keeps their full minutes. ATTEMPT_DEADLINE_SQL is the same rule
+ * for the clock's bulk auto-submit; keep the two in step.
+ */
+export function attemptDeadline({ startedAt, minutes }) {
+  return new Date(new Date(startedAt).getTime() + Number(minutes) * 60_000);
+}
+
+/** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
+export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
+
+/** Checks a new end time from the app. Returns { error } or { endsAt }. */
+export function validateNewEnd(value, now = new Date()) {
+  const endsAt = value ? new Date(value) : null;
+  if (!endsAt || Number.isNaN(endsAt.getTime())) return { error: 'Choose the end date and time.' };
+  if (endsAt <= now) return { error: 'The end time has to be in the future.' };
+  return { endsAt };
+}
