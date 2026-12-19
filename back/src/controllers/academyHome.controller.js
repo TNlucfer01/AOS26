@@ -2,6 +2,8 @@
 //
 //   GET /api/academy/home  -> { home: { studentsUsed, studentLimit, creditsLeft,
 //                                       planEndsAt, standing, planWarning, expiredMessage, ... } }
+//   GET /api/academy/home/activity  -> { activity: { needsYou, lastTest, topStudents,
+//                                                    recentAssessments } }  (#7)
 //
 // students used counts every student (each holds a seat), the same as the
 // website's Academies table. The academy comes from the token (#2).
@@ -9,10 +11,23 @@
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyHomeStore } from '../models/academyHome.model.js';
-import { homeSummary } from '../services/academy.home.js';
+import { homeActivity, homeSummary } from '../services/academy.home.js';
+import { ASSESSMENT_STATUS_WORDS } from '../services/words.js';
 
 export async function home(req, res) {
   const row = await academyHomeStore.summaryRow(academyOf(req));
   if (!row) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   res.json({ home: homeSummary(row) });
+}
+
+export async function activity(req, res) {
+  const id = academyOf(req);
+  const [waiting, unpaid, lastTest, top, recent] = await Promise.all([
+    academyHomeStore.waitingStudents(id),
+    academyHomeStore.unpaidEntries(id),
+    academyHomeStore.lastTestByLevel(id),
+    academyHomeStore.topStudents(id),
+    academyHomeStore.recentAssessments(id),
+  ]);
+  res.json({ activity: homeActivity({ waiting, unpaid, lastTest, top, recent }, ASSESSMENT_STATUS_WORDS) });
 }

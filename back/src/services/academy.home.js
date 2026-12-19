@@ -56,3 +56,55 @@ export function homeSummary(row, now = new Date()) {
     expiredMessage,
   };
 }
+
+// ---- Home activity (app ticket #7) -------------------------------------------
+
+const num = (v) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * The lower part of Home, shaped for the app from the store's rows
+ * (models/academyHome.model.js). Every row is already the academy's own.
+ */
+export function homeActivity({ waiting, unpaid, lastTest, top, recent }, statusWords) {
+  const first = lastTest[0];
+  return {
+    needsYou: {
+      waitingApproval: waiting.map((s) => ({ id: Number(s.id), name: s.name, level: Number(s.level) })),
+      unpaidEntries: unpaid.map((c) => ({
+        competitionId: Number(c.competition_id),
+        competitionName: c.competition_name,
+        entries: Number(c.entries),
+        amountPaise: Number(c.entries) * Number(c.fee_per_student_paise),
+      })),
+    },
+    lastTest: first
+      ? {
+          id: Number(first.id),
+          name: first.name,
+          sentAt: first.sent_at ? new Date(first.sent_at).toISOString() : null,
+          levels: lastTest.map((r) => ({
+            level: Number(r.level),
+            took: Number(r.took),
+            averageAccuracy: num(r.average_accuracy),
+          })),
+        }
+      : null,
+    topStudents: top.map((s) => ({
+      level: Number(s.level),
+      studentId: Number(s.id),
+      name: s.name,
+      averageAccuracy: num(s.average_accuracy),
+      tests: Number(s.tests),
+    })),
+    recentAssessments: recent.map((t) => ({
+      id: Number(t.id),
+      name: t.name,
+      status: t.status,
+      statusWords: statusWords[t.status] ?? t.status,
+      running: t.status === 'sent',
+      assigned: Number(t.assigned),
+      took: Number(t.took),
+      averageScore: num(t.average_score),
+    })),
+  };
+}
