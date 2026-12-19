@@ -42,7 +42,11 @@ beforeEach(() => {
 });
 
 // The same rules as the SQL in models/competition.model.js.
-competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
+// Like COMP_LIST_SQL, the competition comes with how many seats are taken.
+competitionStore.findById = async (id) => {
+  const c = competitions.find((x) => x.id === id);
+  return c && { ...c, seats_used: registrations.filter((r) => r.competition_id === id).length };
+};
 competitionStore.allStudentsOf = async (academyId, ids) =>
   ids.every((id) => students.some((s) => s.id === id && s.academy_id === academyId));
 competitionStore.studentsForCompetition = async (academyId, competitionId) =>
