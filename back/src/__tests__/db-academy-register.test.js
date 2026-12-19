@@ -63,11 +63,16 @@ async function makeStudents(academyId, count) {
 }
 
 async function openCompetition(seats) {
+  // The same seed questions as db-competition-attempt.test.js (4 + 5 at
+  // Level 1), because the DB tests run side by side on one database and that
+  // test answers 9 to whatever Level 1 question it gets.
   for (let level = 0; level <= 8; level += 1) {
+    const [a, b] = level === 1 ? [4, 5] : [1, 2];
     await query(
       `INSERT INTO questions (level, type, numbers, answer)
-       SELECT $1, 'add_sub', ARRAY[1, 2], 3 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = $1)`,
-      [level],
+       SELECT $1::smallint, 'add_sub', ARRAY[$2::numeric, $3::numeric], $4::numeric
+        WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = $1::smallint)`,
+      [level, a, b, a + b],
     );
   }
   const day = new Date(Date.now() + 3 * 864e5 + 5.5 * 3600e3).toISOString().slice(0, 10);
