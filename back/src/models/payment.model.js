@@ -134,6 +134,19 @@ export async function openPayment(client, p) {
 }
 
 export const paymentStore = {
+  /**
+   * One payment of this academy's, for the Academy app's Waiting for payment
+   * screen (app #15, A-17). Another academy's payment is not found.
+   */
+  async findForAcademy(paymentId, academyId) {
+    const { rows } = await query(
+      `SELECT id, academy_id, purpose, amount_paise, status, applied_at, note, paid_at, competition_id
+         FROM payments WHERE id = $1 AND academy_id = $2`,
+      [paymentId, academyId],
+    );
+    return rows[0];
+  },
+
   /** Opens a payment in its own transaction. Returns the id. */
   async open(p) {
     const { id, afterCommit } = await inTransaction((client) => openPayment(client, p));
