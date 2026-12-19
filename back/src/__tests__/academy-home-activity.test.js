@@ -40,7 +40,7 @@ const data = {
         average_accuracy: '71.0',
       },
     ],
-    top: [{ level: 1, id: '12', name: 'Anu', average_accuracy: '96.5', tests: '4' }],
+    top: [{ level: 0, id: '12', name: 'Anu', average_accuracy: '96.5', tests: '4' }],
     recent: [
       {
         id: '10',
@@ -97,7 +97,7 @@ test('Needs you lists waiting students and unpaid competition entries', async ()
   const res = await get(1);
   assert.equal(res.status, 200);
   const { needsYou } = res.body.activity;
-  assert.deepEqual(needsYou.waitingApproval, [{ id: 31, name: 'Kavin', level: 2 }]);
+  assert.deepEqual(needsYou.waitingApproval, [{ id: 31, name: 'Kavin', level: 2, levelName: 'Level 2' }]);
   assert.deepEqual(needsYou.unpaidEntries, [
     { competitionId: 4, competitionName: 'State Abacus 2027', entries: 3, amountPaise: 75000 },
   ]);
@@ -107,10 +107,12 @@ test('the last test, by level, and the top student per level', async () => {
   const { lastTest, topStudents } = (await get(1)).body.activity;
   assert.equal(lastTest.name, 'Weekly test 6');
   assert.deepEqual(lastTest.levels, [
-    { level: 1, took: 5, averageAccuracy: 82.4 },
-    { level: 2, took: 3, averageAccuracy: 71 },
+    { level: 1, levelName: 'Level 1', took: 5, averageAccuracy: 82.4 },
+    { level: 2, levelName: 'Level 2', took: 3, averageAccuracy: 71 },
   ]);
-  assert.deepEqual(topStudents, [{ level: 1, studentId: 12, name: 'Anu', averageAccuracy: 96.5, tests: 4 }]);
+  assert.deepEqual(topStudents, [
+    { level: 0, levelName: 'Pre-level', studentId: 12, name: 'Anu', averageAccuracy: 96.5, tests: 4 },
+  ]);
 });
 
 test("recent assessments: running first, with took count, average and the server's words", async () => {
