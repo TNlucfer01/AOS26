@@ -518,7 +518,7 @@ export async function academyMoveSlot(req, res) {
   const regId = idParam(req.params.regId, 'registration');
   const comp = await competitionOr404(id);
   if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', 'Slot cannot be changed after registration closes.');
+    throw new AppError(409, 'CLOSED', "Registration has closed, so the slot can't be changed now.");
   }
   const slot = Number(req.body?.slot);
   const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
@@ -536,7 +536,7 @@ export async function academyWithdrawRegistration(req, res) {
   const regId = idParam(req.params.regId, 'registration');
   const comp = await competitionOr404(id);
   if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', 'Cannot withdraw after registration closes.');
+    throw new AppError(409, 'CLOSED', "Registration has closed, so entries can't be withdrawn now.");
   }
   await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId, academyId));
   res.status(204).end();
@@ -547,7 +547,7 @@ export async function academyPayRegistrations(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', 'Registration has closed.');
+    throw new AppError(409, 'CLOSED', 'Registration has closed, so entries can no longer be paid for.');
   }
   if (!razorpayReady()) {
     throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
