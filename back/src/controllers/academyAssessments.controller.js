@@ -14,6 +14,7 @@ import {
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
+  validateAddedStudents,
   validateDraft,
   validateNewEnd,
 } from '../services/academy.assessment.js';
@@ -281,6 +282,46 @@ export async function closeAssessment(req, res) {
   const id = idParam(req.params.id, 'assessment');
   await runningAssessment(academyId, id);
   const { creditsReturned } = await academyAssessmentStore.close(academyId, id);
+  const row = await academyAssessmentStore.find(academyId, id);
+  res.json({ assessment: assessmentOut(row), creditsReturned });
+}
+
+// ---- Add or remove students after Send (app #20, AD-14) ---------------------
+
+/**
+ * POST /api/academy/assessments/:id/students (#20): adds students until the
+ * end. Holds a credit each (refused when short, like Send) and messages
+ * their parents with the Send message.
+ */
+export async function addStudents(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  const { studentIds, error } = validateAddedStudents(req.body?.studentIds);
+  if (error) throw new AppError(400, 'INVALID', error, 'studentIds');
+  const { assessment, academyName, students } = await asAcademy(
+    () => academyAssessmentStore.addStudents(academyId, id, studentIds),
+    'send assessments',
+  );
+  const messages = await messageParents(students, {
+    assessment,
+    academyName,
+    academyId,
+    trigger: 'assessment_sent',
+    format: assessmentSentMessage,
+  });
+  const row = await academyAssessmentStore.find(academyId, id);
+  res.json({ assessment: assessmentOut(row), added: students.length, messages });
+}
+
+/**
+ * DELETE /api/academy/assessments/:id/students/:studentId (#20): removes a
+ * student who hasn't started; their credit comes back.
+ */
+export async function removeStudent(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  const studentId = idParam(req.params.studentId, 'student');
+  const { creditsReturned } = await academyAssessmentStore.removeStudent(academyId, id, studentId);
   const row = await academyAssessmentStore.find(academyId, id);
   res.json({ assessment: assessmentOut(row), creditsReturned });
 }

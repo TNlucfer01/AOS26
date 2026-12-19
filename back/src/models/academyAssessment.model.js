@@ -208,23 +208,7 @@ export const academyAssessmentStore = {
       ).rows;
       if (!students.length) throw new AppError(400, 'INVALID', 'Pick at least one student.', 'studentIds');
 
-      const held = (
-        await client.query(
-          `SELECT coalesce(sum(credits_held), 0)::int AS n FROM assessments
-            WHERE academy_id = $1 AND status = 'sent'`,
-          [academyId],
-        )
-      ).rows[0].n;
-      const have = Math.max(0, Number(academy.credits_total) - Number(academy.credits_used) - held);
-      const short = creditsShort(students.length, have);
-      if (short) {
-        throw new AppError(409, 'CREDITS_SHORT', short.message, null, {
-          needed: short.needed,
-          have: short.have,
-          missing: short.missing,
-          offers: ['remove_students', 'buy_addon'],
-        });
-      }
+      await assertCreditsFor(client, academyId, academy, students.length);
 
       // A student may have changed level since the draft: every level needs counts.
       const counts = t.counts_by_level ?? {};
@@ -337,6 +321,161 @@ export const academyAssessmentStore = {
   },
 
   /**
+   * Add students after Send (app #20, AD-14), in one transaction like Send:
+   * lock the academy (its credits) and the assessment, refuse unless it is
+   * running, check each student is this academy's, active, not in it yet and
+   * in a level it has a paper for, refuse when credits left are fewer than
+   * the students, then make their attempts and hold 1 credit each.
+   * Returns the assessment and the added students to message.
+   */
+  async addStudents(academyId, id, studentIds, now = new Date()) {
+    return inTransaction(async (client) => {
+      const academy = (
+        await client.query(
+          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
+             FROM academies WHERE id = $1 FOR UPDATE`,
+          [academyId],
+        )
+      ).rows[0];
+      assertCan(academy, 'sendAssessment');
+      const t = (
+        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
+          id,
+          academyId,
+        ])
+      ).rows[0];
+      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      if (t.status !== 'sent') throw notRunning(t.status);
+      // Past the end, the clock closes it within a minute: too late to add.
+      if (!t.ends_at || new Date(t.ends_at) <= now) {
+        throw new AppError(
+          409,
+          'NOT_RUNNING',
+          'The end time has passed, so students can no longer be added.',
+        );
+      }
+
+      const students = (
+        await client.query(
+          `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
+             FROM students s
+            WHERE s.academy_id = $1 AND s.status = 'active' AND s.id = ANY($2::bigint[])
+            ORDER BY s.level, s.id`,
+          [academyId, studentIds],
+        )
+      ).rows;
+      if (students.length !== studentIds.length) {
+        throw new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
+      }
+      const already = (
+        await client.query(
+          `SELECT count(*)::int AS n FROM attempts
+            WHERE assessment_id = $1 AND academy_id = $2 AND student_id = ANY($3::bigint[])`,
+          [id, academyId, studentIds],
+        )
+      ).rows[0].n;
+      if (already) {
+        throw new AppError(
+          400,
+          'INVALID',
+          already === 1
+            ? 'A picked student is already in it.'
+            : `${already} picked students are already in it.`,
+          'studentIds',
+        );
+      }
+      // Each level's paper was copied at Send; a new level has none.
+      const papers = new Set(
+        (
+          await client.query(`SELECT DISTINCT level FROM assessment_questions WHERE assessment_id = $1`, [id])
+        ).rows.map((r) => Number(r.level)),
+      );
+      const outside = students.find((s) => !papers.has(Number(s.level)));
+      if (outside) {
+        throw new AppError(
+          409,
+          'LEVEL_WITHOUT_QUESTIONS',
+          `${outside.name} is in ${levelName(Number(outside.level))}, which has no questions in ${t.name}. Only students in ${[
+            ...papers,
+          ]
+            .sort((a, b) => a - b)
+            .map(levelName)
+            .join(', ')} can be added.`,
+          'studentIds',
+        );
+      }
+
+      await assertCreditsFor(client, academyId, academy, students.length);
+
+      await client.query(
+        `INSERT INTO attempts (assessment_id, student_id, academy_id, level)
+         SELECT $1::bigint, x.student_id, $3::bigint, x.level
+           FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
+        [id, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
+      );
+      // Kept in step with the attempts, so the assessment page lists them.
+      await client.query(
+        `INSERT INTO assessment_students (assessment_id, student_id, academy_id)
+         SELECT $1::bigint, unnest($2::bigint[]), $3::bigint
+         ON CONFLICT DO NOTHING`,
+        [id, students.map((s) => s.id), academyId],
+      );
+      const updated = (
+        await client.query(
+          `UPDATE assessments SET credits_held = credits_held + $3
+            WHERE id = $1 AND academy_id = $2 RETURNING *`,
+          [id, academyId, students.length],
+        )
+      ).rows[0];
+      return { assessment: updated, academyName: academy.name, students };
+    });
+  },
+
+  /**
+   * Remove a student after Send (app #20, AD-14): only while it is running
+   * and only if they haven't started. Their attempt goes and their held
+   * credit comes back. Returns { creditsReturned }.
+   */
+  async removeStudent(academyId, id, studentId) {
+    return inTransaction(async (client) => {
+      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      const t = (
+        await client.query(`SELECT status FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
+          id,
+          academyId,
+        ])
+      ).rows[0];
+      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      if (t.status !== 'sent') throw notRunning(t.status);
+      const at = (
+        await client.query(
+          `SELECT id, status FROM attempts
+            WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3 FOR UPDATE`,
+          [id, academyId, studentId],
+        )
+      ).rows[0];
+      if (!at) throw new AppError(404, 'NOT_FOUND', 'This student is not in the assessment.');
+      if (at.status !== 'assigned') {
+        throw new AppError(
+          409,
+          'ALREADY_STARTED',
+          'This student has started, so they can no longer be removed.',
+        );
+      }
+      await client.query(`DELETE FROM attempts WHERE id = $1`, [at.id]);
+      await client.query(
+        `DELETE FROM assessment_students WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3`,
+        [id, academyId, studentId],
+      );
+      await client.query(
+        `UPDATE assessments SET credits_held = greatest(credits_held - 1, 0) WHERE id = $1 AND academy_id = $2`,
+        [id, academyId],
+      );
+      return { creditsReturned: 1 };
+    });
+  },
+
+  /**
    * The assessment clock (app #19, AD-12), safe to run again and again:
    *  1. Close every running assessment whose end time has come (close()).
    *  2. Hand in every started attempt whose minutes are up
@@ -414,6 +553,32 @@ export const academyAssessmentStore = {
     };
   },
 };
+
+/**
+ * Refuses (409 CREDITS_SHORT, with how many are missing) when the academy's
+ * credits left (total - used - held by running assessments) are fewer than
+ * `needed`. Used by Send and Add students (app #17, #20); call it inside the
+ * transaction after locking the academy row, so two calls count one by one.
+ */
+async function assertCreditsFor(client, academyId, academy, needed) {
+  const held = (
+    await client.query(
+      `SELECT coalesce(sum(credits_held), 0)::int AS n FROM assessments
+        WHERE academy_id = $1 AND status = 'sent'`,
+      [academyId],
+    )
+  ).rows[0].n;
+  const have = Math.max(0, Number(academy.credits_total) - Number(academy.credits_used) - held);
+  const short = creditsShort(needed, have);
+  if (short) {
+    throw new AppError(409, 'CREDITS_SHORT', short.message, null, {
+      needed: short.needed,
+      have: short.have,
+      missing: short.missing,
+      offers: ['remove_students', 'buy_addon'],
+    });
+  }
+}
 
 function notRunning(status) {
   return new AppError(

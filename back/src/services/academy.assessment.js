@@ -253,7 +253,13 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
   });
   const notTaken = attempts
     .filter((a) => !TOOK.has(a.status))
-    .map((a) => ({ studentId: Number(a.student_id), name: a.name, levelName: levelName(Number(a.level)) }));
+    .map((a) => ({
+      studentId: Number(a.student_id),
+      name: a.name,
+      levelName: levelName(Number(a.level)),
+      // Taking it now: can't be removed (#20).
+      started: a.status === 'started',
+    }));
   const scores = took.map((a) => Number(a.score ?? 0));
   return {
     took: took.length,
@@ -289,6 +295,17 @@ export function attemptDeadline({ startedAt, minutes }) {
 
 /** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
 export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
+
+// ---- Add or remove students after Send (app #20, AD-14) --------------------
+
+/** Checks the students the app adds. Returns { error } or { studentIds } (no repeats). */
+export function validateAddedStudents(value) {
+  if (!Array.isArray(value) || !value.length) return { error: 'Pick at least one student to add.' };
+  const ids = value.map(Number);
+  if (ids.some((n) => !Number.isSafeInteger(n) || n < 1))
+    return { error: 'Pick active students of your academy.' };
+  return { studentIds: [...new Set(ids)] };
+}
 
 /** Checks a new end time from the app. Returns { error } or { endsAt }. */
 export function validateNewEnd(value, now = new Date()) {
