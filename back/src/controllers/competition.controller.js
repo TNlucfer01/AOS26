@@ -15,6 +15,7 @@ import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
 import { openCompetitionFee } from '../models/competitionPayment.model.js';
 import {
   dateToIstDayHour,
+  formatSlot,
   isAbsent,
   slotsFromCompetition,
   validateCompetitionInput,
@@ -350,11 +351,84 @@ export async function printCertificates(req, res) {
   });
 }
 
-// ---- Academy routes (#10, #11, #12, #17) ----------------------------------
+// ---- Academy routes (#10, #11, #12, #17; Academy app #13) -----------------
 
+/**
+ * One competition as the Academy app sees it (app #13): date, fee, seats
+ * left and status, and this academy's own entries. No other academy's
+ * counts or money.
+ */
+function academyCompetitionOut(row) {
+  const start = dateToIstDayHour(row.exam_opens_at);
+  const end = dateToIstDayHour(row.exam_closes_at);
+  const seats = Number(row.seats);
+  const seatsUsed = Number(row.seats_used ?? 0);
+  const myCount = Number(row.my_count ?? 0);
+  const myPaidCount = Number(row.my_paid_count ?? 0);
+  return {
+    id: Number(row.id),
+    code: row.public_code,
+    name: row.name,
+    description: row.description,
+    examDay: start.day,
+    fromHour: start.hour,
+    toHour: end.hour,
+    examOpensAt: row.exam_opens_at,
+    slots: slotsFromCompetition(row),
+    timeLimitMinutes: Number(row.time_limit_minutes),
+    questionCount: Number(row.question_count ?? 100),
+    feePerStudentPaise: Number(row.fee_per_student_paise),
+    seats,
+    seatsLeft: Math.max(0, seats - seatsUsed),
+    status: row.status,
+    statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
+    canRegister: row.status === 'registration_open',
+    myCount,
+    myPaidCount,
+    myUnpaidCount: myCount - myPaidCount,
+    resultsReleasedAt: row.results_released_at,
+  };
+}
+
+/** This academy's entry, with its slot written out (app #13). */
+function academyRegistrationOut(row) {
+  return {
+    id: Number(row.id),
+    studentId: Number(row.student_id),
+    studentName: row.student_name,
+    rollNo: row.roll_no,
+    level: Number(row.level),
+    levelName: levelName(Number(row.level)),
+    slot: Number(row.slot),
+    slotLabel: formatSlot(Number(row.slot)),
+    paid: Boolean(row.paid),
+    paidWords: row.paid ? 'Paid' : 'Not paid',
+    registeredAt: row.registered_at,
+  };
+}
+
+/** Competitions keep working with an expired plan (D-64): no standing check. */
 export async function listAcademyCompetitions(req, res) {
-  const rows = await competitionStore.list({ status: 'registration_open' });
-  res.json({ competitions: rows.map(competitionOut) });
+  const rows = await competitionStore.listForAcademy(academyOf(req));
+  res.json({ competitions: rows.map(academyCompetitionOut) });
+}
+
+/** GET /api/academy/competitions/:id/registrations: only this academy's (app #13). */
+export async function academyRegistrations(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'competition');
+  const comp = await competitionOr404(id);
+  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+  const rows = await competitionStore.listRegistrations(id, { academyId });
+  const mine = (await competitionStore.listForAcademy(academyId)).find((c) => Number(c.id) === id);
+  res.json({
+    competition: academyCompetitionOut(mine ?? { ...comp, my_count: 0, my_paid_count: 0 }),
+    registrations: rows.map(academyRegistrationOut),
+    unpaidNote:
+      comp.status === 'registration_open' && rows.some((r) => !r.paid)
+        ? 'Unpaid entries are removed when the first slot opens.'
+        : null,
+  });
 }
 
 export async function academyRegisterStudents(req, res) {
