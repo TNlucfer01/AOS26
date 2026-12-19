@@ -93,6 +93,11 @@ export const config = {
     cronSecret: process.env.CRON_SECRET || '',
   },
 
+  // One log line per request (middlewares/requestLogger.js). LOG_REQUESTS=off
+  // hides them. Off by default under `node --test` (Node sets
+  // NODE_TEST_CONTEXT there), so test output stays readable.
+  logRequests: (process.env.LOG_REQUESTS ?? (process.env.NODE_TEST_CONTEXT ? 'off' : 'on')) !== 'off',
+
   // The website address allowed to call this API from a browser (CORS).
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')

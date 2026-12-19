@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config/env.js';
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
+import { requestLogger } from './middlewares/requestLogger.js';
 import { apiRouter } from './routes/index.js';
 
 export function createApp() {
@@ -14,6 +15,9 @@ export function createApp() {
 
   // Render puts a proxy in front of us; this makes req.ip and https detection correct.
   app.set('trust proxy', 1);
+
+  // First, so it times the whole request and sees every response, errors too.
+  if (config.logRequests) app.use(requestLogger);
 
   app.use(helmet()); // safe default security headers
   app.use(
