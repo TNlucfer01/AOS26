@@ -282,4 +282,42 @@ export const academyAssessmentStore = {
       return { assessment: sent, academyName: academy.name, students };
     });
   },
+
+  /**
+   * Results (app #18): every attempt with its paper's level, marks and time,
+   * and each level's paper length. Null if not this academy's.
+   */
+  async results(academyId, id) {
+    const t = (
+      await query(
+        `SELECT t.id, t.public_code, t.name, t.status, t.ends_at, t.time_limit_minutes, t.levels,
+                a.name AS academy_name
+           FROM assessments t JOIN academies a ON a.id = t.academy_id
+          WHERE t.id = $1 AND t.academy_id = $2`,
+        [id, academyId],
+      )
+    ).rows[0];
+    if (!t) return null;
+    const attempts = (
+      await query(
+        `SELECT at.id, at.student_id, s.name, coalesce(at.level, s.level) AS level, at.status, at.score,
+                at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone
+           FROM attempts at JOIN students s ON s.id = at.student_id
+          WHERE at.assessment_id = $1 AND at.academy_id = $2
+          ORDER BY lower(s.name), s.id`,
+        [id, academyId],
+      )
+    ).rows;
+    const papers = (
+      await query(
+        `SELECT level, count(*)::int AS n FROM assessment_questions WHERE assessment_id = $1 GROUP BY level`,
+        [id],
+      )
+    ).rows;
+    return {
+      assessment: t,
+      attempts,
+      outOfByLevel: Object.fromEntries(papers.map((p) => [Number(p.level), p.n])),
+    };
+  },
 };
