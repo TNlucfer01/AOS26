@@ -3,6 +3,17 @@
 //   GET /api/academy/students?search=&level=&status=
 //     -> { students: [{ id, name, level, levelName, status, statusWords, rollNo }], total,
 //          statusChoices, levelChoices }
+//   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
+//                                 level, approve }  -> { student, login? }   (#9)
+//   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
+//
+// Add and send login (approve: true) approves at once; Save for later leaves
+// the student Waiting approval (still holding a seat). Approving makes a new
+// password, emails it to the parent and returns it once for the screen; it is
+// only stored as a hash and blanked in the message log (login.service.js).
+//
+// Refusals carry `offers` so the app knows which buttons to show: at the
+// student limit Buy add-on and Change package, with an ended plan Renew.
 //
 // The same list as the website's Students page (models/student.model.js),
 // always narrowed to the token's academy (#2), never one from the URL.
@@ -13,6 +24,8 @@
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
+import { studentInput } from './student.controller.js';
+import { approveStudent as approve } from '../services/student.lifecycle.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
@@ -60,4 +73,71 @@ export async function listStudents(req, res) {
     statusChoices: Object.entries(STUDENT_STATUS_WORDS).map(([value, words]) => ({ value, words })),
     levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
   });
+}
+
+// ---- Add and approve (app ticket #9) ------------------------------------------
+
+/**
+ * The website's refusals speak to Markitech ("Raise the limit"); the app's
+ * speak to the academy, and say which way out to offer.
+ */
+async function asAcademy(action, words) {
+  try {
+    return await action();
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {
+      throw new AppError(
+        409,
+        'STUDENT_LIMIT',
+        'You have used all your student places. Buy an add-on or change your package to add more.',
+        null,
+        { offers: ['buy_addon', 'change_package'] },
+      );
+    }
+    if (err instanceof AppError && err.code === 'NOT_ACTIVE') {
+      throw new AppError(
+        409,
+        'NOT_ACTIVE',
+        `Your plan has ended, so you can't ${words}. Renew your plan to keep going.`,
+        null,
+        { offers: ['renew'] },
+      );
+    }
+    throw err;
+  }
+}
+
+function idParam(raw) {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+  return n;
+}
+
+/** The student, only if it belongs to the token's academy; else 404 (never "forbidden"). */
+export async function ownStudent(req) {
+  const academyId = academyOf(req);
+  const student = await studentStore.findById(idParam(req.params.id));
+  if (!student || Number(student.academy_id) !== academyId) {
+    throw new AppError(404, 'NOT_FOUND', 'No such student.');
+  }
+  return student;
+}
+
+export async function addStudent(req, res) {
+  const academyId = academyOf(req);
+  const input = studentInput(req.body);
+  const sendLoginNow = req.body?.approve === true;
+  const created = await asAcademy(() => studentStore.create({ ...input, academyId }), 'add students');
+  if (!sendLoginNow) {
+    res.status(201).json({ student: studentRow(created) });
+    return;
+  }
+  const { student, login } = await asAcademy(() => approve(created.id, created), 'approve students');
+  res.status(201).json({ student: studentRow(student), login });
+}
+
+export async function approveStudent(req, res) {
+  const before = await ownStudent(req);
+  const { student, login } = await asAcademy(() => approve(Number(before.id), before), 'approve students');
+  res.json({ student: studentRow(student), login });
 }
