@@ -65,6 +65,8 @@ studentStore.levelHistory = async (id) =>
   id === 7
     ? [{ from_level: 1, to_level: 2, note: 'Passed level 1', created_at: new Date('2026-12-01T00:00:00Z') }]
     : [];
+// The delete rule (#11) reads the student's history; Anu has taken tests.
+studentStore.deleteHistory = async (id) => ({ hasAttempts: id === 7, hasRegistrations: false });
 let askedCertificates;
 academyStudentStore.certificates = async (studentId, academyId) => {
   askedCertificates = { studentId, academyId };
@@ -102,6 +104,7 @@ test('details, never the password hash', async () => {
   assert.equal(s.username, 'AB10007');
   assert.equal(s.hasLogin, true);
   assert.ok(!JSON.stringify(res.body).includes('never sent'));
+  assert.equal(res.body.canDelete.ok, false);
 });
 
 test('marks history oldest first, with the level at the time, marks and time', async () => {
