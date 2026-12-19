@@ -93,7 +93,7 @@ export async function listStudents(req, res) {
  * The website's refusals speak to Markitech ("Raise the limit"); the app's
  * speak to the academy, and say which way out to offer.
  */
-async function asAcademy(action, words) {
+export async function asAcademy(action, words) {
   try {
     return await action();
   } catch (err) {

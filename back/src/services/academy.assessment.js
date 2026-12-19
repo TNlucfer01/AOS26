@@ -1,0 +1,154 @@
+// AOS26: Academy app assessments, the pure rules (app #16). No HTTP, no SQL.
+//
+// * One time limit for everyone, 10 minutes unless changed (AD-10).
+// * Each level gets its own add/sub, multiply and divide counts (AD-11),
+//   prefilled from the level's usual mix: the share of each type in that
+//   level's question bank, out of a 100-question paper (LEVEL_RULES).
+//   A type the level's bank has none of is "impossible": the app hides its
+//   box and the server refuses a count for it.
+// * The academy never sees questions (D-46): nothing here returns them.
+
+import { LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
+
+export const DEFAULT_TIME_LIMIT_MINUTES = LEVEL_RULES.minutes;
+export const MAX_TIME_LIMIT_MINUTES = 120;
+export const MAX_QUESTIONS_PER_PAPER = 200;
+
+const CAMEL = { add_sub: 'addSub', multiply: 'multiply', divide: 'divide' };
+
+/**
+ * The usual mix for one level from its bank counts { add_sub, multiply,
+ * divide }: shares of a 100-question paper, largest remainder rounding so
+ * the parts add up to 100. A type with no questions gets 0 and is not
+ * offered.
+ */
+export function usualMix(bank = {}) {
+  const sizes = QUESTION_TYPES.map((t) => Math.max(0, Number(bank[t] ?? 0)));
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const types = QUESTION_TYPES.filter((_, i) => sizes[i] > 0);
+  if (total === 0) return { mix: { add_sub: 0, multiply: 0, divide: 0 }, types };
+  const exact = sizes.map((n) => (n * LEVEL_RULES.questions) / total);
+  const floors = exact.map(Math.floor);
+  let left = LEVEL_RULES.questions - floors.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => [x - floors[i], i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (left <= 0) break;
+    if (sizes[i] > 0) {
+      floors[i] += 1;
+      left -= 1;
+    }
+  }
+  return { mix: Object.fromEntries(QUESTION_TYPES.map((t, i) => [t, floors[i]])), types };
+}
+
+/** Every level's usual mix and which types it offers, for the New assessment form. */
+export function levelMixes(levelCountRows = []) {
+  const byLevel = Object.fromEntries(levelCountRows.map((r) => [Number(r.level), r]));
+  return LEVELS.map((level) => {
+    const { mix, types } = usualMix(byLevel[level]);
+    return {
+      level,
+      levelName: levelName(level),
+      types: types.map((t) => CAMEL[t]),
+      usualMix: { addSub: mix.add_sub, multiply: mix.multiply, divide: mix.divide },
+    };
+  });
+}
+
+/**
+ * Checks a draft from the app. `bankByLevel` maps level -> { add_sub,
+ * multiply, divide } bank sizes; `studentLevels` maps each picked student id
+ * to their level. Returns { errors: { field: message }, value }.
+ */
+export function validateDraft(
+  b = {},
+  { bankByLevel = {}, studentLevels = new Map(), now = new Date() } = {},
+) {
+  const errors = {};
+  const name = typeof b.name === 'string' ? b.name.trim() : '';
+  if (!name) errors.name = 'Give the assessment a name.';
+  else if (name.length > 80) errors.name = 'Keep the name under 80 letters.';
+
+  const minutes = b.timeLimitMinutes === undefined ? DEFAULT_TIME_LIMIT_MINUTES : Number(b.timeLimitMinutes);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TIME_LIMIT_MINUTES) {
+    errors.timeLimitMinutes = `Choose 1 to ${MAX_TIME_LIMIT_MINUTES} minutes.`;
+  }
+
+  const endsAt = b.endsAt ? new Date(b.endsAt) : null;
+  if (!endsAt || Number.isNaN(endsAt.getTime())) errors.endsAt = 'Choose the end date and time.';
+  else if (endsAt <= now) errors.endsAt = 'The end time has to be in the future.';
+
+  const studentIds = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
+  if (!studentIds.length) errors.studentIds = 'Pick at least one student.';
+  else if (studentIds.some((id) => !studentLevels.has(id))) {
+    errors.studentIds = 'Pick active students of your academy.';
+  }
+
+  // One set of counts for each level the picked students are in.
+  const levels = [
+    ...new Set(studentIds.filter((id) => studentLevels.has(id)).map((id) => studentLevels.get(id))),
+  ].sort((a, x) => a - x);
+  const input = b.countsByLevel && typeof b.countsByLevel === 'object' ? b.countsByLevel : {};
+  const countsByLevel = {};
+  for (const level of levels) {
+    const given = input[level] ?? input[String(level)];
+    const bank = bankByLevel[level] ?? {};
+    const counts = {};
+    let total = 0;
+    for (const type of QUESTION_TYPES) {
+      const raw = given?.[CAMEL[type]] ?? given?.[type] ?? 0;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0) {
+        errors[`countsByLevel.${level}.${CAMEL[type]}`] = 'Enter a whole number, 0 or more.';
+        continue;
+      }
+      if (n > 0 && !(Number(bank[type] ?? 0) > 0)) {
+        errors[`countsByLevel.${level}.${CAMEL[type]}`] =
+          `${levelName(level)} has no ${type === 'add_sub' ? 'add and subtract' : type} questions.`;
+        continue;
+      }
+      counts[type] = n;
+      total += n;
+    }
+    if (total === 0 && !Object.keys(errors).some((k) => k.startsWith(`countsByLevel.${level}.`))) {
+      errors[`countsByLevel.${level}`] = `Give ${levelName(level)} at least one question.`;
+    } else if (total > MAX_QUESTIONS_PER_PAPER) {
+      errors[`countsByLevel.${level}`] = `Keep ${levelName(level)} to ${MAX_QUESTIONS_PER_PAPER} questions.`;
+    }
+    countsByLevel[level] = counts;
+  }
+
+  // The owner's pages read one set of counts: the longest paper's.
+  const longest = Object.values(countsByLevel).reduce((best, c) => (sum(c) > sum(best) ? c : best), {
+    add_sub: 0,
+    multiply: 0,
+    divide: 0,
+  });
+  return {
+    errors,
+    value: {
+      name,
+      timeLimitMinutes: minutes,
+      endsAt,
+      studentIds,
+      levels,
+      countsByLevel,
+      questionCounts: longest,
+    },
+  };
+}
+
+function sum(c) {
+  return QUESTION_TYPES.reduce((a, t) => a + Number(c?.[t] ?? 0), 0);
+}
+
+/** counts_by_level as the app reads it: { "2": { addSub, multiply, divide } }. */
+export function countsOut(countsByLevel) {
+  if (!countsByLevel) return null;
+  return Object.fromEntries(
+    Object.entries(countsByLevel).map(([level, c]) => [
+      level,
+      { addSub: Number(c.add_sub ?? 0), multiply: Number(c.multiply ?? 0), divide: Number(c.divide ?? 0) },
+    ]),
+  );
+}
