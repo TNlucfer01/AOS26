@@ -5,9 +5,12 @@ import * as comp from '../controllers/competition.controller.js';
 import { tickCompetitions } from '../services/competition.clock.js';
 
 // Competitions move on by time (registration closes, exams open, results
-// are due). Each request first brings them up to date, once, here.
+// are due). Each request first brings them up to date, once, here. Route
+// tests swap `clock.tick` for a no-op, since it needs Postgres.
+export const clock = { tick: tickCompetitions };
+
 async function upToDate(req, res, next) {
-  await tickCompetitions();
+  await clock.tick();
   next();
 }
 
@@ -31,6 +34,7 @@ ownerCompetitionsRouter.post('/competitions/:id/certificates', comp.printCertifi
 export const academyCompetitionsRouter = Router();
 academyCompetitionsRouter.use('/competitions', upToDate);
 academyCompetitionsRouter.get('/competitions', comp.listAcademyCompetitions);
+academyCompetitionsRouter.get('/competitions/:id/registrations', comp.academyRegistrations);
 academyCompetitionsRouter.post('/competitions/:id/registrations', comp.academyRegisterStudents);
 academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', comp.academyMoveSlot);
 academyCompetitionsRouter.delete('/competitions/:id/registrations/:regId', comp.academyWithdrawRegistration);

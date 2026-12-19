@@ -58,6 +58,30 @@ export const competitionStore = {
     return (await query(sql, params)).rows;
   },
 
+  /**
+   * The Academy app's Competitions tab (app #13): competitions open for
+   * registration, and any later one this academy has entries in. Counts are
+   * the seats used by everyone and this academy's own entries, never other
+   * academies' details.
+   */
+  async listForAcademy(academyId) {
+    const { rows } = await query(
+      `SELECT c.*,
+              (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
+              (SELECT count(*)::int FROM registrations r
+                WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
+              (SELECT count(*)::int FROM registrations r
+                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count
+         FROM competitions c
+        WHERE c.status = 'registration_open'
+           OR (c.status <> 'draft'
+               AND EXISTS (SELECT 1 FROM registrations r WHERE r.competition_id = c.id AND r.academy_id = $1))
+        ORDER BY (c.status = 'registration_open') DESC, c.exam_opens_at DESC, c.id DESC`,
+      [academyId],
+    );
+    return rows;
+  },
+
   async findById(id) {
     return (await query(`${COMP_LIST_SQL} WHERE c.id = $1`, [id])).rows[0];
   },
