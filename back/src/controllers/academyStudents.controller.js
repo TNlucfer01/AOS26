@@ -6,7 +6,10 @@
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
-//   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory }  (#10)
+//   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
+//   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
+//   POST   /api/academy/students/:id/login   { sendBy? }  -> { login }  (Send login again, #11)
+//   DELETE /api/academy/students/:id         { confirmName }             (#11)
 //
 // Add and send login (approve: true) approves at once; Save for later leaves
 // the student Waiting approval (still holding a seat). Approving makes a new
@@ -27,7 +30,13 @@ import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
 import { studentInput } from './student.controller.js';
-import { approveStudent as approve } from '../services/student.lifecycle.js';
+import {
+  approveStudent as approve,
+  deleteDecision,
+  giveNewLogin,
+  removeStudent,
+} from '../services/student.lifecycle.js';
+import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
@@ -178,10 +187,11 @@ export function levelAt(takenAt, history, currentLevel) {
 export async function getStudent(req, res) {
   const student = await ownStudent(req);
   const id = Number(student.id);
-  const [results, history, certificates] = await Promise.all([
+  const [results, history, certificates, canDelete] = await Promise.all([
     studentStore.results(id),
     studentStore.levelHistory(id),
     academyStudentStore.certificates(id, academyOf(req)),
+    deleteDecision(id),
   ]);
   res.json({
     student: studentDetail(student),
@@ -209,6 +219,9 @@ export async function getStudent(req, res) {
       fileUrl: c.file_url ?? null,
       createdAt: new Date(c.created_at).toISOString(),
     })),
+    // May the academy delete this student, and if not, why (D-72). The app
+    // shows the reason as it is.
+    canDelete,
     levelHistory: history.map((h) => ({
       fromLevelName: levelName(Number(h.from_level)),
       toLevelName: levelName(Number(h.to_level)),
@@ -216,4 +229,44 @@ export async function getStudent(req, res) {
       changedAt: new Date(h.created_at).toISOString(),
     })),
   });
+}
+
+// ---- Edit, Send login again, Delete (app ticket #11) --------------------------------
+
+/**
+ * Edit the details. The level stays as it is: changing it is its own action
+ * with a reason (#12), so every level change is a Promotion.
+ */
+export async function updateStudent(req, res) {
+  const before = await ownStudent(req);
+  const input = studentInput({ ...req.body, level: Number(before.level) });
+  const student = await studentStore.update(Number(before.id), input);
+  res.json({ student: studentDetail(student) });
+}
+
+/** A new password, sent to the parent and shown once (email unless sendBy says). */
+export async function sendLoginAgain(req, res) {
+  const student = await ownStudent(req);
+  const channels = req.body?.sendBy === undefined ? ['email'] : channelsInput(req.body.sendBy);
+  res.json({ login: await giveNewLogin(student, channels) });
+}
+
+/**
+ * Delete, after the academy types the student's name exactly. The server's
+ * delete rule (services/student.lifecycle.js, D-72) decides; a refusal
+ * carries its reason.
+ */
+export async function deleteStudent(req, res) {
+  const student = await ownStudent(req);
+  const typed = typeof req.body?.confirmName === 'string' ? req.body.confirmName.trim() : '';
+  if (typed !== student.name.trim()) {
+    throw new AppError(
+      400,
+      'NAME_MISMATCH',
+      `Type ${student.name} exactly to delete this student.`,
+      'confirmName',
+    );
+  }
+  await removeStudent(Number(student.id));
+  res.status(204).end();
 }
