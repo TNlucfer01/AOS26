@@ -14,6 +14,7 @@ import { healthRouter } from './health.routes.js';
 import { ownerAuthRouter } from './auth.routes.js';
 import { academyAuthRouter } from './academyAuth.routes.js';
 import { academyProfileRouter } from './academyProfile.routes.js';
+import { academyHomeRouter } from './academyHome.routes.js';
 import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
 import { paymentsRouter } from './payments.routes.js';
@@ -52,6 +53,7 @@ ownerRouter.use(ownerCompetitionsRouter); // M10: /competitions
 export const academyRouter = Router();
 academyRouter.use(requireRole('academy'), requireAcademy);
 academyRouter.use(academyProfileRouter); // app #5: /profile
+academyRouter.use(academyHomeRouter); // app #6: /home
 academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();
