@@ -63,14 +63,30 @@ export const academyLoginStore = {
   /**
    * Save a new password (reset #4, change #5). password_changed_at = now()
    * ends every older app session; the wrong-try count starts again.
+   * Returns the change time, so change password (#5) can sign a token for
+   * the phone that made the change.
    */
   async setPassword(id, passwordHash) {
-    await query(
+    const { rows } = await query(
       `UPDATE academies
           SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL
-        WHERE id = $1`,
+        WHERE id = $1
+        RETURNING password_changed_at`,
       [id, passwordHash],
     );
+    return rows[0]?.password_changed_at;
+  },
+
+  /** What Profile shows (#5): the academy's own details, read only for now. */
+  async findProfile(id) {
+    const n = positiveId(id);
+    if (!n) return undefined;
+    const { rows } = await query(
+      `SELECT id, name, owner_name, phone, whatsapp, email, address, login_username
+         FROM academies WHERE id = $1`,
+      [n],
+    );
+    return rows[0];
   },
 
   /**

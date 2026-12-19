@@ -72,12 +72,14 @@ Object.assign(academyLoginStore, {
   },
   async setPassword(id, passwordHash) {
     // Whole seconds later than any token made before, like now() in SQL.
+    const changedAt = new Date(Math.ceil(Date.now() / 1000) * 1000 + 1000);
     Object.assign(academies.get(id), {
       password_hash: passwordHash,
-      password_changed_at: new Date(Math.ceil(Date.now() / 1000) * 1000 + 1000),
+      password_changed_at: changedAt,
       failed_logins: 0,
       locked_until: null,
     });
+    return changedAt;
   },
 });
 sessionLookups.academy = async (sub, payload) =>
