@@ -4,7 +4,9 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
+import { creditsShort } from '../services/academy.assessment.js';
 import { assertCan } from '../services/academy.standing.js';
+import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
 
 function makeCode() {
@@ -39,7 +41,13 @@ export const academyAssessmentStore = {
   /** What the New assessment form starts from: credits, active students, bank sizes per level. */
   async formFacts(academyId) {
     const academy = (
-      await query(`SELECT credits_total, credits_used FROM academies WHERE id = $1`, [academyId])
+      await query(
+        `SELECT a.credits_total, a.credits_used,
+                (SELECT coalesce(sum(t.credits_held), 0)::int FROM assessments t
+                  WHERE t.academy_id = a.id AND t.status = 'sent') AS credits_held
+           FROM academies a WHERE a.id = $1`,
+        [academyId],
+      )
     ).rows[0];
     const students = (
       await query(
@@ -150,6 +158,128 @@ export const academyAssessmentStore = {
         [assessmentId, d.studentIds, academyId],
       );
       return Number(assessmentId);
+    });
+  },
+
+  /**
+   * Send (app #17), all in one transaction:
+   *  1. Lock the academy row, so two Sends count credits one after the other,
+   *     and check the plan is running (sendAssessment, D-26).
+   *  2. Refuse when credits left (total - used - held) are fewer than the
+   *     students, with how many are missing.
+   *  3. Copy the questions, one paper per level (D-27, D-30, D-47), at random
+   *     from that level's bank.
+   *  4. Make each student's attempt, hold 1 credit per student, mark it sent.
+   * Returns the assessment and the students to message (with parents'
+   * contacts), for after the commit.
+   */
+  async send(academyId, id, now = new Date()) {
+    return inTransaction(async (client) => {
+      const academy = (
+        await client.query(
+          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
+             FROM academies WHERE id = $1 FOR UPDATE`,
+          [academyId],
+        )
+      ).rows[0];
+      assertCan(academy, 'sendAssessment');
+      const t = (
+        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
+          id,
+          academyId,
+        ])
+      ).rows[0];
+      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      if (t.status !== 'draft')
+        throw new AppError(409, 'NOT_DRAFT', 'This assessment has already been sent.');
+      if (!t.ends_at || new Date(t.ends_at) <= now) {
+        throw new AppError(400, 'INVALID', 'The end time has passed. Choose a new end time first.', 'endsAt');
+      }
+
+      const students = (
+        await client.query(
+          `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
+             FROM assessment_students x JOIN students s ON s.id = x.student_id
+            WHERE x.assessment_id = $1 AND s.academy_id = $2 AND s.status = 'active'
+            ORDER BY s.level, s.id`,
+          [id, academyId],
+        )
+      ).rows;
+      if (!students.length) throw new AppError(400, 'INVALID', 'Pick at least one student.', 'studentIds');
+
+      const held = (
+        await client.query(
+          `SELECT coalesce(sum(credits_held), 0)::int AS n FROM assessments
+            WHERE academy_id = $1 AND status = 'sent'`,
+          [academyId],
+        )
+      ).rows[0].n;
+      const have = Math.max(0, Number(academy.credits_total) - Number(academy.credits_used) - held);
+      const short = creditsShort(students.length, have);
+      if (short) {
+        throw new AppError(409, 'CREDITS_SHORT', short.message, null, {
+          needed: short.needed,
+          have: short.have,
+          missing: short.missing,
+          offers: ['remove_students', 'buy_addon'],
+        });
+      }
+
+      // A student may have changed level since the draft: every level needs counts.
+      const counts = t.counts_by_level ?? {};
+      const levels = [...new Set(students.map((s) => Number(s.level)))].sort((a, b) => a - b);
+      for (const level of levels) {
+        const c = counts[level] ?? counts[String(level)];
+        if (!c || QUESTION_TYPES.every((type) => !Number(c[type] ?? 0))) {
+          throw new AppError(
+            409,
+            'LEVEL_WITHOUT_QUESTIONS',
+            `A student is now in ${levelName(level)}, which has no questions in this assessment. Open the draft and set them.`,
+            `countsByLevel.${level}`,
+          );
+        }
+      }
+
+      for (const level of levels) {
+        const c = counts[level] ?? counts[String(level)];
+        let position = 0;
+        for (const type of QUESTION_TYPES) {
+          const n = Number(c[type] ?? 0);
+          if (!n) continue;
+          const picked = await client.query(
+            `INSERT INTO assessment_questions (assessment_id, level, position, type, numbers, answer, copied_from_question_id)
+             SELECT $1::bigint, q.level, ($5::int + row_number() OVER ())::smallint, q.type, q.numbers, q.answer, q.id
+               FROM (SELECT * FROM questions WHERE level = $2 AND type = $3 ORDER BY random() LIMIT $4) q
+             RETURNING id`,
+            [id, level, type, n, position],
+          );
+          if (picked.rowCount < n) {
+            throw new AppError(
+              409,
+              'BANK_SHORT',
+              `${levelName(level)} has only ${picked.rowCount} ${type === 'add_sub' ? 'add and subtract' : type} questions. Lower the count and send again.`,
+              `countsByLevel.${level}.${type === 'add_sub' ? 'addSub' : type}`,
+            );
+          }
+          position += n;
+        }
+      }
+
+      // Each attempt keeps the level of the paper it got (#18).
+      await client.query(
+        `INSERT INTO attempts (assessment_id, student_id, academy_id, level)
+         SELECT $1::bigint, x.student_id, $3::bigint, x.level
+           FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
+        [id, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
+      );
+      const sent = (
+        await client.query(
+          `UPDATE assessments SET status = 'sent', sent_at = $3, levels = $4, credits_held = $5
+            WHERE id = $1 AND academy_id = $2 RETURNING *`,
+          [id, academyId, now, levels, students.length],
+        )
+      ).rows[0];
+      return { assessment: sent, academyName: academy.name, students };
     });
   },
 };

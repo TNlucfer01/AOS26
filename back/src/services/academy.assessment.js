@@ -152,3 +152,54 @@ export function countsOut(countsByLevel) {
     ]),
   );
 }
+
+/**
+ * Can Send go ahead with `needed` students and `have` credits left?
+ * Returns null, or the refusal facts the review shows (AD-10, FA-2).
+ */
+export function creditsShort(needed, have) {
+  if (needed <= have) return null;
+  return {
+    needed,
+    have,
+    missing: needed - have,
+    message: `You need ${needed} credits and have ${have}. Remove ${needed - have} ${
+      needed - have === 1 ? 'student' : 'students'
+    } or buy an add-on.`,
+  };
+}
+
+/** "18 Dec, 8:00 pm" in India time, for messages to parents. */
+export function istDayTime(value) {
+  const d = new Date(new Date(value).getTime() + 5.5 * 3600e3);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const h = d.getUTCHours();
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  const min = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hour12}:${min} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** The message each parent gets at Send: test name, end time, Student app link. */
+export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes, link }) {
+  return {
+    subject: `${assessmentName}: a test for ${studentName}`,
+    text:
+      `Hello,\n\n` +
+      `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minutes).\n` +
+      `Please take it before ${istDayTime(endsAt)}.\n\n` +
+      `Open it in the Student app: ${link}\n\n` +
+      `${academyName}`,
+  };
+}
+
+/** The Remind message for parents whose child hasn't taken it yet (#18). */
+export function assessmentReminderMessage({ studentName, academyName, assessmentName, endsAt, link }) {
+  return {
+    subject: `Reminder: ${assessmentName} for ${studentName}`,
+    text:
+      `Hello,\n\n` +
+      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${istDayTime(endsAt)}.\n\n` +
+      `Open it in the Student app: ${link}\n\n` +
+      `${academyName}`,
+  };
+}

@@ -32,6 +32,14 @@ export const config = {
   // password reset link: <appUrl>/reset-password?token=...
   appUrl: required('APP_URL', 'http://localhost:5173').replace(/\/+$/, ''),
 
+  // Where parents' messages send students to take an assessment (Academy app
+  // #17): <studentAppUrl>/assessments/<code>. The Student app isn't built
+  // yet; until STUDENT_APP_URL is set the link points under the website.
+  studentAppUrl: (
+    process.env.STUDENT_APP_URL ||
+    `${(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/student`
+  ).replace(/\/+$/, ''),
+
   // How emails are sent (see services/mail.service.js):
   //   log = print in the server log, send nothing (default for local work)
   //   resend / brevo = really send, using that service's API key below.

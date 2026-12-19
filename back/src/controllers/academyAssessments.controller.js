@@ -1,11 +1,13 @@
 // AOS26: Academy app assessments (app #16): the Assessments list, the New
-// assessment form's facts, and drafts (details, students, counts per level).
-// No route here returns question text (D-46). Sending comes with #17.
+// assessment form's facts, drafts (details, students, counts per level) and
+// Send (#17). No route here returns question text (D-46).
 
+import { config } from '../config/env.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { asAcademy } from './academyStudents.controller.js';
 import {
+  assessmentSentMessage,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
@@ -14,6 +16,7 @@ import {
 } from '../services/academy.assessment.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
+import { sendMessage } from '../services/messaging.service.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 
@@ -37,8 +40,14 @@ function assessmentOut(row) {
   };
 }
 
+/** Credits left to spend: the pool less used and held credits (app #17). */
 function creditsLeft(academy) {
-  return Math.max(0, Number(academy?.credits_total ?? 0) - Number(academy?.credits_used ?? 0));
+  return Math.max(
+    0,
+    Number(academy?.credits_total ?? 0) -
+      Number(academy?.credits_used ?? 0) -
+      Number(academy?.credits_held ?? 0),
+  );
 }
 
 /** GET /api/academy/assessments: drafts, running and closed. */
@@ -120,4 +129,63 @@ export async function updateDraft(req, res) {
   await asAcademy(() => academyAssessmentStore.saveDraft(academyId, id, draft, null), 'make assessments');
   const row = await academyAssessmentStore.find(academyId, id);
   res.json({ assessment: { ...assessmentOut(row), countsByLevel: countsOut(row.counts_by_level) } });
+}
+
+/** The Student app link for one assessment, in parents' messages. */
+export function studentAppLink(code) {
+  return `${config.studentAppUrl}/assessments/${encodeURIComponent(code)}`;
+}
+
+/**
+ * Messages each picked student's parent (WhatsApp and email, the existing
+ * transport) with the test name, end time and the Student app link.
+ * Never throws: a failed message is in the message log for the owner.
+ */
+export async function messageParents(students, { assessment, academyName, academyId, trigger, format }) {
+  const link = studentAppLink(assessment.public_code);
+  const tasks = [];
+  for (const s of students) {
+    const msg = format({
+      studentName: s.name,
+      academyName,
+      assessmentName: assessment.name,
+      endsAt: assessment.ends_at,
+      minutes: Number(assessment.time_limit_minutes),
+      link,
+    });
+    const base = { trigger, academyId, studentId: Number(s.id), subject: msg.subject, text: msg.text };
+    const key = `${trigger}:${assessment.id}:${s.id}`;
+    if (s.email)
+      tasks.push(sendMessage({ ...base, channel: 'email', to: s.email, periodKey: `${key}:email` }));
+    const wa = s.whatsapp ?? s.parent_phone;
+    if (wa) tasks.push(sendMessage({ ...base, channel: 'whatsapp', to: wa, periodKey: `${key}:whatsapp` }));
+  }
+  const results = await Promise.all(tasks.map((t) => t.catch(() => ({ status: 'failed' }))));
+  return {
+    sent: results.filter((r) => r.status === 'sent').length,
+    failed: results.filter((r) => r.status === 'failed').length,
+  };
+}
+
+/**
+ * POST /api/academy/assessments/:id/send (#17): holds the credits, copies
+ * the questions per level and messages each parent. Refuses when credits are
+ * short, with how many are missing and the ways out.
+ */
+export async function sendAssessment(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'assessment');
+  const { assessment, academyName, students } = await asAcademy(
+    () => academyAssessmentStore.send(academyId, id),
+    'send assessments',
+  );
+  const messages = await messageParents(students, {
+    assessment,
+    academyName,
+    academyId,
+    trigger: 'assessment_sent',
+    format: assessmentSentMessage,
+  });
+  const row = await academyAssessmentStore.find(academyId, id);
+  res.json({ assessment: assessmentOut(row), creditsHeld: Number(assessment.credits_held), messages });
 }

@@ -43,7 +43,8 @@ export function homeSummary(row, now = new Date()) {
       : null;
 
   const creditsTotal = Number(row.credits_total ?? 0);
-  const creditsUsed = Number(row.credits_used ?? 0);
+  // Credits held by running assessments (app #17) aren't left to spend.
+  const creditsUsed = Number(row.credits_used ?? 0) + Number(row.credits_held ?? 0);
   return {
     academyName: row.name,
     standing: plan,
