@@ -6,6 +6,7 @@
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
+//   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory }  (#10)
 //
 // Add and send login (approve: true) approves at once; Save for later leaves
 // the student Waiting approval (still holding a seat). Approving makes a new
@@ -24,6 +25,7 @@
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
+import { academyStudentStore } from '../models/academyStudent.model.js';
 import { studentInput } from './student.controller.js';
 import { approveStudent as approve } from '../services/student.lifecycle.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -140,4 +142,78 @@ export async function approveStudent(req, res) {
   const before = await ownStudent(req);
   const { student, login } = await asAcademy(() => approve(Number(before.id), before), 'approve students');
   res.json({ student: studentRow(student), login });
+}
+
+// ---- Student page (app ticket #10) ------------------------------------------------
+
+/** Every detail the student page shows. Never the password hash. */
+export function studentDetail(s) {
+  return {
+    ...studentRow(s),
+    fatherName: s.father_name ?? null,
+    motherName: s.mother_name ?? null,
+    parentPhone: s.parent_phone ?? null,
+    whatsapp: s.whatsapp ?? null,
+    email: s.email ?? null,
+    username: s.login_username ?? null,
+    hasLogin: Boolean(s.has_login),
+    addedAt: s.created_at ?? null,
+  };
+}
+
+/**
+ * The level the student was in when they took a test: the last level change
+ * before it, or (when every change came later) the level they changed from,
+ * or the level they are in now when nothing ever changed.
+ * @param history promotions, newest first
+ */
+export function levelAt(takenAt, history, currentLevel) {
+  const when = new Date(takenAt).getTime();
+  const before = history.find((h) => new Date(h.created_at).getTime() <= when);
+  if (before) return Number(before.to_level);
+  const after = history.at(-1);
+  return after ? Number(after.from_level) : Number(currentLevel);
+}
+
+export async function getStudent(req, res) {
+  const student = await ownStudent(req);
+  const id = Number(student.id);
+  const [results, history, certificates] = await Promise.all([
+    studentStore.results(id),
+    studentStore.levelHistory(id),
+    academyStudentStore.certificates(id, academyOf(req)),
+  ]);
+  res.json({
+    student: studentDetail(student),
+    // Oldest first, so the growth graph reads left to right.
+    results: results.map((r) => {
+      const level = levelAt(r.taken_at, history, student.level);
+      return {
+        assessmentId: Number(r.assessment_id),
+        name: r.assessment_name,
+        takenAt: new Date(r.taken_at).toISOString(),
+        level,
+        levelName: levelName(level),
+        score: r.score === null ? null : Number(r.score),
+        outOf: Number(r.out_of),
+        accuracyPercent: r.accuracy_percent === null ? null : Number(r.accuracy_percent),
+        timeTakenSeconds: r.time_taken_seconds === null ? null : Number(r.time_taken_seconds),
+        autoSubmitted: r.status === 'auto_submitted',
+      };
+    }),
+    certificates: certificates.map((c) => ({
+      id: Number(c.id),
+      title: c.competition_name,
+      levelName: levelName(Number(c.level)),
+      rankInLevel: c.rank_in_level === null ? null : Number(c.rank_in_level),
+      fileUrl: c.file_url ?? null,
+      createdAt: new Date(c.created_at).toISOString(),
+    })),
+    levelHistory: history.map((h) => ({
+      fromLevelName: levelName(Number(h.from_level)),
+      toLevelName: levelName(Number(h.to_level)),
+      note: h.note ?? null,
+      changedAt: new Date(h.created_at).toISOString(),
+    })),
+  });
 }
