@@ -1,12 +1,13 @@
 // AOS26: every page address of the owner website.
 // `handle.crumb` is the name the top bar shows for the page.
 // Every owner page sits behind RequireOwner (login check, M01). Only the
-// login and new-password pages are open without a login.
+// login and new-password pages (owner, and the Academy app's #4) are open
+// without a login.
 import { createBrowserRouter } from 'react-router';
 import { AppShell } from './components/AppShell.jsx';
 import { RequireOwner } from './components/RequireOwner.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
-import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx';
+import { AcademyResetPasswordPage, ResetPasswordPage } from './pages/ResetPasswordPage.jsx';
 import { navItems } from './components/navItems.js';
 import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
@@ -46,6 +47,7 @@ const builtPages = {
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/academy/reset-password', element: <AcademyResetPasswordPage /> },
   {
     element: <RequireOwner />,
     children: [

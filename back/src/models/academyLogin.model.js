@@ -61,6 +61,19 @@ export const academyLoginStore = {
   },
 
   /**
+   * Save a new password (reset #4, change #5). password_changed_at = now()
+   * ends every older app session; the wrong-try count starts again.
+   */
+  async setPassword(id, passwordHash) {
+    await query(
+      `UPDATE academies
+          SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL
+        WHERE id = $1`,
+      [id, passwordHash],
+    );
+  },
+
+  /**
    * The Markitech WhatsApp number a paused academy can write to (AD-4): the
    * owner's phone from My account. null when it isn't filled in.
    */
