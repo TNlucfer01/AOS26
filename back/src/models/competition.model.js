@@ -227,9 +227,20 @@ export const competitionStore = {
           competitionId,
         ])
       ).rows[0].n;
-      const left = comp.seats - used;
+      // The competition row is locked above, so two academies registering at
+      // once are counted one after the other (app #14).
+      const left = Math.max(0, comp.seats - used);
       if (entries.length > left) {
-        throw new AppError(409, 'SEATS_FULL', `Only ${left} seats left.`);
+        const seats = left === 1 ? '1 seat' : `${left} seats`;
+        throw new AppError(
+          409,
+          'SEATS_FULL',
+          left === 0
+            ? 'No seats are left in this competition.'
+            : `Only ${seats} left. Untick some students to register the rest.`,
+          null,
+          { seatsLeft: left },
+        );
       }
 
       const free = comp.fee_per_student_paise === 0;
@@ -360,6 +371,23 @@ export const competitionStore = {
       [regId, competitionId, slot, academyId],
     );
     return rowCount > 0;
+  },
+
+  /**
+   * This academy's active students for the Register screen (app #14), each
+   * marked when already registered in the competition, so the app greys
+   * them out.
+   */
+  async studentsForCompetition(academyId, competitionId) {
+    const { rows } = await query(
+      `SELECT s.id, s.name, s.roll_no, s.level, r.id AS registration_id
+         FROM students s
+         LEFT JOIN registrations r ON r.student_id = s.id AND r.competition_id = $2
+        WHERE s.academy_id = $1 AND s.status = 'active'
+        ORDER BY s.level, s.name, s.id`,
+      [academyId, competitionId],
+    );
+    return rows;
   },
 
   /** True when every one of these students belongs to the academy. */
