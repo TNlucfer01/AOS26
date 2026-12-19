@@ -4,6 +4,7 @@
 //   GET  /api/academy/auth/me     the logged-in academy, or 401
 //   POST /api/academy/auth/forgot-password  { email }  -> emails a reset link
 //   POST /api/academy/auth/reset-password   { token, password }
+//   POST /api/academy/auth/change-password  { currentPassword, newPassword } (logged in)
 //
 // Mounted BEFORE the academy group (routes/index.js), because you can't need
 // a login to log in. Only /me checks the login. There is no logout route: the
@@ -19,3 +20,9 @@ academyAuthRouter.post('/login', academyAuthController.login);
 academyAuthRouter.post('/forgot-password', academyAuthController.forgotPassword);
 academyAuthRouter.post('/reset-password', academyAuthController.resetPassword);
 academyAuthRouter.get('/me', requireRole('academy'), requireAcademy, academyAuthController.me);
+academyAuthRouter.post(
+  '/change-password',
+  requireRole('academy'),
+  requireAcademy,
+  academyAuthController.changePassword,
+);
