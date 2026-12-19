@@ -8,6 +8,7 @@
 //   PUT    /api/academy/students/:id        (#11)
 //   POST   /api/academy/students/:id/login  (#11)
 //   DELETE /api/academy/students/:id        (#11)
+//   POST   /api/academy/students/level      (#12)
 
 import { Router } from 'express';
 import * as academyStudentsController from '../controllers/academyStudents.controller.js';
@@ -16,6 +17,7 @@ export const academyStudentsRouter = Router();
 
 academyStudentsRouter.get('/students', academyStudentsController.listStudents);
 academyStudentsRouter.post('/students', academyStudentsController.addStudent);
+academyStudentsRouter.post('/students/level', academyStudentsController.changeLevel);
 academyStudentsRouter.post('/students/:id/approve', academyStudentsController.approveStudent);
 academyStudentsRouter.get('/students/:id', academyStudentsController.getStudent);
 academyStudentsRouter.put('/students/:id', academyStudentsController.updateStudent);
