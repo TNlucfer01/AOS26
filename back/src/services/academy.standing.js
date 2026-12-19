@@ -63,6 +63,7 @@ const ACTIONS = {
   buyAddon: { needs: 'running', words: 'buy add-ons' },
   changePackageNow: { needs: 'running', words: 'change package now' },
   sendAssessment: { needs: 'running', words: 'send assessments' },
+  changeLevel: { needs: 'running', words: 'change levels' }, // Academy app #12
   renew: { needs: 'started', words: 'renew' },
   changeLimits: { needs: 'started', words: 'change its limits' },
   pauseLogin: { needs: 'started', words: 'pause its login' },

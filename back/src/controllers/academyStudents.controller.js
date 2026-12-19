@@ -10,6 +10,7 @@
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
 //   POST   /api/academy/students/:id/login   { sendBy? }  -> { login }  (Send login again, #11)
 //   DELETE /api/academy/students/:id         { confirmName }             (#11)
+//   POST   /api/academy/students/level       { studentIds, toLevel, reason } -> { changed } (#12)
 //
 // Add and send login (approve: true) approves at once; Save for later leaves
 // the student Waiting approval (still holding a seat). Approving makes a new
@@ -269,4 +270,29 @@ export async function deleteStudent(req, res) {
   }
   await removeStudent(Number(student.id));
   res.status(204).end();
+}
+
+// ---- Change level (app ticket #12) --------------------------------------------
+
+/**
+ * One new level with one reason for one or many students, each saved as a
+ * Promotion. The system never promotes on its own (D-6): only this does.
+ */
+export async function changeLevel(req, res) {
+  const academyId = academyOf(req);
+  const b = req.body ?? {};
+  const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
+  if (ids.length === 0 || ids.length > MAX_ROWS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
+    throw new AppError(400, 'REQUIRED', 'Choose at least one student.', 'studentIds');
+  }
+  if (!isLevel(b.toLevel)) throw new AppError(400, 'REQUIRED', 'Choose the new level.', 'toLevel');
+  const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+  if (!reason) throw new AppError(400, 'REQUIRED', 'Say why the level changes.', 'reason');
+  if (reason.length > 300)
+    throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
+  const changed = await asAcademy(
+    () => academyStudentStore.changeLevel(academyId, ids, b.toLevel, reason),
+    'change levels',
+  );
+  res.json({ changed, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
 }
