@@ -10,6 +10,8 @@
 //   POST /api/academy/assessments/:id/remind    message parents of those not taken yet (#18)
 //   POST /api/academy/assessments/:id/close     Close early, credits of those not started back (#19)
 //   POST /api/academy/assessments/:id/end-time  move the end time while it is running (#19)
+//   POST /api/academy/assessments/:id/students  add students until the end, a credit each (#20)
+//   DELETE /api/academy/assessments/:id/students/:studentId  one who hasn't started, credit back (#20)
 
 import { Router } from 'express';
 import * as assessments from '../controllers/academyAssessments.controller.js';
@@ -26,3 +28,5 @@ academyAssessmentsRouter.get('/assessments/:id/results', assessments.assessmentR
 academyAssessmentsRouter.post('/assessments/:id/remind', assessments.remindNotTaken);
 academyAssessmentsRouter.post('/assessments/:id/close', assessments.closeAssessment);
 academyAssessmentsRouter.post('/assessments/:id/end-time', assessments.moveEndTime);
+academyAssessmentsRouter.post('/assessments/:id/students', assessments.addStudents);
+academyAssessmentsRouter.delete('/assessments/:id/students/:studentId', assessments.removeStudent);
