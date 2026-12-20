@@ -87,14 +87,17 @@ test('results group by level, sorted by marks then time, with Rank in Level N', 
   const res = await as(request(app).get('/api/academy/assessments/1/results'), 1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual([res.body.took, res.body.assigned], [4, 6]);
+  assert.equal(res.body.averageWords, '38.3');
+  assert.equal(res.body.bestWords, '46/50');
+  assert.equal(res.body.averageTimeSeconds, 509);
   const [l2, l5] = res.body.levels;
   assert.equal(l2.levelName, 'Level 2');
   assert.deepEqual(
-    l2.rows.map((r) => [r.rank, r.name, r.marksWords, r.timeTakenSeconds]),
+    l2.rows.map((r) => [r.rank, r.name, r.rollNo, r.marksWords, r.timeTakenSeconds]),
     [
-      [1, 'Asha K.', '46/50', 492],
-      [2, 'Bala', '44/50', 541],
-      [2, 'Meena R.', '44/50', 541],
+      [1, 'Asha K.', 'A-101', '46/50', 492],
+      [2, 'Bala', 'A-103', '44/50', 541],
+      [2, 'Meena R.', 'A-102', '44/50', 541],
     ],
     'a tie shares its rank',
   );
