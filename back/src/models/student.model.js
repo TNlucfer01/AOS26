@@ -14,7 +14,7 @@ import { orderBySql, textColumn } from '../utils/sort.js';
 const LIST_SQL = `
   SELECT s.id, s.academy_id, a.name AS academy_name, s.name, s.father_name, s.mother_name,
          s.parent_phone, s.whatsapp, s.email, s.level, s.roll_no, s.login_username,
-         s.password_hash IS NOT NULL AS has_login, s.status, s.created_at, s.updated_at
+         s.password_hash IS NOT NULL AS has_login, s.status, s.archived_at, s.created_at, s.updated_at
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;
 
@@ -34,11 +34,21 @@ function likeParam(text) {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
+/**
+ * SQL that is true for a student who holds a place in the student limit:
+ * everyone but an Archived student (AD-21). Every count of "students used"
+ * uses this, so the limit, the Home tile and the reminders agree.
+ */
+export function holdsSeatSql(alias = 's') {
+  return `${alias}.status <> 'archived'`;
+}
+
 /** Locks the academy row, then checks its plan is running (D-26) and there is a free seat. */
 async function assertSeat(client, academyId) {
   const { rows } = await client.query(
     `SELECT a.name, a.status, a.plan_ends_at, a.login_paused_at, a.student_limit,
-            (SELECT count(*)::int FROM students s WHERE s.academy_id = a.id) AS used
+            (SELECT count(*)::int FROM students s
+              WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS used
        FROM academies a WHERE a.id = $1 FOR UPDATE`,
     [academyId],
   );
@@ -56,7 +66,11 @@ async function assertSeat(client, academyId) {
 }
 
 export const studentStore = {
-  /** f = { search, academyId, level, status, sort, limit, offset } -> { rows, total } */
+  /**
+   * f = { search, academyId, level, status, hideArchived, sort, limit, offset } -> { rows, total }
+   * hideArchived leaves Archived students out when no status is chosen (the
+   * Academy app's Students list shows them only under the Archived chip).
+   */
   async list(f = {}) {
     const where = [];
     const params = [];
@@ -74,6 +88,7 @@ export const studentStore = {
     if (f.academyId) add('s.academy_id = ?', f.academyId);
     if (f.level !== undefined) add('s.level = ?', f.level);
     if (f.status) add('s.status = ?', f.status);
+    else if (f.hideArchived) where.push(holdsSeatSql('s'));
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const total = await query(`SELECT count(*)::int AS n FROM students s ${whereSql}`, params);
     const { rows } = await query(
@@ -255,5 +270,81 @@ export const studentStore = {
       const { rowCount } = await client.query(`DELETE FROM students WHERE id = $1`, [id]);
       return rowCount > 0;
     });
+  },
+
+  /**
+   * What the archive rule needs to know (services/student.lifecycle.js):
+   * the status, and whether anything is in progress: an attempt on a running
+   * assessment, or a registration whose competition results aren't out.
+   */
+  async archiveFacts(id, run = query) {
+    const { rows } = await run(
+      `SELECT s.name, s.status,
+              EXISTS (SELECT 1 FROM attempts at JOIN assessments t ON t.id = at.assessment_id
+                       WHERE at.student_id = s.id AND t.status = 'sent'
+                         AND at.status IN ('assigned', 'started')) AS "hasOpenAssessments",
+              EXISTS (SELECT 1 FROM registrations r JOIN competitions c ON c.id = r.competition_id
+                       WHERE r.student_id = s.id AND c.status <> 'results_released') AS "hasOpenRegistrations"
+         FROM students s WHERE s.id = $1`,
+      [id],
+    );
+    return rows[0];
+  },
+
+  /**
+   * What the unarchive rule needs to know: the status, and the academy's
+   * places used (Archived students left out) and its limit.
+   */
+  async unarchiveFacts(id, run = query, lock = '') {
+    const { rows } = await run(
+      `SELECT s.status, a.student_limit AS "limit",
+              (SELECT count(*)::int FROM students o
+                WHERE o.academy_id = a.id AND ${holdsSeatSql('o')}) AS used
+         FROM students s JOIN academies a ON a.id = s.academy_id
+        WHERE s.id = $1 ${lock}`,
+      [id],
+    );
+    return rows[0];
+  },
+
+  /**
+   * Archives the student if `decide(facts)` allows it (the lifecycle's
+   * canArchive), with the student locked so nothing slips in between.
+   * Attempts, promotions and certificates all stay.
+   */
+  async archive(id, decide) {
+    await inTransaction(async (client) => {
+      const { rows } = await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
+      if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
+      await client.query(
+        `UPDATE students SET status = 'archived', archived_at = now(), updated_at = now() WHERE id = $1`,
+        [id],
+      );
+    });
+    return this.findById(id);
+  },
+
+  /**
+   * Brings an Archived student back as Active if `decide(facts)` allows it
+   * (the lifecycle's canUnarchive). The academy row is locked first, as
+   * adding a student does, so two unarchives can't both take the last place.
+   */
+  async unarchive(id, decide) {
+    await inTransaction(async (client) => {
+      const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
+      if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [found.rows[0].academy_id]);
+      const decision = decide(
+        await this.unarchiveFacts(id, (sql, p) => client.query(sql, p), 'FOR UPDATE OF s'),
+      );
+      if (!decision.ok) throw new AppError(409, decision.code, decision.reason, null, decision.extra);
+      await client.query(
+        `UPDATE students SET status = 'active', archived_at = NULL, updated_at = now() WHERE id = $1`,
+        [id],
+      );
+    });
+    return this.findById(id);
   },
 };

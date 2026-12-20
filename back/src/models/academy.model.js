@@ -8,11 +8,12 @@ import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
 import { assertCan, can, planStateSql } from '../services/academy.standing.js';
 import { makeLogin, sendLogin } from '../services/login.service.js';
 import { creditsHeldSql } from '../services/credits.js';
+import { holdsSeatSql } from './student.model.js';
 
 // One row per academy with what the Academies table shows:
 // * status: worked out by the Academy standing module's SQL (D-26): "expired"
 //   as soon as the plan end has passed, though the row itself still says "active"
-// * students_used: all students in the academy (each one holds a seat)
+// * students_used: the students who hold a seat (everyone but Archived ones, AD-21)
 // * the package of its latest plan
 const LIST_SQL = `
   SELECT a.id, a.name, a.owner_name, a.phone, a.whatsapp, a.email, a.address, a.description,
@@ -22,7 +23,7 @@ const LIST_SQL = `
          a.student_limit, a.credits_total, a.credits_used, ${creditsHeldSql('a')} AS credits_held,
          a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
-           WHERE s.academy_id = a.id) AS students_used,
+           WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS students_used,
          (SELECT count(*) FROM assessments t
            WHERE t.academy_id = a.id AND t.status <> 'draft') AS assessments_run,
          latest.package_id, p.name AS package_name, latest.months, latest.starts_at AS plan_started_at,

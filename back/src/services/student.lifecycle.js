@@ -7,6 +7,13 @@
 //
 // Delete guard (ticket #37, D-72): a Student with any assessment attempt or any
 // competition registration can't be deleted, so no result is ever lost.
+//
+// Archive (Academy app #92, AD-21, ADR AOS26-0002): an Archived student can't
+// log in and holds no place in the student limit, and keeps every attempt,
+// promotion and certificate. For now only an Active student with nothing in
+// progress can be archived; #93 handles a running assessment or an unpaid
+// registration. Unarchive brings them back as Active, only while the academy
+// is under its limit. The academy (app) and the Owner (website) both use these.
 
 import { makeLogin, sendLogin } from './login.service.js';
 import { studentStore } from '../models/student.model.js';
@@ -36,6 +43,94 @@ export async function deleteDecision(id) {
 /** Deletes the Student, or refuses (409) with the same reason canDelete gives. */
 export async function removeStudent(id) {
   await studentStore.remove(id, canDelete);
+}
+
+/**
+ * Pure: may this Student be archived?
+ * @param {{ name: string, status: string, hasOpenAssessments: boolean, hasOpenRegistrations: boolean }} facts
+ * @returns {{ ok: true } | { ok: false, code: string, reason: string }}
+ */
+export function canArchive({ name, status, hasOpenAssessments, hasOpenRegistrations }) {
+  if (status === 'archived') {
+    return { ok: false, code: 'ALREADY_ARCHIVED', reason: `${name} is already archived.` };
+  }
+  if (status !== 'active') {
+    return {
+      ok: false,
+      code: 'NOT_APPROVED',
+      reason: `${name} is waiting for approval. Approve them first, or delete them.`,
+    };
+  }
+  if (hasOpenAssessments) {
+    return {
+      ok: false,
+      code: 'STUDENT_IN_PROGRESS',
+      reason: `${name} has a test that is still running. You can archive them after it closes.`,
+    };
+  }
+  if (hasOpenRegistrations) {
+    return {
+      ok: false,
+      code: 'STUDENT_IN_PROGRESS',
+      reason: `${name} has a competition place. You can archive them after its results are out.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Pure: may this Archived Student come back? Only while the academy has a
+ * free place (Archived students hold none).
+ * @param {{ status: string, used: number, limit: number }} facts
+ * @returns {{ ok: true } | { ok: false, code: string, reason: string }}
+ */
+export function canUnarchive({ status, used, limit }) {
+  if (status !== 'archived') {
+    return { ok: false, code: 'NOT_ARCHIVED', reason: 'This student is not archived.' };
+  }
+  if (used >= limit) {
+    return {
+      ok: false,
+      code: 'STUDENT_LIMIT',
+      reason: `You're at ${used} of ${limit} students. Archive someone or buy an add-on first.`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Pure: may this Student log in? An Archived student can't (AD-21). The
+ * Student app's login and every student request ask this
+ * (services/session.service.js).
+ */
+export function canLogIn({ status }) {
+  if (status === 'archived') {
+    return {
+      ok: false,
+      code: 'STUDENT_ARCHIVED',
+      reason: 'Your academy has archived this login. Please contact your academy.',
+    };
+  }
+  return { ok: true };
+}
+
+/** The archive and unarchive decisions for one Student, for the API to send with the Student. */
+export async function archiveDecisions(id) {
+  const [archive, unarchive] = await Promise.all([
+    studentStore.archiveFacts(id),
+    studentStore.unarchiveFacts(id),
+  ]);
+  return { canArchive: canArchive(archive), canUnarchive: canUnarchive(unarchive) };
+}
+
+/** Archives the Student, or refuses (409) with the reason canArchive gives. Returns the student. */
+export async function archiveStudent(id) {
+  return studentStore.archive(id, canArchive);
+}
+
+/** Unarchives the Student, or refuses (409) with the reason canUnarchive gives. Returns the student. */
+export async function unarchiveStudent(id) {
+  return studentStore.unarchive(id, canUnarchive);
 }
 
 /**

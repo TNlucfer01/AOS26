@@ -67,6 +67,17 @@ studentStore.levelHistory = async (id) =>
     : [];
 // The delete rule (#11) reads the student's history; Anu has taken tests.
 studentStore.deleteHistory = async (id) => ({ hasAttempts: id === 7, hasRegistrations: false });
+// The archive rules (#92): Anu is active with nothing in progress.
+studentStore.archiveFacts = async (id) => ({
+  ...students.get(Number(id)),
+  hasOpenAssessments: false,
+  hasOpenRegistrations: false,
+});
+studentStore.unarchiveFacts = async (id) => ({
+  status: students.get(Number(id)).status,
+  used: 1,
+  limit: 100,
+});
 let askedCertificates;
 academyStudentStore.certificates = async (studentId, academyId) => {
   askedCertificates = { studentId, academyId };
@@ -105,6 +116,9 @@ test('details, never the password hash', async () => {
   assert.equal(s.hasLogin, true);
   assert.ok(!JSON.stringify(res.body).includes('never sent'));
   assert.equal(res.body.canDelete.ok, false);
+  assert.deepEqual(res.body.canArchive, { ok: true });
+  assert.equal(res.body.canUnarchive.code, 'NOT_ARCHIVED');
+  assert.equal(s.archivedAt, null);
 });
 
 test('marks history oldest first, with the level at the time, marks and time', async () => {
