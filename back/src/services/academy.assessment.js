@@ -274,14 +274,10 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     : null;
   const outOfValues = [...new Set(groups.map((g) => g.outOf))];
   const sharedOutOf = outOfValues.length === 1 && outOfValues[0] > 0 ? outOfValues[0] : null;
-  const averageWords =
-    average === null ? null : sharedOutOf ? `${average}/${sharedOutOf}` : `${average}`;
+  const averageWords = average === null ? null : sharedOutOf ? `${average}/${sharedOutOf}` : `${average}`;
 
   const allRows = groups.flatMap((g) => g.rows);
-  const bestRow = allRows.reduce(
-    (best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best),
-    null,
-  );
+  const bestRow = allRows.reduce((best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best), null);
   const best = bestRow?.score ?? null;
   const bestWords = bestRow ? bestRow.marksWords : null;
 
