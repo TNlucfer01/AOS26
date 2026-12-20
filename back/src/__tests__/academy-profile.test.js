@@ -43,7 +43,7 @@ function row(id, extra = {}) {
 beforeEach(() => {
   academies = new Map([
     [1, row(1)],
-    [2, row(2, { whatsapp: '9123456780' })],
+    [2, row(2, { whatsapp: '9123456780', logo_url: 'data:image/png;base64,iVBORw0KGgo=' })],
   ]);
 });
 
@@ -59,6 +59,9 @@ Object.assign(academyLoginStore, {
     return found ? { ...found } : undefined;
   },
   async findProfile(id) {
+    return this.findById(id);
+  },
+  async findLogo(id) {
     return this.findById(id);
   },
   async recordWrongPassword() {
@@ -109,6 +112,14 @@ test("profile shows the academy's details and the Markitech WhatsApp for Help", 
   });
   assert.equal(res.body.markitechWhatsapp, '+919876543210');
   assert.equal(res.body.profile.password_hash, undefined);
+});
+
+test("the Home header's logo: the academy's own, or null when it has none", async () => {
+  assert.deepEqual((await as(await tokenFor(1)).get('/profile/logo')).body, { logoUrl: null });
+  const res = await as(await tokenFor(2)).get('/profile/logo?academyId=1');
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { logoUrl: 'data:image/png;base64,iVBORw0KGgo=' }, "academy 2's own logo");
+  assert.equal((await request(app).get('/api/academy/profile/logo')).status, 401);
 });
 
 test('profile needs a login', async () => {
