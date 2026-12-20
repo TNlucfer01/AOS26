@@ -150,7 +150,9 @@ export const academyPromoteStore = {
       params.push(likeParam(f.search));
       const like = `$${params.length}`;
       params.push(f.triggers ?? []);
-      where.push(`(s.name ILIKE ${like} OR n.about ILIKE ${like} OR n.trigger = ANY($${params.length}::text[]))`);
+      where.push(
+        `(s.name ILIKE ${like} OR n.about ILIKE ${like} OR n.trigger = ANY($${params.length}::text[]))`,
+      );
     }
     const { rows } = await query(
       `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,

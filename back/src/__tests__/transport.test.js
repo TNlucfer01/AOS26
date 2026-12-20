@@ -159,7 +159,12 @@ test('if the inbox entry cannot be saved, the in-app message is logged as failed
     throw new Error('inbox down');
   });
   t.mock.method(console, 'error', () => {});
-  const result = await sendMessage({ channel: 'in_app', studentId: 1, text: 'T', trigger: 'assessment_sent' });
+  const result = await sendMessage({
+    channel: 'in_app',
+    studentId: 1,
+    text: 'T',
+    trigger: 'assessment_sent',
+  });
   assert.equal(result.status, 'failed');
   assert.equal(logs[0].status, 'failed');
 });
@@ -174,7 +179,8 @@ test('the FCM adapter signs in with the service account, then sends one push per
   const calls = [];
   const fetch = async (url, options) => {
     calls.push({ url, options });
-    if (url === account.token_uri) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+    if (url === account.token_uri)
+      return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
     return { ok: true, json: async () => ({ name: 'projects/p/messages/1' }) };
   };
   const push = fcmAdapter({ serviceAccount: account, fetch, now: () => 1_700_000_000_000 });

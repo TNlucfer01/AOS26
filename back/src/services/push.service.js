@@ -59,7 +59,11 @@ function signInJwt(account, nowSeconds) {
  * message to each device token and throws on a refusal. Takes the account,
  * fetch and the clock as arguments, so a test can check the requests.
  */
-export function fcmAdapter({ serviceAccount, fetch = (...args) => globalThis.fetch(...args), now = Date.now }) {
+export function fcmAdapter({
+  serviceAccount,
+  fetch = (...args) => globalThis.fetch(...args),
+  now = Date.now,
+}) {
   let access = null; // { token, until } in ms
 
   async function accessToken() {

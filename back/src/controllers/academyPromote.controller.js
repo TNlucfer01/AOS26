@@ -130,7 +130,8 @@ function triggersMatching(search) {
 function studentFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new AppError(400, 'BAD_STUDENT', 'Choose a student.', 'studentId');
+  if (!Number.isInteger(n) || n <= 0)
+    throw new AppError(400, 'BAD_STUDENT', 'Choose a student.', 'studentId');
   return n;
 }
 

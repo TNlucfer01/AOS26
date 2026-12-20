@@ -46,7 +46,11 @@ async function makeAcademy(n) {
   const { rows } = await query(
     `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at, credits_total)
      VALUES ($1, 'Ravi', $2, $3, 'active', now() + interval '30 days', 50) RETURNING id`,
-    [`Inbox Academy ${stamp}-${n}`, `4${String(stamp * 10 + n).padStart(9, '7')}`, `inbox${stamp}${n}@test.local`],
+    [
+      `Inbox Academy ${stamp}-${n}`,
+      `4${String(stamp * 10 + n).padStart(9, '7')}`,
+      `inbox${stamp}${n}@test.local`,
+    ],
   );
   return Number(rows[0].id);
 }
@@ -116,10 +120,12 @@ test('Send and Remind go in-app only, and Messages sent shows In-app · Not seen
     assert.equal(m.seenAt, null);
     assert.equal(m.seenWords, 'Not seen');
   }
-  assert.deepEqual(
-    rows.map((m) => m.triggerWords).sort(),
-    ['Assessment reminder', 'Assessment reminder', 'Assessment sent', 'Assessment sent'],
-  );
+  assert.deepEqual(rows.map((m) => m.triggerWords).sort(), [
+    'Assessment reminder',
+    'Assessment reminder',
+    'Assessment sent',
+    'Assessment sent',
+  ]);
 
   // One inbox entry per in-app message, linked to its log row and student.
   const inbox = await query(
@@ -142,44 +148,52 @@ test('Send and Remind go in-app only, and Messages sent shows In-app · Not seen
   assert.ok(again.seenAt);
 });
 
-test('Messages sent searches by student name, test name or what it was, and filters by student', { skip }, async () => {
-  await setup();
-  const A = await makeAcademy(2);
-  const anu = await makeStudent(A, `Anu ${stamp}`, null);
-  const bala = await makeStudent(A, `Bala ${stamp}`, null);
-  await sendTest(A, `Spelling ${stamp}`, [anu]);
-  const { id } = await sendTest(A, `Tables ${stamp}`, [anu, bala]);
-  await api(A).post(`/assessments/${id}/remind`);
+test(
+  'Messages sent searches by student name, test name or what it was, and filters by student',
+  { skip },
+  async () => {
+    await setup();
+    const A = await makeAcademy(2);
+    const anu = await makeStudent(A, `Anu ${stamp}`, null);
+    const bala = await makeStudent(A, `Bala ${stamp}`, null);
+    await sendTest(A, `Spelling ${stamp}`, [anu]);
+    const { id } = await sendTest(A, `Tables ${stamp}`, [anu, bala]);
+    await api(A).post(`/assessments/${id}/remind`);
 
-  const names = (rows) => rows.map((m) => `${m.studentName}|${m.about}|${m.trigger}`).sort();
-  assert.deepEqual(names(await messages(A, `?search=bala`)), [
-    `Bala ${stamp}|Tables ${stamp}|assessment_reminder`,
-    `Bala ${stamp}|Tables ${stamp}|assessment_sent`,
-  ]);
-  assert.deepEqual(names(await messages(A, `?search=${encodeURIComponent(`spelling ${stamp}`)}`)), [
-    `Anu ${stamp}|Spelling ${stamp}|assessment_sent`,
-  ]);
-  assert.equal((await messages(A, '?search=reminder')).length, 2, 'by the trigger words');
-  assert.equal((await messages(A, `?studentId=${anu}`)).length, 3);
-  assert.deepEqual(names(await messages(A, `?studentId=${anu}&search=tables`)), [
-    `Anu ${stamp}|Tables ${stamp}|assessment_reminder`,
-    `Anu ${stamp}|Tables ${stamp}|assessment_sent`,
-  ]);
-  assert.deepEqual(await messages(A, '?search=%25'), [], 'a % is a letter, not a wildcard');
+    const names = (rows) => rows.map((m) => `${m.studentName}|${m.about}|${m.trigger}`).sort();
+    assert.deepEqual(names(await messages(A, `?search=bala`)), [
+      `Bala ${stamp}|Tables ${stamp}|assessment_reminder`,
+      `Bala ${stamp}|Tables ${stamp}|assessment_sent`,
+    ]);
+    assert.deepEqual(names(await messages(A, `?search=${encodeURIComponent(`spelling ${stamp}`)}`)), [
+      `Anu ${stamp}|Spelling ${stamp}|assessment_sent`,
+    ]);
+    assert.equal((await messages(A, '?search=reminder')).length, 2, 'by the trigger words');
+    assert.equal((await messages(A, `?studentId=${anu}`)).length, 3);
+    assert.deepEqual(names(await messages(A, `?studentId=${anu}&search=tables`)), [
+      `Anu ${stamp}|Tables ${stamp}|assessment_reminder`,
+      `Anu ${stamp}|Tables ${stamp}|assessment_sent`,
+    ]);
+    assert.deepEqual(await messages(A, '?search=%25'), [], 'a % is a letter, not a wildcard');
 
-  const bad = await api(A).get('/promote/messages?studentId=abc');
-  assert.equal(bad.status, 400, JSON.stringify(bad.body));
-});
+    const bad = await api(A).get('/promote/messages?studentId=abc');
+    assert.equal(bad.status, 400, JSON.stringify(bad.body));
+  },
+);
 
-test("tenant isolation: another academy can't see this academy's messages, even by student id", { skip }, async () => {
-  await setup();
-  const A = await makeAcademy(3);
-  const B = await makeAcademy(4);
-  const kid = await makeStudent(A, `Kiran ${stamp}`, null);
-  await sendTest(A, `Private ${stamp}`, [kid]);
+test(
+  "tenant isolation: another academy can't see this academy's messages, even by student id",
+  { skip },
+  async () => {
+    await setup();
+    const A = await makeAcademy(3);
+    const B = await makeAcademy(4);
+    const kid = await makeStudent(A, `Kiran ${stamp}`, null);
+    await sendTest(A, `Private ${stamp}`, [kid]);
 
-  assert.equal((await messages(A)).length, 1);
-  assert.deepEqual(await messages(B), []);
-  assert.deepEqual(await messages(B, `?studentId=${kid}`), []);
-  assert.deepEqual(await messages(B, `?search=${encodeURIComponent(`Private ${stamp}`)}`), []);
-});
+    assert.equal((await messages(A)).length, 1);
+    assert.deepEqual(await messages(B), []);
+    assert.deepEqual(await messages(B, `?studentId=${kid}`), []);
+    assert.deepEqual(await messages(B, `?search=${encodeURIComponent(`Private ${stamp}`)}`), []);
+  },
+);
