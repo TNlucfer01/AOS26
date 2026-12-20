@@ -13,6 +13,8 @@ import {
   attemptReview,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
+  hardestQuestionDetail,
+  hardestQuestionsByLevel,
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
@@ -20,7 +22,7 @@ import {
   validateDraft,
   validateNewEnd,
 } from '../services/academy.assessment.js';
-import { LEVELS, levelName } from '../services/question.rules.js';
+import { isLevel, LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { IN_APP, sendMessage } from '../services/messaging.service.js';
 import { AppError } from '../utils/httpError.js';
@@ -214,6 +216,18 @@ export async function assessmentResults(req, res) {
   const found = await academyAssessmentStore.results(academyOf(req), id);
   if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
   const t = found.assessment;
+  const tookCountByLevel = {};
+  for (const a of found.attempts) {
+    if (a.status === 'submitted' || a.status === 'auto_submitted') {
+      const lvl = Number(a.level);
+      tookCountByLevel[lvl] = (tookCountByLevel[lvl] ?? 0) + 1;
+    }
+  }
+  const hardestByLevel = hardestQuestionsByLevel(
+    found.questions ?? [],
+    found.answers ?? [],
+    tookCountByLevel,
+  );
   res.json({
     assessment: {
       id: Number(t.id),
@@ -223,8 +237,24 @@ export async function assessmentResults(req, res) {
       endsAt: t.ends_at ?? null,
       timeLimitMinutes: Number(t.time_limit_minutes),
     },
-    ...resultsByLevel(found.attempts, found.outOfByLevel),
+    ...resultsByLevel(found.attempts, found.outOfByLevel, hardestByLevel),
   });
+}
+
+/**
+ * GET /api/academy/assessments/:id/hardest-questions/:level/:position (#83 / #97, AD-23):
+ * one hardest question's wrong students and what they answered.
+ */
+export async function getHardestQuestion(req, res) {
+  const id = idParam(req.params.id, 'assessment');
+  const level = Number(req.params.level);
+  if (!Number.isInteger(level) || !isLevel(level)) {
+    throw new AppError(400, 'INVALID', 'Level must be 0 to 8.', 'level');
+  }
+  const position = idParam(req.params.position, 'position');
+  const found = await academyAssessmentStore.hardestQuestion(academyOf(req), id, level, position);
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such question.');
+  res.json(hardestQuestionDetail(found));
 }
 
 /**

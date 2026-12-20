@@ -217,7 +217,7 @@ const TOOK = new Set(['submitted', 'auto_submitted']);
  * so there is no release step.
  * attempts: [{ id, student_id, name, level, status, score, time_taken_seconds }]
  */
-export function resultsByLevel(attempts, outOfByLevel = {}) {
+export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {}) {
   const took = attempts.filter((a) => TOOK.has(a.status));
   const levels = [...new Set(took.map((a) => Number(a.level)))].sort((a, b) => a - b);
   const groups = levels.map((level) => {
@@ -229,6 +229,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         timeTakenSeconds: a.time_taken_seconds == null ? null : Number(a.time_taken_seconds),
         studentId: Number(a.student_id),
         name: a.name,
+        rollNo: a.roll_no ?? null,
       }))
       .sort(
         (a, b) =>
@@ -249,11 +250,13 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         attemptId: r.id,
         studentId: r.studentId,
         name: r.name,
+        rollNo: r.rollNo,
         score: r.score,
         outOf,
         marksWords: `${r.score ?? 0}/${outOf}`,
         timeTakenSeconds: r.timeTakenSeconds,
       })),
+      hardestQuestions: hardestByLevel[level] ?? [],
     };
   });
   const notTaken = attempts
@@ -261,17 +264,93 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     .map((a) => ({
       studentId: Number(a.student_id),
       name: a.name,
+      rollNo: a.roll_no ?? null,
       levelName: levelName(Number(a.level)),
       // Taking it now: can't be removed (#20).
       started: a.status === 'started',
     }));
-  const scores = took.map((a) => Number(a.score ?? 0));
+  const scored = took.filter((a) => a.score != null);
+  const scores = scored.map((a) => Number(a.score));
+  const times = took.map((a) => a.time_taken_seconds).filter((t) => t != null).map(Number);
+  const uniqueOutOfs = [...new Set(groups.map((g) => g.outOf).filter((n) => n > 0))];
+  const bestAttempt = scored.reduce(
+    (best, a) => (best == null || Number(a.score) > Number(best.score) ? a : best),
+    null,
+  );
   return {
     took: took.length,
     assigned: attempts.length,
     average: scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null,
+    outOf: uniqueOutOfs.length === 1 ? uniqueOutOfs[0] : null,
+    best: bestAttempt ? Number(bestAttempt.score) : null,
+    bestOutOf: bestAttempt ? Number(outOfByLevel[Number(bestAttempt.level)] ?? 0) : null,
+    averageTimeSeconds: times.length ? Math.round(times.reduce((x, y) => x + y, 0) / times.length) : null,
     levels: groups,
     notTaken,
+  };
+}
+
+/**
+ * Hardest questions per level (app #83 / #97, AD-23): the questions most
+ * students got wrong, skipping unanswered (skipped) rows. Levels with no
+ * wrong answers return an empty list.
+ */
+export function hardestQuestionsByLevel(questions, answers, tookCountByLevel = {}, { limit = 5 } = {}) {
+  const wrongCounts = new Map();
+  for (const a of answers) {
+    if (questionResult(a) !== 'wrong') continue;
+    const key = `${Number(a.level)}:${Number(a.position)}`;
+    wrongCounts.set(key, (wrongCounts.get(key) ?? 0) + 1);
+  }
+  const byLevel = {};
+  for (const q of questions) {
+    const level = Number(q.level);
+    const position = Number(q.position);
+    const wrongCount = wrongCounts.get(`${level}:${position}`) ?? 0;
+    if (wrongCount === 0) continue;
+    const outOf = Number(tookCountByLevel[level] ?? 0);
+    (byLevel[level] ??= []).push({
+      position,
+      type: q.type,
+      typeWords: wordsFor(QUESTION_TYPE_WORDS, q.type),
+      numbers: q.numbers.map(Number),
+      rightAnswer: Number(q.answer),
+      wrongCount,
+      outOf,
+    });
+  }
+  for (const level of Object.keys(byLevel)) {
+    byLevel[level] = byLevel[level]
+      .sort((a, b) => b.wrongCount - a.wrongCount || a.position - b.position)
+      .slice(0, limit);
+  }
+  return byLevel;
+}
+
+/**
+ * One hardest question's wrong students and what they answered (app #83 / #97).
+ */
+export function hardestQuestionDetail({ question, wrongAnswers, outOf }) {
+  const level = Number(question.level);
+  return {
+    question: {
+      level,
+      levelName: levelName(level),
+      position: Number(question.position),
+      type: question.type,
+      typeWords: wordsFor(QUESTION_TYPE_WORDS, question.type),
+      numbers: question.numbers.map(Number),
+      rightAnswer: Number(question.answer),
+      wrongCount: wrongAnswers.length,
+      outOf: Number(outOf),
+    },
+    wrongStudents: wrongAnswers.map((a) => ({
+      attemptId: Number(a.attempt_id),
+      studentId: Number(a.student_id),
+      name: a.student_name,
+      rollNo: a.roll_no ?? null,
+      answerGiven: num(a.answer_given),
+    })),
   };
 }
 
