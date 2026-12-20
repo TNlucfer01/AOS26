@@ -47,6 +47,8 @@ const DEMO_TABLES = [
   'limit_overrides',
   'subscription_addons',
   'subscriptions',
+  'inbox_entries',
+  'device_tokens',
   'notification_logs',
   'payments',
   'students',

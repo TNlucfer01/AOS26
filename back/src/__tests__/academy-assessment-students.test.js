@@ -18,6 +18,7 @@ let rows;
 let added;
 let removed;
 let mail;
+let inApp;
 let undo;
 
 beforeEach(() => {
@@ -30,7 +31,8 @@ beforeEach(() => {
   added = [];
   removed = [];
   mail = memoryTransport();
-  undo = useTransports({ email: mail, whatsapp: memoryTransport() });
+  inApp = memoryTransport();
+  undo = useTransports({ email: mail, whatsapp: memoryTransport(), in_app: inApp });
 });
 afterEach(() => undo());
 
@@ -66,7 +68,7 @@ const as = (req, academyId = 1) =>
     `Bearer ${signToken({ sub: String(academyId), role: 'academy', academyId }, null)}`,
   );
 
-test('adding sends the picked students once each and messages their parents', async () => {
+test('adding sends the picked students once each and messages their families in-app', async () => {
   const res = await as(request(app).post('/api/academy/assessments/1/students')).send({
     studentIds: [7, '8', 7],
   });
@@ -74,10 +76,14 @@ test('adding sends the picked students once each and messages their parents', as
   assert.deepEqual(added, [[1, 1, [7, 8]]]);
   assert.equal(res.body.added, 2);
   assert.deepEqual(
-    mail.sent.map((m) => m.to),
-    ['parent7@test.local', 'parent8@test.local'],
+    inApp.sent.map((m) => [m.channel, m.trigger, m.studentId]),
+    [
+      ['in_app', 'assessment_sent', 7],
+      ['in_app', 'assessment_sent', 8],
+    ],
   );
-  assert.equal(mail.sent[0].subject, 'Weekly 14: a test for Kid 7');
+  assert.equal(inApp.sent[0].subject, 'Weekly 14: a test for Kid 7');
+  assert.deepEqual(mail.sent, [], 'no email any more');
 });
 
 test('adding needs at least one real student id', async () => {
@@ -103,5 +109,5 @@ test("tenant isolation: another academy's assessment can't be added to or remove
     404,
   );
   assert.equal((await as(request(app).delete('/api/academy/assessments/2/students/9'))).status, 404);
-  assert.deepEqual([added, removed, mail.sent], [[], [], []]);
+  assert.deepEqual([added, removed, inApp.sent], [[], [], []]);
 });

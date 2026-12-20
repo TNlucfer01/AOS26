@@ -6,12 +6,18 @@
 //   GET  /api/academy/assessments/:id
 //   PUT  /api/academy/assessments/:id    change a draft
 //   POST /api/academy/assessments/:id/send   hold credits, copy questions, message parents (#17)
-//   GET  /api/academy/assessments/:id/results   by level, ranked (#18)
+//   GET  /api/academy/assessments/:id/results   by level, ranked (#18); each row has attemptId (#82)
 //   POST /api/academy/assessments/:id/remind    message parents of those not taken yet (#18)
 //   POST /api/academy/assessments/:id/close     Close early, credits of those not started back (#19)
 //   POST /api/academy/assessments/:id/end-time  move the end time while it is running (#19)
 //   POST /api/academy/assessments/:id/students  add students until the end, a credit each (#20)
 //   DELETE /api/academy/assessments/:id/students/:studentId  one who hasn't started, credit back (#20)
+//   GET  /api/academy/attempts/:id   Attempt review: one handed-in attempt question by question (#82)
+//     -> { attempt: { id, assessmentId, assessmentName, studentId, studentName, level, levelName,
+//                     autoSubmitted, score, outOf, accuracyPercent, timeTakenSeconds, rank, rankWords },
+//          byType: [{ type, typeWords, right, total }],
+//          questions: [{ position, type, numbers, rightAnswer, answerGiven, result, timeTakenMs }] }
+//     result is right / wrong / skipped; answerGiven and timeTakenMs may be null.
 
 import { Router } from 'express';
 import * as assessments from '../controllers/academyAssessments.controller.js';

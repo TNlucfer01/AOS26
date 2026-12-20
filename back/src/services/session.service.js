@@ -5,15 +5,21 @@
 // example, a laptop that was left logged in). So for each request we look
 // up when the password last changed, and refuse tokens made before that.
 //
-// One lookup per role: owner, and academy (Academy app, ticket #3). The
-// student gets its own the same way when the Student app is built. Tests
-// replace these functions so they run without a database.
+// One lookup per role: owner, academy (Academy app, ticket #3) and student.
+// Tests replace these functions so they run without a database.
+//
+// Student (Academy app #92, AD-21): an Archived student's token is refused
+// with the Student lifecycle's reason ("Your academy has archived this
+// login..."), so the family sees why. Students have no password-change time
+// yet, so any other token of a student who still exists stays current.
 //
 // The Academy app's token has no expiry time (AD-1), so for an academy this
 // check is the only thing that ends a session: a new password, or the owner
 // pausing its login.
 import { query } from '../config/db.js';
 import { academyLoginStore } from '../models/academyLogin.model.js';
+import { AppError } from '../utils/httpError.js';
+import { canLogIn } from './student.lifecycle.js';
 
 // A UUID looks like 8-4-4-4-12 hex digits. Checking first means a made-up
 // ID gets a clean "log in again" instead of a database error.
@@ -34,6 +40,20 @@ export const sessionLookups = {
   async academy(sub, payload) {
     return academyLoginStore.sessionChangedAt(payload?.academyId);
   },
+
+  /**
+   * The student is found by the token's studentId (or `sub`). undefined = no
+   * such student (log out); an Archived student is refused with the reason.
+   */
+  async student(sub, payload) {
+    const id = Number(payload?.studentId ?? sub);
+    if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+    const { rows } = await query('SELECT status FROM students WHERE id = $1', [id]);
+    if (!rows[0]) return undefined;
+    const decision = canLogIn(rows[0]);
+    if (!decision.ok) throw new AppError(403, decision.code, decision.reason);
+    return new Date(0);
+  },
 };
 
 /**
@@ -42,7 +62,7 @@ export const sessionLookups = {
  */
 export async function isSessionCurrent(payload) {
   const lookup = sessionLookups[payload.role];
-  if (!lookup) return true; // no lookup for this role yet (student: later)
+  if (!lookup) return true; // no lookup for this role
   const changedAt = await lookup(payload.sub, payload);
   if (!changedAt) return false; // the account was deleted (or, for an academy, paused)
   return payload.iat >= Math.floor(changedAt.getTime() / 1000);

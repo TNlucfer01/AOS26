@@ -2,6 +2,7 @@
 // Tests swap this function for a pretend one.
 
 import { query } from '../config/db.js';
+import { holdsSeatSql } from './student.model.js';
 
 // A finished attempt (the student pressed Submit, or the clock did).
 const DONE = `('submitted', 'auto_submitted')`;
@@ -11,7 +12,8 @@ export const academyHomeStore = {
   async summaryRow(academyId) {
     const { rows } = await query(
       `SELECT a.id, a.name, a.status, a.plan_ends_at, a.student_limit, a.credits_total, a.credits_used,
-              (SELECT count(*) FROM students s WHERE s.academy_id = a.id) AS students_used,
+              (SELECT count(*) FROM students s
+                WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS students_used,
               (SELECT coalesce(sum(t.credits_held), 0)::int FROM assessments t
                 WHERE t.academy_id = a.id AND t.status = 'sent') AS credits_held
          FROM academies a

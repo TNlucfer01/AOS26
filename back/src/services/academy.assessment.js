@@ -6,10 +6,13 @@
 //   level's question bank, out of a 100-question paper (LEVEL_RULES).
 //   A type the level's bank has none of is "impossible": the app hides its
 //   box and the server refuses a count for it.
-// * The academy never sees questions (D-46): nothing here returns them.
+// * The academy never sees an assessment's questions (D-46), with one
+//   exception: Attempt review (AD-22) shows the paper inside one attempt that
+//   has been handed in (attemptReview below).
 
 import { rankLevelAttempts } from './competition.rules.js';
-import { LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
+import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
+import { QUESTION_TYPE_WORDS, wordsFor } from './words.js';
 
 export const DEFAULT_TIME_LIMIT_MINUTES = LEVEL_RULES.minutes;
 export const MAX_TIME_LIMIT_MINUTES = 120;
@@ -240,9 +243,10 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
       levelName: levelName(level),
       outOf,
       rows: rows.map((r) => ({
-        attemptId: r.id,
         rank: ranks.get(r.id),
         rankWords: `Rank ${ranks.get(r.id)} in ${levelName(level)}`,
+        // Opens Attempt review (#82).
+        attemptId: r.id,
         studentId: r.studentId,
         name: r.name,
         score: r.score,
@@ -271,101 +275,76 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
   };
 }
 
-const TYPE_LABELS = {
-  add_sub: 'Add/sub',
-  multiply: 'Multiply',
-  divide: 'Divide',
-};
+// ---- Attempt review (app #82, AD-22) ----------------------------------------
 
-function formatSum(type, numbers = []) {
-  if (!numbers.length) return '';
-  if (type === 'multiply') return numbers.join(' × ');
-  if (type === 'divide') return numbers.join(' / ');
-  return numbers.slice(1).reduce((acc, n) => (n < 0 ? `${acc} - ${Math.abs(n)}` : `${acc} + ${n}`), `${numbers[0]}`);
-}
+/** pg sends numeric columns as strings; null stays null. */
+const num = (v) => (v === null || v === undefined ? null : Number(v));
 
-function formatNumberText(raw) {
-  if (raw === null || raw === undefined || raw === '') return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? String(n) : String(raw);
+/**
+ * Right, wrong or skipped, decided here so the app never compares numbers.
+ * Skipped = no answer row, or a row with no answer given. A row whose
+ * is_correct wasn't set is checked against the right answer.
+ */
+export function questionResult(q) {
+  if (q.answer_given === null || q.answer_given === undefined) return 'skipped';
+  const right = q.is_correct ?? isCorrectAnswer(q.answer_given, q.answer);
+  return right ? 'right' : 'wrong';
 }
 
 /**
- * Attempt review (#82, AD-22): one assessment attempt question by question,
- * with rank in level, totals by type, skipped questions, and the slowest 3 marked.
+ * One handed-in attempt question by question (A-18): the summary with Rank in
+ * Level N among those who took the same paper, right out of total per type,
+ * and every question in position order. The app marks the slowest 3 itself.
+ * found: { attempt, questions: [assessment_questions LEFT JOIN answers],
+ *          levelAttempts: [{ id, score, time_taken_seconds }] at the same level }
  */
-export function attemptReviewOut(attempt, questions, peerAttempts = []) {
-  const level = Number(attempt.level);
-  const peers = peerAttempts
-    .map((p) => ({
-      id: Number(p.id),
-      score: p.score == null ? null : Number(p.score),
-      timeTakenSeconds: p.time_taken_seconds == null ? null : Number(p.time_taken_seconds),
-      name: p.name ?? '',
-    }))
-    .sort(
-      (a, b) =>
-        (b.score ?? -1) - (a.score ?? -1) ||
-        (a.timeTakenSeconds ?? Infinity) - (b.timeTakenSeconds ?? Infinity) ||
-        a.name.localeCompare(b.name),
-    );
-  const ranks = rankLevelAttempts(peers);
-  const rank = ranks.get(Number(attempt.id)) ?? 1;
-
-  const items = questions.map((q) => {
-    const answerGiven = formatNumberText(q.answer_given);
-    const status = answerGiven === null ? 'skipped' : q.is_correct ? 'right' : 'wrong';
-    const timeTakenMs = q.time_taken_ms == null ? 0 : Number(q.time_taken_ms);
-    return {
-      id: Number(q.id),
-      position: Number(q.position),
-      type: q.type,
-      sum: formatSum(q.type, q.numbers),
-      rightAnswer: formatNumberText(q.answer) ?? '',
-      answerGiven,
-      status,
-      timeTakenMs,
-    };
-  });
-
-  const slowIds = new Set(
-    items
-      .filter((q) => q.timeTakenMs > 0)
-      .sort((a, b) => b.timeTakenMs - a.timeTakenMs || a.position - b.position)
-      .slice(0, 3)
-      .map((q) => q.id),
+export function attemptReview({ attempt: a, questions, levelAttempts }) {
+  const level = Number(a.level);
+  const ranks = rankLevelAttempts(
+    levelAttempts.map((x) => ({
+      id: Number(x.id),
+      score: num(x.score),
+      timeTakenSeconds: num(x.time_taken_seconds),
+    })),
   );
-
+  const rank = ranks.get(Number(a.id)) ?? null;
+  const out = questions.map((q) => ({
+    position: Number(q.position),
+    type: q.type,
+    numbers: q.numbers.map(Number),
+    rightAnswer: Number(q.answer),
+    answerGiven: num(q.answer_given),
+    result: questionResult(q),
+    timeTakenMs: num(q.time_taken_ms),
+  }));
   const byType = QUESTION_TYPES.map((type) => {
-    const ofType = items.filter((q) => q.type === type);
-    return ofType.length === 0
-      ? null
-      : {
-          type,
-          label: TYPE_LABELS[type],
-          right: ofType.filter((q) => q.status === 'right').length,
-          total: ofType.length,
-        };
-  }).filter(Boolean);
-
+    const ofType = out.filter((q) => q.type === type);
+    return {
+      type,
+      typeWords: wordsFor(QUESTION_TYPE_WORDS, type),
+      right: ofType.filter((q) => q.result === 'right').length,
+      total: ofType.length,
+    };
+  }).filter((t) => t.total > 0);
   return {
     attempt: {
-      id: Number(attempt.id),
-      assessmentId: Number(attempt.assessment_id),
-      assessmentName: attempt.assessment_name,
-      studentId: Number(attempt.student_id),
-      studentName: attempt.student_name,
+      id: Number(a.id),
+      assessmentId: Number(a.assessment_id),
+      assessmentName: a.assessment_name,
+      studentId: Number(a.student_id),
+      studentName: a.student_name,
       level,
       levelName: levelName(level),
-      score: attempt.score == null ? 0 : Number(attempt.score),
-      outOf: items.length,
-      accuracyPercent: attempt.accuracy_percent == null ? null : Number(attempt.accuracy_percent),
-      timeTakenSeconds: attempt.time_taken_seconds == null ? null : Number(attempt.time_taken_seconds),
+      autoSubmitted: a.status === 'auto_submitted',
+      score: num(a.score),
+      outOf: out.length,
+      accuracyPercent: num(a.accuracy_percent),
+      timeTakenSeconds: num(a.time_taken_seconds),
       rank,
-      rankWords: `Rank ${rank} in ${levelName(level)}`,
+      rankWords: rank === null ? null : `Rank ${rank} in ${levelName(level)}`,
     },
     byType,
-    questions: items.map((q) => ({ ...q, slow: slowIds.has(q.id) })),
+    questions: out,
   };
 }
 

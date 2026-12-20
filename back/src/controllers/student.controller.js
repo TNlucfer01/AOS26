@@ -82,7 +82,8 @@ export function studentInput(b = {}) {
   };
 }
 
-const STUDENT_STATUSES = ['waiting_approval', 'active'];
+// The statuses the Status filter takes: the same ones the server has words for (D-80).
+const STUDENT_STATUSES = Object.keys(STUDENT_STATUS_WORDS);
 
 function filters(q) {
   const level = q.level === undefined || q.level === '' ? undefined : Number(q.level);

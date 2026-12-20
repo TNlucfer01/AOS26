@@ -43,8 +43,8 @@ A **Student** awaiting confirmation before taking **Assessments** or **Competiti
 _Avoid_: Pending student, unapproved
 
 **Archived student**:
-A **Student** put aside by their **Academy** (or the **Owner**) instead of being deleted: they can't log in, don't count toward the student limit and can't be picked for new **Assessments** or **Registrations**, while their **Attempts**, **Promotions** and certificates are kept. They can be unarchived while the academy is under its limit.
-_Avoid_: Deleted student, inactive student, former student
+A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
+_Avoid_: Deleted student, inactive student, removed student
 
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
@@ -149,10 +149,18 @@ _Avoid_: Quiz, practice test
 One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
 _Avoid_: Submission, try
 
+**Attempt review**:
+One handed-in **Attempt** at an **Assessment** shown question by question: the sum, the answer given, the right answer, whether it was right, wrong or skipped (no answer), and the time spent, with totals by question type. An **Academy** sees only its own. It is the one place an **Academy** sees an **Assessment**'s questions, and only after the **Student** has handed in (AD-22, an exception to D-46).
+_Avoid_: Paper view, answer sheet, result detail
+
 **Promotion**:
 A recorded change in a **Student**'s **Level**, capturing who changed it and why.
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, **Assessments**, **Promotions**, or **Competition** exam details, by Email, WhatsApp or in-app (pushed to the Student app and kept in its inbox). A **Student**'s family gets every Reminder in-app except their **Student login**, which goes by Email and WhatsApp.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or **Competition** exam details. It goes on a channel: Email, WhatsApp or in-app.
 _Avoid_: Alert, notification
+
+**In-app Reminder** (the **Reminder**'s in-app channel):
+A **Reminder** to a **Student**'s family that goes to the family's inbox in the Student app instead of by Email or WhatsApp, and is pushed to their phone when the phone has registered for pushes. Assessment sent and Remind go in-app only; the **Student** login (and Send login again) still goes by Email and WhatsApp, so a family without the app can log in the first time. There is no Email fallback. Each one has a row in Messages sent, which shows it as **Seen** once the family opens it in the Student app, and **Not seen** until then. If the push can't go (no key, no phone registered), the message still waits in the inbox and the action that sent it never fails.
+_Avoid_: Notification, push message, in-app email

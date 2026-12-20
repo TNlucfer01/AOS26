@@ -31,10 +31,24 @@ export const REMINDER_WHEN = {
   expired: 'On the day the plan ends',
 };
 
+/** How a message went (Messages sent, app #98). */
+export const CHANNEL_WORDS = {
+  email: 'Email',
+  whatsapp: 'WhatsApp',
+  in_app: 'In-app',
+};
+
+/** Has the family opened an in-app message in the Student app? (#98, #86 sets it) */
+export const SEEN_WORDS = {
+  seen: 'Seen',
+  not_seen: 'Not seen',
+};
+
 /** A student's status. */
 export const STUDENT_STATUS_WORDS = {
   waiting_approval: 'Waiting approval',
   active: 'Active',
+  archived: 'Archived', // AD-21: can't log in, holds no place in the limit
 };
 
 /** An assessment's status (Academy app, #7 onward). "sent" is running until it closes. */
@@ -42,6 +56,13 @@ export const ASSESSMENT_STATUS_WORDS = {
   draft: 'Draft',
   sent: 'Running',
   closed: 'Closed',
+};
+
+/** A question's type, as Attempt review totals it (app #82, AD-22). */
+export const QUESTION_TYPE_WORDS = {
+  add_sub: 'Add/sub',
+  multiply: 'Multiply',
+  divide: 'Divide',
 };
 
 /** A competition's status (the badge on the list and detail pages). */

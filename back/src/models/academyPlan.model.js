@@ -16,6 +16,7 @@ import { AppError } from '../utils/httpError.js';
 import { recordCreditChange } from './creditHistory.model.js';
 import { planActiveSql } from '../services/academy.standing.js';
 import { quoteChange } from '../services/plan.quote.js';
+import { holdsSeatSql } from './student.model.js';
 
 /** Days (rounded up) left on the academy's plan; 0 when it has ended. */
 export async function daysLeft(client, academyId) {
@@ -39,11 +40,12 @@ export async function currentPackage(client, academyId) {
   return rows[0];
 }
 
-/** How many students the academy has: each one holds a seat. */
+/** How many students hold a seat: everyone but Archived students (AD-21). */
 export async function studentsUsed(client, academyId) {
-  const { rows } = await client.query(`SELECT count(*)::int AS used FROM students WHERE academy_id = $1`, [
-    academyId,
-  ]);
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS used FROM students s WHERE s.academy_id = $1 AND ${holdsSeatSql('s')}`,
+    [academyId],
+  );
   return rows[0].used;
 }
 
