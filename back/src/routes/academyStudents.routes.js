@@ -9,6 +9,8 @@
 //   POST   /api/academy/students/:id/login  (#11)
 //   DELETE /api/academy/students/:id        (#11)
 //   POST   /api/academy/students/level      (#12)
+//   POST   /api/academy/students/:id/archive    (#92)
+//   POST   /api/academy/students/:id/unarchive  (#92)
 
 import { Router } from 'express';
 import * as academyStudentsController from '../controllers/academyStudents.controller.js';
@@ -23,3 +25,5 @@ academyStudentsRouter.get('/students/:id', academyStudentsController.getStudent)
 academyStudentsRouter.put('/students/:id', academyStudentsController.updateStudent);
 academyStudentsRouter.post('/students/:id/login', academyStudentsController.sendLoginAgain);
 academyStudentsRouter.delete('/students/:id', academyStudentsController.deleteStudent);
+academyStudentsRouter.post('/students/:id/archive', academyStudentsController.archiveStudent);
+academyStudentsRouter.post('/students/:id/unarchive', academyStudentsController.unarchiveStudent);

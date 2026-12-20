@@ -7,10 +7,20 @@
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
 //   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
+//     each results row has attemptId, which opens Attempt review (#82)
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
 //   POST   /api/academy/students/:id/login   { sendBy? }  -> { login }  (Send login again, #11)
 //   DELETE /api/academy/students/:id         { confirmName }             (#11)
 //   POST   /api/academy/students/level       { studentIds, toLevel, reason } -> { changed } (#12)
+//   POST   /api/academy/students/:id/archive    -> { student }   (#92)
+//   POST   /api/academy/students/:id/unarchive  -> { student }   (#92)
+//
+// Archive (#92, AD-21): an Archived student can't log in, holds no place in
+// the student limit and keeps every result. The list leaves them out unless
+// status=archived (the Archived chip); allCount and the title count leave
+// them out too. The student page sends canArchive / canUnarchive, each
+// { ok } or { ok: false, code, reason }, and a refused archive or unarchive
+// is a 409 with that same code and reason (at the limit, with `offers`).
 //
 // Add and send login (approve: true) approves at once; Save for later leaves
 // the student Waiting approval (still holding a seat). Approving makes a new
@@ -35,9 +45,12 @@ import { academyStudentStore } from '../models/academyStudent.model.js';
 import { studentInput } from './student.controller.js';
 import {
   approveStudent as approve,
+  archiveDecisions,
+  archiveStudent as archive,
   deleteDecision,
   giveNewLogin,
   removeStudent,
+  unarchiveStudent as unarchive,
 } from '../services/student.lifecycle.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -80,6 +93,7 @@ export async function listStudents(req, res) {
     search: search || undefined,
     level: levelFilter(req.query.level),
     status: statusFilter(req.query.status),
+    hideArchived: true,
     limit: MAX_ROWS,
   };
   const [{ rows, total }, counts] = await Promise.all([
@@ -89,7 +103,10 @@ export async function listStudents(req, res) {
   res.json({
     students: rows.map(studentRow),
     total,
-    allCount: Object.values(counts).reduce((sum, n) => sum + n, 0),
+    // Archived students are counted only on their own chip.
+    allCount: Object.entries(counts)
+      .filter(([status]) => status !== 'archived')
+      .reduce((sum, [, n]) => sum + n, 0),
     statusChoices: Object.entries(STUDENT_STATUS_WORDS).map(([value, words]) => ({
       value,
       words,
@@ -180,6 +197,7 @@ export function studentDetail(s) {
     username: s.login_username ?? null,
     hasLogin: Boolean(s.has_login),
     addedAt: s.created_at ?? null,
+    archivedAt: s.archived_at ? new Date(s.archived_at).toISOString() : null,
   };
 }
 
@@ -200,11 +218,12 @@ export function levelAt(takenAt, history, currentLevel) {
 export async function getStudent(req, res) {
   const student = await ownStudent(req);
   const id = Number(student.id);
-  const [results, history, certificates, canDelete] = await Promise.all([
+  const [results, history, certificates, canDelete, { canArchive, canUnarchive }] = await Promise.all([
     studentStore.results(id),
     studentStore.levelHistory(id),
     academyStudentStore.certificates(id, academyOf(req)),
     deleteDecision(id),
+    archiveDecisions(id),
   ]);
   res.json({
     student: studentDetail(student),
@@ -212,6 +231,8 @@ export async function getStudent(req, res) {
     results: results.map((r) => {
       const level = levelAt(r.taken_at, history, student.level);
       return {
+        // Opens Attempt review (#82).
+        attemptId: Number(r.id),
         assessmentId: Number(r.assessment_id),
         name: r.assessment_name,
         takenAt: new Date(r.taken_at).toISOString(),
@@ -238,6 +259,9 @@ export async function getStudent(req, res) {
     // May the academy delete this student, and if not, why (D-72). The app
     // shows the reason as it is.
     canDelete,
+    // May the academy archive or unarchive this student (#92, AD-21).
+    canArchive,
+    canUnarchive,
     levelHistory: history.map((h) => ({
       fromLevelName: levelName(Number(h.from_level)),
       toLevelName: levelName(Number(h.to_level)),
@@ -310,4 +334,29 @@ export async function changeLevel(req, res) {
     'change levels',
   );
   res.json({ changed, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
+}
+
+// ---- Archive and unarchive (app ticket #92, AD-21) ------------------------------
+
+/** Archive: the student lifecycle (D-72) decides, and a refusal carries its reason. */
+export async function archiveStudent(req, res) {
+  const before = await ownStudent(req);
+  const student = await archive(Number(before.id));
+  res.json({ student: studentDetail(student) });
+}
+
+/** Unarchive, only while the academy has a free place; at the limit, say the ways out. */
+export async function unarchiveStudent(req, res) {
+  const before = await ownStudent(req);
+  try {
+    const student = await unarchive(Number(before.id));
+    res.json({ student: studentDetail(student) });
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {
+      throw new AppError(409, 'STUDENT_LIMIT', err.message, null, {
+        offers: ['buy_addon', 'change_package'],
+      });
+    }
+    throw err;
+  }
 }

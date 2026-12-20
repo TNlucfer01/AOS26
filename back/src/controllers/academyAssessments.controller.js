@@ -1,6 +1,7 @@
 // AOS26: Academy app assessments (app #16): the Assessments list, the New
 // assessment form's facts, drafts (details, students, counts per level) and
-// Send (#17). No route here returns question text (D-46).
+// Send (#17). No route here returns question text (D-46), except Attempt
+// review: the paper inside one handed-in attempt (AD-22, app #82).
 
 import { config } from '../config/env.js';
 import { academyOf } from '../middlewares/auth.js';
@@ -9,6 +10,7 @@ import { asAcademy } from './academyStudents.controller.js';
 import {
   assessmentReminderMessage,
   assessmentSentMessage,
+  attemptReview,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
@@ -223,6 +225,18 @@ export async function assessmentResults(req, res) {
     },
     ...resultsByLevel(found.attempts, found.outOfByLevel),
   });
+}
+
+/**
+ * GET /api/academy/attempts/:id (#82, AD-22): one handed-in assessment
+ * attempt question by question. 404 for another academy's attempt or one not
+ * handed in yet.
+ */
+export async function getAttemptReview(req, res) {
+  const id = idParam(req.params.id, 'attempt');
+  const found = await academyAssessmentStore.attemptReview(academyOf(req), id);
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such attempt.');
+  res.json(attemptReview(found));
 }
 
 /**

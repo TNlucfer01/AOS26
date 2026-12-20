@@ -42,6 +42,10 @@ _Avoid_: Learner, candidate, user
 A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit.
 _Avoid_: Pending student, unapproved
 
+**Archived student**:
+A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
+_Avoid_: Deleted student, inactive student, removed student
+
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
 _Avoid_: Exam code, access code, competition login
@@ -144,6 +148,10 @@ _Avoid_: Quiz, practice test
 **Attempt**:
 One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
 _Avoid_: Submission, try
+
+**Attempt review**:
+One handed-in **Attempt** at an **Assessment** shown question by question: the sum, the answer given, the right answer, whether it was right, wrong or skipped (no answer), and the time spent, with totals by question type. An **Academy** sees only its own. It is the one place an **Academy** sees an **Assessment**'s questions, and only after the **Student** has handed in (AD-22, an exception to D-46).
+_Avoid_: Paper view, answer sheet, result detail
 
 **Promotion**:
 A recorded change in a **Student**'s **Level**, capturing who changed it and why.

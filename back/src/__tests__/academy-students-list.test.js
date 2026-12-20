@@ -59,6 +59,7 @@ test("lists the academy's own students with name, level and the server's status 
   assert.deepEqual(res.body.statusChoices, [
     { value: 'waiting_approval', words: 'Waiting approval', count: 1 },
     { value: 'active', words: 'Active', count: 2 },
+    { value: 'archived', words: 'Archived', count: 0 },
   ]);
   assert.equal(res.body.levelChoices.length, 9);
   assert.deepEqual(res.body.levelChoices[0], { value: 0, words: 'Pre-level' });
@@ -71,13 +72,13 @@ test('the title and chip counts are for the whole academy, whatever the filters 
   assert.equal(res.body.allCount, 3);
   assert.deepEqual(
     res.body.statusChoices.map((c) => c.count),
-    [1, 2],
+    [1, 2, 0],
   );
   const other = await get(2);
   assert.equal(other.body.allCount, 1, "another academy's students are never counted");
   assert.deepEqual(
     other.body.statusChoices.map((c) => c.count),
-    [0, 1],
+    [0, 1, 0],
   );
 });
 
