@@ -47,7 +47,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/models/questionBank.model.js` | The question bank lock and checks (D-79). Opening registration, a count change, a question delete and a level move all take `questionBank.lock` first, then their own row |
 | `front/src/lib/sortRows.js`, `back/src/utils/sort.js` | Sorting (D-80): the website's one sort module, and the server's sort for lists with pages. Empty cells go last both ways on both |
 | `front/src/lib/statusChoices.js` | Status filter choices for Students and Competitions (D-80); a test checks them against `words.js` |
-| `docs/AOS26-retro-2026-12-20-academy-app-21-24.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-17-short-papers.md`, `docs/AOS26-retro-2026-12-15-quote.md`): suggested checks and tooling still to add |
+| `docs/AOS26-retro-2026-12-20-assessment-page-96.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-20-student-page-84.md`, `docs/AOS26-retro-2026-12-20-academy-app-21-24.md`, `docs/AOS26-retro-2026-12-17-short-papers.md`): suggested checks and tooling still to add |
+| `C:\Users\WIN10\Aathi\mt\AOS26-academy-app\aos_academy_app` | Companion Academy app Flutter repo (`TNlucfer01/AOS26-academy-app`); Academy app UI tickets live there, shared API routes live here |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
 **Rule:** never hand-edit `design/modules/*.md`. Edit the step files, then regenerate.
@@ -89,7 +90,7 @@ Release 1 of the Markitech admin website (D-15) is designed and built, including
 The Matt Pocock skills (`mattpocock-skills:*`) are installed and user-invoked: Aathi types `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/retro`.
 
 ### Issue tracker
-Specs and tickets live in GitHub Issues (`TNlucfer01/AOS26`), managed with the `gh` CLI. See `docs/agents/AOS26-issue-tracker.md`.
+Specs and tickets live in GitHub Issues (`TNlucfer01/AOS26` for backend/website; `TNlucfer01/AOS26-academy-app` for Academy app tickets, whose Seam 1 backend changes live here), managed with the `gh` CLI. See `docs/agents/AOS26-issue-tracker.md`.
 
 ### Triage labels
 Default five labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/AOS26-triage-labels.md`.
