@@ -38,7 +38,7 @@ test('students and competitions carry their status words', () => {
     studentOut({ id: 1, academy_id: 1, status: 'waiting_approval' }).statusWords,
     'Waiting approval',
   );
-  for (const status of ['waiting_approval', 'active']) assert.ok(STUDENT_STATUS_WORDS[status]);
+  for (const status of ['waiting_approval', 'active', 'archived']) assert.ok(STUDENT_STATUS_WORDS[status]);
   for (const status of ['draft', 'registration_open', 'exam_live', 'marked', 'results_released']) {
     assert.ok(COMPETITION_STATUS_WORDS[status]);
   }

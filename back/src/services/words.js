@@ -35,6 +35,7 @@ export const REMINDER_WHEN = {
 export const STUDENT_STATUS_WORDS = {
   waiting_approval: 'Waiting approval',
   active: 'Active',
+  archived: 'Archived', // AD-21: can't log in, holds no place in the limit
 };
 
 /** An assessment's status (Academy app, #7 onward). "sent" is running until it closes. */
