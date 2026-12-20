@@ -5,7 +5,12 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { ATTEMPT_DEADLINE_SQL, closeCredits, creditsShort } from '../services/academy.assessment.js';
+import {
+  ATTEMPT_DEADLINE_SQL,
+  closeCredits,
+  creditsShort,
+  questionResult,
+} from '../services/academy.assessment.js';
 import { assertCan } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
@@ -560,8 +565,9 @@ export const academyAssessmentStore = {
   },
 
   /**
-   * Results (app #18): every attempt with its paper's level, marks and time,
-   * and each level's paper length. Null if not this academy's.
+   * Results (app #18, #83): every attempt with its paper's level, marks and time,
+   * each level's paper length, and questions + handed-in answers for Hardest questions.
+   * Null if not this academy's.
    */
   async results(academyId, id) {
     const t = (
@@ -590,11 +596,83 @@ export const academyAssessmentStore = {
         [id],
       )
     ).rows;
+    const questions = (
+      await query(
+        `SELECT level, position, type, numbers, answer
+           FROM assessment_questions
+          WHERE assessment_id = $1
+          ORDER BY level, position`,
+        [id],
+      )
+    ).rows;
+    const answers = (
+      await query(
+        `SELECT coalesce(at.level, s.level) AS level, q.position, q.answer, a.answer_given, a.is_correct
+           FROM answers a
+           JOIN attempts at ON at.id = a.attempt_id
+           JOIN students s ON s.id = at.student_id
+           JOIN assessment_questions q ON q.id = a.assessment_question_id
+          WHERE at.assessment_id = $1 AND at.academy_id = $2
+            AND at.status IN ('submitted', 'auto_submitted')`,
+        [id, academyId],
+      )
+    ).rows;
     return {
       assessment: t,
       attempts,
       outOfByLevel: Object.fromEntries(papers.map((p) => [Number(p.level), p.n])),
+      questions,
+      answers,
     };
+  },
+
+  /**
+   * One hardest question's wrong students and their answers (app #83 / #97, AD-23),
+   * by assessment, level and position. Skipped questions (no answer_given) are not
+   * counted as wrong. Null if the assessment or question isn't this academy's.
+   */
+  async hardestQuestion(academyId, id, level, position) {
+    const owned = (
+      await query(`SELECT id FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
+    ).rows[0];
+    if (!owned) return null;
+    const question = (
+      await query(
+        `SELECT id, level, position, type, numbers, answer
+           FROM assessment_questions
+          WHERE assessment_id = $1 AND level = $2 AND position = $3`,
+        [id, level, position],
+      )
+    ).rows[0];
+    if (!question) return null;
+    const outOf = (
+      await query(
+        `SELECT count(*)::int AS n
+           FROM attempts at JOIN students s ON s.id = at.student_id
+          WHERE at.assessment_id = $1 AND at.academy_id = $2
+            AND coalesce(at.level, s.level) = $3
+            AND at.status IN ('submitted', 'auto_submitted')`,
+        [id, academyId, level],
+      )
+    ).rows[0].n;
+    const rows = (
+      await query(
+        `SELECT at.id AS attempt_id, at.student_id, s.name AS student_name, s.roll_no,
+                a.answer_given, a.is_correct, q.answer
+           FROM answers a
+           JOIN attempts at ON at.id = a.attempt_id
+           JOIN students s ON s.id = at.student_id
+           JOIN assessment_questions q ON q.id = a.assessment_question_id
+          WHERE a.assessment_question_id = $1
+            AND at.assessment_id = $2 AND at.academy_id = $3
+            AND at.status IN ('submitted', 'auto_submitted')
+            AND a.answer_given IS NOT NULL
+          ORDER BY lower(s.name), s.id`,
+        [question.id, id, academyId],
+      )
+    ).rows;
+    const wrongAnswers = rows.filter((r) => questionResult(r) === 'wrong');
+    return { question, wrongAnswers, outOf };
   },
 };
 
