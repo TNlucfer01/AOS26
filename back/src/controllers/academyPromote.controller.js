@@ -1,0 +1,127 @@
+// AOS26: Academy app Promote tab (app ticket #21).
+//
+//   GET  /api/academy/promote            students with their marks, and the filter choices
+//   POST /api/academy/promote            move the ticked students up one level
+//   GET  /api/academy/promote/messages   messages sent to this academy's families
+//
+// The filters are marks (the lowest average accuracy %), tests (several)
+// and level (one). The system never promotes on its own (D-6).
+
+import { AppError } from '../utils/httpError.js';
+import { academyOf } from '../middlewares/auth.js';
+import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
+import { asAcademy } from './academyStudents.controller.js';
+import { isLevel, levelName } from '../services/question.rules.js';
+import { TRIGGER_WORDS, wordsFor } from '../services/words.js';
+
+const MAX_ROWS = 500;
+const MAX_TESTS = 50;
+
+function levelFilter(raw) {
+  if (raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!isLevel(n)) throw new AppError(400, 'BAD_LEVEL', 'Choose Pre-level or a level from 1 to 8.', 'level');
+  return n;
+}
+
+function marksFilter(raw) {
+  if (raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    throw new AppError(400, 'BAD_MARKS', 'Marks must be a number from 0 to 100.', 'minAccuracy');
+  }
+  return n;
+}
+
+/** Tests come as ?assessmentIds=1,2,3 (or the key repeated). */
+function testsFilter(raw) {
+  if (raw === undefined || raw === '') return undefined;
+  const parts = (Array.isArray(raw) ? raw : [raw])
+    .flatMap((v) => String(v).split(','))
+    .filter((v) => v !== '');
+  const ids = [...new Set(parts.map(Number))];
+  if (ids.length > MAX_TESTS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
+    throw new AppError(400, 'BAD_TESTS', 'Choose tests from the list.', 'assessmentIds');
+  }
+  return ids.length ? ids : undefined;
+}
+
+export function promoteRow(s) {
+  const level = Number(s.level);
+  return {
+    id: Number(s.id),
+    name: s.name,
+    rollNo: s.roll_no,
+    level,
+    levelName: levelName(level),
+    averageAccuracy: s.avg_accuracy === null ? null : Number(s.avg_accuracy),
+    tests: Number(s.tests),
+    // Level 8 is the top, so there is nowhere to promote to.
+    canPromote: level < TOP_LEVEL,
+  };
+}
+
+export async function listPromote(req, res) {
+  const academyId = academyOf(req);
+  const filters = {
+    level: levelFilter(req.query.level),
+    minAccuracy: marksFilter(req.query.minAccuracy),
+    assessmentIds: testsFilter(req.query.assessmentIds),
+    limit: MAX_ROWS,
+  };
+  const [rows, tests] = await Promise.all([
+    academyPromoteStore.list(academyId, filters),
+    academyPromoteStore.tests(academyId),
+  ]);
+  res.json({
+    data: rows.map(promoteRow),
+    tests: tests.map((t) => ({
+      id: Number(t.id),
+      name: t.name,
+      levels: (t.levels ?? []).map(Number),
+      sentAt: t.sent_at ? new Date(t.sent_at).toISOString() : null,
+    })),
+  });
+}
+
+export async function promote(req, res) {
+  const academyId = academyOf(req);
+  const b = req.body ?? {};
+  const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
+  if (ids.length === 0 || ids.length > MAX_ROWS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
+    throw new AppError(400, 'REQUIRED', 'Choose at least one student.', 'studentIds');
+  }
+  const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+  if (!reason) throw new AppError(400, 'REQUIRED', 'Say why they are promoted.', 'reason');
+  if (reason.length > 300)
+    throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
+  const moved = await asAcademy(
+    () => academyPromoteStore.promote(academyId, ids, reason),
+    'promote students',
+  );
+  res.json({
+    promoted: moved.map((s) => ({
+      ...s,
+      fromLevelName: levelName(s.fromLevel),
+      toLevelName: levelName(s.toLevel),
+    })),
+  });
+}
+
+export async function familyMessages(req, res) {
+  const rows = await academyPromoteStore.familyMessages(academyOf(req));
+  res.json({
+    data: rows.map((m) => ({
+      id: Number(m.id),
+      studentId: Number(m.student_id),
+      studentName: m.student_name,
+      trigger: m.trigger,
+      triggerWords: wordsFor(TRIGGER_WORDS, m.trigger),
+      channel: m.channel,
+      recipient: m.recipient,
+      status: m.status,
+      createdAt: new Date(m.created_at).toISOString(),
+      sentAt: m.sent_at ? new Date(m.sent_at).toISOString() : null,
+    })),
+  });
+}

@@ -7,19 +7,25 @@ import { assertCan } from '../services/academy.standing.js';
 
 export const academyStudentStore = {
   /**
-   * The student's certificates, newest first. Today these come from
-   * competitions (a released result); promotion certificates join this list
-   * with the Promote tab (#21).
+   * The student's certificates, newest first: from competitions (a released
+   * result) and from promotions (#21). title is the competition's name or
+   * "Promoted to Level N"; rank_in_level is only for competitions.
    */
   async certificates(studentId, academyId) {
     const { rows } = await query(
-      `SELECT ce.id, ce.file_url, ce.created_at, c.name AS competition_name, ca.rank_in_level, r.level
+      `SELECT ce.id, ce.file_url, ce.created_at, c.name AS competition_name, ca.rank_in_level,
+              r.level, NULL::smallint AS to_level
          FROM certificates ce
          JOIN competition_attempts ca ON ca.id = ce.competition_attempt_id
          JOIN registrations r ON r.id = ca.registration_id
          JOIN competitions c ON c.id = r.competition_id
         WHERE r.student_id = $1 AND r.academy_id = $2
-        ORDER BY ce.created_at DESC, ce.id DESC`,
+       UNION ALL
+       SELECT ce.id, ce.file_url, ce.created_at, NULL, NULL, p.to_level, p.to_level
+         FROM certificates ce
+         JOIN promotions p ON p.id = ce.promotion_id
+        WHERE p.student_id = $1 AND p.academy_id = $2
+        ORDER BY created_at DESC, id DESC`,
       [studentId, academyId],
     );
     return rows;

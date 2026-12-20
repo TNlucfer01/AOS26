@@ -17,6 +17,8 @@ export const TRIGGER_WORDS = {
   days_1: 'Plan ends in 1 day',
   expired: 'Plan expired',
   competition_exam_details: 'Competition exam details',
+  assessment_sent: 'Assessment sent',
+  assessment_reminder: 'Assessment reminder',
 };
 
 /** When each automatic reminder goes (Settings page). */
