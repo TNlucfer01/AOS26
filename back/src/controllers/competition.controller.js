@@ -420,7 +420,15 @@ export async function academyRegistrations(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  const rows = await competitionStore.listRegistrations(id, { academyId });
+  let rows = await competitionStore.listRegistrations(id, { academyId });
+  const unpaidRegIds = rows.filter((r) => !r.paid && r.payment_id).map((r) => Number(r.id));
+  if (unpaidRegIds.length) {
+    let settled = false;
+    for (const waiting of await waitingFeePayments(academyId, unpaidRegIds)) {
+      if (await settleFromRazorpay(waiting)) settled = true;
+    }
+    if (settled) rows = await competitionStore.listRegistrations(id, { academyId });
+  }
   const mine = (await competitionStore.listForAcademy(academyId)).find((c) => Number(c.id) === id);
   res.json({
     competition: academyCompetitionOut(mine ?? { ...comp, my_count: 0, my_paid_count: 0 }),

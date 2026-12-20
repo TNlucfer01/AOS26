@@ -148,6 +148,13 @@ export const paymentStore = {
     return rows[0];
   },
 
+  /** Looks up one payment by its Razorpay payment link id (plink_...). */
+  async findByRazorpayLinkId(linkId) {
+    if (!linkId) return null;
+    const { rows } = await query(`SELECT * FROM payments WHERE razorpay_link_id = $1`, [linkId]);
+    return rows[0] ?? null;
+  },
+
   /** Opens a payment in its own transaction. Returns the id. */
   async open(p) {
     const { id, afterCommit } = await inTransaction((client) => openPayment(client, p));

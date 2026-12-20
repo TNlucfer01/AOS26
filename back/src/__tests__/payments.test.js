@@ -125,3 +125,63 @@ test('POST /api/owner/payments/:id/mark-paid clears a demo Razorpay link without
     razorpay.fetch = fetchBefore;
   }
 });
+
+test('GET /api/public/razorpay/callback settles a paid link via Razorpay and returns confirmation HTML', async () => {
+  const { config } = await import('../config/env.js');
+  const { paymentStore } = await import('../models/payment.model.js');
+  const { razorpay } = await import('../services/razorpay.service.js');
+  const keys = { ...config.razorpay };
+  const fetchBefore = razorpay.fetch;
+  const findBefore = paymentStore.findByRazorpayLinkId;
+  const recordBefore = paymentStore.recordRazorpayPaid;
+  config.razorpay.keyId = 'rzp_test_x';
+  config.razorpay.keySecret = 'secret';
+
+  let row = {
+    id: 37,
+    status: 'pending',
+    amount_paise: 10000,
+    razorpay_link_id: 'plink_TESTCB123',
+  };
+  let recorded = null;
+
+  paymentStore.findByRazorpayLinkId = async (linkId) => (linkId === row.razorpay_link_id ? row : null);
+  paymentStore.recordRazorpayPaid = async (r) => {
+    recorded = r;
+    row = { ...row, status: 'paid' };
+    return 'paid';
+  };
+  razorpay.fetch = async (url, opts = {}) => {
+    if (url.endsWith('/payment_links/plink_TESTCB123') && opts.method === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'plink_TESTCB123',
+          status: 'paid',
+          amount_paid: 10000,
+          order_id: 'order_TEST1',
+          payments: [{ payment_id: 'pay_TEST1', status: 'captured' }],
+        }),
+      };
+    }
+    throw new Error(`Unexpected Razorpay call: ${opts.method} ${url}`);
+  };
+
+  try {
+    const res = await request(app).get('/api/public/razorpay/callback?razorpay_payment_link_id=plink_TESTCB123');
+    assert.equal(res.status, 200);
+    assert.match(res.text, /Payment completed/i);
+    assert.deepEqual(recorded, {
+      linkId: 'plink_TESTCB123',
+      razorpayPaymentId: 'pay_TEST1',
+      razorpayOrderId: 'order_TEST1',
+      amountPaise: 10000,
+    });
+  } finally {
+    Object.assign(config.razorpay, keys);
+    razorpay.fetch = fetchBefore;
+    paymentStore.findByRazorpayLinkId = findBefore;
+    paymentStore.recordRazorpayPaid = recordBefore;
+  }
+});

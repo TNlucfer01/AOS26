@@ -90,6 +90,9 @@ export const razorpay = {
       // We email the link ourselves (and the owner can copy it), so Razorpay doesn't.
       notify: { sms: false, email: false },
       reminder_enable: false,
+      ...(config.appUrl
+        ? { callback_url: `${config.appUrl}/api/public/razorpay/callback`, callback_method: 'get' }
+        : {}),
       notes: { aos26_payment_id: String(p.paymentId) },
     });
     return { id: data.id, url: data.short_url };

@@ -623,6 +623,46 @@ export async function razorpayWebhook(req, res) {
   res.json({ ok: true, result });
 }
 
+/**
+ * Razorpay redirects the browser here after a Payment Link is completed
+ * (callback_url). Queries Razorpay directly via settleFromRazorpay so the
+ * query string cannot be forged, then renders a simple confirmation page.
+ */
+export async function razorpayCallback(req, res) {
+  const linkId = typeof req.query.razorpay_payment_link_id === 'string' ? req.query.razorpay_payment_link_id : '';
+  let payment = linkId ? await paymentStore.findByRazorpayLinkId(linkId) : null;
+  if (payment && (await settleFromRazorpay(payment))) {
+    payment = await paymentStore.findByRazorpayLinkId(linkId);
+  }
+  const paid = payment?.status === 'paid';
+  const title = paid ? 'Payment completed' : 'Payment status';
+  const message = paid
+    ? 'Your payment has been received and confirmed. You can close this window and return to Abacus Online.'
+    : payment
+      ? 'Your payment is still being confirmed. You can close this window and refresh Abacus Online.'
+      : 'We could not match this payment link. You can close this window and check Abacus Online.';
+  res.status(200).type('html').send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title} · Abacus Online</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
+      .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
+      h1 { font-size: 20px; margin: 0 0 10px; }
+      p { font-size: 14px; line-height: 1.5; color: #475569; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>${title}</h1>
+      <p>${message}</p>
+    </main>
+  </body>
+</html>`);
+}
+
 // ---- limits -----------------------------------------------------------------
 
 export const REASON_WORDS = {
