@@ -2,6 +2,8 @@
 //
 //   GET  /api/academy/plan    the package, end date, students used and limit,
 //                             credits with their history, and the payments (#22)
+//   GET  /api/academy/plan/renew   the Quote for 1, 3, 6 and 12 months (#23)
+//   POST /api/academy/plan/renew   open the renewal and its payment link (#23)
 //
 // Every read is the signed-in academy's own (academyOf). Prices come from
 // the Quote (services/plan.quote.js), the same as on the owner website.
@@ -10,6 +12,12 @@ import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPlanViewStore } from '../models/academyPlanView.model.js';
 import { homeSummary } from '../services/academy.home.js';
+import { assertCan } from '../services/academy.standing.js';
+import { isUsablePackage, quoteRenew } from '../services/plan.quote.js';
+import { razorpayReady } from '../services/razorpay.service.js';
+import { makePaymentLink } from '../services/paymentLink.service.js';
+import { PLAN_MONTHS } from '../utils/paymentInput.js';
+import { wholeNumber } from '../utils/validate.js';
 import { REASON_WORDS, describe } from './plan.controller.js';
 
 const PAYMENT_STATUS_WORDS = { pending: 'Waiting for payment', paid: 'Paid', failed: 'Not paid' };
@@ -72,4 +80,146 @@ export async function getPlan(req, res) {
     creditHistory: history.map(creditRow),
     payments: payments.map(academyPaymentRow),
   });
+}
+
+// ---- renew (#23) --------------------------------------------------------------
+
+async function academyOrSessionEnded(academyId) {
+  const academy = await academyPlanViewStore.academy(academyId);
+  if (!academy) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
+  return academy;
+}
+
+/**
+ * The package a renewal is on: the one Markitech set for the next renewal,
+ * if any, otherwise the package the academy is on now.
+ */
+async function renewalPackage(academy) {
+  const id = academy.next_package_id ?? academy.package_id;
+  const pkg = id ? await academyPlanViewStore.findPackage(Number(id)) : undefined;
+  if (!pkg) throw new AppError(409, 'NOT_STARTED', "You don't have a plan to renew yet. Contact Markitech.");
+  if (!isUsablePackage(pkg)) {
+    throw new AppError(
+      409,
+      'PACKAGE_NOT_OFFERED',
+      `${pkg.name} is no longer offered. Contact Markitech to choose another.`,
+    );
+  }
+  return pkg;
+}
+
+/** Credits left to spend now (held credits are already promised to running assessments). */
+async function creditsLeftNow(academyId) {
+  const row = await academyPlanViewStore.summaryRow(academyId);
+  return row ? homeSummary(row) : null;
+}
+
+/** "Your 340 credits left will end", when renewing early leaves credits behind. */
+export function creditsEndWarning(summary) {
+  if (!summary || summary.standing !== 'active' || summary.creditsLeft <= 0) return null;
+  const n = summary.creditsLeft;
+  return `Your ${n} ${n === 1 ? 'credit' : 'credits'} left will end when the new plan starts.`;
+}
+
+function renewOption(quote) {
+  return {
+    months: quote.months,
+    baseAmountPaise: quote.baseAmountPaise,
+    gstPaise: quote.gstPaise,
+    amountPaise: quote.amountPaise,
+    credits: quote.credits,
+    studentLimit: quote.studentLimit,
+  };
+}
+
+export async function renewQuote(req, res) {
+  const academyId = academyOf(req);
+  const academy = await academyOrSessionEnded(academyId);
+  const pkg = await renewalPackage(academy);
+  const summary = await creditsLeftNow(academyId);
+  res.json({
+    packageId: Number(pkg.id),
+    packageName: pkg.name,
+    options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }))),
+    daysLeft: summary?.daysLeft ?? 0,
+    creditsLeft: summary?.creditsLeft ?? 0,
+    creditsWarning: creditsEndWarning(summary),
+  });
+}
+
+/** A payment link the app opens, then the Waiting / Paid screen follows the payment. */
+async function payLinkFor(paymentId, academy) {
+  const payment = await academyPlanViewStore.findPayment(paymentId);
+  let link;
+  try {
+    link = await makePaymentLink(payment, academy, describe(payment));
+  } catch (err) {
+    // No link, so nothing can be paid: don't leave a payment waiting.
+    await academyPlanViewStore.linkNotMade(paymentId);
+    throw err;
+  }
+  return { paymentId: Number(paymentId), url: link.url, amountPaise: Number(payment.amount_paise) };
+}
+
+/**
+ * Opens a plan payment. When one is already waiting, the same purchase gets
+ * its link again (pressing Pay twice), and anything else is refused in words.
+ */
+async function openPlanPayment(academy, p, samePurchase) {
+  try {
+    return await payLinkFor(await academyPlanViewStore.openPayment(p), academy);
+  } catch (err) {
+    if (!(err instanceof AppError) || err.code !== 'PENDING_EXISTS') throw err;
+    const waiting = await academyPlanViewStore.pendingPlanPayment(Number(academy.id));
+    if (waiting && waiting.razorpay_link_url && samePurchase(waiting)) {
+      return {
+        paymentId: Number(waiting.id),
+        url: waiting.razorpay_link_url,
+        amountPaise: Number(waiting.amount_paise),
+      };
+    }
+    throw new AppError(
+      409,
+      'PENDING_EXISTS',
+      'You already have a renewal or package change waiting for payment. Pay that one, or ask Markitech to cancel it.',
+    );
+  }
+}
+
+export async function renew(req, res) {
+  const academyId = academyOf(req);
+  const academy = await academyOrSessionEnded(academyId);
+  assertCan(academy, 'renew'); // works with an ended plan too (D-26)
+  const b = req.body ?? {};
+  const pkg = await renewalPackage(academy);
+  const quote = quoteRenew({ pkg, months: b.months });
+  assertSamePrice(quote, b.expectedAmountPaise);
+  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
+  const link = await openPlanPayment(
+    academy,
+    {
+      academyId,
+      purpose: 'renew',
+      packageId: pkg.id,
+      months: quote.months,
+      baseAmountPaise: quote.baseAmountPaise,
+      gstPaise: quote.gstPaise,
+      amountPaise: quote.amountPaise,
+      ownerId: null,
+    },
+    (w) =>
+      w.purpose === 'renew' &&
+      Number(w.months) === quote.months &&
+      Number(w.package_id) === Number(pkg.id) &&
+      Number(w.amount_paise) === quote.amountPaise,
+  );
+  res.status(201).json(link);
+}
+
+/** The app sends the total it showed; a different Quote now is refused. */
+export function assertSamePrice(quote, expected) {
+  const shown = wholeNumber(expected, 'expectedAmountPaise', { label: 'Amount shown' });
+  if (shown !== quote.amountPaise) {
+    throw new AppError(409, 'PRICE_CHANGED', 'The price changed, check it again.', 'expectedAmountPaise');
+  }
 }

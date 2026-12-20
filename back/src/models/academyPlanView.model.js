@@ -1,9 +1,14 @@
-// AOS26: what the Academy app's Plan and payments screen reads (app ticket
-// #22): the plan facts, the package, the credit history and the payments.
-// Each read is the signed-in academy's own. Tests swap these for pretend ones.
+// AOS26: what the Academy app's Plan and payments screen reads and opens
+// (app tickets #22 to #24): the plan facts, the package, the credit history,
+// the payments, and the plan payments it opens. Each read is the signed-in
+// academy's own. Tests swap these for pretend ones.
 
+import { query } from '../config/db.js';
+import { academyStore } from './academy.model.js';
 import { academyHomeStore } from './academyHome.model.js';
 import { creditHistoryStore } from './creditHistory.model.js';
+import { packageStore } from './package.model.js';
+import { paymentStore } from './payment.model.js';
 import { planStore } from './plan.model.js';
 
 const PAYMENT_ROWS = 100;
@@ -21,5 +26,33 @@ export const academyPlanViewStore = {
   /** The academy's payments, newest first. */
   async payments(academyId) {
     return (await planStore.listPayments({ academyId, limit: PAYMENT_ROWS })).rows;
+  },
+
+  /** The academy row with its standing, students_used and next package. */
+  academy: (academyId) => academyStore.findById(academyId),
+
+  findPackage: (packageId) => packageStore.findPackage(packageId),
+
+  /** Opens a plan payment with the academy locked (planStore.createPayment). */
+  openPayment: (p) => planStore.createPayment(p),
+
+  /** A payment with its package and add-on names. */
+  findPayment: (paymentId) => planStore.findPayment(paymentId),
+
+  /** No Razorpay link could be made: the payment fails at once. */
+  linkNotMade: (paymentId) => paymentStore.linkNotMade(paymentId),
+
+  /**
+   * The academy's plan payment still waiting (renew or package change), with
+   * its Razorpay link, or undefined. There is at most one (migration 007).
+   */
+  async pendingPlanPayment(academyId) {
+    const { rows } = await query(
+      `SELECT id, purpose, package_id, months, amount_paise, razorpay_link_url
+         FROM payments
+        WHERE academy_id = $1 AND status = 'pending' AND purpose IN ('renew', 'upgrade', 'downgrade')`,
+      [academyId],
+    );
+    return rows[0];
   },
 };
