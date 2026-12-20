@@ -230,7 +230,6 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
         studentId: Number(a.student_id),
         name: a.name,
         rollNo: a.roll_no ?? null,
-        rollNo: a.roll_no ?? null,
       }))
       .sort(
         (a, b) =>
