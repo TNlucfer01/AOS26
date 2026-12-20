@@ -8,6 +8,7 @@
 //   soon" filter and the reminder's days_7.
 // * Expired: the end date, shown on a banner with Renew on every tab.
 
+import { creditsLeftOf } from './credits.js';
 import { planState } from './academy.standing.js';
 import { levelName } from './question.rules.js';
 
@@ -43,14 +44,13 @@ export function homeSummary(row, now = new Date()) {
       : null;
 
   const creditsTotal = Number(row.credits_total ?? 0);
-  // Credits held by running assessments (app #17) aren't left to spend.
-  const creditsUsed = Number(row.credits_used ?? 0) + Number(row.credits_held ?? 0);
   return {
     academyName: row.name,
     standing: plan,
     studentsUsed: Number(row.students_used ?? 0),
     studentLimit: Number(row.student_limit ?? 0),
-    creditsLeft: Math.max(0, creditsTotal - creditsUsed),
+    // Credits held by running assessments (app #17) aren't left to spend.
+    creditsLeft: creditsLeftOf(row),
     creditsTotal,
     planEndsAt: ends ? ends.toISOString() : null,
     daysLeft,

@@ -98,9 +98,13 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'credits',
       header: 'Assessment credits',
-      sortValue: (r) => (r.status === 'pending_payment' ? null : r.creditsUsed),
+      sortValue: (r) => (r.status === 'pending_payment' ? null : r.creditsTotal - r.creditsLeft),
       render: (a) =>
-        a.status === 'pending_payment' ? '—' : <ProgressBar used={a.creditsUsed} limit={a.creditsTotal} />,
+        a.status === 'pending_payment' ? (
+          '—'
+        ) : (
+          <ProgressBar used={a.creditsTotal - a.creditsLeft} limit={a.creditsTotal} />
+        ),
     },
     {
       key: 'ends',

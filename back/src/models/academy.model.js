@@ -7,6 +7,7 @@ import { onPaid, openPayment } from './payment.model.js';
 import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
 import { assertCan, can, planStateSql } from '../services/academy.standing.js';
 import { makeLogin, sendLogin } from '../services/login.service.js';
+import { creditsHeldSql } from '../services/credits.js';
 
 // One row per academy with what the Academies table shows:
 // * status: worked out by the Academy standing module's SQL (D-26): "expired"
@@ -18,7 +19,8 @@ const LIST_SQL = `
          a.logo_url IS NOT NULL AS has_logo, a.login_username, a.login_paused_at, a.login_paused_reason,
          a.archived_at, a.next_package_id, np.name AS next_package_name,
          ${planStateSql('a')} AS status,
-         a.student_limit, a.credits_total, a.credits_used, a.plan_ends_at, a.created_at,
+         a.student_limit, a.credits_total, a.credits_used, ${creditsHeldSql('a')} AS credits_held,
+         a.plan_ends_at, a.created_at,
          (SELECT count(*) FROM students s
            WHERE s.academy_id = a.id) AS students_used,
          (SELECT count(*) FROM assessments t

@@ -441,7 +441,8 @@ function toDay(value) {
 }
 
 export function ChangeLimitsDialog({ academy, onClose, onDone }) {
-  const creditsLeft = Math.max(academy.creditsTotal - academy.creditsUsed, 0);
+  // The same credits left as the Academy app (held credits don't count).
+  const creditsLeft = academy.creditsLeft;
   const [form, setForm] = useState({
     studentLimit: String(academy.studentLimit),
     creditsLeft: String(creditsLeft),
@@ -491,7 +492,11 @@ export function ChangeLimitsDialog({ academy, onClose, onDone }) {
             value={form.creditsLeft}
             onChange={set('creditsLeft')}
             error={errors.creditsLeft}
-            hint={`${formatCount(academy.creditsUsed)} used`}
+            hint={
+              academy.creditsHeld > 0
+                ? `${formatCount(academy.creditsUsed)} used, ${formatCount(academy.creditsHeld)} held`
+                : `${formatCount(academy.creditsUsed)} used`
+            }
           />
           <TextField
             label="End date"

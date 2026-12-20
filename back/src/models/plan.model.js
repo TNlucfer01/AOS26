@@ -24,6 +24,7 @@ import {
   studentsUsed,
 } from './academyPlan.model.js';
 import { onPaid, openPayment } from './payment.model.js';
+import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 
 onPaid('renew', renewPlan);
 /**
@@ -310,9 +311,14 @@ export const planStore = {
         await log('student_limit', String(academy.student_limit), String(c.studentLimit));
       }
 
-      const leftNow = academy.credits_total - academy.credits_used;
+      // Credits left as the Academy app shows them: held credits of running
+      // assessments don't count as left (services/credits.js).
+      const held = (
+        await client.query(`SELECT ${creditsHeldSql('a')} AS n FROM academies a WHERE a.id = $1`, [academyId])
+      ).rows[0].n;
+      const leftNow = creditsLeftOf({ ...academy, credits_held: held });
       if (c.creditsLeft !== undefined && c.creditsLeft !== leftNow) {
-        const newTotal = academy.credits_used + c.creditsLeft;
+        const newTotal = academy.credits_used + held + c.creditsLeft;
         const overrideId = await log('credits_total', String(academy.credits_total), String(newTotal));
         await changeCredits(client, {
           academyId,
@@ -370,12 +376,17 @@ export const planStore = {
     if (later.rowCount) {
       throw new AppError(409, 'NOT_LATEST', 'Only the latest change to this limit can be undone.');
     }
-    const academy = (await query(`SELECT * FROM academies WHERE id = $1`, [academyId])).rows[0];
+    const academy = (
+      await query(`SELECT a.*, ${creditsHeldSql('a')} AS credits_held FROM academies a WHERE a.id = $1`, [
+        academyId,
+      ])
+    ).rows[0];
     const reason = `Undo: ${o.reason}`.slice(0, 300);
     const change = { reason, ownerId, undoes: o.id };
     if (o.field === 'student_limit') change.studentLimit = Number(o.old_value);
     if (o.field === 'credits_total') {
-      const left = Number(o.old_value) - academy.credits_used;
+      // Back to the old total: credits left counts held ones as not left (services/credits.js).
+      const left = Number(o.old_value) - academy.credits_used - Number(academy.credits_held);
       if (left < 0) {
         throw new AppError(
           409,
