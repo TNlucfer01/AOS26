@@ -212,6 +212,7 @@ export async function getStudent(req, res) {
     results: results.map((r) => {
       const level = levelAt(r.taken_at, history, student.level);
       return {
+        attemptId: Number(r.id),
         assessmentId: Number(r.assessment_id),
         name: r.assessment_name,
         takenAt: new Date(r.taken_at).toISOString(),

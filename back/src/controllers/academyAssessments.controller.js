@@ -9,6 +9,7 @@ import { asAcademy } from './academyStudents.controller.js';
 import {
   assessmentReminderMessage,
   assessmentSentMessage,
+  attemptReviewOut,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
@@ -336,4 +337,13 @@ export async function moveEndTime(req, res) {
   await academyAssessmentStore.moveEnd(academyId, id, endsAt);
   const row = await academyAssessmentStore.find(academyId, id);
   res.json({ assessment: assessmentOut(row) });
+}
+
+/** GET /api/academy/attempts/:id (#82): one attempt question by question. */
+export async function getAttemptReview(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'attempt');
+  const found = await academyAssessmentStore.attemptReview(academyId, id);
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such attempt.');
+  res.json(attemptReviewOut(found.attempt, found.questions, found.peerAttempts));
 }

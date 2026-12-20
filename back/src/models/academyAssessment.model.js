@@ -552,6 +552,46 @@ export const academyAssessmentStore = {
       outOfByLevel: Object.fromEntries(papers.map((p) => [Number(p.level), p.n])),
     };
   },
+
+  /**
+   * Attempt review (#82): one attempt with its questions, answers, and level peers
+   * for rank. Null when the attempt doesn't belong to this academy.
+   */
+  async attemptReview(academyId, attemptId) {
+    const attempt = (
+      await query(
+        `SELECT at.id, at.assessment_id, at.student_id, coalesce(at.level, s.level) AS level,
+                at.status, at.score, at.accuracy_percent, at.time_taken_seconds,
+                s.name AS student_name, t.name AS assessment_name
+           FROM attempts at
+           JOIN students s ON s.id = at.student_id
+           JOIN assessments t ON t.id = at.assessment_id
+          WHERE at.id = $1 AND at.academy_id = $2`,
+        [attemptId, academyId],
+      )
+    ).rows[0];
+    if (!attempt) return null;
+    const [peerAttempts, questions] = await Promise.all([
+      query(
+        `SELECT at.id, at.score, at.time_taken_seconds, s.name
+           FROM attempts at JOIN students s ON s.id = at.student_id
+          WHERE at.assessment_id = $1 AND at.academy_id = $2
+            AND coalesce(at.level, s.level) = $3
+            AND at.status IN ('submitted', 'auto_submitted')`,
+        [attempt.assessment_id, academyId, attempt.level],
+      ),
+      query(
+        `SELECT q.id, q.position, q.type, q.numbers, q.answer,
+                a.answer_given, a.is_correct, a.time_taken_ms
+           FROM assessment_questions q
+           LEFT JOIN answers a ON a.assessment_question_id = q.id AND a.attempt_id = $1
+          WHERE q.assessment_id = $2 AND q.level = $3
+          ORDER BY q.position, q.id`,
+        [attemptId, attempt.assessment_id, attempt.level],
+      ),
+    ]);
+    return { attempt, peerAttempts: peerAttempts.rows, questions: questions.rows };
+  },
 };
 
 /**

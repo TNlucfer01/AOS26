@@ -30,3 +30,4 @@ academyAssessmentsRouter.post('/assessments/:id/close', assessments.closeAssessm
 academyAssessmentsRouter.post('/assessments/:id/end-time', assessments.moveEndTime);
 academyAssessmentsRouter.post('/assessments/:id/students', assessments.addStudents);
 academyAssessmentsRouter.delete('/assessments/:id/students/:studentId', assessments.removeStudent);
+academyAssessmentsRouter.get('/attempts/:id', assessments.getAttemptReview);
