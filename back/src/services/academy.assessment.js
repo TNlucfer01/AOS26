@@ -229,6 +229,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         timeTakenSeconds: a.time_taken_seconds == null ? null : Number(a.time_taken_seconds),
         studentId: Number(a.student_id),
         name: a.name,
+        rollNo: a.roll_no ?? null,
       }))
       .sort(
         (a, b) =>
@@ -249,6 +250,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         attemptId: r.id,
         studentId: r.studentId,
         name: r.name,
+        rollNo: r.rollNo,
         score: r.score,
         outOf,
         marksWords: `${r.score ?? 0}/${outOf}`,
@@ -261,15 +263,44 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     .map((a) => ({
       studentId: Number(a.student_id),
       name: a.name,
+      rollNo: a.roll_no ?? null,
       levelName: levelName(Number(a.level)),
       // Taking it now: can't be removed (#20).
       started: a.status === 'started',
     }));
   const scores = took.map((a) => Number(a.score ?? 0));
+  const average = scores.length
+    ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10
+    : null;
+  const outOfValues = [...new Set(groups.map((g) => g.outOf))];
+  const sharedOutOf = outOfValues.length === 1 && outOfValues[0] > 0 ? outOfValues[0] : null;
+  const averageWords =
+    average === null ? null : sharedOutOf ? `${average}/${sharedOutOf}` : `${average}`;
+
+  const allRows = groups.flatMap((g) => g.rows);
+  const bestRow = allRows.reduce(
+    (best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best),
+    null,
+  );
+  const best = bestRow?.score ?? null;
+  const bestWords = bestRow ? bestRow.marksWords : null;
+
+  const times = took
+    .map((a) => a.time_taken_seconds)
+    .filter((t) => t !== null && t !== undefined)
+    .map(Number);
+  const averageTimeSeconds = times.length
+    ? Math.round(times.reduce((x, y) => x + y, 0) / times.length)
+    : null;
+
   return {
     took: took.length,
     assigned: attempts.length,
-    average: scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null,
+    average,
+    averageWords,
+    best,
+    bestWords,
+    averageTimeSeconds,
     levels: groups,
     notTaken,
   };
