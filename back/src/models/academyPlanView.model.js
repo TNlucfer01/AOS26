@@ -55,4 +55,24 @@ export const academyPlanViewStore = {
     );
     return rows[0];
   },
+
+  /** Days (rounded up) left on the plan; 0 when it has ended. */
+  daysLeft: (academyId) => planStore.daysLeft(academyId),
+
+  /** Packages and add-ons; the controller keeps the ones on offer. */
+  listPackages: () => packageStore.listPackages(),
+  listAddons: () => packageStore.listAddons(),
+  findAddon: (addonId) => packageStore.findAddon(addonId),
+
+  /** An add-on payment of this academy still waiting, with its link, or undefined. */
+  async pendingAddonPayment(academyId, addonId) {
+    const { rows } = await query(
+      `SELECT id, addon_id, amount_paise, razorpay_link_url
+         FROM payments
+        WHERE academy_id = $1 AND addon_id = $2 AND purpose = 'addon' AND status = 'pending'
+        ORDER BY id DESC LIMIT 1`,
+      [academyId, addonId],
+    );
+    return rows[0];
+  },
 };
