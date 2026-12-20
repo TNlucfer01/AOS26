@@ -18,7 +18,7 @@ export const academyPromoteStore = {
    * The academy's approved students with their average marks (accuracy %)
    * and how many tests that average covers. Only submitted tests count.
    * avg_score / avg_out_of are the same tests as marks out of the paper
-   * (A-07: "avg 46/50"); a paper's length is its questions at the level the
+   * (A-13: "avg 46/50"); a paper's length is its questions at the level the
    * student sat it. Tests whose paper can't be found (no questions saved)
    * are left out of that pair, so the two always cover the same tests.
    * f = { level?, assessmentIds?: number[], minAccuracy?: number, limit }
