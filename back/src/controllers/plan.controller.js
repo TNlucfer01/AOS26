@@ -621,7 +621,7 @@ export async function razorpayWebhook(req, res) {
 
 // ---- limits -----------------------------------------------------------------
 
-const REASON_WORDS = {
+export const REASON_WORDS = {
   plan_grant: 'Plan started',
   plan_ended: 'Plan ended',
   top_up: 'Top-up add-on',
