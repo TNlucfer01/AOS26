@@ -1,11 +1,11 @@
-// AOS26: the message log (notification_logs). Every email or WhatsApp
-// message the system sends gets a row: what it was (trigger), who it went to
+// AOS26: the message log (notification_logs). Every email, WhatsApp or
+// in-app message the system sends gets a row: what it was (trigger), who it went to
 // (recipient: the email address or WhatsApp number), its subject (email
 // only), the student it was about (if any) and whether it went out. The
 // academy page's "Emails and history" tab and the student page read it.
 
 import { query } from '../config/db.js';
-import { TRIGGER_WORDS, wordsFor } from '../services/words.js';
+import { CHANNEL_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
@@ -18,7 +18,8 @@ export const notificationStore = {
   /**
    * Writes a row before sending, so a crash mid-send still leaves a trace.
    * entry = { academyId, studentId?, trigger, channel, recipient, subject?,
-   *           periodKey?, body?, whatsappTemplate? }
+   *           periodKey?, body?, whatsappTemplate?, about? }
+   * about is what the message is about (e.g. the assessment name), for search.
    * body is the message text, saved only when it holds no password, so a
    * failed message can be sent again.
    * Returns the new row's id, or null when a row with the same periodKey
@@ -27,8 +28,9 @@ export const notificationStore = {
   async start(entry) {
     const { rows } = await query(
       `INSERT INTO notification_logs
-              (academy_id, student_id, trigger, channel, recipient, subject, period_key, body, whatsapp_template)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              (academy_id, student_id, trigger, channel, recipient, subject, period_key, body,
+               whatsapp_template, about)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT DO NOTHING
        RETURNING id`,
       [
@@ -41,6 +43,7 @@ export const notificationStore = {
         entry.periodKey ?? null,
         entry.body ?? null,
         entry.whatsappTemplate ? JSON.stringify(entry.whatsappTemplate) : null,
+        entry.about ?? null,
       ],
     );
     return rows[0]?.id ?? null;
@@ -114,7 +117,8 @@ export function messageOut(row) {
     // login_details, usage_80, days_7, expired, ... (what the message was)
     trigger: row.trigger,
     triggerWords: wordsFor(TRIGGER_WORDS, row.trigger),
-    channel: row.channel, // email | whatsapp
+    channel: row.channel, // email | whatsapp | in_app
+    channelWords: wordsFor(CHANNEL_WORDS, row.channel),
     recipient: row.recipient,
     subject: row.subject,
     status: row.status, // sending | sent | failed

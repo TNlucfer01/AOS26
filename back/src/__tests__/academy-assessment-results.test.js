@@ -27,6 +27,7 @@ const attempt = (id, name, level, status, score = null, time = null) => ({
 
 let data;
 let mail;
+let inApp;
 let whatsapp;
 let undo;
 
@@ -62,7 +63,8 @@ beforeEach(() => {
   };
   mail = memoryTransport();
   whatsapp = memoryTransport();
-  undo = useTransports({ email: mail, whatsapp });
+  inApp = memoryTransport();
+  undo = useTransports({ email: mail, whatsapp, in_app: inApp });
 });
 afterEach(() => undo());
 
@@ -115,22 +117,27 @@ test('Not taken yet lists the rest, at the bottom', async () => {
   );
 });
 
-test("Remind messages only the parents of students who haven't taken it", async () => {
+test("Remind messages in-app only the families of students who haven't taken it", async () => {
   const res = await as(request(app).post('/api/academy/assessments/1/remind'), 1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.reminded, 2);
   assert.deepEqual(
-    mail.sent.map((m) => m.to),
-    ['p5@test.local', 'p6@test.local'],
+    inApp.sent.map((m) => [m.channel, m.trigger, m.studentId, m.about]),
+    [
+      ['in_app', 'assessment_reminder', 105, 'Weekly 14'],
+      ['in_app', 'assessment_reminder', 106, 'Weekly 14'],
+    ],
   );
-  assert.match(whatsapp.sent[0].text, /Ravi M\. hasn't taken Weekly 14 yet/);
-  assert.match(whatsapp.sent[0].text, /AST-ABC/);
+  assert.deepEqual([mail.sent, whatsapp.sent], [[], []], 'no email or WhatsApp any more');
+  assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
+  assert.match(inApp.sent[0].text, /Ravi M\. hasn't taken Weekly 14 yet/);
+  assert.match(inApp.sent[0].text, /AST-ABC/);
 });
 
 test('Remind can be pressed again later', async () => {
   await as(request(app).post('/api/academy/assessments/1/remind'), 1);
   await as(request(app).post('/api/academy/assessments/1/remind'), 1);
-  assert.equal(mail.sent.length, 4);
+  assert.equal(inApp.sent.length, 4);
 });
 
 test('a closed assessment has nothing to remind', async () => {
@@ -143,7 +150,7 @@ test('a closed assessment has nothing to remind', async () => {
 test("tenant isolation: another academy's results and Remind are not found", async () => {
   assert.equal((await as(request(app).get('/api/academy/assessments/2/results'), 1)).status, 404);
   assert.equal((await as(request(app).post('/api/academy/assessments/2/remind'), 1)).status, 404);
-  assert.equal(mail.sent.length, 0);
+  assert.equal(inApp.sent.length, 0);
 });
 
 test('resultsByLevel works out the average of those who took it', () => {
