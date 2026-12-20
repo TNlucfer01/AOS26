@@ -55,6 +55,10 @@ export function promoteRow(s) {
     level,
     levelName: levelName(level),
     averageAccuracy: s.avg_accuracy === null ? null : Number(s.avg_accuracy),
+    // Marks out of the paper over the same tests (A-13 "avg 46/50"); null
+    // when none of the tests' papers can be found.
+    averageScore: s.avg_score == null ? null : Number(s.avg_score),
+    averageOutOf: s.avg_out_of == null ? null : Number(s.avg_out_of),
     tests: Number(s.tests),
     // Level 8 is the top, so there is nowhere to promote to.
     canPromote: level < TOP_LEVEL,

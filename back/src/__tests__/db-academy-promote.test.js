@@ -89,6 +89,23 @@ test('filters, promote with certificate, Level 8 refusal and tenant fence', { sk
   const ashaRow = all.body.data.find((s) => s.id === asha);
   assert.equal(ashaRow.averageAccuracy, 80);
   assert.equal(ashaRow.tests, 2);
+  assert.equal(ashaRow.averageScore, null, 'no paper saved for these tests yet');
+
+  // Week 1's Level 2 paper has 5 questions and Asha scored 4: avg 4/5 (A-13).
+  // Week 2 has no paper saved, so it stays out of the out-of pair.
+  for (let position = 1; position <= 5; position += 1) {
+    await query(
+      `INSERT INTO assessment_questions (assessment_id, level, position, type, numbers, answer)
+       VALUES ($1, 2, $2, 'add_sub', '{1,2}', 3)`,
+      [week1, position],
+    );
+  }
+  await query(`UPDATE attempts SET score = 4 WHERE assessment_id = $1 AND student_id = $2`, [week1, asha]);
+  const withPaper = await request(app).get('/api/academy/promote').set('Authorization', as(A));
+  const ashaPaper = withPaper.body.data.find((s) => s.id === asha);
+  assert.equal(ashaPaper.averageScore, 4);
+  assert.equal(ashaPaper.averageOutOf, 5);
+  assert.equal(ashaPaper.averageAccuracy, 80, 'the % is unchanged');
   assert.equal(all.body.data.find((s) => s.id === top).canPromote, false);
   assert.equal(all.body.tests.length, 2);
 
