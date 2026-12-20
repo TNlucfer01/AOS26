@@ -3,6 +3,7 @@
 
 import { query } from '../config/db.js';
 import { REMINDER_WHEN, TRIGGER_WORDS, wordsFor } from '../services/words.js';
+import { holdsSeatSql } from './student.model.js';
 
 export const AUTO_TRIGGERS = ['usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired'];
 
@@ -36,7 +37,7 @@ export const reminderStore = {
         `SELECT a.id, a.name, a.owner_name, a.email, a.phone, a.whatsapp, a.plan_ends_at,
                 a.student_limit, a.credits_total, a.credits_used,
                 (SELECT count(*)::int FROM students s
-                  WHERE s.academy_id = a.id) AS student_count
+                  WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS student_count
            FROM academies a
           WHERE a.status IN ('active', 'expired')
             AND a.plan_ends_at IS NOT NULL

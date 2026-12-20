@@ -42,6 +42,10 @@ _Avoid_: Learner, candidate, user
 A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit.
 _Avoid_: Pending student, unapproved
 
+**Archived student**:
+A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
+_Avoid_: Deleted student, inactive student, removed student
+
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
 _Avoid_: Exam code, access code, competition login
