@@ -37,6 +37,10 @@ export const academyPromoteStore = {
       : '';
     const where = [`s.academy_id = $1`, `s.status = 'active'`];
     if (f.level !== undefined) where.push(`s.level = ${add(f.level)}`);
+    if (f.search) {
+      const pattern = add(`%${f.search.replace(/[%_\\]/g, '\\$&')}%`);
+      where.push(`(s.name ILIKE ${pattern} OR coalesce(s.roll_no, '') ILIKE ${pattern})`);
+    }
     const having =
       f.minAccuracy !== undefined ? `HAVING avg(t.accuracy_percent) >= ${add(f.minAccuracy)}` : '';
     const { rows } = await query(
@@ -126,16 +130,22 @@ export const academyPromoteStore = {
   },
 
   /** Messages sent to this academy's families (rows that name a student). */
-  async familyMessages(academyId) {
+  async familyMessages(academyId, search) {
+    const params = [academyId];
+    const where = ['n.academy_id = $1'];
+    if (search) {
+      params.push(`%${search.replace(/[%_\\]/g, '\\$&')}%`);
+      where.push(`(s.name ILIKE $2 OR n.trigger ILIKE $2)`);
+    }
     const { rows } = await query(
       `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
               n.status, n.created_at, n.sent_at
          FROM notification_logs n
          JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
-        WHERE n.academy_id = $1
+        WHERE ${where.join(' AND ')}
         ORDER BY n.created_at DESC, n.id DESC
         LIMIT ${LOG_ROWS}`,
-      [academyId],
+      params,
     );
     return rows;
   },

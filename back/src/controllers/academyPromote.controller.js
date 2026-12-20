@@ -67,10 +67,12 @@ export function promoteRow(s) {
 
 export async function listPromote(req, res) {
   const academyId = academyOf(req);
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
   const filters = {
     level: levelFilter(req.query.level),
     minAccuracy: marksFilter(req.query.minAccuracy),
     assessmentIds: testsFilter(req.query.assessmentIds),
+    ...(search ? { search } : {}),
     limit: MAX_ROWS,
   };
   const [rows, tests] = await Promise.all([
@@ -113,7 +115,8 @@ export async function promote(req, res) {
 }
 
 export async function familyMessages(req, res) {
-  const rows = await academyPromoteStore.familyMessages(academyOf(req));
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const rows = await academyPromoteStore.familyMessages(academyOf(req), search || undefined);
   res.json({
     data: rows.map((m) => ({
       id: Number(m.id),

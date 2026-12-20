@@ -285,7 +285,7 @@ function formatSum(type, numbers = []) {
 }
 
 function formatNumberText(raw) {
-  if (raw === null || raw === undefined) return null;
+  if (raw === null || raw === undefined || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? String(n) : String(raw);
 }

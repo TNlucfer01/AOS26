@@ -90,8 +90,10 @@ academyPromoteStore.promote = async (academyId, ids, reason) => {
     return { id: s.id, name: s.name, fromLevel: from, toLevel: from + 1 };
   });
 };
-academyPromoteStore.familyMessages = async (academyId) =>
-  academyId === 1
+let lastMessageSearch;
+academyPromoteStore.familyMessages = async (academyId, search) => {
+  lastMessageSearch = search;
+  return academyId === 1
     ? [
         {
           id: 5,
@@ -106,6 +108,7 @@ academyPromoteStore.familyMessages = async (academyId) =>
         },
       ]
     : [];
+};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();
@@ -248,4 +251,16 @@ test('the message log shows what was sent to families, with its words', async ()
 
 test('the Promote routes need an academy login', async () => {
   assert.equal((await request(app).get('/api/academy/promote')).status, 401);
+});
+
+test('search param reaches promote list and family messages routes with tenant isolation', async () => {
+  const promoteRes = await get(1, '/api/academy/promote?search=Asha');
+  assert.equal(promoteRes.status, 200);
+  assert.equal(lastFilters.search, 'Asha');
+
+  const msgRes = await get(1, '/api/academy/promote/messages?search=Asha');
+  assert.equal(msgRes.status, 200);
+  assert.equal(lastMessageSearch, 'Asha');
+
+  assert.deepEqual((await get(2, '/api/academy/promote/messages?search=Asha')).body.data, []);
 });
