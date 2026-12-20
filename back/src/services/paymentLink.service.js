@@ -1,10 +1,11 @@
 // AOS26: Payment links (ADR AOS26-0002, issue #74). A Razorpay-hosted page
 // for paying one waiting Payment in full. Abacus Online, not Razorpay,
 // emails the link to the academy as soon as it is made, and the owner can
-// send it again. The Payment counts as paid only when Razorpay's webhook
-// says so (plan.controller.js razorpayWebhook).
+// send it again. The Payment counts as paid when Razorpay's webhook says so
+// (plan.controller.js razorpayWebhook), or when we ask Razorpay and it says
+// the link is paid (settleFromRazorpay), in case a webhook never came.
 
-import { razorpay } from './razorpay.service.js';
+import { razorpay, razorpayReady } from './razorpay.service.js';
 import { AppError } from '../utils/httpError.js';
 import { sendMessage } from './messaging.service.js';
 import { paymentStore } from '../models/payment.model.js';
@@ -75,4 +76,30 @@ export async function cancelLinkOrRefuse(linkId) {
       `The Razorpay link couldn't be cancelled, so it may have been paid already. Check Razorpay, then refresh. (${err.message})`,
     );
   }
+}
+
+/**
+ * Asks Razorpay whether a waiting payment's link was paid, and settles the
+ * payment if so, exactly as the webhook would (once, through the Payment
+ * module). The webhook stays the main way; this catches one that never came.
+ * Returns true when the payment is settled now. Never throws: if Razorpay
+ * can't be reached, the payment just keeps waiting.
+ */
+export async function settleFromRazorpay(payment) {
+  if (payment?.status !== 'pending' || !payment.razorpay_link_id || !razorpayReady()) return false;
+  let link;
+  try {
+    link = await razorpay.fetchLink(payment.razorpay_link_id);
+  } catch (err) {
+    console.error(`Razorpay link ${payment.razorpay_link_id} not checked: ${err.message}`);
+    return false;
+  }
+  if (link?.status !== 'paid') return false;
+  const result = await paymentStore.recordRazorpayPaid({
+    linkId: payment.razorpay_link_id,
+    razorpayPaymentId: link.paymentId,
+    razorpayOrderId: link.orderId,
+    amountPaise: link.amountPaise,
+  });
+  return result !== 'unknown' && result !== 'mismatch';
 }

@@ -38,6 +38,7 @@ import {
   emailOut,
   emailPaymentLink,
   makePaymentLink,
+  settleFromRazorpay,
 } from '../services/paymentLink.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import {
@@ -435,8 +436,11 @@ export function receiptNumber(payment) {
 }
 
 export async function getPayment(req, res) {
-  const detail = await planStore.findPaymentDetail(idParam(req.params.id, 'payment'));
+  const id = idParam(req.params.id, 'payment');
+  let detail = await planStore.findPaymentDetail(id);
   if (!detail) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
+  // A waiting link may be paid even if Razorpay's webhook never came: ask it.
+  if (await settleFromRazorpay(detail.payment)) detail = await planStore.findPaymentDetail(id);
   const p = detail.payment;
   res.json({
     payment: {
