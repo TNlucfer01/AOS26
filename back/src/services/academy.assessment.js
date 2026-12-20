@@ -290,12 +290,36 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
   };
 }
 
+/** Shared payload shape for one hardest question (#83 / #97). */
+function hardestQuestionOut(q, wrongCount, outOf) {
+  return {
+    position: Number(q.position),
+    type: q.type,
+    typeWords: wordsFor(QUESTION_TYPE_WORDS, q.type),
+    numbers: q.numbers.map(Number),
+    rightAnswer: Number(q.answer),
+    wrongCount,
+    outOf: Number(outOf),
+  };
+}
+
+/** Counts handed-in attempts per level using the shared TOOK status set. */
+export function tookCountByLevel(attempts) {
+  const counts = {};
+  for (const a of attempts) {
+    if (!TOOK.has(a.status)) continue;
+    const lvl = Number(a.level);
+    counts[lvl] = (counts[lvl] ?? 0) + 1;
+  }
+  return counts;
+}
+
 /**
  * Hardest questions per level (app #83 / #97, AD-23): the questions most
  * students got wrong, skipping unanswered (skipped) rows. Levels with no
  * wrong answers return an empty list.
  */
-export function hardestQuestionsByLevel(questions, answers, tookCountByLevel = {}, { limit = 5 } = {}) {
+export function hardestQuestionsByLevel(questions, answers, tookCounts = {}, { limit = 5 } = {}) {
   const wrongCounts = new Map();
   for (const a of answers) {
     if (questionResult(a) !== 'wrong') continue;
@@ -308,16 +332,8 @@ export function hardestQuestionsByLevel(questions, answers, tookCountByLevel = {
     const position = Number(q.position);
     const wrongCount = wrongCounts.get(`${level}:${position}`) ?? 0;
     if (wrongCount === 0) continue;
-    const outOf = Number(tookCountByLevel[level] ?? 0);
-    (byLevel[level] ??= []).push({
-      position,
-      type: q.type,
-      typeWords: wordsFor(QUESTION_TYPE_WORDS, q.type),
-      numbers: q.numbers.map(Number),
-      rightAnswer: Number(q.answer),
-      wrongCount,
-      outOf,
-    });
+    const outOf = Number(tookCounts[level] ?? 0);
+    (byLevel[level] ??= []).push(hardestQuestionOut(q, wrongCount, outOf));
   }
   for (const level of Object.keys(byLevel)) {
     byLevel[level] = byLevel[level]
@@ -336,13 +352,7 @@ export function hardestQuestionDetail({ question, wrongAnswers, outOf }) {
     question: {
       level,
       levelName: levelName(level),
-      position: Number(question.position),
-      type: question.type,
-      typeWords: wordsFor(QUESTION_TYPE_WORDS, question.type),
-      numbers: question.numbers.map(Number),
-      rightAnswer: Number(question.answer),
-      wrongCount: wrongAnswers.length,
-      outOf: Number(outOf),
+      ...hardestQuestionOut(question, wrongAnswers.length, outOf),
     },
     wrongStudents: wrongAnswers.map((a) => ({
       attemptId: Number(a.attempt_id),

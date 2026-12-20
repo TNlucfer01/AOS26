@@ -18,6 +18,7 @@ import {
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
+  tookCountByLevel,
   validateAddedStudents,
   validateDraft,
   validateNewEnd,
@@ -216,17 +217,10 @@ export async function assessmentResults(req, res) {
   const found = await academyAssessmentStore.results(academyOf(req), id);
   if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
   const t = found.assessment;
-  const tookCountByLevel = {};
-  for (const a of found.attempts) {
-    if (a.status === 'submitted' || a.status === 'auto_submitted') {
-      const lvl = Number(a.level);
-      tookCountByLevel[lvl] = (tookCountByLevel[lvl] ?? 0) + 1;
-    }
-  }
   const hardestByLevel = hardestQuestionsByLevel(
     found.questions ?? [],
     found.answers ?? [],
-    tookCountByLevel,
+    tookCountByLevel(found.attempts),
   );
   res.json({
     assessment: {
@@ -249,7 +243,7 @@ export async function getHardestQuestion(req, res) {
   const id = idParam(req.params.id, 'assessment');
   const level = Number(req.params.level);
   if (!Number.isInteger(level) || !isLevel(level)) {
-    throw new AppError(400, 'INVALID', 'Level must be 0 to 8.', 'level');
+    throw new AppError(400, 'INVALID', 'Pick Pre-level to Level 8.', 'level');
   }
   const position = idParam(req.params.position, 'position');
   const found = await academyAssessmentStore.hardestQuestion(academyOf(req), id, level, position);
