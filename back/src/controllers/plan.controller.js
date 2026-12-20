@@ -629,7 +629,8 @@ export async function razorpayWebhook(req, res) {
  * query string cannot be forged, then renders a simple confirmation page.
  */
 export async function razorpayCallback(req, res) {
-  const linkId = typeof req.query.razorpay_payment_link_id === 'string' ? req.query.razorpay_payment_link_id : '';
+  const linkId =
+    typeof req.query.razorpay_payment_link_id === 'string' ? req.query.razorpay_payment_link_id : '';
   let payment = linkId ? await paymentStore.findByRazorpayLinkId(linkId) : null;
   if (payment && (await settleFromRazorpay(payment))) {
     payment = await paymentStore.findByRazorpayLinkId(linkId);
