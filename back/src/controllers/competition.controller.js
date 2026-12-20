@@ -600,23 +600,44 @@ export async function academyResults(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
+  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+  const mine = (await competitionStore.listForAcademy(academyId)).find((c) => Number(c.id) === id);
+  const competition = academyCompetitionOut(mine ?? { ...comp, my_count: 0, my_paid_count: 0 });
   if (comp.status !== 'results_released') {
-    res.json({ results: [] });
+    res.json({
+      competition,
+      summary: { totalEntries: 0, satCount: 0, absentCount: 0, topRank: null },
+      results: [],
+    });
     return;
   }
   const rows = await competitionStore.listResults(id, { academyId });
+  const results = rows.map((r) => ({
+    registrationId: Number(r.registration_id),
+    studentId: Number(r.student_id),
+    studentName: r.student_name,
+    rollNo: r.roll_no,
+    level: Number(r.level),
+    levelName: levelName(Number(r.level)),
+    slot: Number(r.slot),
+    slotLabel: formatSlot(Number(r.slot)),
+    score: r.score,
+    outOf: outOf(r, comp),
+    timeTakenSeconds: r.time_taken_seconds,
+    rankInLevel: r.rank_in_level,
+    absent: isAbsent(r.attempt_id),
+  }));
+  const satCount = results.filter((r) => !r.absent).length;
+  const ranks = results.map((r) => r.rankInLevel).filter((r) => r != null);
   res.json({
-    results: rows.map((r) => ({
-      registrationId: Number(r.registration_id),
-      studentId: Number(r.student_id),
-      studentName: r.student_name,
-      level: Number(r.level),
-      score: r.score,
-      outOf: outOf(r, comp),
-      timeTakenSeconds: r.time_taken_seconds,
-      rankInLevel: r.rank_in_level,
-      absent: isAbsent(r.attempt_id),
-    })),
+    competition,
+    summary: {
+      totalEntries: results.length,
+      satCount,
+      absentCount: results.length - satCount,
+      topRank: ranks.length ? Math.min(...ranks) : null,
+    },
+    results,
   });
 }
 

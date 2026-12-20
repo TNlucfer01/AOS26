@@ -179,3 +179,103 @@ test('an owner token is refused', async () => {
     .set('Authorization', `Bearer ${signToken({ sub: '1', role: 'owner' }, null)}`);
   assert.equal(res.status, 403);
 });
+
+test('academy results returns competition, summary, and rows once released', async () => {
+  let results;
+  competitionStore.listResults = async (competitionId, f = {}) =>
+    results.filter(
+      (r) => r.competition_id === competitionId && (!f.academyId || r.academy_id === f.academyId),
+    );
+  results = [
+    {
+      competition_id: 2,
+      registration_id: 4,
+      student_id: 11,
+      academy_id: 1,
+      level: 2,
+      slot: 9,
+      student_name: 'Student 11',
+      roll_no: 'R-11',
+      attempt_id: 101,
+      score: 48,
+      paper_length: 50,
+      time_taken_seconds: 320,
+      rank_in_level: 1,
+    },
+    {
+      competition_id: 2,
+      registration_id: 6,
+      student_id: 13,
+      academy_id: 1,
+      level: 2,
+      slot: 10,
+      student_name: 'Student 13',
+      roll_no: 'R-13',
+      attempt_id: null,
+      score: null,
+      paper_length: 50,
+      time_taken_seconds: null,
+      rank_in_level: null,
+    },
+    {
+      competition_id: 2,
+      registration_id: 7,
+      student_id: 21,
+      academy_id: 2,
+      level: 2,
+      slot: 9,
+      student_name: 'Student 21',
+      roll_no: 'R-21',
+      attempt_id: 102,
+      score: 49,
+      paper_length: 50,
+      time_taken_seconds: 300,
+      rank_in_level: 1,
+    },
+  ];
+
+  const res = await get(1, '/competitions/2/results');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.competition.id, 2);
+  assert.equal(res.body.competition.statusWords, 'Results out');
+  assert.deepEqual(res.body.summary, {
+    totalEntries: 2,
+    satCount: 1,
+    absentCount: 1,
+    topRank: 1,
+  });
+  assert.deepEqual(
+    res.body.results.map((r) => [
+      r.studentName,
+      r.rollNo,
+      r.levelName,
+      r.slotLabel,
+      r.score,
+      r.outOf,
+      r.rankInLevel,
+      r.absent,
+    ]),
+    [
+      ['Student 11', 'R-11', 'Level 2', '09:00–10:00', 48, 50, 1, false],
+      ['Student 13', 'R-13', 'Level 2', '10:00–11:00', null, 50, null, true],
+    ],
+  );
+});
+
+test('academy results before release returns empty results and zeroed summary', async () => {
+  const res = await get(1, '/competitions/1/results');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.competition.id, 1);
+  assert.deepEqual(res.body.summary, {
+    totalEntries: 0,
+    satCount: 0,
+    absentCount: 0,
+    topRank: null,
+  });
+  assert.deepEqual(res.body.results, []);
+});
+
+test('academy results for draft or missing competition is 404', async () => {
+  assert.equal((await get(1, '/competitions/3/results')).status, 404);
+  assert.equal((await get(1, '/competitions/99/results')).status, 404);
+});
