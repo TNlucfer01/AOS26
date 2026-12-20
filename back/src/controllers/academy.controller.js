@@ -39,6 +39,7 @@ import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
+import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
@@ -196,6 +197,9 @@ export function academyOut(row) {
     studentLimit: row.student_limit,
     creditsUsed: row.credits_used,
     creditsTotal: row.credits_total,
+    // Held by running assessments; credits left is what the Academy app shows (one rule, services/credits.js).
+    creditsHeld: Number(row.credits_held ?? 0),
+    creditsLeft: creditsLeftOf(row),
     planEndsAt: row.plan_ends_at,
     planStartedAt: row.plan_started_at ?? null,
     hasLogo: Boolean(row.has_logo),
@@ -452,7 +456,7 @@ export async function exportAcademies(req, res) {
       ['Status', (r) => standingOf(r)],
       ['Package', (r) => r.package_name],
       ['Students', (r) => `${r.students_used ?? 0} / ${r.student_limit ?? 0}`],
-      ['Credits left', (r) => (r.credits_total ?? 0) - (r.credits_used ?? 0)],
+      ['Credits left', (r) => creditsLeftOf(r)],
       ['Plan ends', (r) => day(r.plan_ends_at)],
       ['Added', (r) => day(r.created_at)],
     ],

@@ -139,7 +139,8 @@ export function LimitsTab({ academy, onAction, version }) {
     setTo('');
   };
 
-  const creditsLeft = Math.max(academy.creditsTotal - academy.creditsUsed, 0);
+  // The same credits left as the Academy app: held credits of running assessments don't count.
+  const creditsLeft = academy.creditsLeft;
   const columns = [
     {
       key: 'date',
@@ -269,10 +270,16 @@ export function LimitsTab({ academy, onAction, version }) {
           </p>
         </Panel>
         <Panel title="Credits">
-          <ProgressBar label="Credits" used={academy.creditsUsed} limit={academy.creditsTotal} />
+          <ProgressBar
+            label="Credits"
+            used={academy.creditsTotal - academy.creditsLeft}
+            limit={academy.creditsTotal}
+          />
           <p className="text-sm text-secondary">
-            {formatCount(creditsLeft)} left. Each student who takes an assessment uses 1. Unused credits end
-            with the plan.
+            {formatCount(creditsLeft)} left.
+            {academy.creditsHeld > 0 &&
+              ` ${formatCount(academy.creditsHeld)} are held by running assessments until they close.`}{' '}
+            Each student who takes an assessment uses 1. Unused credits end with the plan.
           </p>
         </Panel>
         <Panel title="Plan">
