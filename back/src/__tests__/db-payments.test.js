@@ -44,7 +44,11 @@ async function setup() {
   config.razorpay.keySecret = 'secret';
   config.razorpay.webhookSecret = 'whsec';
   // A fake Razorpay: every new link gets its own id; cancels are noted.
-  razorpay.fetch = async (url) => {
+  razorpay.fetch = async (url, opts = {}) => {
+    if (opts.method === 'GET') {
+      // How a link stands: still open (webhooks pay links in these tests).
+      return { ok: true, json: async () => ({ id: url.split('/').at(-1), status: 'created', payments: [] }) };
+    }
     if (url.endsWith('/cancel')) {
       cancelled.push(url.split('/').at(-2));
       return { ok: true, json: async () => ({}) };

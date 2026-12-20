@@ -140,7 +140,8 @@ export const paymentStore = {
    */
   async findForAcademy(paymentId, academyId) {
     const { rows } = await query(
-      `SELECT id, academy_id, purpose, amount_paise, status, applied_at, note, paid_at, competition_id
+      `SELECT id, academy_id, purpose, amount_paise, status, applied_at, note, paid_at, competition_id,
+              razorpay_link_id
          FROM payments WHERE id = $1 AND academy_id = $2`,
       [paymentId, academyId],
     );
@@ -316,12 +317,36 @@ export async function cancelPendingPayments(client, paymentIds, reason) {
   return rows.map((r) => r.razorpay_link_id).filter(Boolean);
 }
 
-/** Cancels Razorpay links after their payments were cancelled. Best effort. */
+/**
+ * Cancels Razorpay links after their payments were cancelled. Best effort.
+ * If Razorpay won't cancel a link because it was paid a moment ago, the
+ * money is recorded on its payment (paid, "Needs a look" when what it
+ * bought went to a newer payment), so a payment made on Razorpay is never
+ * lost.
+ */
 export async function cancelRazorpayLinks(linkIds) {
   const { razorpay } = await import('../services/razorpay.service.js');
   for (const id of linkIds) {
-    await razorpay
-      .cancelLink(id)
-      .catch((err) => console.error(`Razorpay link ${id} not cancelled: ${err.message}`));
+    try {
+      await razorpay.cancelLink(id);
+    } catch (err) {
+      console.error(`Razorpay link ${id} not cancelled: ${err.message}`);
+      await recordIfPaid(razorpay, id);
+    }
+  }
+}
+
+async function recordIfPaid(razorpay, linkId) {
+  try {
+    const link = await razorpay.fetchLink(linkId);
+    if (link?.status !== 'paid') return;
+    await paymentStore.recordRazorpayPaid({
+      linkId,
+      razorpayPaymentId: link.paymentId,
+      razorpayOrderId: link.orderId,
+      amountPaise: link.amountPaise,
+    });
+  } catch (err) {
+    console.error(`Razorpay link ${linkId} not checked: ${err.message}`);
   }
 }

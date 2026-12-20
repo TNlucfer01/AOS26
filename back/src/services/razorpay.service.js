@@ -9,7 +9,9 @@
 // 3. The academy pays on Razorpay's own page.
 // 4. Razorpay calls our webhook (/api/public/razorpay/webhook). We check the
 //    signature (so nobody can fake a "paid" message), then mark the payment
-//    paid and add the plan or add-on, once.
+//    paid and add the plan or add-on, once. In case a webhook never comes,
+//    opening a waiting payment (app or website) also asks Razorpay how its
+//    link stands (fetchLink) and settles it the same way.
 // Why payment links and not Checkout inside our own pages: the academy app
 // doesn't exist yet, and a link works from WhatsApp or email today.
 //
@@ -47,15 +49,15 @@ export function assertRazorpayReady() {
   }
 }
 
-async function call(path, body) {
+async function call(path, body, method = 'POST') {
   assertRazorpayReady();
   const auth = Buffer.from(`${config.razorpay.keyId}:${config.razorpay.keySecret}`).toString('base64');
   let res;
   try {
     res = await razorpay.fetch(`${API}${path}`, {
-      method: 'POST',
+      method,
       headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body ?? {}),
+      ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
   } catch {
     throw new AppError(502, 'RAZORPAY_UNREACHABLE', "Can't reach Razorpay right now. Try again in a minute.");
@@ -101,6 +103,24 @@ export const razorpay = {
   async cancelLink(linkId) {
     if (isDemoLink(linkId)) return { id: linkId, status: 'cancelled' };
     return call(`/payment_links/${encodeURIComponent(linkId)}/cancel`);
+  },
+
+  /**
+   * Asks Razorpay how a link stands, so a payment doesn't wait on the webhook
+   * alone. Returns { status, amountPaise, paymentId, orderId }, or null for a
+   * demo link (Razorpay never made it).
+   */
+  async fetchLink(linkId) {
+    if (isDemoLink(linkId)) return null;
+    const data = await call(`/payment_links/${encodeURIComponent(linkId)}`, null, 'GET');
+    const payments = Array.isArray(data.payments) ? data.payments : [];
+    const paid = payments.find((p) => p.status === 'captured') ?? payments[0];
+    return {
+      status: data.status,
+      amountPaise: data.amount_paid,
+      paymentId: paid?.payment_id ?? null,
+      orderId: data.order_id ?? null,
+    };
   },
 };
 

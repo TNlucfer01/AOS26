@@ -12,7 +12,8 @@ import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionStore } from '../models/competition.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
-import { openCompetitionFee } from '../models/competitionPayment.model.js';
+import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
+import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
   dateToIstDayHour,
   formatSlot,
@@ -556,6 +557,21 @@ export async function academyPayRegistrations(req, res) {
     ? req.body.registrationIds.map(Number).filter(Number.isInteger)
     : [];
   if (!regIds.length) throw new AppError(400, 'REQUIRED', 'Pick at least one unpaid registration.');
+
+  // Paying again replaces the older waiting payment for these students. If
+  // its link was already paid on Razorpay, settle that one instead, so the
+  // academy isn't charged twice.
+  let settled = false;
+  for (const old of await waitingFeePayments(academyId, regIds)) {
+    if (await settleFromRazorpay(old)) settled = true;
+  }
+  if (settled) {
+    throw new AppError(
+      409,
+      'ALREADY_PAID',
+      'These students were already paid for on Razorpay. Refresh to see it.',
+    );
+  }
 
   const academy = await academyStore.findById(academyId);
   const { paymentId, amountPaise, oldLinkIds } = await inTransaction((client) =>
