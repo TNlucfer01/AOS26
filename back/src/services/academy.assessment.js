@@ -271,7 +271,10 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
     }));
   const scored = took.filter((a) => a.score != null);
   const scores = scored.map((a) => Number(a.score));
-  const times = took.map((a) => a.time_taken_seconds).filter((t) => t != null).map(Number);
+  const times = took
+    .map((a) => a.time_taken_seconds)
+    .filter((t) => t != null)
+    .map(Number);
   const uniqueOutOfs = [...new Set(groups.map((g) => g.outOf).filter((n) => n > 0))];
   const bestAttempt = scored.reduce(
     (best, a) => (best == null || Number(a.score) > Number(best.score) ? a : best),
