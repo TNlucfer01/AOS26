@@ -150,5 +150,9 @@ A recorded change in a **Student**'s **Level**, capturing who changed it and why
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual Email or WhatsApp message sent for plan expiry, usage limits (`80%` or `100%`), login details, or **Competition** exam details.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or **Competition** exam details. It goes on a channel: Email, WhatsApp or in-app.
 _Avoid_: Alert, notification
+
+**In-app Reminder** (the **Reminder**'s in-app channel):
+A **Reminder** to a **Student**'s family that goes to the family's inbox in the Student app instead of by Email or WhatsApp, and is pushed to their phone when the phone has registered for pushes. Assessment sent and Remind go in-app only; the **Student** login (and Send login again) still goes by Email and WhatsApp, so a family without the app can log in the first time. There is no Email fallback. Each one has a row in Messages sent, which shows it as **Seen** once the family opens it in the Student app, and **Not seen** until then. If the push can't go (no key, no phone registered), the message still waits in the inbox and the action that sent it never fails.
+_Avoid_: Notification, push message, in-app email

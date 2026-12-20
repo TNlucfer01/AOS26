@@ -1,5 +1,6 @@
-// AOS26: one door for every message to an academy or a student, by email
-// or WhatsApp. Each message gets a row in the message log
+// AOS26: one door for every message to an academy or a student, by email,
+// WhatsApp or in-app (the family's inbox in the Student app, #98). Each
+// message gets a row in the message log
 // (notification_logs) with who it went to, its subject and whether it went.
 //
 // Each channel goes through its Message transport (transport.js, D-73).
@@ -8,11 +9,22 @@
 // told a message went when it didn't.
 
 import { transportFor } from './transport.js';
+import { IN_APP_RECIPIENT } from './inApp.service.js';
 import { notificationStore } from '../models/notification.model.js';
 import { AppError } from '../utils/httpError.js';
 import { email } from '../utils/validate.js';
 
+// The channels that send to an address (an email or a phone number). The
+// Student login and the Settings test message pick from these only, so
+// in-app is never one of them: a family without the app yet must still get
+// their first login (AD-20).
 export const CHANNELS = ['email', 'whatsapp'];
+
+// The in-app channel (#98, AD-20): family messages (Assessment sent, Remind)
+// go only here. It needs the student, not an address.
+export const IN_APP = 'in_app';
+
+const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp', in_app: 'In-app message' };
 
 /** Runs a message-log write. If the log fails, the message still goes. */
 async function logStep(fn) {
@@ -35,7 +47,7 @@ async function deliver(msg) {
   try {
     await transport.send(msg);
   } catch (err) {
-    console.error(`${msg.channel === 'email' ? 'Email' : 'WhatsApp'} failed:`, err.message);
+    console.error(`${CHANNEL_NAMES[msg.channel] ?? msg.channel} failed:`, err.message);
     return { status: 'failed', error: err.message };
   }
   return transport.ready ? { status: 'sent' } : { status: 'failed', error: transport.notReady };
@@ -44,7 +56,10 @@ async function deliver(msg) {
 /**
  * Sends one message on one channel and logs it.
  * msg = { channel, to, subject, text, secrets?, trigger, academyId?, studentId?,
- *         periodKey?, whatsappTemplate?: { name, params } }
+ *         periodKey?, whatsappTemplate?: { name, params }, about? }
+ * An in-app message (channel 'in_app') has no `to`: it goes to the
+ * student's inbox, so it needs studentId. `about` is what the message is
+ * about (e.g. the assessment name), so Messages sent can search by it.
  * `secrets` (e.g. a new password) are never written to a log, and a message
  * with secrets doesn't keep its text, so it can't be resent.
  * periodKey: an automatic reminder sends only once per key. If a row with the
@@ -52,7 +67,9 @@ async function deliver(msg) {
  * whatsappTemplate is used only on WhatsApp, when its name is set.
  * Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
  */
-export async function sendMessage(msg) {
+export async function sendMessage(input) {
+  const inApp = input.channel === IN_APP;
+  const msg = inApp ? { ...input, to: input.studentId ? IN_APP_RECIPIENT : null } : input;
   if (!msg.to) {
     return { channel: msg.channel, to: null, status: 'skipped', error: 'No address saved for this.' };
   }
@@ -64,7 +81,9 @@ export async function sendMessage(msg) {
       trigger: msg.trigger,
       channel: msg.channel,
       recipient: msg.to,
-      subject: msg.channel === 'email' ? msg.subject : null,
+      // WhatsApp has no subject; an in-app message keeps it as its title.
+      subject: msg.channel === 'whatsapp' ? null : msg.subject,
+      about: msg.about ?? null,
       periodKey: msg.periodKey ?? null,
       body: keepText ? msg.text : null,
       whatsappTemplate: keepText && msg.whatsappTemplate?.name ? msg.whatsappTemplate : null,
@@ -76,7 +95,8 @@ export async function sendMessage(msg) {
   if (msg.periodKey && !logId) {
     return { channel: msg.channel, to: msg.to, status: 'skipped', error: 'Already sent.' };
   }
-  const result = await deliver(msg);
+  // The in-app transport links its inbox entry to the log row.
+  const result = await deliver({ ...msg, logId });
   if (logId) await logStep(() => notificationStore.finish(logId, result));
   return { channel: msg.channel, to: msg.to, ...result };
 }
@@ -113,6 +133,9 @@ export async function resendMessage(id, { recipient } = {}) {
   const to = nextRecipient ?? row.recipient;
   const result = await deliver({
     channel: row.channel,
+    logId: Number(id),
+    studentId: row.student_id === null ? null : Number(row.student_id),
+    academyId: row.academy_id === null ? null : Number(row.academy_id),
     to,
     subject: row.subject,
     text: row.body,

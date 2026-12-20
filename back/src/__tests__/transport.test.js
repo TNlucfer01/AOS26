@@ -1,12 +1,17 @@
 // AOS26: the Message transport seam with the in-memory transport (spec #55, ticket #58, D-73).
-// No provider, no fetch and no database: the message log is a list in memory.
+// No provider and no database: the message log is a list in memory. The FCM
+// push tests use a stand-in fetch and a throwaway key, so nothing leaves this computer.
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 
 import { config } from '../config/env.js';
+import { inboxStore } from '../models/inbox.model.js';
 import { notificationStore } from '../models/notification.model.js';
+import { channelsInput } from '../services/login.service.js';
 import { channelReady, resendMessage, sendMessage } from '../services/messaging.service.js';
+import { fcmAdapter, parseServiceAccount } from '../services/push.service.js';
 import { memoryTransport, transportFor, useTransports } from '../services/transport.js';
 
 const realStore = { ...notificationStore };
@@ -89,3 +94,122 @@ test('without a swap, the email transport follows MAIL_PROVIDER', () => {
   assert.equal(transportFor('email').ready, true);
   assert.throws(() => transportFor('fax'), /Unknown message channel/);
 });
+
+// ---- The in-app channel (app #98, AD-20) ------------------------------------
+
+test('an in-app message saves an inbox entry linked to its log row, and the log says sent', async (t) => {
+  const savedKey = config.fcm.serviceAccount;
+  t.after(() => (config.fcm.serviceAccount = savedKey));
+  config.fcm.serviceAccount = ''; // no FCM key: the push is skipped
+  const inbox = [];
+  const tokensAsked = [];
+  t.mock.method(inboxStore, 'add', async (entry) => inbox.push(entry));
+  t.mock.method(inboxStore, 'deviceTokens', async (id) => tokensAsked.push(id) && []);
+
+  assert.equal(channelReady('in_app'), true);
+  const result = await sendMessage({
+    channel: 'in_app',
+    studentId: 12,
+    academyId: 3,
+    subject: 'Weekly 14: a test for Asha',
+    text: 'Hello',
+    trigger: 'assessment_sent',
+    about: 'Weekly 14',
+  });
+  assert.equal(result.status, 'sent');
+  assert.equal(logs[0].channel, 'in_app');
+  assert.equal(logs[0].recipient, 'Student app');
+  assert.equal(logs[0].subject, 'Weekly 14: a test for Asha');
+  assert.equal(logs[0].about, 'Weekly 14');
+  assert.deepEqual(inbox, [{ logId: 1, studentId: 12, academyId: 3 }]);
+  assert.deepEqual(tokensAsked, [], 'no key, so no push is tried');
+});
+
+test('an in-app message with no student is skipped, like a message with no address', async () => {
+  const result = await sendMessage({ channel: 'in_app', text: 'Hi', trigger: 'assessment_sent' });
+  assert.equal(result.status, 'skipped');
+  assert.equal(logs.length, 0);
+});
+
+test('with an FCM key and a device token, a push that fails never fails the message', async (t) => {
+  const savedKey = config.fcm.serviceAccount;
+  t.after(() => (config.fcm.serviceAccount = savedKey));
+  config.fcm.serviceAccount = JSON.stringify(testServiceAccount());
+  t.mock.method(inboxStore, 'add', async () => {});
+  t.mock.method(inboxStore, 'deviceTokens', async () => ['phone-token-1']);
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('network down');
+  });
+  t.mock.method(console, 'error', () => {});
+
+  const result = await sendMessage({
+    channel: 'in_app',
+    studentId: 12,
+    academyId: 3,
+    subject: 'S',
+    text: 'T',
+    trigger: 'assessment_reminder',
+  });
+  assert.equal(result.status, 'sent');
+  assert.equal(fetch.mock.callCount() > 0, true, 'the push was tried');
+});
+
+test('if the inbox entry cannot be saved, the in-app message is logged as failed', async (t) => {
+  t.mock.method(inboxStore, 'add', async () => {
+    throw new Error('inbox down');
+  });
+  t.mock.method(console, 'error', () => {});
+  const result = await sendMessage({ channel: 'in_app', studentId: 1, text: 'T', trigger: 'assessment_sent' });
+  assert.equal(result.status, 'failed');
+  assert.equal(logs[0].status, 'failed');
+});
+
+test('the Student login channels never include in-app', () => {
+  assert.deepEqual(channelsInput(['email', 'whatsapp']), ['email', 'whatsapp']);
+  assert.throws(() => channelsInput(['in_app']));
+});
+
+test('the FCM adapter signs in with the service account, then sends one push per device token', async () => {
+  const account = testServiceAccount();
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url === account.token_uri) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+    return { ok: true, json: async () => ({ name: 'projects/p/messages/1' }) };
+  };
+  const push = fcmAdapter({ serviceAccount: account, fetch, now: () => 1_700_000_000_000 });
+  await push({ tokens: ['a', 'b'], title: 'Weekly 14', body: 'Hello', data: { logId: '9' } });
+
+  assert.equal(calls.length, 3, 'one sign-in, two pushes');
+  const signIn = new URLSearchParams(calls[0].options.body);
+  assert.equal(signIn.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+  const [, claims] = signIn.get('assertion').split('.');
+  const claim = JSON.parse(Buffer.from(claims, 'base64url').toString());
+  assert.equal(claim.iss, account.client_email);
+  assert.equal(claim.scope, 'https://www.googleapis.com/auth/firebase.messaging');
+  assert.equal(calls[1].url, 'https://fcm.googleapis.com/v1/projects/test-project/messages:send');
+  assert.equal(calls[1].options.headers.Authorization, 'Bearer tok');
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    message: { token: 'a', notification: { title: 'Weekly 14', body: 'Hello' }, data: { logId: '9' } },
+  });
+
+  await push({ tokens: ['c'], title: 'T', body: 'B' });
+  assert.equal(calls.length, 4, 'the sign-in is kept until it expires');
+});
+
+test('an FCM key that is not valid JSON counts as no key', () => {
+  assert.equal(parseServiceAccount(''), null);
+  assert.equal(parseServiceAccount('not json'), null);
+  assert.equal(parseServiceAccount('{"project_id":"p"}'), null, 'needs the email and private key too');
+});
+
+/** A made-up service account with a real (throwaway) RSA key, so signing works. */
+function testServiceAccount() {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  return {
+    project_id: 'test-project',
+    client_email: 'push@test-project.iam.gserviceaccount.com',
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    token_uri: 'https://oauth2.googleapis.com/token',
+  };
+}

@@ -1,7 +1,8 @@
 // AOS26: Academy app Send an assessment (app ticket #17). The store's Send
 // is a pretend copy of the SQL's rules (the credit lock itself runs on a
 // real database in db-academy-assessments.test.js); messages go through the
-// in-memory transport, so nothing leaves this computer.
+// in-memory transport, so nothing leaves this computer. Since #98 (AD-20) the
+// Send message goes in-app only, never by email or WhatsApp.
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +26,7 @@ let assessments;
 let copied;
 let mail;
 let whatsapp;
+let inApp;
 let undo;
 
 const kid = (id, academyId, level, extra = {}) => ({
@@ -83,7 +85,8 @@ beforeEach(() => {
   copied = [];
   mail = memoryTransport();
   whatsapp = memoryTransport();
-  undo = useTransports({ email: mail, whatsapp });
+  inApp = memoryTransport();
+  undo = useTransports({ email: mail, whatsapp, in_app: inApp });
 });
 afterEach(() => undo());
 
@@ -127,7 +130,7 @@ const send = (academyId, id) =>
       `Bearer ${signToken({ sub: String(academyId), role: 'academy', academyId }, null)}`,
     );
 
-test('Send holds a credit per student, copies questions per level and messages each parent', async () => {
+test('Send holds a credit per student, copies questions per level and messages each family in-app', async () => {
   const res = await send(1, 1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.assessment.status, 'sent');
@@ -135,14 +138,23 @@ test('Send holds a credit per student, copies questions per level and messages e
   assert.equal(res.body.creditsHeld, 2);
   assert.deepEqual(copied, [{ assessmentId: 1, level: 2 }], 'one paper per level');
 
-  assert.equal(mail.sent.length, 1, 'Kid 2 has no email');
-  assert.equal(whatsapp.sent.length, 2);
-  const text = whatsapp.sent[0].text;
+  assert.deepEqual(
+    inApp.sent.map((m) => [m.channel, m.studentId, m.about]),
+    [
+      ['in_app', 1, 'Weekly 14'],
+      ['in_app', 2, 'Weekly 14'],
+    ],
+    'every family, even Kid 2 with no email',
+  );
+  assert.deepEqual([mail.sent, whatsapp.sent], [[], []], 'no email or WhatsApp any more');
+  const text = inApp.sent[0].text;
   assert.match(text, /Weekly 14/);
   assert.match(text, /10 minutes/);
   assert.match(text, /Please take it before \d+ \w+, \d+:\d\d (am|pm)/);
   assert.match(text, /\/student\/assessments\/AST-ABC/);
-  assert.deepEqual(res.body.messages, { sent: 3, failed: 0 });
+  assert.equal(inApp.sent[0].subject, 'Weekly 14: a test for Kid 1');
+  assert.equal(inApp.sent[0].periodKey, 'assessment_sent:1:1:in_app');
+  assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
 });
 
 test('Send refuses when credits are short, with the number missing and the ways out', async () => {
@@ -154,7 +166,7 @@ test('Send refuses when credits are short, with the number missing and the ways 
   assert.deepEqual([res.body.error.needed, res.body.error.have, res.body.error.missing], [4, 3, 1]);
   assert.deepEqual(res.body.error.offers, ['remove_students', 'buy_addon']);
   assert.equal(res.body.error.message, 'You need 4 credits and have 3. Remove 1 student or buy an add-on.');
-  assert.equal(whatsapp.sent.length, 2, 'nobody was messaged for Weekly 15');
+  assert.equal(inApp.sent.length, 2, 'nobody was messaged for Weekly 15');
 });
 
 test('a sent assessment is not sent twice', async () => {

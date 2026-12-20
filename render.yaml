@@ -36,6 +36,8 @@ services:
         value: https://aos26-web.onrender.com
       - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
         value: log
+      - key: FCM_SERVICE_ACCOUNT # Firebase service account JSON for in-app pushes; empty = inbox only, no push
+        sync: false
 
   # The React website (front/), built once and served as plain files.
   - type: web

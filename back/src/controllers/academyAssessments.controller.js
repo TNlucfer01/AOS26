@@ -20,7 +20,7 @@ import {
 } from '../services/academy.assessment.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
-import { sendMessage } from '../services/messaging.service.js';
+import { IN_APP, sendMessage } from '../services/messaging.service.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 
@@ -141,8 +141,9 @@ export function studentAppLink(code) {
 }
 
 /**
- * Messages each picked student's parent (WhatsApp and email, the existing
- * transport) with the test name, end time and the Student app link.
+ * Messages each picked student's family in-app (the family's inbox in the
+ * Student app, #98, AD-20) with the test name, end time and the Student app
+ * link. No email or WhatsApp: only the Student login goes that way.
  * Never throws: a failed message is in the message log for the owner.
  */
 export async function messageParents(students, { assessment, academyName, academyId, trigger, format }) {
@@ -157,12 +158,20 @@ export async function messageParents(students, { assessment, academyName, academ
       minutes: Number(assessment.time_limit_minutes),
       link,
     });
-    const base = { trigger, academyId, studentId: Number(s.id), subject: msg.subject, text: msg.text };
-    const key = `${trigger}:${assessment.id}:${s.id}`;
-    if (s.email)
-      tasks.push(sendMessage({ ...base, channel: 'email', to: s.email, periodKey: `${key}:email` }));
-    const wa = s.whatsapp ?? s.parent_phone;
-    if (wa) tasks.push(sendMessage({ ...base, channel: 'whatsapp', to: wa, periodKey: `${key}:whatsapp` }));
+    tasks.push(
+      sendMessage({
+        channel: IN_APP,
+        trigger,
+        academyId,
+        studentId: Number(s.id),
+        subject: msg.subject,
+        text: msg.text,
+        about: assessment.name,
+        // One message per student per Send (or per Remind press); the channel
+        // stays on the end of the key, as for the other channels.
+        periodKey: `${trigger}:${assessment.id}:${s.id}:${IN_APP}`,
+      }),
+    );
   }
   const results = await Promise.all(tasks.map((t) => t.catch(() => ({ status: 'failed' }))));
   return {

@@ -1,6 +1,6 @@
 // AOS26: the Message transport seam (spec #55, ticket #58, D-73).
 //
-// Every channel (email, WhatsApp) has one transport: { ready, notReady, send }.
+// Every channel (email, WhatsApp, in-app) has one transport: { ready, notReady, send }.
 //   ready    = is a real provider set up, so a message really goes?
 //   notReady = the words the message log shows when it isn't
 //   send     = hands one message to the provider; throws when it refuses
@@ -12,6 +12,7 @@
 import { config } from '../config/env.js';
 import { mailer } from './mail.service.js';
 import { whatsapp } from './whatsapp.service.js';
+import { sendInApp } from './inApp.service.js';
 
 const fromSettings = {
   email: () => ({
@@ -30,11 +31,18 @@ const fromSettings = {
         : async () => {},
     };
   },
+  // In-app (#98, AD-20): always ready. send saves the inbox entry, then
+  // pushes through FCM only when a key and a device token exist.
+  in_app: () => ({
+    ready: true,
+    notReady: '',
+    send: (msg) => sendInApp(msg),
+  }),
 };
 
 let swapped = {};
 
-/** The transport for one channel ('email' or 'whatsapp'). */
+/** The transport for one channel ('email', 'whatsapp' or 'in_app'). */
 export function transportFor(channel) {
   const make = fromSettings[channel];
   if (!make) throw new Error(`Unknown message channel "${channel}".`);

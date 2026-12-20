@@ -17,6 +17,7 @@ let pool;
 let signToken;
 let mail;
 let whatsapp;
+let inApp;
 
 async function setup() {
   if (app) return;
@@ -27,7 +28,8 @@ async function setup() {
   const { memoryTransport, useTransports } = await import('../services/transport.js');
   mail = memoryTransport();
   whatsapp = memoryTransport();
-  useTransports({ email: mail, whatsapp });
+  inApp = memoryTransport(); // Send goes in-app only (#98)
+  useTransports({ email: mail, whatsapp, in_app: inApp });
   sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
   app = createApp();
   for (const level of [2, 3]) {
@@ -109,7 +111,7 @@ test('adding after Send holds a credit per student and messages their parents', 
   const { id } = await sent(A, 2);
   assert.equal(await creditsLeft(A), 8);
   const added = await makeStudents(A, 3);
-  const before = mail.sent.length;
+  const before = inApp.sent.length;
 
   const res = await api(A).post(`/assessments/${id}/students`, { studentIds: added });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -117,12 +119,13 @@ test('adding after Send holds a credit per student and messages their parents', 
   assert.equal(res.body.assessment.studentCount, 5);
   assert.equal(await creditsLeft(A), 5);
   // Each added student's parent gets the Send message, nobody else again.
-  const to = mail.sent
+  const to = inApp.sent
     .slice(before)
-    .map((m) => m.to)
+    .map((m) => m.studentId)
     .sort();
-  assert.deepEqual(to, added.map((_, i) => `addkid${stamp}-${kids - 3 + i}@test.local`).sort());
-  assert.match(mail.sent.at(-1).text, /has sent .* a test: Add test/);
+  assert.deepEqual(to, [...added].sort());
+  assert.equal(mail.sent.length, 0, 'no email to families');
+  assert.match(inApp.sent.at(-1).text, /has sent .* a test: Add test/);
 
   const results = await api(A).get(`/assessments/${id}/results`);
   assert.equal(results.body.assigned, 5);
@@ -133,7 +136,7 @@ test('adding is refused when credits are short, and nothing changes', { skip }, 
   const A = await makeAcademy(2, 4);
   const { id } = await sent(A, 2);
   const added = await makeStudents(A, 3);
-  const before = mail.sent.length;
+  const before = inApp.sent.length;
 
   const res = await api(A).post(`/assessments/${id}/students`, { studentIds: added });
   assert.equal(res.status, 409, JSON.stringify(res.body));
@@ -141,7 +144,7 @@ test('adding is refused when credits are short, and nothing changes', { skip }, 
   assert.equal(res.body.error.message, 'You need 3 credits and have 2. Remove 1 student or buy an add-on.');
   assert.equal(await creditsLeft(A), 2);
   assert.equal((await api(A).get(`/assessments/${id}/results`)).body.assigned, 2);
-  assert.equal(mail.sent.length, before, 'no parent is messaged');
+  assert.equal(inApp.sent.length, before, 'no parent is messaged');
 });
 
 test(
