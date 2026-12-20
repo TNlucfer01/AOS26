@@ -17,6 +17,10 @@ export const academyPromoteStore = {
   /**
    * The academy's approved students with their average marks (accuracy %)
    * and how many tests that average covers. Only submitted tests count.
+   * avg_score / avg_out_of are the same tests as marks out of the paper
+   * (A-13: "avg 46/50"); a paper's length is its questions at the level the
+   * student sat it. Tests whose paper can't be found (no questions saved)
+   * are left out of that pair, so the two always cover the same tests.
    * f = { level?, assessmentIds?: number[], minAccuracy?: number, limit }
    * assessmentIds narrows the average to those tests; minAccuracy keeps
    * students whose average is at least that (students with no tests drop
@@ -38,12 +42,18 @@ export const academyPromoteStore = {
     const { rows } = await query(
       `SELECT s.id, s.name, s.roll_no, s.level,
               round(avg(t.accuracy_percent), 2) AS avg_accuracy,
+              round(avg(t.score) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_score,
+              round(avg(paper.n) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_out_of,
               count(t.id)::int AS tests
          FROM students s
          LEFT JOIN attempts t
            ON t.student_id = s.id AND t.academy_id = s.academy_id
           AND t.status IN ('submitted', 'auto_submitted') AND t.accuracy_percent IS NOT NULL
           ${testFence}
+         LEFT JOIN LATERAL (
+           SELECT count(*)::int AS n FROM assessment_questions q
+            WHERE q.assessment_id = t.assessment_id AND q.level = coalesce(t.level, s.level)
+         ) paper ON t.id IS NOT NULL
         WHERE ${where.join(' AND ')}
         GROUP BY s.id
         ${having}

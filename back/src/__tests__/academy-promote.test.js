@@ -31,9 +31,9 @@ beforeEach(() => {
     [9, { id: 9, academy_id: 2, name: 'Other', roll_no: 'R9', level: 1, status: 'active' }],
   ]);
   attempts = [
-    { student_id: 1, assessment_id: 10, accuracy_percent: 90 },
-    { student_id: 1, assessment_id: 11, accuracy_percent: 70 },
-    { student_id: 2, assessment_id: 10, accuracy_percent: 40 },
+    { student_id: 1, assessment_id: 10, accuracy_percent: 90, score: 45, out_of: 50 },
+    { student_id: 1, assessment_id: 11, accuracy_percent: 70, score: 35, out_of: 50 },
+    { student_id: 2, assessment_id: 10, accuracy_percent: 40, score: 20, out_of: 0 },
   ];
   promotions = [];
   certificates = [];
@@ -55,7 +55,16 @@ academyPromoteStore.list = async (academyId, f) => {
         (a) => a.student_id === s.id && (!f.assessmentIds || f.assessmentIds.includes(a.assessment_id)),
       );
       const avg = mine.length ? mine.reduce((n, a) => n + a.accuracy_percent, 0) / mine.length : null;
-      return { ...s, avg_accuracy: avg === null ? null : String(avg), tests: mine.length };
+      const papers = mine.filter((a) => a.out_of > 0);
+      const mean = (key) =>
+        papers.length ? String(papers.reduce((n, a) => n + a[key], 0) / papers.length) : null;
+      return {
+        ...s,
+        avg_accuracy: avg === null ? null : String(avg),
+        avg_score: mean('score'),
+        avg_out_of: mean('out_of'),
+        tests: mine.length,
+      };
     })
     .filter(
       (s) =>
@@ -116,6 +125,8 @@ test('the list shows each student with their average marks, tests and the filter
     level: 0,
     levelName: 'Pre-level',
     averageAccuracy: 80,
+    averageScore: 40,
+    averageOutOf: 50,
     tests: 2,
     canPromote: true,
   });
@@ -139,6 +150,15 @@ test('the tests filter counts only the chosen tests', async () => {
   const res = await get(1, '/api/academy/promote?assessmentIds=11');
   assert.equal(res.body.data.find((s) => s.id === 1).averageAccuracy, 70);
   assert.equal(res.body.data.find((s) => s.id === 2).averageAccuracy, null);
+  assert.equal(res.body.data.find((s) => s.id === 1).averageScore, 35);
+});
+
+test("marks out of the paper leave out a test whose paper isn't found", async () => {
+  const res = await get(1, '/api/academy/promote');
+  const bala = res.body.data.find((s) => s.id === 2);
+  assert.equal(bala.averageAccuracy, 40, 'the % still counts it');
+  assert.equal(bala.averageScore, null);
+  assert.equal(bala.averageOutOf, null);
 });
 
 test('bad filters are refused with the field', async () => {
