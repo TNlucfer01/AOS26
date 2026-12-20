@@ -230,6 +230,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         studentId: Number(a.student_id),
         name: a.name,
         rollNo: a.roll_no ?? null,
+        rollNo: a.roll_no ?? null,
       }))
       .sort(
         (a, b) =>
@@ -282,6 +283,26 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     (best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best),
     null,
   );
+  const best = bestRow?.score ?? null;
+  const bestWords = bestRow ? bestRow.marksWords : null;
+
+  const times = took
+    .map((a) => a.time_taken_seconds)
+    .filter((t) => t !== null && t !== undefined)
+    .map(Number);
+  const averageTimeSeconds = times.length
+    ? Math.round(times.reduce((x, y) => x + y, 0) / times.length)
+    : null;
+
+  const average = scores.length
+    ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10
+    : null;
+  const outOfValues = [...new Set(groups.map((g) => g.outOf))];
+  const sharedOutOf = outOfValues.length === 1 && outOfValues[0] > 0 ? outOfValues[0] : null;
+  const averageWords = average === null ? null : sharedOutOf ? `${average}/${sharedOutOf}` : `${average}`;
+
+  const allRows = groups.flatMap((g) => g.rows);
+  const bestRow = allRows.reduce((best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best), null);
   const best = bestRow?.score ?? null;
   const bestWords = bestRow ? bestRow.marksWords : null;
 
