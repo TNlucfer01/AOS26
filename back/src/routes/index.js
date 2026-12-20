@@ -18,6 +18,7 @@ import { academyHomeRouter } from './academyHome.routes.js';
 import { academyStudentsRouter } from './academyStudents.routes.js';
 import { academyPaymentsRouter } from './academyPayments.routes.js';
 import { academyAssessmentsRouter } from './academyAssessments.routes.js';
+import { academyPromoteRouter } from './academyPromote.routes.js';
 import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
 import { paymentsRouter } from './payments.routes.js';
@@ -60,6 +61,7 @@ academyRouter.use(academyHomeRouter); // app #6: /home
 academyRouter.use(academyStudentsRouter); // app #8: /students
 academyRouter.use(academyPaymentsRouter); // app #15: /payments/:id
 academyRouter.use(academyAssessmentsRouter); // app #16: /assessments
+academyRouter.use(academyPromoteRouter); // app #21: /promote
 academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();

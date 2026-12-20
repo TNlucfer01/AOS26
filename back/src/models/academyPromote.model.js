@@ -1,0 +1,132 @@
+// AOS26: Academy app Promote tab (app ticket #21). The academy's students
+// with their marks, a Promote that moves each one up a level, and the log
+// of messages sent to the academy's families. The system never promotes on
+// its own (D-6): a promotion happens only when the academy presses Promote.
+//
+// Every query is fenced by academy_id, so one academy never sees or changes
+// another's students.
+
+import { inTransaction, query } from '../config/db.js';
+import { AppError } from '../utils/httpError.js';
+import { assertCan } from '../services/academy.standing.js';
+
+export const TOP_LEVEL = 8;
+const LOG_ROWS = 200;
+
+export const academyPromoteStore = {
+  /**
+   * The academy's approved students with their average marks (accuracy %)
+   * and how many tests that average covers. Only submitted tests count.
+   * f = { level?, assessmentIds?: number[], minAccuracy?: number, limit }
+   * assessmentIds narrows the average to those tests; minAccuracy keeps
+   * students whose average is at least that (students with no tests drop
+   * out once minAccuracy is set).
+   */
+  async list(academyId, f) {
+    const params = [academyId];
+    const add = (v) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const testFence = f.assessmentIds?.length
+      ? `AND t.assessment_id = ANY(${add(f.assessmentIds)}::bigint[])`
+      : '';
+    const where = [`s.academy_id = $1`, `s.status = 'active'`];
+    if (f.level !== undefined) where.push(`s.level = ${add(f.level)}`);
+    const having =
+      f.minAccuracy !== undefined ? `HAVING avg(t.accuracy_percent) >= ${add(f.minAccuracy)}` : '';
+    const { rows } = await query(
+      `SELECT s.id, s.name, s.roll_no, s.level,
+              round(avg(t.accuracy_percent), 2) AS avg_accuracy,
+              count(t.id)::int AS tests
+         FROM students s
+         LEFT JOIN attempts t
+           ON t.student_id = s.id AND t.academy_id = s.academy_id
+          AND t.status IN ('submitted', 'auto_submitted') AND t.accuracy_percent IS NOT NULL
+          ${testFence}
+        WHERE ${where.join(' AND ')}
+        GROUP BY s.id
+        ${having}
+        ORDER BY s.level, lower(s.name), s.id
+        LIMIT ${add(f.limit)}`,
+      params,
+    );
+    return rows;
+  },
+
+  /** The tests the Tests filter offers: the academy's sent or closed ones. */
+  async tests(academyId) {
+    const { rows } = await query(
+      `SELECT id, name, levels, sent_at FROM assessments
+        WHERE academy_id = $1 AND status IN ('sent', 'closed')
+        ORDER BY sent_at DESC NULLS LAST, id DESC
+        LIMIT 100`,
+      [academyId],
+    );
+    return rows;
+  },
+
+  /**
+   * Promote: each student moves up one level with the same reason, saved as
+   * a Promotion with its certificate. The plan must be running (changeLevel,
+   * D-26). A student at the top level stops the whole promote, so nobody is
+   * half-done. Returns the students who moved, with their old and new level.
+   */
+  async promote(academyId, studentIds, reason) {
+    return inTransaction(async (client) => {
+      const academy = await client.query(
+        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
+        [academyId],
+      );
+      assertCan(academy.rows[0], 'changeLevel');
+      const { rows } = await client.query(
+        `SELECT id, name, level FROM students
+          WHERE academy_id = $1 AND id = ANY($2::bigint[]) AND status = 'active'
+          ORDER BY id FOR UPDATE`,
+        [academyId, studentIds],
+      );
+      if (rows.length !== studentIds.length) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const atTop = rows.filter((s) => Number(s.level) >= TOP_LEVEL);
+      if (atTop.length) {
+        throw new AppError(
+          409,
+          'TOP_LEVEL',
+          `${atTop.map((s) => s.name).join(', ')} ${atTop.length === 1 ? 'is' : 'are'} already at Level ${TOP_LEVEL}, the top level.`,
+          'studentIds',
+          { studentIds: atTop.map((s) => Number(s.id)) },
+        );
+      }
+      const moved = [];
+      for (const s of rows) {
+        const from = Number(s.level);
+        const promotion = await client.query(
+          `INSERT INTO promotions (student_id, academy_id, from_level, to_level, note)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [s.id, academyId, from, from + 1, reason],
+        );
+        await client.query(`INSERT INTO certificates (promotion_id) VALUES ($1)`, [promotion.rows[0].id]);
+        moved.push({ id: Number(s.id), name: s.name, fromLevel: from, toLevel: from + 1 });
+      }
+      await client.query(
+        `UPDATE students SET level = level + 1, updated_at = now() WHERE academy_id = $1 AND id = ANY($2::bigint[])`,
+        [academyId, studentIds],
+      );
+      return moved;
+    });
+  },
+
+  /** Messages sent to this academy's families (rows that name a student). */
+  async familyMessages(academyId) {
+    const { rows } = await query(
+      `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
+              n.status, n.created_at, n.sent_at
+         FROM notification_logs n
+         JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
+        WHERE n.academy_id = $1
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT ${LOG_ROWS}`,
+      [academyId],
+    );
+    return rows;
+  },
+};

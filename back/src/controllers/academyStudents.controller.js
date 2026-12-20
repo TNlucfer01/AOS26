@@ -214,7 +214,10 @@ export async function getStudent(req, res) {
     }),
     certificates: certificates.map((c) => ({
       id: Number(c.id),
-      title: c.competition_name,
+      title:
+        c.to_level === null || c.to_level === undefined
+          ? c.competition_name
+          : `Promoted to ${levelName(Number(c.to_level))}`,
       levelName: levelName(Number(c.level)),
       rankInLevel: c.rank_in_level === null ? null : Number(c.rank_in_level),
       fileUrl: c.file_url ?? null,
