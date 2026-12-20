@@ -2,6 +2,7 @@
 // needed, routes/index.js).
 //
 //   GET /api/academy/profile
+//   GET /api/academy/profile/logo   (Home header)
 
 import { Router } from 'express';
 import * as academyProfileController from '../controllers/academyProfile.controller.js';
@@ -9,3 +10,4 @@ import * as academyProfileController from '../controllers/academyProfile.control
 export const academyProfileRouter = Router();
 
 academyProfileRouter.get('/profile', academyProfileController.profile);
+academyProfileRouter.get('/profile/logo', academyProfileController.logo);

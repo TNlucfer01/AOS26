@@ -93,6 +93,14 @@ export const academyLoginStore = {
    * The Markitech WhatsApp number a paused academy can write to (AD-4): the
    * owner's phone from My account. null when it isn't filled in.
    */
+  /** The academy's logo as a data URL, or null (Home header, AD-6). */
+  async findLogo(id) {
+    const n = positiveId(id);
+    if (!n) return undefined;
+    const { rows } = await query(`SELECT id, logo_url FROM academies WHERE id = $1`, [n]);
+    return rows[0];
+  },
+
   async markitechWhatsapp() {
     const { rows } = await query(
       `SELECT phone FROM owners WHERE phone IS NOT NULL AND phone <> '' ORDER BY created_at, id LIMIT 1`,
