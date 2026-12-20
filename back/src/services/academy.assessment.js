@@ -217,7 +217,7 @@ const TOOK = new Set(['submitted', 'auto_submitted']);
  * so there is no release step.
  * attempts: [{ id, student_id, name, level, status, score, time_taken_seconds }]
  */
-export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {}) {
+export function resultsByLevel(attempts, outOfByLevel = {}) {
   const took = attempts.filter((a) => TOOK.has(a.status));
   const levels = [...new Set(took.map((a) => Number(a.level)))].sort((a, b) => a - b);
   const groups = levels.map((level) => {
@@ -256,7 +256,6 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
         marksWords: `${r.score ?? 0}/${outOf}`,
         timeTakenSeconds: r.timeTakenSeconds,
       })),
-      hardestQuestions: hardestByLevel[level] ?? [],
     };
   });
   const notTaken = attempts
@@ -300,80 +299,6 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
     averageTimeSeconds,
     levels: groups,
     notTaken,
-  };
-}
-
-/** Shared payload shape for one hardest question (#83 / #97). */
-function hardestQuestionOut(q, wrongCount, outOf) {
-  return {
-    position: Number(q.position),
-    type: q.type,
-    typeWords: wordsFor(QUESTION_TYPE_WORDS, q.type),
-    numbers: q.numbers.map(Number),
-    rightAnswer: Number(q.answer),
-    wrongCount,
-    outOf: Number(outOf),
-  };
-}
-
-/** Counts handed-in attempts per level using the shared TOOK status set. */
-export function tookCountByLevel(attempts) {
-  const counts = {};
-  for (const a of attempts) {
-    if (!TOOK.has(a.status)) continue;
-    const lvl = Number(a.level);
-    counts[lvl] = (counts[lvl] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/**
- * Hardest questions per level (app #83 / #97, AD-23): the questions most
- * students got wrong, skipping unanswered (skipped) rows. Levels with no
- * wrong answers return an empty list.
- */
-export function hardestQuestionsByLevel(questions, answers, tookCounts = {}, { limit = 5 } = {}) {
-  const wrongCounts = new Map();
-  for (const a of answers) {
-    if (questionResult(a) !== 'wrong') continue;
-    const key = `${Number(a.level)}:${Number(a.position)}`;
-    wrongCounts.set(key, (wrongCounts.get(key) ?? 0) + 1);
-  }
-  const byLevel = {};
-  for (const q of questions) {
-    const level = Number(q.level);
-    const position = Number(q.position);
-    const wrongCount = wrongCounts.get(`${level}:${position}`) ?? 0;
-    if (wrongCount === 0) continue;
-    const outOf = Number(tookCounts[level] ?? 0);
-    (byLevel[level] ??= []).push(hardestQuestionOut(q, wrongCount, outOf));
-  }
-  for (const level of Object.keys(byLevel)) {
-    byLevel[level] = byLevel[level]
-      .sort((a, b) => b.wrongCount - a.wrongCount || a.position - b.position)
-      .slice(0, limit);
-  }
-  return byLevel;
-}
-
-/**
- * One hardest question's wrong students and what they answered (app #83 / #97).
- */
-export function hardestQuestionDetail({ question, wrongAnswers, outOf }) {
-  const level = Number(question.level);
-  return {
-    question: {
-      level,
-      levelName: levelName(level),
-      ...hardestQuestionOut(question, wrongAnswers.length, outOf),
-    },
-    wrongStudents: wrongAnswers.map((a) => ({
-      attemptId: Number(a.attempt_id),
-      studentId: Number(a.student_id),
-      name: a.student_name,
-      rollNo: a.roll_no ?? null,
-      answerGiven: num(a.answer_given),
-    })),
   };
 }
 

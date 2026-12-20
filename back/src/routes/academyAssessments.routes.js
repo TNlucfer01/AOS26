@@ -7,7 +7,6 @@
 //   PUT  /api/academy/assessments/:id    change a draft
 //   POST /api/academy/assessments/:id/send   hold credits, copy questions, message parents (#17)
 //   GET  /api/academy/assessments/:id/results   by level, ranked (#18); each row has attemptId (#82)
-//   GET  /api/academy/assessments/:id/hardest-questions/:level/:position  wrong students for one question (#83)
 //   POST /api/academy/assessments/:id/remind    message parents of those not taken yet (#18)
 //   POST /api/academy/assessments/:id/close     Close early, credits of those not started back (#19)
 //   POST /api/academy/assessments/:id/end-time  move the end time while it is running (#19)
@@ -32,10 +31,6 @@ academyAssessmentsRouter.get('/assessments/:id', assessments.getAssessment);
 academyAssessmentsRouter.put('/assessments/:id', assessments.updateDraft);
 academyAssessmentsRouter.post('/assessments/:id/send', assessments.sendAssessment);
 academyAssessmentsRouter.get('/assessments/:id/results', assessments.assessmentResults);
-academyAssessmentsRouter.get(
-  '/assessments/:id/hardest-questions/:level/:position',
-  assessments.getHardestQuestion,
-);
 academyAssessmentsRouter.post('/assessments/:id/remind', assessments.remindNotTaken);
 academyAssessmentsRouter.post('/assessments/:id/close', assessments.closeAssessment);
 academyAssessmentsRouter.post('/assessments/:id/end-time', assessments.moveEndTime);
