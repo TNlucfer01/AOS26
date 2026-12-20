@@ -109,6 +109,13 @@ Object.assign(studentStore, {
   async levelHistory() {
     return [];
   },
+  // The archive rules (#92) read these for the student page.
+  async archiveFacts(id) {
+    return { ...students.get(id), hasOpenAssessments: false, hasOpenRegistrations: false };
+  },
+  async unarchiveFacts(id) {
+    return { status: students.get(id)?.status, used: 1, limit: 100 };
+  },
 });
 academyStudentStore.certificates = async () => [];
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');

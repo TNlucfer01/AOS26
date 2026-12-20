@@ -91,6 +91,18 @@ export const config = {
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 
+  // In-app messages to families (Academy app #98, AD-20). Every in-app
+  // message is saved in the family's inbox; it is also pushed to their phone
+  // through Firebase Cloud Messaging when this key is set and the phone has
+  // registered a device token. FCM_SERVICE_ACCOUNT is the whole service
+  // account JSON (Firebase console > Project settings > Service accounts >
+  // Generate new private key), pasted as one line. Set it only on Render,
+  // never in the repo. Empty (or not valid JSON) = the push is skipped and
+  // the inbox entry is still saved.
+  fcm: {
+    serviceAccount: process.env.FCM_SERVICE_ACCOUNT || '',
+  },
+
   // Automatic reminders (services/reminder.service.js).
   reminders: {
     // The API checks every hour while it is awake. REMINDERS_AUTO=off stops

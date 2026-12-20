@@ -11,6 +11,12 @@ import { AppError } from '../utils/httpError.js';
 import { assertCan } from '../services/academy.standing.js';
 
 export const TOP_LEVEL = 8;
+
+/** A search word for ILIKE, with % and _ meaning themselves. */
+function likeParam(text) {
+  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
+
 const LOG_ROWS = 200;
 
 export const academyPromoteStore = {
@@ -125,17 +131,39 @@ export const academyPromoteStore = {
     });
   },
 
-  /** Messages sent to this academy's families (rows that name a student). */
-  async familyMessages(academyId) {
+  /**
+   * Messages sent to this academy's families (rows that name a student),
+   * newest first. An in-app row (#98) carries its inbox entry's seen_at.
+   * f = { search?, triggers?: string[], studentId? }
+   * search matches the student's name or what the message was about (the
+   * test name); triggers are the codes whose words match the search, worked
+   * out by the controller from the same words the rows show.
+   */
+  async familyMessages(academyId, f = {}) {
+    const params = [academyId];
+    const where = ['n.academy_id = $1'];
+    if (f.studentId) {
+      params.push(f.studentId);
+      where.push(`n.student_id = $${params.length}`);
+    }
+    if (f.search) {
+      params.push(likeParam(f.search));
+      const like = `$${params.length}`;
+      params.push(f.triggers ?? []);
+      where.push(
+        `(s.name ILIKE ${like} OR n.about ILIKE ${like} OR n.trigger = ANY($${params.length}::text[]))`,
+      );
+    }
     const { rows } = await query(
       `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
-              n.status, n.created_at, n.sent_at
+              n.about, n.status, n.created_at, n.sent_at, i.seen_at
          FROM notification_logs n
          JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
-        WHERE n.academy_id = $1
+         LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
+        WHERE ${where.join(' AND ')}
         ORDER BY n.created_at DESC, n.id DESC
         LIMIT ${LOG_ROWS}`,
-      [academyId],
+      params,
     );
     return rows;
   },

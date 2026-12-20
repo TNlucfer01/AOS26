@@ -3,6 +3,12 @@
 //   GET  /api/academy/promote            students with their marks, and the filter choices
 //   POST /api/academy/promote            move the ticked students up one level
 //   GET  /api/academy/promote/messages   messages sent to this academy's families
+//        ?search=  student name, test name or what it was ("reminder")
+//        ?studentId=  one student's messages (the student page)
+//        Each row: { id, studentId, studentName, trigger, triggerWords,
+//        channel (email | whatsapp | in_app), channelWords, recipient, about,
+//        status, seenAt, seenWords ('Seen' | 'Not seen' for in-app, else null),
+//        createdAt, sentAt } (#98)
 //
 // The filters are marks (the lowest average accuracy %), tests (several)
 // and level (one). The system never promotes on its own (D-6).
@@ -12,7 +18,8 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
 import { asAcademy } from './academyStudents.controller.js';
 import { isLevel, levelName } from '../services/question.rules.js';
-import { TRIGGER_WORDS, wordsFor } from '../services/words.js';
+import { CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
+import { IN_APP } from '../services/messaging.service.js';
 
 const MAX_ROWS = 500;
 const MAX_TESTS = 50;
@@ -112,8 +119,29 @@ export async function promote(req, res) {
   });
 }
 
+/** The trigger codes whose words hold the search, e.g. "remind" -> assessment_reminder. */
+function triggersMatching(search) {
+  const needle = search.toLowerCase();
+  return Object.entries(TRIGGER_WORDS)
+    .filter(([, words]) => words.toLowerCase().includes(needle))
+    .map(([code]) => code);
+}
+
+function studentFilter(raw) {
+  if (raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0)
+    throw new AppError(400, 'BAD_STUDENT', 'Choose a student.', 'studentId');
+  return n;
+}
+
 export async function familyMessages(req, res) {
-  const rows = await academyPromoteStore.familyMessages(academyOf(req));
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+  const rows = await academyPromoteStore.familyMessages(academyOf(req), {
+    search: search || undefined,
+    triggers: search ? triggersMatching(search) : undefined,
+    studentId: studentFilter(req.query.studentId),
+  });
   res.json({
     data: rows.map((m) => ({
       id: Number(m.id),
@@ -122,8 +150,13 @@ export async function familyMessages(req, res) {
       trigger: m.trigger,
       triggerWords: wordsFor(TRIGGER_WORDS, m.trigger),
       channel: m.channel,
+      channelWords: wordsFor(CHANNEL_WORDS, m.channel),
       recipient: m.recipient,
+      about: m.about ?? null,
       status: m.status,
+      // Only an in-app message can be seen; the Student app sets it (#86).
+      seenAt: m.seen_at ? new Date(m.seen_at).toISOString() : null,
+      seenWords: m.channel === IN_APP ? SEEN_WORDS[m.seen_at ? 'seen' : 'not_seen'] : null,
       createdAt: new Date(m.created_at).toISOString(),
       sentAt: m.sent_at ? new Date(m.sent_at).toISOString() : null,
     })),
