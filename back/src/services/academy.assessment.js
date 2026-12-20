@@ -269,25 +269,35 @@ export function resultsByLevel(attempts, outOfByLevel = {}, hardestByLevel = {})
       // Taking it now: can't be removed (#20).
       started: a.status === 'started',
     }));
-  const scored = took.filter((a) => a.score != null);
-  const scores = scored.map((a) => Number(a.score));
+  const scores = took.map((a) => Number(a.score ?? 0));
+  const average = scores.length
+    ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10
+    : null;
+  const outOfValues = [...new Set(groups.map((g) => g.outOf))];
+  const sharedOutOf = outOfValues.length === 1 && outOfValues[0] > 0 ? outOfValues[0] : null;
+  const averageWords = average === null ? null : sharedOutOf ? `${average}/${sharedOutOf}` : `${average}`;
+
+  const allRows = groups.flatMap((g) => g.rows);
+  const bestRow = allRows.reduce((best, r) => ((r.score ?? -1) > (best?.score ?? -1) ? r : best), null);
+  const best = bestRow?.score ?? null;
+  const bestWords = bestRow ? bestRow.marksWords : null;
+
   const times = took
     .map((a) => a.time_taken_seconds)
-    .filter((t) => t != null)
+    .filter((t) => t !== null && t !== undefined)
     .map(Number);
-  const uniqueOutOfs = [...new Set(groups.map((g) => g.outOf).filter((n) => n > 0))];
-  const bestAttempt = scored.reduce(
-    (best, a) => (best == null || Number(a.score) > Number(best.score) ? a : best),
-    null,
-  );
+  const averageTimeSeconds = times.length
+    ? Math.round(times.reduce((x, y) => x + y, 0) / times.length)
+    : null;
+
   return {
     took: took.length,
     assigned: attempts.length,
-    average: scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null,
-    outOf: uniqueOutOfs.length === 1 ? uniqueOutOfs[0] : null,
-    best: bestAttempt ? Number(bestAttempt.score) : null,
-    bestOutOf: bestAttempt ? Number(outOfByLevel[Number(bestAttempt.level)] ?? 0) : null,
-    averageTimeSeconds: times.length ? Math.round(times.reduce((x, y) => x + y, 0) / times.length) : null,
+    average,
+    averageWords,
+    best,
+    bestWords,
+    averageTimeSeconds,
     levels: groups,
     notTaken,
   };

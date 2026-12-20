@@ -582,8 +582,8 @@ export const academyAssessmentStore = {
     if (!t) return null;
     const attempts = (
       await query(
-        `SELECT at.id, at.student_id, s.name, s.roll_no, coalesce(at.level, s.level) AS level, at.status,
-                at.score, at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone
+        `SELECT at.id, at.student_id, s.name, s.roll_no, coalesce(at.level, s.level) AS level, at.status, at.score,
+                at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone
            FROM attempts at JOIN students s ON s.id = at.student_id
           WHERE at.assessment_id = $1 AND at.academy_id = $2
           ORDER BY lower(s.name), s.id`,

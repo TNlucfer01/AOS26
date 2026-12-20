@@ -13,11 +13,11 @@ import { hardestQuestionsByLevel, resultsByLevel } from '../services/academy.ass
 import { sessionLookups } from '../services/session.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
 
-const attempt = (id, name, level, status, score = null, time = null) => ({
+const attempt = (id, name, level, status, score = null, time = null, rollNo = null) => ({
   id,
   student_id: id + 100,
   name,
-  roll_no: `R-${id}`,
+  roll_no: rollNo ?? `R-${id}`,
   level,
   status,
   score,
@@ -46,12 +46,12 @@ beforeEach(() => {
         academy_name: 'Sri Abacus',
       },
       attempts: [
-        attempt(1, 'Asha K.', 2, 'submitted', 46, 492),
-        attempt(2, 'Meena R.', 2, 'auto_submitted', 44, 541),
-        attempt(3, 'Bala', 2, 'submitted', 44, 541),
-        attempt(4, 'Karthik S.', 5, 'submitted', 19, 460),
-        attempt(5, 'Ravi M.', 2, 'assigned'),
-        attempt(6, 'Divya', 5, 'started'),
+        attempt(1, 'Asha K.', 2, 'submitted', 46, 492, 'A-101'),
+        attempt(2, 'Meena R.', 2, 'auto_submitted', 44, 541, 'A-102'),
+        attempt(3, 'Bala', 2, 'submitted', 44, 541, 'A-103'),
+        attempt(4, 'Karthik S.', 5, 'submitted', 19, 460, 'A-104'),
+        attempt(5, 'Ravi M.', 2, 'assigned', null, null, 'A-105'),
+        attempt(6, 'Divya', 5, 'started', null, null, 'A-106'),
       ],
       outOfByLevel: { 2: 50, 5: 20 },
       questions: [
@@ -117,14 +117,17 @@ test('results group by level, sorted by marks then time, with Rank in Level N', 
   const res = await as(request(app).get('/api/academy/assessments/1/results'), 1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual([res.body.took, res.body.assigned], [4, 6]);
+  assert.equal(res.body.averageWords, '38.3');
+  assert.equal(res.body.bestWords, '46/50');
+  assert.equal(res.body.averageTimeSeconds, 509);
   const [l2, l5] = res.body.levels;
   assert.equal(l2.levelName, 'Level 2');
   assert.deepEqual(
-    l2.rows.map((r) => [r.rank, r.name, r.marksWords, r.timeTakenSeconds]),
+    l2.rows.map((r) => [r.rank, r.name, r.rollNo, r.marksWords, r.timeTakenSeconds]),
     [
-      [1, 'Asha K.', '46/50', 492],
-      [2, 'Bala', '44/50', 541],
-      [2, 'Meena R.', '44/50', 541],
+      [1, 'Asha K.', 'A-101', '46/50', 492],
+      [2, 'Bala', 'A-103', '44/50', 541],
+      [2, 'Meena R.', 'A-102', '44/50', 541],
     ],
     'a tie shares its rank',
   );
@@ -184,19 +187,29 @@ test("tenant isolation: another academy's results and Remind are not found", asy
   assert.equal(inApp.sent.length, 0);
 });
 
-test('resultsByLevel works out the average, best and average time of those who took it', () => {
+test('resultsByLevel works out the average, best and average time tiles', () => {
   const r = resultsByLevel(data[1].attempts, data[1].outOfByLevel);
   assert.equal(r.average, 38.3);
+  assert.equal(r.averageWords, '38.3');
   assert.equal(r.best, 46);
-  assert.equal(r.bestOutOf, 50);
+  assert.equal(r.bestWords, '46/50');
+  // (492 + 541 + 541 + 460) / 4 = 508.5 -> 509
   assert.equal(r.averageTimeSeconds, 509);
+  assert.equal(r.levels[0].rows[0].rollNo, 'A-101');
+  assert.equal(r.notTaken[0].rollNo, 'A-105');
+
+  const sameLevel = resultsByLevel(data[1].attempts.slice(0, 3), { 2: 50 });
+  assert.equal(sameLevel.average, 44.7);
+  assert.equal(sameLevel.averageWords, '44.7/50');
+  assert.equal(sameLevel.bestWords, '46/50');
+
   assert.deepEqual(resultsByLevel([], {}), {
     took: 0,
     assigned: 0,
     average: null,
-    outOf: null,
+    averageWords: null,
     best: null,
-    bestOutOf: null,
+    bestWords: null,
     averageTimeSeconds: null,
     levels: [],
     notTaken: [],
@@ -207,10 +220,10 @@ test('results include hardest questions per level and skip unanswered', async ()
   const res = await as(request(app).get('/api/academy/assessments/1/results'), 1);
   assert.equal(res.status, 200);
   assert.equal(res.body.best, 46);
-  assert.equal(res.body.bestOutOf, 50);
+  assert.equal(res.body.bestWords, '46/50');
   assert.equal(res.body.averageTimeSeconds, 509);
   const [l2, l5] = res.body.levels;
-  assert.equal(l2.rows[0].rollNo, 'R-1');
+  assert.equal(l2.rows[0].rollNo, 'A-101');
   assert.deepEqual(
     l2.hardestQuestions.map((q) => [q.position, q.wrongCount, q.outOf]),
     [
