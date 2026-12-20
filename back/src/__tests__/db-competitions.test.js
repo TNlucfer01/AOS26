@@ -207,7 +207,14 @@ test('competition rules on a real database', { skip }, async (t) => {
     // Academy and Student endpoints return empty/null until results_released.
     const acadBefore = await academy.get(`/competitions/${C}/results`);
     assert.equal(acadBefore.status, 200);
-    assert.deepEqual(acadBefore.body, { results: [] });
+    assert.deepEqual(acadBefore.body.results, []);
+    assert.equal(acadBefore.body.competition.id, C);
+    assert.deepEqual(acadBefore.body.summary, {
+      totalEntries: 0,
+      satCount: 0,
+      absentCount: 0,
+      topRank: null,
+    });
 
     const studentBefore = await student.get(`/competitions/${C}/result`);
     assert.equal(studentBefore.status, 200);

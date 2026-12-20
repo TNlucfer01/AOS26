@@ -208,6 +208,7 @@ test('listResultsOwner forwards search, level, minMarks, and academyId and retur
 test('results_released visibility gate: Academy and Student see empty/null at marked, Academy sees results at results_released (#42)', async () => {
   const origFindById = competitionStore.findById;
   const origListResults = competitionStore.listResults;
+  const origListForAcademy = competitionStore.listForAcademy;
   let status = 'marked';
   try {
     competitionStore.findById = async (id) => ({
@@ -215,7 +216,13 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
       name: 'Winter Cup',
       status,
       question_count: 50,
+      exam_opens_at: '2027-01-20T03:30:00.000Z',
+      exam_closes_at: '2027-01-20T15:30:00.000Z',
+      time_limit_minutes: 15,
+      fee_per_student_paise: 0,
+      seats: 10,
     });
+    competitionStore.listForAcademy = async () => [];
     competitionStore.listResults = async (_id, filters) => {
       assert.equal(filters.academyId, 5);
       return [
@@ -223,7 +230,9 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
           registration_id: 11,
           student_id: 22,
           student_name: 'Asha Kumari',
+          roll_no: 'R-22',
           level: 2,
+          slot: 9,
           attempt_id: 33,
           attempt_status: 'marked',
           score: 45,
@@ -235,7 +244,8 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
 
     const acadMarked = mockRes();
     await academyResults({ params: { id: '7' }, user: { id: 'someone-else', academyId: 5 } }, acadMarked);
-    assert.deepEqual(acadMarked.out.body, { results: [] });
+    assert.deepEqual(acadMarked.out.body.results, []);
+    assert.equal(acadMarked.out.body.competition.id, 7);
 
     const studentMarked = mockRes();
     await studentResults({ params: { id: '7' }, user: { id: 22 } }, studentMarked);
@@ -249,5 +259,6 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
   } finally {
     competitionStore.findById = origFindById;
     competitionStore.listResults = origListResults;
+    competitionStore.listForAcademy = origListForAcademy;
   }
 });
