@@ -83,6 +83,15 @@ export const studentStore = {
     return { rows, total: total.rows[0].n };
   },
 
+  /** How many of the academy's students are in each status, e.g. { active: 80, waiting_approval: 2 }. */
+  async countByStatus(academyId) {
+    const { rows } = await query(
+      `SELECT status, count(*)::int AS n FROM students WHERE academy_id = $1 GROUP BY status`,
+      [academyId],
+    );
+    return Object.fromEntries(rows.map((r) => [r.status, r.n]));
+  },
+
   async findById(id) {
     return (await query(`${LIST_SQL} WHERE s.id = $1`, [id])).rows[0];
   },

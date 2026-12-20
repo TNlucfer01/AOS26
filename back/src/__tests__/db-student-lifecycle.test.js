@@ -139,6 +139,17 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     }
   });
 
+  await t.test("countByStatus counts only that academy's students, by status (A-07)", async () => {
+    const before = await studentStore.countByStatus(running);
+    const otherBefore = await studentStore.countByStatus(expired);
+    await addStudent(running, 'Count Wait', `LF${stamp}C1`, 'waiting_approval');
+    await addStudent(running, 'Count Active', `LF${stamp}C2`, 'active');
+    const after = await studentStore.countByStatus(running);
+    assert.equal(after.waiting_approval, (before.waiting_approval ?? 0) + 1);
+    assert.equal(after.active, (before.active ?? 0) + 1);
+    assert.deepEqual(await studentStore.countByStatus(expired), otherBefore);
+  });
+
   await t.test('a student with no history is deleted, even in an expired academy', async () => {
     const id = await addStudent(expired, 'Dev', `LF${stamp}D`, 'active');
     assert.deepEqual(await life.deleteDecision(id), { ok: true });

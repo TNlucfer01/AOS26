@@ -2,7 +2,7 @@
 //
 //   GET /api/academy/students?search=&level=&status=
 //     -> { students: [{ id, name, level, levelName, status, statusWords, rollNo }], total,
-//          statusChoices, levelChoices }
+//          allCount, statusChoices: [{ value, words, count }], levelChoices }
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
@@ -24,7 +24,9 @@
 // always narrowed to the token's academy (#2), never one from the URL.
 // statusChoices and levelChoices carry the words for the chips, so the app
 // never words a status or a level itself (D-74). Levels are 0 (Pre-level)
-// to 8.
+// to 8. total counts the rows that match the filters; allCount and each
+// status choice's count are for the whole academy, whatever the filters, so
+// the title and the chips (A-07, "Students (82)", "Waiting 3") stay put.
 
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
@@ -72,17 +74,27 @@ export function studentRow(s) {
 
 export async function listStudents(req, res) {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const { rows, total } = await studentStore.list({
-    academyId: academyOf(req),
+  const academyId = academyOf(req);
+  const filter = {
+    academyId,
     search: search || undefined,
     level: levelFilter(req.query.level),
     status: statusFilter(req.query.status),
     limit: MAX_ROWS,
-  });
+  };
+  const [{ rows, total }, counts] = await Promise.all([
+    studentStore.list(filter),
+    studentStore.countByStatus(academyId),
+  ]);
   res.json({
     students: rows.map(studentRow),
     total,
-    statusChoices: Object.entries(STUDENT_STATUS_WORDS).map(([value, words]) => ({ value, words })),
+    allCount: Object.values(counts).reduce((sum, n) => sum + n, 0),
+    statusChoices: Object.entries(STUDENT_STATUS_WORDS).map(([value, words]) => ({
+      value,
+      words,
+      count: counts[value] ?? 0,
+    })),
     levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
   });
 }
