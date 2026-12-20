@@ -24,6 +24,7 @@ import { GrowthChart } from './components/GrowthChart.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
 import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
 
+
 const testColumns = [
   {
     key: 'date',
@@ -41,7 +42,8 @@ const testColumns = [
         {r.autoSubmitted && <span className="text-xs text-secondary">Time ran out</span>}
       </span>
     ),
-  },
+  }
+  ,
   {
     key: 'levels',
     header: 'Levels',

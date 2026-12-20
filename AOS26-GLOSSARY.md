@@ -42,6 +42,10 @@ _Avoid_: Learner, candidate, user
 A **Student** awaiting confirmation before taking **Assessments** or **Competitions**; still counts toward the academy's student limit.
 _Avoid_: Pending student, unapproved
 
+**Archived student**:
+A **Student** put aside by their **Academy** (or the **Owner**) instead of being deleted: they can't log in, don't count toward the student limit and can't be picked for new **Assessments** or **Registrations**, while their **Attempts**, **Promotions** and certificates are kept. They can be unarchived while the academy is under its limit.
+_Avoid_: Deleted student, inactive student, former student
+
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
 _Avoid_: Exam code, access code, competition login
@@ -150,5 +154,5 @@ A recorded change in a **Student**'s **Level**, capturing who changed it and why
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual Email or WhatsApp message sent for plan expiry, usage limits (`80%` or `100%`), login details, or **Competition** exam details.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, **Assessments**, **Promotions**, or **Competition** exam details, by Email, WhatsApp or in-app (pushed to the Student app and kept in its inbox). A **Student**'s family gets every Reminder in-app except their **Student login**, which goes by Email and WhatsApp.
 _Avoid_: Alert, notification
