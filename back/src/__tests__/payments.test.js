@@ -169,7 +169,9 @@ test('GET /api/public/razorpay/callback settles a paid link via Razorpay and ret
   };
 
   try {
-    const res = await request(app).get('/api/public/razorpay/callback?razorpay_payment_link_id=plink_TESTCB123');
+    const res = await request(app).get(
+      '/api/public/razorpay/callback?razorpay_payment_link_id=plink_TESTCB123',
+    );
     assert.equal(res.status, 200);
     assert.match(res.text, /Payment completed/i);
     assert.deepEqual(recorded, {
