@@ -101,6 +101,7 @@ test('results group by level, sorted by marks then time, with Rank in Level N', 
     [[1, 'Karthik S.', '19/20']],
   );
   assert.equal(l2.rows[0].studentId, 101, 'a row opens the student page');
+  assert.equal(l2.rows[0].attemptId, 1, 'a row opens Attempt review (#82)');
 });
 
 test('Not taken yet lists the rest, at the bottom', async () => {

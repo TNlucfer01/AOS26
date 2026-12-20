@@ -44,6 +44,13 @@ export const ASSESSMENT_STATUS_WORDS = {
   closed: 'Closed',
 };
 
+/** A question's type, as Attempt review totals it (app #82, AD-22). */
+export const QUESTION_TYPE_WORDS = {
+  add_sub: 'Add/sub',
+  multiply: 'Multiply',
+  divide: 'Divide',
+};
+
 /** A competition's status (the badge on the list and detail pages). */
 export const COMPETITION_STATUS_WORDS = {
   draft: 'Draft',

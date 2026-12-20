@@ -145,6 +145,10 @@ _Avoid_: Quiz, practice test
 One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
 _Avoid_: Submission, try
 
+**Attempt review**:
+One handed-in **Attempt** at an **Assessment** shown question by question: the sum, the answer given, the right answer, whether it was right, wrong or skipped (no answer), and the time spent, with totals by question type. An **Academy** sees only its own. It is the one place an **Academy** sees an **Assessment**'s questions, and only after the **Student** has handed in (AD-22, an exception to D-46).
+_Avoid_: Paper view, answer sheet, result detail
+
 **Promotion**:
 A recorded change in a **Student**'s **Level**, capturing who changed it and why.
 _Avoid_: Level-up, upgrade

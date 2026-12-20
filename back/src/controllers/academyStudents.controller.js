@@ -7,6 +7,7 @@
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
 //   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
+//     each results row has attemptId, which opens Attempt review (#82)
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
 //   POST   /api/academy/students/:id/login   { sendBy? }  -> { login }  (Send login again, #11)
 //   DELETE /api/academy/students/:id         { confirmName }             (#11)
@@ -212,6 +213,8 @@ export async function getStudent(req, res) {
     results: results.map((r) => {
       const level = levelAt(r.taken_at, history, student.level);
       return {
+        // Opens Attempt review (#82).
+        attemptId: Number(r.id),
         assessmentId: Number(r.assessment_id),
         name: r.assessment_name,
         takenAt: new Date(r.taken_at).toISOString(),
