@@ -40,6 +40,7 @@ studentStore.results = async (id) =>
   id === 7
     ? [
         {
+          id: 31,
           assessment_id: 3,
           assessment_name: 'Weekly test 1',
           taken_at: new Date('2026-11-10T05:00:00Z'),
@@ -50,6 +51,7 @@ studentStore.results = async (id) =>
           status: 'submitted',
         },
         {
+          id: 32,
           assessment_id: 4,
           assessment_name: 'Weekly test 2',
           taken_at: new Date('2026-12-10T05:00:00Z'),
@@ -131,6 +133,11 @@ test('marks history oldest first, with the level at the time, marks and time', a
     ],
   );
   assert.equal(results[1].autoSubmitted, true);
+  assert.deepEqual(
+    results.map((r) => r.attemptId),
+    [31, 32],
+    'a test row opens Attempt review (#82)',
+  );
 });
 
 test('certificates and level history show when there are any', async () => {

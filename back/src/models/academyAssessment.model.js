@@ -1,6 +1,7 @@
 // AOS26: Academy app assessments (app #16 onward). Every query filters by
 // academy_id, so another academy's assessment is never found (multi-tenant
-// rule). No query here returns question text (D-46).
+// rule). No query here returns question text (D-46), except attemptReview:
+// the paper inside one handed-in attempt (AD-22, app #82).
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
@@ -513,6 +514,49 @@ export const academyAssessmentStore = {
       [now],
     );
     return { closed, handedIn: handedIn.rowCount ?? 0 };
+  },
+
+  /**
+   * Attempt review (app #82, AD-22): one handed-in attempt of this academy,
+   * its paper's questions in order with the answer row if any, and every
+   * handed-in attempt on the same paper (for the rank). Null if the attempt
+   * isn't this academy's or hasn't been handed in, so the paper of a running
+   * attempt stays hidden (D-46).
+   */
+  async attemptReview(academyId, attemptId) {
+    const attempt = (
+      await query(
+        `SELECT at.id, at.assessment_id, t.name AS assessment_name, at.student_id, s.name AS student_name,
+                coalesce(at.level, s.level) AS level, at.status, at.score, at.accuracy_percent,
+                at.time_taken_seconds
+           FROM attempts at
+           JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
+           JOIN students s ON s.id = at.student_id
+          WHERE at.id = $1 AND at.academy_id = $2 AND at.status IN ('submitted', 'auto_submitted')`,
+        [attemptId, academyId],
+      )
+    ).rows[0];
+    if (!attempt) return null;
+    const questions = (
+      await query(
+        `SELECT q.position, q.type, q.numbers, q.answer, a.answer_given, a.is_correct, a.time_taken_ms
+           FROM assessment_questions q
+           LEFT JOIN answers a ON a.assessment_question_id = q.id AND a.attempt_id = $3
+          WHERE q.assessment_id = $1 AND q.level = $2
+          ORDER BY q.position`,
+        [attempt.assessment_id, attempt.level, attemptId],
+      )
+    ).rows;
+    const levelAttempts = (
+      await query(
+        `SELECT at.id, at.score, at.time_taken_seconds
+           FROM attempts at JOIN students s ON s.id = at.student_id
+          WHERE at.assessment_id = $1 AND at.academy_id = $2
+            AND coalesce(at.level, s.level) = $3 AND at.status IN ('submitted', 'auto_submitted')`,
+        [attempt.assessment_id, academyId, attempt.level],
+      )
+    ).rows;
+    return { attempt, questions, levelAttempts };
   },
 
   /**

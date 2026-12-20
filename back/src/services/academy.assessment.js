@@ -6,10 +6,13 @@
 //   level's question bank, out of a 100-question paper (LEVEL_RULES).
 //   A type the level's bank has none of is "impossible": the app hides its
 //   box and the server refuses a count for it.
-// * The academy never sees questions (D-46): nothing here returns them.
+// * The academy never sees an assessment's questions (D-46), with one
+//   exception: Attempt review (AD-22) shows the paper inside one attempt that
+//   has been handed in (attemptReview below).
 
 import { rankLevelAttempts } from './competition.rules.js';
-import { LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
+import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
+import { QUESTION_TYPE_WORDS, wordsFor } from './words.js';
 
 export const DEFAULT_TIME_LIMIT_MINUTES = LEVEL_RULES.minutes;
 export const MAX_TIME_LIMIT_MINUTES = 120;
@@ -242,6 +245,8 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
       rows: rows.map((r) => ({
         rank: ranks.get(r.id),
         rankWords: `Rank ${ranks.get(r.id)} in ${levelName(level)}`,
+        // Opens Attempt review (#82).
+        attemptId: r.id,
         studentId: r.studentId,
         name: r.name,
         score: r.score,
@@ -267,6 +272,79 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     average: scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null,
     levels: groups,
     notTaken,
+  };
+}
+
+// ---- Attempt review (app #82, AD-22) ----------------------------------------
+
+/** pg sends numeric columns as strings; null stays null. */
+const num = (v) => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * Right, wrong or skipped, decided here so the app never compares numbers.
+ * Skipped = no answer row, or a row with no answer given. A row whose
+ * is_correct wasn't set is checked against the right answer.
+ */
+export function questionResult(q) {
+  if (q.answer_given === null || q.answer_given === undefined) return 'skipped';
+  const right = q.is_correct ?? isCorrectAnswer(q.answer_given, q.answer);
+  return right ? 'right' : 'wrong';
+}
+
+/**
+ * One handed-in attempt question by question (A-18): the summary with Rank in
+ * Level N among those who took the same paper, right out of total per type,
+ * and every question in position order. The app marks the slowest 3 itself.
+ * found: { attempt, questions: [assessment_questions LEFT JOIN answers],
+ *          levelAttempts: [{ id, score, time_taken_seconds }] at the same level }
+ */
+export function attemptReview({ attempt: a, questions, levelAttempts }) {
+  const level = Number(a.level);
+  const ranks = rankLevelAttempts(
+    levelAttempts.map((x) => ({
+      id: Number(x.id),
+      score: num(x.score),
+      timeTakenSeconds: num(x.time_taken_seconds),
+    })),
+  );
+  const rank = ranks.get(Number(a.id)) ?? null;
+  const out = questions.map((q) => ({
+    position: Number(q.position),
+    type: q.type,
+    numbers: q.numbers.map(Number),
+    rightAnswer: Number(q.answer),
+    answerGiven: num(q.answer_given),
+    result: questionResult(q),
+    timeTakenMs: num(q.time_taken_ms),
+  }));
+  const byType = QUESTION_TYPES.map((type) => {
+    const ofType = out.filter((q) => q.type === type);
+    return {
+      type,
+      typeWords: wordsFor(QUESTION_TYPE_WORDS, type),
+      right: ofType.filter((q) => q.result === 'right').length,
+      total: ofType.length,
+    };
+  }).filter((t) => t.total > 0);
+  return {
+    attempt: {
+      id: Number(a.id),
+      assessmentId: Number(a.assessment_id),
+      assessmentName: a.assessment_name,
+      studentId: Number(a.student_id),
+      studentName: a.student_name,
+      level,
+      levelName: levelName(level),
+      autoSubmitted: a.status === 'auto_submitted',
+      score: num(a.score),
+      outOf: out.length,
+      accuracyPercent: num(a.accuracy_percent),
+      timeTakenSeconds: num(a.time_taken_seconds),
+      rank,
+      rankWords: rank === null ? null : `Rank ${rank} in ${levelName(level)}`,
+    },
+    byType,
+    questions: out,
   };
 }
 
