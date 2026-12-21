@@ -19,7 +19,7 @@ import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.j
 import { asAcademy } from './academyStudents.controller.js';
 import { isLevel, levelName } from '../services/question.rules.js';
 import { CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
-import { IN_APP } from '../services/messaging.service.js';
+import { IN_APP, sendMessage } from '../services/messaging.service.js';
 
 const MAX_ROWS = 500;
 const MAX_TESTS = 50;
@@ -111,6 +111,21 @@ export async function promote(req, res) {
   const moved = await asAcademy(
     () => academyPromoteStore.promote(academyId, ids, reason),
     'promote students',
+  );
+  // #99 (AD-20): each family hears in-app, with the certificate in the
+  // Student app. A message that fails never undoes the promotion.
+  await Promise.all(
+    moved.map((s) =>
+      sendMessage({
+        channel: IN_APP,
+        subject: `Moved up to ${levelName(s.toLevel)}`,
+        text: `${s.name} has moved up to ${levelName(s.toLevel)}. The certificate is in the Student app.`,
+        about: levelName(s.toLevel),
+        trigger: 'promotion',
+        academyId,
+        studentId: s.id,
+      }).catch(() => null),
+    ),
   );
   res.json({
     promoted: moved.map((s) => ({
