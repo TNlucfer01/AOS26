@@ -44,7 +44,7 @@ after(async () => {
   await pool?.end();
 });
 
-test('archived status and archive/restore routes are removed', async () => {
+test('a waiting student cannot be archived; the old restore route stays removed', async () => {
   const created = await post('/students', {
     academyId: ACADEMY,
     name: 'Arjun',
@@ -58,13 +58,15 @@ test('archived status and archive/restore routes are removed', async () => {
   assert.equal(created.status, 201, JSON.stringify(created.body));
   const studentId = created.body.student.id;
 
+  // Archive came back for the Owner (#95, AD-21), only for an approved student.
   const arch = await post(`/students/${studentId}/archive`);
-  assert.equal(arch.status, 404);
+  assert.equal(arch.status, 409, JSON.stringify(arch.body));
+  assert.equal(arch.body.error.code, 'NOT_APPROVED');
 
   const rest = await post(`/students/${studentId}/restore`);
   assert.equal(rest.status, 404);
 
-  // Database CHECK constraint rejects 'archived'.
+  // Database CHECK constraint rejects 'archived' without its archived_at (migration 020).
   await assert.rejects(
     () => query(`UPDATE students SET status = 'archived' WHERE id = $1`, [studentId]),
     /students_status_check|check constraint/i,
