@@ -20,6 +20,9 @@ import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import {
   approveStudent as approve,
+  archiveDecisions,
+  archiveStudent as archive,
+  unarchiveStudent as unarchive,
   deleteDecision,
   giveNewLogin,
   removeStudent,
@@ -50,6 +53,7 @@ export function studentOut(row) {
     hasLogin: Boolean(row.has_login),
     status: row.status,
     statusWords: wordsFor(STUDENT_STATUS_WORDS, row.status),
+    archivedAt: row.archived_at ?? null, // AD-21: when the student was archived
     createdAt: row.created_at,
   };
 }
@@ -137,12 +141,13 @@ export async function exportStudents(req, res) {
 export async function getStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentOr404(id);
-  const [history, messages, results, counts, canDelete] = await Promise.all([
+  const [history, messages, results, counts, canDelete, archiveRules] = await Promise.all([
     studentStore.levelHistory(id),
     notificationStore.listForStudent(id),
     studentStore.results(id),
     studentStore.deleteCounts(id),
     deleteDecision(id),
+    archiveDecisions(id),
   ]);
   res.json({
     student: studentOut(student),
@@ -162,6 +167,10 @@ export async function getStudent(req, res) {
     })),
     // May this student be deleted, and if not, why (D-72). The dialog shows it as is.
     canDelete,
+    // May this student be archived or unarchived, and if not, why (#95, D-72):
+    // the same decisions the Academy app gets.
+    canArchive: archiveRules.canArchive,
+    canUnarchive: archiveRules.canUnarchive,
     // What a delete would remove (the delete dialog says it).
     willDelete: {
       results: counts.results,
@@ -217,4 +226,22 @@ export async function approveStudent(req, res) {
   // The academy's plan must be running to approve (D-26, D-70); status and login save together (D-72).
   const { student, login } = await approve(id, await studentOr404(id));
   res.json({ student: studentOut(student), login });
+}
+
+/**
+ * Archive (Academy app #95, AD-21): the Owner archives a student under exactly
+ * the rules the Academy app uses (the student lifecycle, D-72). A refusal
+ * carries the lifecycle's reason, which the website shows as it is.
+ */
+export async function archiveStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  await studentOr404(id);
+  res.json({ student: studentOut(await archive(id)) });
+}
+
+/** Unarchive (#95): only while the academy has a free place; the reason says so when not. */
+export async function unarchiveStudent(req, res) {
+  const id = idParam(req.params.id, 'student');
+  await studentOr404(id);
+  res.json({ student: studentOut(await unarchive(id)) });
 }

@@ -13,7 +13,8 @@ import { levelName } from '../../../lib/levels.js';
 const dash = (v) => v || <span className="text-secondary">—</span>;
 
 // Only a waiting student gets a badge; its words come from the server (D-74).
-const STATUS_TONE = { waiting_approval: 'warning' };
+// Active needs no badge; Archived (#95) shows as a quiet one.
+const STATUS_TONE = { waiting_approval: 'warning', archived: 'neutral' };
 
 export function StudentsTable({
   students,
