@@ -6,6 +6,7 @@
 import { config } from '../config/env.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
+import { archivedRefusal } from '../models/student.model.js';
 import { asAcademy } from './academyStudents.controller.js';
 import {
   assessmentReminderMessage,
@@ -104,7 +105,11 @@ export async function getAssessment(req, res) {
 }
 
 async function checkedDraft(academyId, body) {
-  const { students, levelCounts } = await academyAssessmentStore.formFacts(academyId);
+  const { students, levelCounts, archived = [] } = await academyAssessmentStore.formFacts(academyId);
+  // #94: a picker that was out of date gets a reason that names the student.
+  const picked = new Set(Array.isArray(body?.studentIds) ? body.studentIds.map(Number) : []);
+  const pickedArchived = archived.filter((s) => picked.has(Number(s.id)));
+  if (pickedArchived.length) throw archivedRefusal(pickedArchived);
   const studentLevels = new Map(students.map((s) => [Number(s.id), Number(s.level)]));
   const bankByLevel = Object.fromEntries(levelCounts.map((r) => [Number(r.level), r]));
   const { errors, value } = validateDraft(body, { bankByLevel, studentLevels });

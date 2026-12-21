@@ -58,16 +58,21 @@ export async function refuseArchived(db, academyId, studentIds) {
       ORDER BY lower(name), id`,
     [academyId, studentIds],
   );
-  if (!rows.length) return;
-  const names = rows.map((r) => r.name);
+  if (rows.length) throw archivedRefusal(rows);
+}
+
+/** The STUDENT_ARCHIVED refusal (#94) for these Archived students ({ id, name }). */
+export function archivedRefusal(rows) {
+  const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name) || Number(a.id) - Number(b.id));
+  const names = sorted.map((r) => r.name);
   const who =
     names.length === 1 ? `${names[0]} is` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are`;
-  throw new AppError(
+  return new AppError(
     409,
     'STUDENT_ARCHIVED',
     `${who} archived. Unarchive them first to pick them.`,
     'studentIds',
-    { studentIds: rows.map((r) => Number(r.id)) },
+    { studentIds: sorted.map((r) => Number(r.id)) },
   );
 }
 

@@ -59,6 +59,10 @@ export const academyAssessmentStore = {
         [academyId],
       )
     ).rows;
+    // #94: so a picker that was out of date gets a reason naming them.
+    const archived = (
+      await query(`SELECT id, name FROM students WHERE academy_id = $1 AND status = 'archived'`, [academyId])
+    ).rows;
     const levelCounts = (
       await query(
         `SELECT level,
@@ -68,7 +72,7 @@ export const academyAssessmentStore = {
            FROM questions GROUP BY level`,
       )
     ).rows;
-    return { academy, students, levelCounts };
+    return { academy, students, levelCounts, archived };
   },
 
   /** One assessment and the students picked for it. Null if not this academy's. */
