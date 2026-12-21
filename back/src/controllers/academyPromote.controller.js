@@ -156,6 +156,8 @@ export async function familyMessages(req, res) {
       recipient: m.recipient,
       about: m.about ?? null,
       status: m.status,
+      // Why it wasn't sent (#116), so the app can say "Not sent: <reason>".
+      error: m.status === 'failed' ? (m.error ?? null) : null,
       // Only an in-app message can be seen; the Student app sets it (#86).
       seenAt: m.seen_at ? new Date(m.seen_at).toISOString() : null,
       seenWords: m.channel === IN_APP ? SEEN_WORDS[m.seen_at ? 'seen' : 'not_seen'] : null,
