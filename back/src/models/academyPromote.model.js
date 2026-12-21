@@ -9,6 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { assertCan } from '../services/academy.standing.js';
+import { refuseArchived } from './student.model.js';
 
 export const TOP_LEVEL = 8;
 
@@ -99,6 +100,7 @@ export const academyPromoteStore = {
         [academyId],
       );
       assertCan(academy.rows[0], 'changeLevel');
+      await refuseArchived(client, academyId, studentIds);
       const { rows } = await client.query(
         `SELECT id, name, level FROM students
           WHERE academy_id = $1 AND id = ANY($2::bigint[]) AND status = 'active'

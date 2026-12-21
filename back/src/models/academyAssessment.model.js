@@ -10,6 +10,7 @@ import { assertCan } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
 import { useCredits } from './academyPlan.model.js';
+import { refuseArchived } from './student.model.js';
 
 function makeCode() {
   return `AST-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -97,6 +98,7 @@ export const academyAssessmentStore = {
         [academyId],
       );
       assertCan(academy.rows[0], 'makeAssessment');
+      await refuseArchived(client, academyId, d.studentIds);
       const ok = await client.query(
         `SELECT count(*)::int AS n FROM students
           WHERE academy_id = $1 AND status = 'active' AND id = ANY($2::bigint[])`,
@@ -198,6 +200,7 @@ export const academyAssessmentStore = {
         throw new AppError(400, 'INVALID', 'The end time has passed. Choose a new end time first.', 'endsAt');
       }
 
+      await refuseArchived(client, academyId, studentIds);
       const students = (
         await client.query(
           `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone

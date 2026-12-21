@@ -43,6 +43,34 @@ export function holdsSeatSql(alias = 's') {
   return `${alias}.status <> 'archived'`;
 }
 
+/**
+ * Refuses (409 STUDENT_ARCHIVED) when any picked student of this academy is
+ * Archived (Academy app #94, AD-21), naming them, so a picker that was out of
+ * date gets a reason and not just "pick active students". Students of another
+ * academy, or waiting ones, are left to the caller's own check.
+ * @param {{ query: Function }} db a client inside the caller's transaction, or the pool
+ */
+export async function refuseArchived(db, academyId, studentIds) {
+  if (!studentIds?.length) return;
+  const { rows } = await db.query(
+    `SELECT id, name FROM students
+      WHERE academy_id = $1 AND id = ANY($2::bigint[]) AND status = 'archived'
+      ORDER BY lower(name), id`,
+    [academyId, studentIds],
+  );
+  if (!rows.length) return;
+  const names = rows.map((r) => r.name);
+  const who =
+    names.length === 1 ? `${names[0]} is` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are`;
+  throw new AppError(
+    409,
+    'STUDENT_ARCHIVED',
+    `${who} archived. Unarchive them first to pick them.`,
+    'studentIds',
+    { studentIds: rows.map((r) => Number(r.id)) },
+  );
+}
+
 /** Locks the academy row, then checks its plan is running (D-26) and there is a free seat. */
 async function assertSeat(client, academyId) {
   const { rows } = await client.query(
