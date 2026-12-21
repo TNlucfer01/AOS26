@@ -247,10 +247,20 @@ export const competitionStore = {
       const inserted = [];
       for (const e of entries) {
         const student = (
-          await client.query(`SELECT id, academy_id, level, status FROM students WHERE id = $1`, [
+          await client.query(`SELECT id, academy_id, name, level, status FROM students WHERE id = $1`, [
             e.studentId,
           ])
         ).rows[0];
+        if (student?.status === 'archived') {
+          // Academy app #94 (AD-21): a picker that was out of date gets a reason.
+          throw new AppError(
+            409,
+            'STUDENT_ARCHIVED',
+            `${student.name} is archived. Unarchive them first to pick them.`,
+            'studentIds',
+            { studentIds: [Number(student.id)] },
+          );
+        }
         if (!student || student.status !== 'active') {
           throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
         }
