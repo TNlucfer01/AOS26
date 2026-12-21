@@ -7,7 +7,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { dateToIstDayHour, formatExamDetailsMessage, rankLevelAttempts } from './competition.rules.js';
-import { sendMessage } from './messaging.service.js';
+import { IN_APP, sendMessage } from './messaging.service.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 
 let running = false;
@@ -20,37 +20,20 @@ export async function sendCompetitionExamDetails(comp, reg) {
     examDay: day,
     slot: reg.slot,
   });
-  const periodKey = `comp:${comp.id}:reg:${reg.id}`;
-  const tasks = [];
-  if (reg.student_email) {
-    tasks.push(
-      sendMessage({
-        channel: 'email',
-        to: reg.student_email,
-        subject: msg.subject,
-        text: msg.text,
-        trigger: 'competition_exam_details',
-        academyId: Number(reg.academy_id),
-        studentId: Number(reg.student_id),
-        periodKey: `${periodKey}:email`,
-      }),
-    );
-  }
-  const wa = reg.student_whatsapp ?? reg.parent_phone;
-  if (wa) {
-    tasks.push(
-      sendMessage({
-        channel: 'whatsapp',
-        to: wa,
-        text: msg.text,
-        trigger: 'competition_exam_details',
-        academyId: Number(reg.academy_id),
-        studentId: Number(reg.student_id),
-        periodKey: `${periodKey}:whatsapp`,
-      }),
-    );
-  }
-  return Promise.all(tasks);
+  // #99 (AD-20): every reminder to a family goes in-app, to the Student
+  // app's inbox; only the Student login still goes by email and WhatsApp.
+  return [
+    await sendMessage({
+      channel: IN_APP,
+      subject: msg.subject,
+      text: msg.text,
+      about: comp.name,
+      trigger: 'competition_exam_details',
+      academyId: Number(reg.academy_id),
+      studentId: Number(reg.student_id),
+      periodKey: `comp:${comp.id}:reg:${reg.id}:in_app`,
+    }),
+  ];
 }
 
 async function closeRegistrationFor(compId, now) {

@@ -12,6 +12,21 @@ import { academyPromoteStore } from '../models/academyPromote.model.js';
 import { sessionLookups } from '../services/session.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import { AppError } from '../utils/httpError.js';
+import { notificationStore } from '../models/notification.model.js';
+import { memoryTransport, useTransports } from '../services/transport.js';
+
+// Promote tells each family in-app (#99); messages go to memory here.
+let inApp = memoryTransport();
+let mail = memoryTransport();
+let whatsapp = memoryTransport();
+let logged = [];
+Object.assign(notificationStore, {
+  start: async (entry) => {
+    logged.push(entry);
+    return logged.length;
+  },
+  finish: async () => {},
+});
 
 const FUTURE = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 const PAST = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -24,6 +39,11 @@ let academies;
 let lastFilters;
 
 beforeEach(() => {
+  inApp = memoryTransport();
+  mail = memoryTransport();
+  whatsapp = memoryTransport();
+  logged = [];
+  useTransports({ email: mail, whatsapp, in_app: inApp });
   students = new Map([
     [1, { id: 1, academy_id: 1, name: 'Asha', roll_no: 'R1', level: 0, status: 'active' }],
     [2, { id: 2, academy_id: 1, name: 'Bala', roll_no: 'R2', level: 3, status: 'active' }],
@@ -192,6 +212,25 @@ test('promote moves each ticked student up one level with a Promotion and a cert
     ],
   );
   assert.equal(certificates.length, 2);
+});
+
+test('promote tells each family in-app only, about the new level and the certificate (#99)', async () => {
+  const res = await post(1, { studentIds: [1, 2], reason: 'Term 1' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(
+    logged.map((m) => [m.trigger, m.channel, m.studentId]),
+    [
+      ['promotion', 'in_app', 1],
+      ['promotion', 'in_app', 2],
+    ],
+  );
+  assert.equal(mail.sent.length, 0, 'no email');
+  assert.equal(whatsapp.sent.length, 0, 'no WhatsApp');
+  assert.equal(inApp.sent.length, 2);
+  assert.match(
+    inApp.sent[0].text,
+    /^Asha has moved up to Level 1\. The certificate is in the Student app\.$/,
+  );
 });
 
 test('a student at Level 8 stops the promote and nothing changes', async () => {
