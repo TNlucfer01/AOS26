@@ -160,7 +160,7 @@ export const academyPromoteStore = {
     }
     const { rows } = await query(
       `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
-              n.about, n.status, n.created_at, n.sent_at, i.seen_at
+              n.about, n.status, n.error, n.created_at, n.sent_at, i.seen_at
          FROM notification_logs n
          JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
          LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
