@@ -245,6 +245,7 @@ test('the message log shows what was sent to families, with its words', async ()
       recipient: '+919800000001',
       about: null,
       status: 'sent',
+      error: null, // #116: the reason only when it failed
       seenAt: null,
       seenWords: null,
       createdAt: '2026-12-02T05:00:00.000Z',
