@@ -200,7 +200,6 @@ export const academyAssessmentStore = {
         throw new AppError(400, 'INVALID', 'The end time has passed. Choose a new end time first.', 'endsAt');
       }
 
-      await refuseArchived(client, academyId, studentIds);
       const students = (
         await client.query(
           `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
@@ -359,6 +358,7 @@ export const academyAssessmentStore = {
         );
       }
 
+      await refuseArchived(client, academyId, studentIds);
       const students = (
         await client.query(
           `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
