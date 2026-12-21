@@ -10,13 +10,15 @@
 //
 // Archive (Academy app #92, AD-21, ADR AOS26-0002): an Archived student can't
 // log in and holds no place in the student limit, and keeps every attempt,
-// promotion and certificate. For now only an Active student with nothing in
-// progress can be archived; #93 handles a running assessment or an unpaid
-// registration. Unarchive brings them back as Active, only while the academy
+// promotion and certificate. Archiving also takes them out of tests they
+// haven't started (the credit comes back) and withdraws their unpaid
+// competition entries (#93); it waits only while they hold a paid place whose
+// results aren't out. Unarchive brings them back as Active, only while the academy
 // is under its limit. The academy (app) and the Owner (website) both use these.
 
 import { makeLogin, sendLogin } from './login.service.js';
 import { studentStore } from '../models/student.model.js';
+import { cancelRazorpayLinks } from '../models/payment.model.js';
 
 /**
  * Pure: may a Student with this history be deleted?
@@ -47,10 +49,10 @@ export async function removeStudent(id) {
 
 /**
  * Pure: may this Student be archived?
- * @param {{ name: string, status: string, hasOpenAssessments: boolean, hasOpenRegistrations: boolean }} facts
+ * @param {{ name: string, status: string, paidCompetition: string | null }} facts
  * @returns {{ ok: true } | { ok: false, code: string, reason: string }}
  */
-export function canArchive({ name, status, hasOpenAssessments, hasOpenRegistrations }) {
+export function canArchive({ name, status, paidCompetition }) {
   if (status === 'archived') {
     return { ok: false, code: 'ALREADY_ARCHIVED', reason: `${name} is already archived.` };
   }
@@ -61,18 +63,13 @@ export function canArchive({ name, status, hasOpenAssessments, hasOpenRegistrati
       reason: `${name} is waiting for approval. Approve them first, or delete them.`,
     };
   }
-  if (hasOpenAssessments) {
+  // #93: tests not started and unpaid entries are dropped by the archive
+  // itself; a paid place waits for its results, so no paid result is lost.
+  if (paidCompetition) {
     return {
       ok: false,
       code: 'STUDENT_IN_PROGRESS',
-      reason: `${name} has a test that is still running. You can archive them after it closes.`,
-    };
-  }
-  if (hasOpenRegistrations) {
-    return {
-      ok: false,
-      code: 'STUDENT_IN_PROGRESS',
-      reason: `${name} has a competition place. You can archive them after its results are out.`,
+      reason: `${name} has a paid place in ${paidCompetition}. You can archive them after its results are out.`,
     };
   }
   return { ok: true };
@@ -123,9 +120,16 @@ export async function archiveDecisions(id) {
   return { canArchive: canArchive(archive), canUnarchive: canUnarchive(unarchive) };
 }
 
-/** Archives the Student, or refuses (409) with the reason canArchive gives. Returns the student. */
+/**
+ * Archives the Student, or refuses (409) with the reason canArchive gives
+ * (#93). Their tests not yet started and unpaid competition entries go in the
+ * same transaction; waiting payment links are cancelled after it.
+ * Returns the student.
+ */
 export async function archiveStudent(id) {
-  return studentStore.archive(id, canArchive);
+  const { student, linkIds } = await studentStore.archive(id, canArchive);
+  if (linkIds?.length) await cancelRazorpayLinks(linkIds);
+  return student;
 }
 
 /** Unarchives the Student, or refuses (409) with the reason canUnarchive gives. Returns the student. */

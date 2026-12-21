@@ -278,13 +278,14 @@ export const studentStore = {
    * assessment, or a registration whose competition results aren't out.
    */
   async archiveFacts(id, run = query) {
+    // #93: tests not started and unpaid competition entries don't block an
+    // archive (archive drops them); only a paid place whose results aren't
+    // out yet does, so a paid result is never lost.
     const { rows } = await run(
       `SELECT s.name, s.status,
-              EXISTS (SELECT 1 FROM attempts at JOIN assessments t ON t.id = at.assessment_id
-                       WHERE at.student_id = s.id AND t.status = 'sent'
-                         AND at.status IN ('assigned', 'started')) AS "hasOpenAssessments",
-              EXISTS (SELECT 1 FROM registrations r JOIN competitions c ON c.id = r.competition_id
-                       WHERE r.student_id = s.id AND c.status <> 'results_released') AS "hasOpenRegistrations"
+              (SELECT c.name FROM registrations r JOIN competitions c ON c.id = r.competition_id
+                WHERE r.student_id = s.id AND r.paid AND c.status <> 'results_released'
+                ORDER BY c.id LIMIT 1) AS "paidCompetition"
          FROM students s WHERE s.id = $1`,
       [id],
     );
@@ -309,21 +310,75 @@ export const studentStore = {
 
   /**
    * Archives the student if `decide(facts)` allows it (the lifecycle's
-   * canArchive), with the student locked so nothing slips in between.
+   * canArchive), all in one transaction (#93): the academy and the student are
+   * locked first (the same order as adding and unarchiving), then
+   *  - they leave every running test they haven't started, and the credit
+   *    held for them comes back (as removing a student after Send does);
+   *    a test they started keeps its attempt;
+   *  - they leave every draft;
+   *  - their unpaid competition entries are withdrawn, freeing the seats, and
+   *    any waiting payment for those entries is cancelled.
    * Attempts, promotions and certificates all stay.
+   * Returns { student, droppedTests, withdrawnEntries, linkIds } where
+   * linkIds are the Razorpay links to cancel once the transaction is done.
    */
   async archive(id, decide) {
-    await inTransaction(async (client) => {
-      const { rows } = await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
-      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+    const { releaseRegistrationPayments } = await import('./competitionPayment.model.js');
+    const done = await inTransaction(async (client) => {
+      const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
+      if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const academyId = found.rows[0].academy_id;
+      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
       const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
       if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
+
+      const notStarted = (
+        await client.query(
+          `SELECT at.id, at.assessment_id
+             FROM attempts at JOIN assessments t ON t.id = at.assessment_id
+            WHERE at.student_id = $1 AND at.academy_id = $2 AND t.status = 'sent' AND at.status = 'assigned'
+            ORDER BY at.assessment_id
+            FOR UPDATE OF at`,
+          [id, academyId],
+        )
+      ).rows;
+      for (const at of notStarted) {
+        await client.query(`DELETE FROM attempts WHERE id = $1`, [at.id]);
+        await client.query(`DELETE FROM assessment_students WHERE assessment_id = $1 AND student_id = $2`, [
+          at.assessment_id,
+          id,
+        ]);
+        await client.query(
+          `UPDATE assessments SET credits_held = greatest(credits_held - 1, 0) WHERE id = $1 AND academy_id = $2`,
+          [at.assessment_id, academyId],
+        );
+      }
+      await client.query(
+        `DELETE FROM assessment_students x USING assessments t
+          WHERE t.id = x.assessment_id AND t.status = 'draft' AND x.student_id = $1 AND t.academy_id = $2`,
+        [id, academyId],
+      );
+
+      const unpaid = (
+        await client.query(`SELECT id FROM registrations WHERE student_id = $1 AND NOT paid FOR UPDATE`, [id])
+      ).rows.map((r) => Number(r.id));
+      const linkIds = await releaseRegistrationPayments(
+        client,
+        unpaid,
+        'A student on this payment was archived, so their entry was withdrawn.',
+      );
+      if (unpaid.length) {
+        await client.query(`DELETE FROM registrations WHERE id = ANY($1::bigint[])`, [unpaid]);
+      }
+
       await client.query(
         `UPDATE students SET status = 'archived', archived_at = now(), updated_at = now() WHERE id = $1`,
         [id],
       );
+      return { droppedTests: notStarted.length, withdrawnEntries: unpaid.length, linkIds };
     });
-    return this.findById(id);
+    return { student: await this.findById(id), ...done };
   },
 
   /**

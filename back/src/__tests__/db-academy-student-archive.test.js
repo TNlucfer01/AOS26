@@ -1,8 +1,9 @@
-// AOS26: archive and unarchive a student with nothing in progress (Academy app
-// #92, AD-21, ADR AOS26-0002) on a REAL Postgres, called the way the app calls
-// the routes (seam 1). An Archived student can't log in, frees a place in the
-// student limit, shows only under the Archived chip, and keeps every attempt,
-// promotion and certificate.
+// AOS26: archive and unarchive a student (Academy app #92 and #93, AD-21, ADR
+// AOS26-0002) on a REAL Postgres, called the way the app calls the routes
+// (seam 1). An Archived student can't log in, frees a place in the student
+// limit, shows only under the Archived chip, and keeps every attempt,
+// promotion and certificate. Archiving drops tests not started and unpaid
+// entries, and waits while a paid place's results aren't out (#93).
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
 import { test, after } from 'node:test';
@@ -172,37 +173,137 @@ test('unarchive is refused at the student limit, with the server reason and ways
   assert.equal((await api.get(`/students/${ravi}`)).body.student.status, 'archived');
 });
 
+async function sentTest(academy, name, credits = 0) {
+  const { rows } = await query(
+    `INSERT INTO assessments (academy_id, public_code, name, levels, time_limit_minutes, question_counts,
+                              status, sent_at, credits_held)
+     VALUES ($1, $2, $3, '{1}', 10, '{"add_sub": 5}', 'sent', now(), $4) RETURNING id`,
+    [academy, `ARC${stamp}${name.replace(/\W/g, '')}`, name, credits],
+  );
+  return Number(rows[0].id);
+}
+
+let competitions = 0;
+async function competition(status) {
+  competitions += 1;
+  const { rows } = await query(
+    `INSERT INTO competitions (public_code, name, exam_opens_at, exam_closes_at,
+                               seats, fee_per_student_paise, time_limit_minutes, question_count, status)
+     VALUES ($1, $2,
+             (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') + interval '3 days 10 hours') AT TIME ZONE 'Asia/Kolkata',
+             (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') + interval '3 days 13 hours') AT TIME ZONE 'Asia/Kolkata',
+             10, 10000, 30, 10, $3)
+     RETURNING id`,
+    [`ARC-C${stamp}-${competitions}`, `Winter Cup ${competitions}`, status],
+  );
+  return { id: Number(rows[0].id), name: `Winter Cup ${competitions}` };
+}
+
+async function register(competitionId, studentId, academy, paid) {
+  const { rows } = await query(
+    `INSERT INTO registrations (competition_id, student_id, academy_id, level, slot, paid)
+     VALUES ($1, $2, $3, 1, 10, $4) RETURNING id`,
+    [competitionId, studentId, academy, paid],
+  );
+  return Number(rows[0].id);
+}
+
 test(
-  'archive is refused with a reason while something is in progress, or before approval',
+  'archive drops tests not started (credit back) and keeps a started attempt (#93)',
   { skip },
   async () => {
     await setup();
     const academy = await makeAcademy();
     const api = as(academy);
     const ravi = await makeStudent(academy, 'Ravi M.');
-    const { rows } = await query(
-      `INSERT INTO assessments (academy_id, public_code, name, levels, time_limit_minutes, question_counts, status, sent_at)
-     VALUES ($1, $2, 'Weekly test', '{1}', 10, '{"add_sub": 5}', 'sent', now()) RETURNING id`,
-      [academy, `ARC${stamp}R`],
-    );
-    await query(
-      `INSERT INTO attempts (assessment_id, student_id, academy_id, level) VALUES ($1, $2, $3, 1)`,
-      [rows[0].id, ravi, academy],
-    );
-    const page = await api.get(`/students/${ravi}`);
-    assert.equal(page.body.canArchive.ok, false);
-    assert.equal(page.body.canArchive.code, 'STUDENT_IN_PROGRESS');
-    const refused = await api.post(`/students/${ravi}/archive`);
-    assert.equal(refused.status, 409);
-    assert.equal(refused.body.error.message, page.body.canArchive.reason);
-    assert.match(refused.body.error.message, /^Ravi M\. has a test that is still running/);
+    const notStarted = await sentTest(academy, 'Weekly A', 2);
+    const started = await sentTest(academy, 'Weekly B', 1);
+    for (const [id, status] of [
+      [notStarted, 'assigned'],
+      [started, 'started'],
+    ]) {
+      await query(
+        `INSERT INTO assessment_students (assessment_id, student_id, academy_id) VALUES ($1, $2, $3)`,
+        [id, ravi, academy],
+      );
+      await query(
+        `INSERT INTO attempts (assessment_id, student_id, academy_id, level, status, started_at)
+       VALUES ($1, $2, $3, 1, $4, CASE WHEN $4 = 'started' THEN now() END)`,
+        [id, ravi, academy, status],
+      );
+    }
 
-    const devi = await makeStudent(academy, 'Devi', 'waiting_approval');
-    const waiting = await api.post(`/students/${devi}/archive`);
-    assert.equal(waiting.status, 409);
-    assert.equal(waiting.body.error.code, 'NOT_APPROVED');
+    const page = await api.get(`/students/${ravi}`);
+    assert.deepEqual(page.body.canArchive, { ok: true }, 'a running test no longer blocks the archive');
+    const archived = await api.post(`/students/${ravi}/archive`);
+    assert.equal(archived.status, 200, JSON.stringify(archived.body));
+    assert.equal(archived.body.student.status, 'archived');
+
+    const attempts = await query(`SELECT assessment_id, status FROM attempts WHERE student_id = $1`, [ravi]);
+    assert.deepEqual(
+      attempts.rows.map((r) => [Number(r.assessment_id), r.status]),
+      [[started, 'started']],
+      'only the started attempt is kept',
+    );
+    const held = await query(`SELECT id, credits_held FROM assessments WHERE id = ANY($1) ORDER BY id`, [
+      [notStarted, started],
+    ]);
+    assert.deepEqual(
+      held.rows.map((r) => Number(r.credits_held)),
+      [1, 1],
+      'the not-started test gave its credit back; the started one keeps it',
+    );
+    const listed = await query(
+      `SELECT count(*)::int AS n FROM assessment_students WHERE assessment_id = $1 AND student_id = $2`,
+      [notStarted, ravi],
+    );
+    assert.equal(listed.rows[0].n, 0);
   },
 );
+
+test("archive withdraws unpaid entries and waits for a paid place's results (#93)", { skip }, async () => {
+  await setup();
+  const academy = await makeAcademy();
+  const api = as(academy);
+  const ravi = await makeStudent(academy, 'Ravi K.');
+  const open = await competition('registration_open');
+  const unpaid = await register(open.id, ravi, academy, false);
+  const running = await competition('exam_live');
+  await register(running.id, ravi, academy, true);
+
+  const page = await api.get(`/students/${ravi}`);
+  assert.equal(page.body.canArchive.ok, false);
+  assert.equal(page.body.canArchive.code, 'STUDENT_IN_PROGRESS');
+  assert.equal(
+    page.body.canArchive.reason,
+    `Ravi K. has a paid place in ${running.name}. You can archive them after its results are out.`,
+  );
+  const refused = await api.post(`/students/${ravi}/archive`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.message, page.body.canArchive.reason);
+  const kept = await query(`SELECT count(*)::int AS n FROM registrations WHERE id = $1`, [unpaid]);
+  assert.equal(kept.rows[0].n, 1, 'a refused archive changes nothing');
+  assert.equal((await api.get(`/students/${ravi}`)).body.student.status, 'active');
+
+  await query(`UPDATE competitions SET status = 'results_released' WHERE id = $1`, [running.id]);
+  const archived = await api.post(`/students/${ravi}/archive`);
+  assert.equal(archived.status, 200, JSON.stringify(archived.body));
+  const left = await query(`SELECT competition_id, paid FROM registrations WHERE student_id = $1`, [ravi]);
+  assert.deepEqual(
+    left.rows.map((r) => [Number(r.competition_id), r.paid]),
+    [[running.id, true]],
+    'the unpaid entry is withdrawn and its seat freed; the paid result stays',
+  );
+});
+
+test('archive is refused before approval', { skip }, async () => {
+  await setup();
+  const academy = await makeAcademy();
+  const devi = await makeStudent(academy, 'Devi', 'waiting_approval');
+  const waiting = await as(academy).post(`/students/${devi}/archive`);
+  assert.equal(waiting.status, 409);
+  assert.equal(waiting.body.error.code, 'NOT_APPROVED');
+});
 
 test('attempts, promotions and certificates are kept', { skip }, async () => {
   await setup();
