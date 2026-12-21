@@ -22,7 +22,12 @@ import { formatDuration, formatMark } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
 import { StudentDialog } from './components/StudentDialog.jsx';
-import { DeleteStudentDialog, StudentApprovedDialog } from './components/StudentExtraDialogs.jsx';
+import {
+  ArchiveStudentDialog,
+  DeleteStudentDialog,
+  StudentApprovedDialog,
+} from './components/StudentExtraDialogs.jsx';
+import { archiveButton, archivedOnWords } from './components/archiveActions.js';
 
 const testColumns = [
   {
@@ -88,7 +93,7 @@ export function StudentPortfolioPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useApi(`/api/owner/students/${id}`);
-  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete' | { kind: 'approved', student, login }
+  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete' | 'archive' | { kind: 'approved', student, login }
   const [toast, setToast] = useState(null);
 
   if (error) return <LoadFailed what="the student" error={error} onRetry={reload} />;
@@ -96,6 +101,8 @@ export function StudentPortfolioPage() {
 
   const s = data.student;
   const close = () => setDialog(null);
+  // Archive or Unarchive (#95): the server's decisions, the same as the Academy app's.
+  const archive = archiveButton(s, data.canArchive, data.canUnarchive);
 
   async function approveStudent() {
     try {
@@ -123,6 +130,9 @@ export function StudentPortfolioPage() {
             <h1 className="text-xl font-semibold text-primary">{s.name}</h1>
             <Badge tone="neutral">{levelName(s.level)}</Badge>
             {s.status === 'waiting_approval' && <Badge tone="warning">{s.statusWords}</Badge>}
+            {s.status === 'archived' && (
+              <Badge tone="neutral">{archivedOnWords(s.archivedAt, formatDate)}</Badge>
+            )}
           </div>
           <p className="text-sm text-secondary">
             <Link to={`/academies/${s.academyId}?tab=students`} className="text-brand hover:underline">
@@ -144,6 +154,11 @@ export function StudentPortfolioPage() {
           <Button variant="secondary" icon="edit" onClick={() => setDialog('edit')}>
             Edit
           </Button>
+          {archive && (
+            <Button variant="secondary" onClick={() => setDialog('archive')}>
+              {archive.label}
+            </Button>
+          )}
           <Button variant="danger" icon="trash" onClick={() => setDialog('delete')}>
             Delete
           </Button>
@@ -197,6 +212,18 @@ export function StudentPortfolioPage() {
           student={s}
           onClose={close}
           onDeleted={() => navigate('/students', { replace: true })}
+        />
+      )}
+      {dialog === 'archive' && archive && (
+        <ArchiveStudentDialog
+          student={s}
+          button={archive}
+          onClose={close}
+          onDone={(saved) => {
+            close();
+            reload();
+            setToast(saved.status === 'archived' ? `${saved.name} is archived.` : `${saved.name} is back.`);
+          }}
         />
       )}
       {dialog?.kind === 'approved' && (

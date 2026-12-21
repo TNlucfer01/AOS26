@@ -9,6 +9,7 @@ import { Alert } from '../../../components/ui/Alert.jsx';
 import { LoginShown } from '../../../components/LoginShown.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
+import { ARCHIVE_EXPLAIN } from './archiveActions.js';
 
 export function StudentApprovedDialog({ student, login, onClose }) {
   return (
@@ -101,6 +102,59 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
         </>
       )}
       <p className="mt-3">Messages already sent stay in the academy’s “Emails and history” tab.</p>
+    </Dialog>
+  );
+}
+
+/**
+ * Archive or Unarchive a student (Academy app #95, AD-21). When the server
+ * has already said no (button.blockedReason), the dialog shows its reason and
+ * nothing to press; otherwise it asks first, then calls the Owner route. A
+ * refusal from the route shows its reason as it is.
+ */
+export function ArchiveStudentDialog({ student, button, onClose, onDone }) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const archiving = button.action === 'archive';
+  const blocked = Boolean(button.blockedReason);
+
+  async function go() {
+    setSaving(true);
+    try {
+      const d = await api(`/api/owner/students/${student.id}/${button.action}`, { method: 'POST' });
+      onDone(d.student);
+    } catch (err) {
+      setProblem(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      title={blocked ? `Can't ${button.action} ${student.name} yet` : `${button.label} ${student.name}?`}
+      onClose={onClose}
+      actions={
+        blocked ? (
+          <Button onClick={onClose}>OK</Button>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button busy={saving} onClick={go}>
+              {button.label}
+            </Button>
+          </>
+        )
+      }
+    >
+      {problem && <Alert tone="danger" title={problem} />}
+      {blocked ? (
+        <p>{button.blockedReason}</p>
+      ) : (
+        <p>{archiving ? ARCHIVE_EXPLAIN : `${student.name} can log in again and takes a student place.`}</p>
+      )}
     </Dialog>
   );
 }
