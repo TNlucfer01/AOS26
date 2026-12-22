@@ -59,6 +59,13 @@ export const ASSESSMENT_STATUS_WORDS = {
   closed: 'Closed',
 };
 
+/** The Academy app's Assessments chips, in their order (#125, app #137). */
+export const ASSESSMENT_CHIP_WORDS = {
+  sent: 'Running',
+  draft: 'Drafts',
+  closed: 'Closed',
+};
+
 /** A question's type, as Attempt review totals it (app #82, AD-22). */
 export const QUESTION_TYPE_WORDS = {
   add_sub: 'Add/sub',

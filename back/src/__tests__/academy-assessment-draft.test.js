@@ -275,6 +275,32 @@ test('the list shows drafts, running and closed, only for this academy', async (
   );
 });
 
+test('the list sends a count for each status chip, for this academy only (#125)', async () => {
+  await as(request(app).post('/api/academy/assessments'), 1).send(draft());
+  const res = await as(request(app).get('/api/academy/assessments'), 1);
+  assert.deepEqual(res.body.statusChoices, [
+    { value: 'sent', words: 'Running', count: 0 },
+    { value: 'draft', words: 'Drafts', count: 1 },
+    { value: 'closed', words: 'Closed', count: 1 },
+  ]);
+  // The rows are still there as before, so an older app keeps working.
+  assert.equal(res.body.assessments.length, 2);
+});
+
+test('an academy with no assessments gets each status with count 0 (#125)', async () => {
+  assessments = [];
+  const res = await as(request(app).get('/api/academy/assessments'), 1);
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.body.statusChoices.map((c) => [c.words, c.count]),
+    [
+      ['Running', 0],
+      ['Drafts', 0],
+      ['Closed', 0],
+    ],
+  );
+});
+
 test("tenant isolation: another academy's draft can't be read or changed", async () => {
   assert.equal((await as(request(app).get('/api/academy/assessments/41'), 1)).status, 404);
   const res = await as(request(app).put('/api/academy/assessments/41'), 1).send(draft());

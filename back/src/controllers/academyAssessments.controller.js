@@ -22,7 +22,7 @@ import {
   validateNewEnd,
 } from '../services/academy.assessment.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
-import { ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
+import { ASSESSMENT_CHIP_WORDS, ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { IN_APP, sendMessage } from '../services/messaging.service.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
@@ -57,10 +57,23 @@ function creditsLeft(academy) {
   );
 }
 
-/** GET /api/academy/assessments: drafts, running and closed. */
+/**
+ * GET /api/academy/assessments: drafts, running and closed, with a count for
+ * each status chip (#125). The list has no filters, so the counts are for the
+ * whole academy, the same rule as the Students chips.
+ */
 export async function listAssessments(req, res) {
   const rows = await academyAssessmentStore.list(academyOf(req));
-  res.json({ assessments: rows.map(assessmentOut) });
+  const counts = {};
+  for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  res.json({
+    assessments: rows.map(assessmentOut),
+    statusChoices: Object.entries(ASSESSMENT_CHIP_WORDS).map(([value, words]) => ({
+      value,
+      words,
+      count: counts[value] ?? 0,
+    })),
+  });
 }
 
 /**
