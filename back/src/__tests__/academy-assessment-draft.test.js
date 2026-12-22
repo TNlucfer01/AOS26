@@ -280,7 +280,7 @@ test('the list sends a count for each status chip, for this academy only (#125)'
   const res = await as(request(app).get('/api/academy/assessments'), 1);
   assert.deepEqual(res.body.statusChoices, [
     { value: 'sent', words: 'Running', count: 0 },
-    { value: 'draft', words: 'Draft', count: 1 },
+    { value: 'draft', words: 'Drafts', count: 1 },
     { value: 'closed', words: 'Closed', count: 1 },
   ]);
   // The rows are still there as before, so an older app keeps working.
@@ -295,7 +295,7 @@ test('an academy with no assessments gets each status with count 0 (#125)', asyn
     res.body.statusChoices.map((c) => [c.words, c.count]),
     [
       ['Running', 0],
-      ['Draft', 0],
+      ['Drafts', 0],
       ['Closed', 0],
     ],
   );
