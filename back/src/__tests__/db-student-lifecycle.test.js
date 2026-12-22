@@ -150,7 +150,7 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     assert.deepEqual(await studentStore.countByStatus(expired), otherBefore);
   });
 
-  await t.test("countByLevel counts that academy's students at each level, archived left out (#126)", async () => {
+  await t.test('countByLevel counts each level, archived left out (#126)', async () => {
     const before = await studentStore.countByLevel(running);
     const otherBefore = await studentStore.countByLevel(expired);
     await addStudent(running, 'Level Wait', `LF${stamp}L1`, 'waiting_approval');
