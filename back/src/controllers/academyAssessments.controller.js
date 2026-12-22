@@ -57,10 +57,26 @@ function creditsLeft(academy) {
   );
 }
 
-/** GET /api/academy/assessments: drafts, running and closed. */
+// The chips read Running, Draft, Closed, in that order (app #137).
+const CHIP_ORDER = ['sent', 'draft', 'closed'];
+
+/**
+ * GET /api/academy/assessments: drafts, running and closed, with a count for
+ * each status chip (#125). The list has no filters, so the counts are for the
+ * whole academy, the same rule as the Students chips.
+ */
 export async function listAssessments(req, res) {
   const rows = await academyAssessmentStore.list(academyOf(req));
-  res.json({ assessments: rows.map(assessmentOut) });
+  const counts = {};
+  for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  res.json({
+    assessments: rows.map(assessmentOut),
+    statusChoices: CHIP_ORDER.map((value) => ({
+      value,
+      words: wordsFor(ASSESSMENT_STATUS_WORDS, value),
+      count: counts[value] ?? 0,
+    })),
+  });
 }
 
 /**
