@@ -140,6 +140,16 @@ export const studentStore = {
     return Object.fromEntries(rows.map((r) => [r.status, r.n]));
   },
 
+  /** How many students the academy has at each level, archived left out (#126). */
+  async countByLevel(academyId) {
+    const { rows } = await query(
+      `SELECT level, count(*)::int AS n FROM students
+        WHERE academy_id = $1 AND status <> 'archived' GROUP BY level`,
+      [academyId],
+    );
+    return Object.fromEntries(rows.map((r) => [Number(r.level), r.n]));
+  },
+
   async findById(id) {
     return (await query(`${LIST_SQL} WHERE s.id = $1`, [id])).rows[0];
   },

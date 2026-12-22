@@ -34,6 +34,12 @@ studentStore.countByStatus = async (academyId) => {
     counts[s.status] = (counts[s.status] ?? 0) + 1;
   return counts;
 };
+studentStore.countByLevel = async (academyId) => {
+  const counts = {};
+  for (const s of students.filter((x) => x.academy_id === academyId && x.status !== 'archived'))
+    counts[s.level] = (counts[s.level] ?? 0) + 1;
+  return counts;
+};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();
@@ -62,8 +68,32 @@ test("lists the academy's own students with name, level and the server's status 
     { value: 'archived', words: 'Archived', count: 0 },
   ]);
   assert.equal(res.body.levelChoices.length, 9);
-  assert.deepEqual(res.body.levelChoices[0], { value: 0, words: 'Pre-level' });
-  assert.deepEqual(res.body.levelChoices[8], { value: 8, words: 'Level 8' });
+  assert.deepEqual(res.body.levelChoices[0], { value: 0, words: 'Pre-level', count: 0 });
+  assert.deepEqual(res.body.levelChoices[8], { value: 8, words: 'Level 8', count: 0 });
+});
+
+test('each level chip counts the academy students at that level, whatever the filters (#126)', async () => {
+  students.push({ id: 5, academy_id: 1, name: 'Old', level: 2, status: 'archived', roll_no: 'A1-005' });
+  try {
+    const res = await get(1, '?level=1&search=Anu');
+    assert.deepEqual(
+      res.body.levelChoices.map((c) => [c.value, c.count]),
+      [
+        [0, 0],
+        [1, 1],
+        [2, 2],
+        [3, 0],
+        [4, 0],
+        [5, 0],
+        [6, 0],
+        [7, 0],
+        [8, 0],
+      ],
+      'archived Old is left out, and the level=1 filter does not narrow the counts',
+    );
+  } finally {
+    students.pop();
+  }
 });
 
 test('the title and chip counts are for the whole academy, whatever the filters (A-07)', async () => {
