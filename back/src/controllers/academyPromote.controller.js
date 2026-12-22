@@ -8,7 +8,9 @@
 //        Each row: { id, studentId, studentName, trigger, triggerWords,
 //        channel (email | whatsapp | in_app), channelWords, recipient, about,
 //        status, seenAt, seenWords ('Seen' | 'Not seen' for in-app, else null),
-//        createdAt, sentAt } (#98)
+//        createdAt, sentAt, subject, text } (#98). text is what the family
+//        got, for the message detail; null when it wasn't kept (a login,
+//        whose password is never stored).
 //
 // The filters are marks (the lowest average accuracy %), tests (several)
 // and level (one). The system never promotes on its own (D-6).
@@ -170,6 +172,10 @@ export async function familyMessages(req, res) {
       channelWords: wordsFor(CHANNEL_WORDS, m.channel),
       recipient: m.recipient,
       about: m.about ?? null,
+      // The message as the family got it, for the detail view. A login's
+      // text isn't kept (its password is never stored), so it is null.
+      subject: m.subject ?? null,
+      text: m.body ?? null,
       status: m.status,
       // Why it wasn't sent (#116), so the app can say "Not sent: <reason>".
       error: m.status === 'failed' ? (m.error ?? null) : null,
