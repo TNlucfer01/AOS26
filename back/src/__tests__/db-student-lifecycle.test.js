@@ -150,6 +150,18 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     assert.deepEqual(await studentStore.countByStatus(expired), otherBefore);
   });
 
+  await t.test("countByLevel counts that academy's students at each level, archived left out (#126)", async () => {
+    const before = await studentStore.countByLevel(running);
+    const otherBefore = await studentStore.countByLevel(expired);
+    await addStudent(running, 'Level Wait', `LF${stamp}L1`, 'waiting_approval');
+    const old = await addStudent(running, 'Level Old', `LF${stamp}L2`, 'active');
+    await query(`UPDATE students SET status = 'archived', archived_at = now() WHERE id = $1`, [old]);
+    const after = await studentStore.countByLevel(running);
+    const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);
+    assert.equal(total(after), total(before) + 1, 'the archived one is not counted');
+    assert.deepEqual(await studentStore.countByLevel(expired), otherBefore);
+  });
+
   await t.test('a student with no history is deleted, even in an expired academy', async () => {
     const id = await addStudent(expired, 'Dev', `LF${stamp}D`, 'active');
     assert.deepEqual(await life.deleteDecision(id), { ok: true });

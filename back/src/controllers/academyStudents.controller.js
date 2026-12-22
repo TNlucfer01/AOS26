@@ -2,7 +2,7 @@
 //
 //   GET /api/academy/students?search=&level=&status=
 //     -> { students: [{ id, name, level, levelName, status, statusWords, rollNo }], total,
-//          allCount, statusChoices: [{ value, words, count }], levelChoices }
+//          allCount, statusChoices: [{ value, words, count }], levelChoices: [{ value, words, count }] }
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
@@ -96,9 +96,10 @@ export async function listStudents(req, res) {
     hideArchived: true,
     limit: MAX_ROWS,
   };
-  const [{ rows, total }, counts] = await Promise.all([
+  const [{ rows, total }, counts, levelCounts] = await Promise.all([
     studentStore.list(filter),
     studentStore.countByStatus(academyId),
+    studentStore.countByLevel(academyId),
   ]);
   res.json({
     students: rows.map(studentRow),
@@ -112,7 +113,8 @@ export async function listStudents(req, res) {
       words,
       count: counts[value] ?? 0,
     })),
-    levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
+    // Each level chip's count, archived left out, whatever the filters (#126).
+    levelChoices: LEVELS.map((value) => ({ value, words: levelName(value), count: levelCounts[value] ?? 0 })),
   });
 }
 
