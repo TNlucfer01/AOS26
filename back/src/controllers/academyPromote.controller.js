@@ -9,6 +9,10 @@
 //        channel (email | whatsapp | in_app), channelWords, recipient, about,
 //        status, seenAt, seenWords ('Seen' | 'Not seen' for in-app, else null),
 //        createdAt, sentAt } (#98)
+//   POST /api/academy/announcements  { text, level? }  -> { sent, about } (#129)
+//        One announcement, in-app to every active student's family, or one
+//        level's. Each family's copy is logged with the other messages, under
+//        the trigger 'announcement', so Messages lists it.
 //
 // The filters are marks (the lowest average accuracy %), tests (several)
 // and level (one). The system never promotes on its own (D-6).
@@ -18,7 +22,7 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
 import { asAcademy } from './academyStudents.controller.js';
 import { isLevel, levelName } from '../services/question.rules.js';
-import { CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
+import { ALL_FAMILIES_WORDS, CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 import { IN_APP, sendMessage } from '../services/messaging.service.js';
 
 const MAX_ROWS = 500;
@@ -180,4 +184,50 @@ export async function familyMessages(req, res) {
       sentAt: m.sent_at ? new Date(m.sent_at).toISOString() : null,
     })),
   });
+}
+
+const MAX_ANNOUNCEMENT = 500;
+
+/**
+ * Send one announcement (#129). In-app for now (AD-20), through the same
+ * transport as every other message (D-73). A family whose copy fails still
+ * leaves the others sent; the reply says how many went.
+ */
+export async function sendAnnouncement(req, res) {
+  const academyId = academyOf(req);
+  const b = req.body ?? {};
+  const text = typeof b.text === 'string' ? b.text.trim() : '';
+  if (!text) throw new AppError(400, 'REQUIRED', 'Write the announcement.', 'text');
+  if (text.length > MAX_ANNOUNCEMENT)
+    throw new AppError(400, 'TOO_LONG', `Keep it under ${MAX_ANNOUNCEMENT} characters.`, 'text');
+  const level = b.level === null ? undefined : levelFilter(b.level);
+  const about = level === undefined ? ALL_FAMILIES_WORDS : levelName(level);
+  const audience = await asAcademy(
+    () => academyPromoteStore.announcementAudience(academyId, level),
+    'send announcements',
+  );
+  if (audience.length === 0) {
+    throw new AppError(
+      409,
+      'NO_AUDIENCE',
+      level === undefined
+        ? 'You have no active students yet, so there is nobody to send this to.'
+        : `You have no active students in ${about}, so there is nobody to send this to.`,
+      'level',
+    );
+  }
+  const results = await Promise.all(
+    audience.map((s) =>
+      sendMessage({
+        channel: IN_APP,
+        subject: 'Announcement',
+        text,
+        about,
+        trigger: 'announcement',
+        academyId,
+        studentId: Number(s.id),
+      }).catch(() => ({ status: 'failed' })),
+    ),
+  );
+  res.status(201).json({ sent: results.filter((r) => r.status === 'sent').length, about });
 }

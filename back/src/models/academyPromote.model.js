@@ -75,6 +75,27 @@ export const academyPromoteStore = {
     return rows;
   },
 
+  /**
+   * Who an announcement reaches (#129): the academy's active students, or one
+   * level's. The plan must be running (sendAnnouncement, D-26).
+   */
+  async announcementAudience(academyId, level) {
+    const found = await query(
+      `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1`,
+      [academyId],
+    );
+    assertCan(found.rows[0], 'sendAnnouncement');
+    const params = [academyId];
+    if (level !== undefined) params.push(level);
+    const { rows } = await query(
+      `SELECT id, name FROM students
+        WHERE academy_id = $1 AND status = 'active' ${level === undefined ? '' : 'AND level = $2'}
+        ORDER BY id`,
+      params,
+    );
+    return rows;
+  },
+
   /** The tests the Tests filter offers: the academy's sent or closed ones. */
   async tests(academyId) {
     const { rows } = await query(

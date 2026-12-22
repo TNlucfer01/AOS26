@@ -20,7 +20,11 @@ export const TRIGGER_WORDS = {
   assessment_sent: 'Assessment sent',
   assessment_reminder: 'Assessment reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app
+  announcement: 'Announcement', // #129: written by the academy, to all families or one level
 };
+
+/** Who an announcement went to when it went to every family (#129). */
+export const ALL_FAMILIES_WORDS = 'All families';
 
 /** When each automatic reminder goes (Settings page). */
 export const REMINDER_WHEN = {

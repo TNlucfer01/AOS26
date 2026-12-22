@@ -110,6 +110,13 @@ academyPromoteStore.promote = async (academyId, ids, reason) => {
     return { id: s.id, name: s.name, fromLevel: from, toLevel: from + 1 };
   });
 };
+// The same rules as the SQL: active students only, one level if asked (#129).
+academyPromoteStore.announcementAudience = async (academyId, level) => {
+  assertCan(academies[academyId], 'sendAnnouncement');
+  return [...students.values()].filter(
+    (s) => s.academy_id === academyId && s.status === 'active' && (level === undefined || s.level === level),
+  );
+};
 let lastMessageSearch;
 academyPromoteStore.familyMessages = async (academyId, f = {}) => {
   lastMessageSearch = f.search;
@@ -307,4 +314,97 @@ test('search param reaches promote list and family messages routes with tenant i
   assert.equal(lastMessageSearch, 'Asha');
 
   assert.deepEqual((await get(2, '/api/academy/promote/messages?search=Asha')).body.data, []);
+});
+
+// ---- Announcements (#129) ----------------------------------------------------
+
+const announce = (academyId, body) =>
+  request(app).post('/api/academy/announcements').set('Authorization', token(academyId)).send(body);
+
+test('an announcement goes in-app to every active family, trimmed and logged (#129)', async () => {
+  students.set(4, { id: 4, academy_id: 1, name: 'Dev', roll_no: null, level: 3, status: 'waiting_approval' });
+  const res = await announce(1, { text: '  Holiday on Friday.  ' });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { sent: 3, about: 'All families' });
+  assert.deepEqual(
+    inApp.sent.map((m) => [m.studentId, m.text]),
+    [
+      [1, 'Holiday on Friday.'],
+      [2, 'Holiday on Friday.'],
+      [3, 'Holiday on Friday.'],
+    ],
+    'Dev is waiting approval, so not yet a family; the other academy is never reached',
+  );
+  assert.ok(logged.every((e) => e.trigger === 'announcement' && e.about === 'All families'));
+  assert.ok(logged.every((e) => e.academyId === 1));
+  assert.equal(mail.sent.length + whatsapp.sent.length, 0, 'in-app only for now');
+});
+
+test('an announcement can go to one level only (#129)', async () => {
+  const res = await announce(1, { text: 'Level 3 test on Monday.', level: 3 });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { sent: 1, about: 'Level 3' });
+  assert.deepEqual(inApp.sent.map((m) => m.studentId), [2]);
+});
+
+test('the text is required and at most 500 characters (#129)', async () => {
+  for (const [text, code] of [
+    ['   ', 'REQUIRED'],
+    [undefined, 'REQUIRED'],
+    ['x'.repeat(501), 'TOO_LONG'],
+  ]) {
+    const res = await announce(1, { text });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, code);
+    assert.equal(res.body.error.field, 'text');
+  }
+  assert.equal((await announce(1, { text: 'x'.repeat(500) })).status, 201);
+});
+
+test('nobody to send to says so clearly (#129)', async () => {
+  const res = await announce(1, { text: 'Hello', level: 5 });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, 'NO_AUDIENCE');
+  assert.equal(
+    res.body.error.message,
+    'You have no active students in Level 5, so there is nobody to send this to.',
+  );
+  assert.equal(inApp.sent.length, 0);
+});
+
+test('an expired plan cannot send an announcement (#129, D-26)', async () => {
+  const res = await announce(2, { text: 'Hello' });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, 'NOT_ACTIVE');
+  assert.deepEqual(res.body.error.offers, ['renew']);
+  assert.match(res.body.error.message, /can't send announcements/);
+  assert.equal(inApp.sent.length, 0);
+});
+
+test('announcements are listed with the other messages, in their words (#129)', async () => {
+  const before = academyPromoteStore.familyMessages;
+  academyPromoteStore.familyMessages = async () => [
+    {
+      id: 7,
+      student_id: 1,
+      student_name: 'Asha',
+      trigger: 'announcement',
+      channel: 'in_app',
+      recipient: 'in_app',
+      about: 'All families',
+      status: 'sent',
+      created_at: new Date('2026-12-22T05:00:00Z'),
+      sent_at: new Date('2026-12-22T05:00:01Z'),
+    },
+  ];
+  try {
+    const res = await get(1, '/api/academy/promote/messages');
+    const row = res.body.data[0];
+    assert.deepEqual(
+      [row.triggerWords, row.about, row.channelWords],
+      ['Announcement', 'All families', 'In-app'],
+    );
+  } finally {
+    academyPromoteStore.familyMessages = before;
+  }
 });

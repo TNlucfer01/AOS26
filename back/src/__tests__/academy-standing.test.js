@@ -41,6 +41,7 @@ const TABLE = [
   ['buyAddon', false, true, false],
   ['changePackageNow', false, true, false],
   ['sendAssessment', false, true, false],
+  ['sendAnnouncement', false, true, false],
   ['renew', false, true, true],
   ['changeLimits', false, true, true],
   ['pauseLogin', false, true, true],
