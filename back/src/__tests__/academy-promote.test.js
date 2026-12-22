@@ -122,6 +122,8 @@ academyPromoteStore.familyMessages = async (academyId, f = {}) => {
           trigger: 'assessment_sent',
           channel: 'whatsapp',
           recipient: '+919800000001',
+          subject: 'Weekly 13',
+          body: 'Asha has a new test, Weekly 13.',
           status: 'sent',
           created_at: new Date('2026-12-02T05:00:00Z'),
           sent_at: new Date('2026-12-02T05:00:05Z'),
@@ -283,6 +285,8 @@ test('the message log shows what was sent to families, with its words', async ()
       channelWords: 'WhatsApp',
       recipient: '+919800000001',
       about: null,
+      subject: 'Weekly 13', // the detail view shows the text the family got
+      text: 'Asha has a new test, Weekly 13.',
       status: 'sent',
       error: null, // #116: the reason only when it failed
       seenAt: null,
