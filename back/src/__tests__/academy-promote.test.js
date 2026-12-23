@@ -229,10 +229,7 @@ test('promote tells each family in-app only, about the new level and the certifi
   assert.equal(mail.sent.length, 0, 'no email');
   assert.equal(whatsapp.sent.length, 0, 'no WhatsApp');
   assert.equal(inApp.sent.length, 2);
-  assert.match(
-    inApp.sent[0].text,
-    /^Asha has moved up to Level 1\. The certificate is in the Student app\.$/,
-  );
+  assert.match(inApp.sent[0].text, /^Asha has moved up to Level 1\.$/);
 });
 
 test('a student at Level 8 stops the promote and nothing changes', async () => {

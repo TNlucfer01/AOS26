@@ -3,7 +3,6 @@
 // Send (#17). No route here returns question text (D-46), except Attempt
 // review: the paper inside one handed-in attempt (AD-22, app #82).
 
-import { config } from '../config/env.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore, notRunning } from '../models/academyAssessment.model.js';
 import { archivedRefusal } from '../models/student.model.js';
@@ -153,22 +152,16 @@ export async function updateDraft(req, res) {
   res.json({ assessment: await assessmentNow(academyId, id, { withCounts: true }) });
 }
 
-/** The Student app link for one assessment, in parents' messages. */
-export function studentAppLink(code) {
-  return `${config.studentAppUrl}/assessments/${encodeURIComponent(code)}`;
-}
-
 /**
  * Messages each picked student's family in-app (the family's inbox in the
- * Student app, #98, AD-20) with the test name, end time and the Student app
- * link: once per student per Send, or per Remind press (`pressedAt`).
+ * Student app, #98, AD-20) with the test name and end time: once per
+ * student per Send, or per Remind press (`pressedAt`).
  * Never throws: a failed message is in the message log for the owner.
  */
 export async function messageParents(
   students,
   { assessment, academyName, academyId, trigger, format, pressedAt },
 ) {
-  const link = studentAppLink(assessment.public_code);
   return sendFamilyMessages(
     students.map((s) => {
       const msg = format({
@@ -177,7 +170,6 @@ export async function messageParents(
         assessmentName: assessment.name,
         endsAt: assessment.ends_at,
         minutes: Number(assessment.time_limit_minutes),
-        link,
       });
       return {
         trigger,
@@ -186,6 +178,7 @@ export async function messageParents(
         subject: msg.subject,
         text: msg.text,
         about: assessment.name,
+        // The inbox finds the student's test by this id (inbox.model.js).
         once: [trigger, assessment.id, ...(pressedAt ? [pressedAt] : []), s.id],
       };
     }),

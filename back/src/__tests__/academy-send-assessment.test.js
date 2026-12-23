@@ -151,7 +151,7 @@ test('Send holds a credit per student, copies questions per level and messages e
   assert.match(text, /Weekly 14/);
   assert.match(text, /10 minutes/);
   assert.match(text, /Please take it before \d+ \w+, \d+:\d\d (am|pm)/);
-  assert.match(text, /\/student\/assessments\/AST-ABC/);
+  assert.doesNotMatch(text, /https?:/);
   assert.equal(inApp.sent[0].subject, 'Weekly 14: a test for Kid 1');
   assert.equal(inApp.sent[0].periodKey, 'assessment_sent:1:1:in_app');
   assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
@@ -191,16 +191,15 @@ test("tenant isolation: another academy can't send this academy's draft", async 
   assert.equal(assessments[0].status, 'draft');
 });
 
-test('the parent message has the test name, end time and Student app link', () => {
+test('the parent message has the test name and end time, and no web link', () => {
   const m = assessmentSentMessage({
     studentName: 'Asha',
     academyName: 'Sri Abacus',
     assessmentName: 'Weekly 14',
     endsAt: '2026-12-18T14:30:00.000Z', // 8:00 pm IST
     minutes: 10,
-    link: 'https://app.test/student/assessments/AST-ABC',
   });
   assert.equal(m.subject, 'Weekly 14: a test for Asha');
   assert.match(m.text, /Please take it before 18 Dec, 8:00 pm\./);
-  assert.match(m.text, /https:\/\/app\.test\/student\/assessments\/AST-ABC/);
+  assert.doesNotMatch(m.text, /https?:/);
 });
