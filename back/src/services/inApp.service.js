@@ -30,7 +30,7 @@ export async function sendInApp({ logId, studentId, academyId, subject, text }) 
       body: (text ?? '').replace(/^Hello,\s*/, ''),
       data: { logId: String(logId) },
     });
-    if (gone.length > 0) await inboxStore.removePhones(gone);
+    if (gone.length > 0) await inboxStore.removeDeviceTokens(gone);
   } catch (err) {
     console.error('Push failed:', err.message);
   }

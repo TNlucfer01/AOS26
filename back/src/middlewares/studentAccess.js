@@ -17,12 +17,13 @@ export async function requireAccess(req, res, next) {
 /**
  * Runs after requireAccess on the student route group. The list of tests stays
  * open to a limited login, because the app opens with it, and the list of
- * Competitions too when there is a paid exam today.
+ * Competitions too when there is a paid exam today. So does /phone: a login
+ * takes the phone's alerts over from a brother or sister.
  */
 export function onlyWhatIsOpen(req, res, next) {
   const { limitedTo } = req.user;
   const isList = req.path === '/tests' || (req.path === '/competitions' && limitedTo?.exams.length > 0);
-  if (!isList) {
+  if (!isList && req.path !== '/phone') {
     // An id written any other way (/tests/%35) is refused: it matches nothing.
     const [, kind, id] = /^\/(tests|competitions)\/(\d+)(?:\/|$)/.exec(req.path) ?? [];
     assertMayOpen(limitedTo, {

@@ -75,14 +75,11 @@ academyRouter.use(academyPlanRouter); // app #22 to #24: /plan
 academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();
-studentRouter.use(requireRole('student'), requireAccess);
-// Before onlyWhatIsOpen: a limited login must still take the phone's alerts
-// over from a brother or sister.
-studentRouter.use(studentPhoneRouter); // student app #20: /phone
-studentRouter.use(onlyWhatIsOpen);
+studentRouter.use(requireRole('student'), requireAccess, onlyWhatIsOpen);
 studentRouter.use(studentTestsRouter); // student app #6: /tests
 studentRouter.use(studentAppRouter); // student app #15: /app-version
 studentRouter.use(studentMessagesRouter); // student app #18: /messages
+studentRouter.use(studentPhoneRouter); // student app #20: /phone
 studentRouter.use(studentCompetitionsRouter);
 
 export const apiRouter = Router();

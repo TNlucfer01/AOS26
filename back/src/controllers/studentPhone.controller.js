@@ -13,6 +13,6 @@ import { requiredText } from '../utils/validate.js';
 
 export async function registerPhone(req, res) {
   const token = requiredText(req.body?.token, 'token', { label: 'Token', max: 4096 });
-  await inboxStore.addPhone(studentOf(req), token);
+  await inboxStore.addDeviceToken(studentOf(req), token);
   res.json({ ok: true });
 }

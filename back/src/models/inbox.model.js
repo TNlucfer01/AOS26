@@ -71,7 +71,7 @@ export const inboxStore = {
   },
 
   /** This phone gets the student's alerts now, and no other student's. */
-  async addPhone(studentId, token) {
+  async addDeviceToken(studentId, token) {
     await query(
       `INSERT INTO device_tokens (student_id, token) VALUES ($1, $2)
        ON CONFLICT (token) DO UPDATE SET student_id = EXCLUDED.student_id, updated_at = now()`,
@@ -79,8 +79,8 @@ export const inboxStore = {
     );
   },
 
-  /** Phones that no longer exist. */
-  async removePhones(tokens) {
+  /** Forgets phones that no longer exist. */
+  async removeDeviceTokens(tokens) {
     await query('DELETE FROM device_tokens WHERE token = ANY($1)', [tokens]);
   },
 };
