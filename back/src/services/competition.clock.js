@@ -4,9 +4,15 @@
 //   2. Past attempt deadline: auto-submit started attempts
 //   3. Last slot ends: mark attempts, rank per level across all slots -> marked
 //   4. Results release time reached: -> results_released
+// Then the timer tells the families that results are out (student app #26).
 
 import { inTransaction, query } from '../config/db.js';
-import { dateToIstDayHour, formatExamDetailsMessage, rankLevelAttempts } from './competition.rules.js';
+import {
+  dateToIstDayHour,
+  formatExamDetailsMessage,
+  formatResultsMessage,
+  rankLevelAttempts,
+} from './competition.rules.js';
 import { sendFamilyMessage } from './familyMessage.service.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 
@@ -186,6 +192,44 @@ async function releaseDueResults(now) {
   );
 }
 
+/**
+ * One "results are out" message per paid student, Absent ones too. Only the
+ * timer sends them, so no request waits for it. Whoever has the message in the
+ * log is skipped, so a restart in the middle loses and doubles nothing.
+ * Results older than a day stay quiet: they were out before this existed.
+ */
+export async function sendResultMessages() {
+  const { rows } = await query(
+    `SELECT c.id AS competition_id, c.name AS competition_name, r.id, r.academy_id, r.student_id,
+            s.name AS student_name
+       FROM competitions c
+       JOIN registrations r ON r.competition_id = c.id AND r.paid
+       JOIN students s ON s.id = r.student_id
+      WHERE c.status = 'results_released'
+        AND c.results_released_at > now() - interval '1 day'
+        AND NOT EXISTS (SELECT 1 FROM notification_logs n
+                         WHERE n.trigger = 'competition_results' AND n.student_id = r.student_id
+                           AND n.period_key LIKE 'comp:' || c.id || ':results:%')
+      ORDER BY r.id`,
+  );
+  // One after another: a big competition must not take every database connection.
+  for (const r of rows) {
+    const { subject, text } = formatResultsMessage({
+      studentName: r.student_name,
+      competitionName: r.competition_name,
+    });
+    await sendFamilyMessage({
+      trigger: 'competition_results',
+      academyId: r.academy_id,
+      studentId: r.student_id,
+      subject,
+      text,
+      about: r.competition_name,
+      once: ['comp', r.competition_id, 'results', r.id],
+    });
+  }
+}
+
 export async function tickCompetitions(now = new Date()) {
   const { rows: toClose } = await query(
     `SELECT id FROM competitions WHERE status = 'registration_open' AND exam_opens_at <= $1`,
@@ -217,7 +261,9 @@ export async function tickCompetitionsSafely(now = new Date()) {
 
 export function startCompetitionTimer() {
   const run = () =>
-    tickCompetitionsSafely().catch((err) => console.error('Competition clock error:', err.message));
+    tickCompetitionsSafely()
+      .then(sendResultMessages)
+      .catch((err) => console.error('Competition clock error:', err.message));
   const timer = setInterval(run, 60_000);
   timer.unref?.();
   return timer;
