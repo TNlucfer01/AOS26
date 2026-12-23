@@ -634,7 +634,7 @@ export async function startStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
   const competitionId = idParam(req.params.id, 'competition');
-  res.json(await startAttempt({ competitionId, studentId: studentOf(req), now }));
+  res.json(await startAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function saveStudentAnswer(req, res) {
@@ -648,7 +648,7 @@ export async function submitStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
   const competitionId = idParam(req.params.id, 'competition');
-  res.json(await submitAttempt({ competitionId, studentId: studentOf(req), now }));
+  res.json(await submitAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function studentResults(req, res) {

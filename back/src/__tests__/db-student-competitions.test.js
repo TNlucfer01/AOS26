@@ -77,7 +77,7 @@ const call = async (studentId, method, path, status = 200) => {
   const res = await request(app)
     [method](`/api/student${path}`)
     .set('Authorization', `Bearer ${token}`)
-    .send({});
+    .send(method === 'post' ? { phoneKey: 'phone-a' } : {});
   assert.equal(res.status, status, JSON.stringify(res.body));
   return res.body;
 };
@@ -99,6 +99,7 @@ test('only their own paid entries, from the login token', { skip }, async () => 
       startBy: at('10:30').toISOString(),
       secondsToChange: 10 * 86400 + 3600,
       fullTime: true,
+      started: false,
       questionCount: 2,
       minutes: 30,
       levelName: 'Level 2', // the Level now, until the paper is drawn

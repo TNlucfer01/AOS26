@@ -85,3 +85,8 @@ export function questionInput(b = {}) {
   }
   return { level: b.level, type: b.type, numbers, answer: right };
 }
+
+const MAX_ANSWER = 9_999_999_999; // the answer column's size
+
+/** Whether the app may send this as an answer. */
+export const isAnswer = (value) => Number.isFinite(value) && Math.abs(value) <= MAX_ANSWER;

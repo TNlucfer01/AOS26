@@ -173,7 +173,7 @@ test('competition rules on a real database', { skip }, async (t) => {
     ]);
     await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [C, now.hour]);
 
-    const started = await student.post(`/competitions/${C}/start`);
+    const started = await student.post(`/competitions/${C}/start`, { phoneKey: 'phone-a' });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.questions.length, 1);
 
@@ -182,8 +182,8 @@ test('competition rules on a real database', { skip }, async (t) => {
     assert.equal(live.liveSlotHour, now.hour);
     assert.equal(live.insideCount, 1);
 
-    assert.equal((await student.post(`/competitions/${C}/submit`)).status, 200);
-    const again = await student.post(`/competitions/${C}/start`);
+    assert.equal((await student.post(`/competitions/${C}/submit`, { phoneKey: 'phone-a' })).status, 200);
+    const again = await student.post(`/competitions/${C}/start`, { phoneKey: 'phone-a' });
     assert.equal(again.status, 409, JSON.stringify(again.body));
     assert.equal(again.body.error.code, 'SUBMITTED');
 
@@ -381,11 +381,11 @@ test('competition rules on a real database', { skip }, async (t) => {
       );
       await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [B, now.hour]);
 
-      const started = await student.post(`/competitions/${B}/start`);
+      const started = await student.post(`/competitions/${B}/start`, { phoneKey: 'phone-a' });
       assert.equal(started.status, 200, JSON.stringify(started.body));
       assert.equal(started.body.questions.length, level1, 'the paper has what the bank could give');
       assert.equal((await owner.get(`/competitions/${B}`)).body.competition.shortPapers, 1);
-      assert.equal((await student.post(`/competitions/${B}/submit`)).status, 200);
+      assert.equal((await student.post(`/competitions/${B}/submit`, { phoneKey: 'phone-a' })).status, 200);
 
       const { tickCompetitions } = await import('../services/competition.clock.js');
       await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
