@@ -10,7 +10,7 @@ import { studentOf } from './auth.js';
 export async function requireAccess(req, res, next) {
   const facts = await studentLoginStore.accessFacts(studentOf(req), new Date());
   if (!facts) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
-  req.user.only = assertAccess(studentAccess(facts)).only;
+  req.user.limitedTo = assertAccess(studentAccess(facts)).limitedTo;
   next();
 }
 
@@ -19,12 +19,13 @@ export async function requireAccess(req, res, next) {
  * open to a limited login, because the app opens with it, and the list of
  * Competitions too when there is a paid exam today.
  */
-export function onlyOpenTests(req, res, next) {
-  const [, kind, id] = /^\/(tests|competitions)(?:\/(\d+))?(?:\/|$)/.exec(req.path) ?? [];
-  const { only } = req.user;
-  const isList = id === undefined && (kind === 'tests' || (kind === 'competitions' && only?.exams.length));
+export function onlyWhatIsOpen(req, res, next) {
+  const { limitedTo } = req.user;
+  const isList = req.path === '/tests' || (req.path === '/competitions' && limitedTo?.exams.length > 0);
   if (!isList) {
-    assertMayOpen(only, {
+    // An id written any other way (/tests/%35) is refused: it matches nothing.
+    const [, kind, id] = /^\/(tests|competitions)\/(\d+)(?:\/|$)/.exec(req.path) ?? [];
+    assertMayOpen(limitedTo, {
       testId: kind === 'tests' ? Number(id) : null,
       competitionId: kind === 'competitions' ? Number(id) : null,
     });

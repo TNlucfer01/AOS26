@@ -15,7 +15,7 @@ const RAVI = `PE${stamp}2`;
 const DAY = '2034-01-20';
 const at = (hhmm, day = DAY) => new Date(`${day}T${hhmm}:00+05:30`);
 const setClock = (...when) => mock.timers.setTime(at(...when).getTime());
-const ONLY = "Your academy's login is paused. You can only sit today's exam.";
+const ONLY = "Your academy's login is paused. Today it opens only for your exam.";
 
 let app;
 let query;
@@ -93,7 +93,8 @@ test('a paid exam while the login is paused', { skip }, async () => {
   const { competitions } = (await call('get', '/competitions')).body;
   assert.deepEqual(
     competitions.map((c) => c.id),
-    [exam],
+    [nextExam, exam],
+    'the other paid exam is still there to see',
   );
 
   // Nothing else, and it says why.
@@ -103,6 +104,10 @@ test('a paid exam while the login is paused', { skip }, async () => {
     assert.deepEqual(refusal(await call('get', path)), only, path);
   }
   assert.deepEqual(refusal(await call('post', '/tests/1/start', { phoneKey })), only);
+  // Other ways to write an id, which the route itself would understand.
+  for (const path of ['/tests/%31/start', '/tests/0x1/start', '/tests/1.0/start']) {
+    assert.deepEqual(refusal(await call('post', path, { phoneKey })), only, path);
+  }
   assert.deepEqual(refusal(await call('post', `/competitions/${nextExam}/start`, { phoneKey })), only);
 
   // The whole exam, with the plan ended too.

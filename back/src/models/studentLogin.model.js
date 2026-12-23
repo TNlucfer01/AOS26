@@ -8,8 +8,8 @@ import { ATTEMPT_DEADLINE_SQL, LATE_ANSWERS_SQL } from '../services/academy.asse
 import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
-  SELECT s.id, s.name, s.roll_no, s.level, s.status, s.password_hash, s.locked_until,
-         s.created_at, s.academy_id, a.name AS academy_name, a.login_paused_at,
+  SELECT s.id, s.name, s.roll_no, s.level, s.password_hash, s.locked_until,
+         s.created_at, s.academy_id, a.name AS academy_name,
          a.phone AS academy_phone, a.whatsapp AS academy_whatsapp
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;

@@ -98,7 +98,7 @@ export async function listTests(req, res) {
     toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
     levels: levelsOut(student, changes),
-    limited: limitedWords(req.user.only),
+    limited: limitedWords(req.user.limitedTo),
   });
 }
 

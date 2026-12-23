@@ -10,7 +10,7 @@
 //
 // A wrong roll number and a wrong password get the same words, so nobody can
 // find out which roll numbers exist. An Archived student, or one whose academy
-// is paused, is told so only after the right password; a phone that is already
+// is paused (unless they have a paid exam today), is told so only after the right password; a phone that is already
 // logged in hears the same (services/student.access.js).
 
 import { AppError } from '../utils/httpError.js';
@@ -69,6 +69,7 @@ export async function login(req, res) {
     throw isLocked(now) ? studentLockedError(now.locked_until) : wrongLogin();
   }
   const facts = await studentLoginStore.accessFacts(student.id, new Date());
+  if (!facts) throw wrongLogin(); // deleted a moment ago
   assertAccess(studentAccess({ ...facts, inside: [] }));
 
   const studentId = Number(student.id);

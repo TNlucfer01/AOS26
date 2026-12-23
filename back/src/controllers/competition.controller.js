@@ -627,9 +627,7 @@ export async function academyResults(req, res) {
 
 /** GET /competitions -> { competitions }, the latest Slot first (student app #23). */
 export async function listStudentCompetitions(req, res) {
-  const all = await studentCompetitions({ studentId: studentOf(req) });
-  const { only } = req.user;
-  res.json({ competitions: only === null ? all : all.filter((c) => only.exams.includes(c.id)) });
+  res.json({ competitions: await studentCompetitions({ studentId: studentOf(req) }) });
 }
 
 export async function startStudentAttempt(req, res) {

@@ -12,9 +12,9 @@ import { AppError } from '../utils/httpError.js';
  * Pure. `inside` holds the ids of tests the student started and may still
  * finish; the login passes none, because a started test gives no new login.
  * `examsToday` holds the Competitions they have a paid exam in today.
- * @returns {{ ok: true, only: { tests: number[], exams: number[] } | null }
+ * @returns {{ ok: true, limitedTo: { tests: number[], exams: number[] } | null }
  *         | { ok: false, code: string, reason: string }}
- *   only: they may open these and nothing else; null = everything.
+ *   limitedTo: they may open these and nothing else; null = everything.
  */
 export function studentAccess({ status, login_paused_at: paused, inside = [], examsToday = [] }) {
   if (status === 'archived') {
@@ -24,8 +24,9 @@ export function studentAccess({ status, login_paused_at: paused, inside = [], ex
       reason: 'Your academy has archived this login. Please contact your academy.',
     };
   }
-  if (!paused) return { ok: true, only: null };
-  if (inside.length || examsToday.length) return { ok: true, only: { tests: inside, exams: examsToday } };
+  if (!paused) return { ok: true, limitedTo: null };
+  if (inside.length || examsToday.length)
+    return { ok: true, limitedTo: { tests: inside, exams: examsToday } };
   return {
     ok: false,
     code: 'LOGIN_PAUSED',
@@ -40,19 +41,19 @@ export function assertAccess(access) {
 }
 
 /** Why the rest is shut, in the words the app shows; null when nothing is. */
-export function limitedWords(only) {
-  if (only === null) return null;
-  const may = !only.exams.length
-    ? 'finish the test you started'
-    : only.tests.length
-      ? "finish the test you started and sit today's exam"
-      : "sit today's exam";
-  return `Your academy's login is paused. You can only ${may}.`;
+export function limitedWords(limitedTo) {
+  if (limitedTo === null) return null;
+  const paused = "Your academy's login is paused.";
+  if (!limitedTo.exams.length) return `${paused} You can only finish the test you started.`;
+  // Also true before the Slot opens and after the exam is handed in.
+  return `${paused} Today it opens only for your exam${limitedTo.tests.length ? ' and the test you started' : ''}.`;
 }
 
 /** Throws if a student with a limited login asks for anything else. */
-export function assertMayOpen(only, { testId, competitionId }) {
-  if (only === null || only.tests.includes(testId) || only.exams.includes(competitionId)) return;
-  // Not LOGIN_PAUSED: the app ends the login on that one.
-  throw new AppError(403, 'ONLY_RUNNING_TEST', limitedWords(only));
+export function assertMayOpen(limitedTo, { testId, competitionId }) {
+  if (limitedTo === null || limitedTo.tests.includes(testId) || limitedTo.exams.includes(competitionId))
+    return;
+  // Not LOGIN_PAUSED: the app ends the login on that one. The name is from
+  // before exams (#13); the app knows this code.
+  throw new AppError(403, 'ONLY_RUNNING_TEST', limitedWords(limitedTo));
 }
