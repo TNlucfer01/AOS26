@@ -6,7 +6,7 @@
 //                 sign-up: the owner adds academies (M04).
 //   /api/owner    Markitech owner (website)                       M01, M03-M10
 //   /api/academy  Academy app (login on /api/academy/auth, app ticket #3)
-//   /api/student  Student app (later)
+//   /api/student  Student app (login on /api/student/auth, student app #3)
 
 import { Router } from 'express';
 import { requireAcademy, requireRole } from '../middlewares/auth.js';
@@ -20,6 +20,7 @@ import { academyPaymentsRouter } from './academyPayments.routes.js';
 import { academyAssessmentsRouter } from './academyAssessments.routes.js';
 import { academyPromoteRouter } from './academyPromote.routes.js';
 import { academyPlanRouter } from './academyPlan.routes.js';
+import { studentAuthRouter } from './studentAuth.routes.js';
 import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
 import { paymentsRouter } from './payments.routes.js';
@@ -80,4 +81,5 @@ apiRouter.use('/owner/auth', ownerAuthRouter);
 apiRouter.use('/owner', ownerRouter);
 apiRouter.use('/academy/auth', academyAuthRouter);
 apiRouter.use('/academy', academyRouter);
+apiRouter.use('/student/auth', studentAuthRouter);
 apiRouter.use('/student', studentRouter);

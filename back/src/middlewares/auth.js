@@ -95,3 +95,15 @@ export function requireAcademy(req, res, next) {
   academyOf(req);
   next();
 }
+
+/**
+ * The student a request acts for: the token's studentId, never the body or
+ * URL, so a modified app can't read another student's data.
+ */
+export function studentOf(req) {
+  const studentId = Number(req.user?.studentId);
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have access to this page.');
+  }
+  return studentId;
+}
