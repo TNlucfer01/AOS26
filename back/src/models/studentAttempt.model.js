@@ -30,7 +30,7 @@ export const studentAttemptStore = {
                 at.started_at, ${ATTEMPT_DEADLINE_SQL} AS deadline,
                 at.submitted_at, at.score, at.time_taken_seconds,
                 (SELECT min(q.position) FROM assessment_questions q
-                  WHERE q.assessment_id = at.assessment_id AND q.level = at.level
+                  WHERE q.assessment_id = at.assessment_id AND q.level = ${levelSatSql('at', 's')}
                     AND NOT EXISTS (SELECT 1 FROM answers a
                                      WHERE a.attempt_id = at.id AND a.assessment_question_id = q.id)
                 ) AS next_question,

@@ -177,6 +177,8 @@ test('a running test is first, with the time left and the next question', { skip
        SELECT $1, id, $4::int, $4::int = answer FROM assessment_questions WHERE assessment_id = $2 AND position = $3`,
       [attempt, running, position, given],
     );
+  // An old Attempt has no level of its own: the student's level counts.
+  await query(`UPDATE attempts SET level = NULL WHERE id = $1`, [attempt]);
   await answer(1, 88);
   await answer(2, null); // Skipped: Continue goes past it
 
