@@ -3,7 +3,7 @@
 // message log (notification_logs), so the log stays the one record of what
 // was sent. seen_at stays empty until the Student app opens it (student app #18).
 // device_tokens holds each phone's Firebase Cloud Messaging token, kept with
-// the Student login; the Student app (#86) registers them.
+// the Student login; the Student app registers them (student app #20).
 
 import { query } from '../config/db.js';
 
@@ -56,11 +56,31 @@ export const inboxStore = {
     );
   },
 
-  /** The FCM device tokens of this student's phones (none until #86). */
+  /**
+   * The FCM device tokens of this student's phones. A new login logs out every
+   * phone that used the old one, so a phone counts again once it registers after it.
+   */
   async deviceTokens(studentId) {
-    const { rows } = await query(`SELECT token FROM device_tokens WHERE student_id = $1 ORDER BY id`, [
-      studentId,
-    ]);
+    const { rows } = await query(
+      `SELECT d.token FROM device_tokens d JOIN students s ON s.id = d.student_id
+        WHERE d.student_id = $1 AND d.updated_at >= s.password_changed_at
+        ORDER BY d.id`,
+      [studentId],
+    );
     return rows.map((r) => r.token);
+  },
+
+  /** This phone gets the student's alerts now, and no other student's. */
+  async addPhone(studentId, token) {
+    await query(
+      `INSERT INTO device_tokens (student_id, token) VALUES ($1, $2)
+       ON CONFLICT (token) DO UPDATE SET student_id = EXCLUDED.student_id, updated_at = now()`,
+      [studentId, token],
+    );
+  },
+
+  /** Phones that no longer exist. */
+  async removePhones(tokens) {
+    await query('DELETE FROM device_tokens WHERE token = ANY($1)', [tokens]);
   },
 };

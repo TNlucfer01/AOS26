@@ -196,7 +196,12 @@ test('the FCM adapter signs in with the service account, then sends one push per
   assert.equal(calls[1].url, 'https://fcm.googleapis.com/v1/projects/test-project/messages:send');
   assert.equal(calls[1].options.headers.Authorization, 'Bearer tok');
   assert.deepEqual(JSON.parse(calls[1].options.body), {
-    message: { token: 'a', notification: { title: 'Weekly 14', body: 'Hello' }, data: { logId: '9' } },
+    message: {
+      token: 'a',
+      notification: { title: 'Weekly 14', body: 'Hello' },
+      android: { priority: 'high' },
+      data: { logId: '9' },
+    },
   });
 
   await push({ tokens: ['c'], title: 'T', body: 'B' });

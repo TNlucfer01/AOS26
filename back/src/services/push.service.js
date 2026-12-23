@@ -56,8 +56,10 @@ function signInJwt(account, nowSeconds) {
 
 /**
  * The FCM adapter: async ({ tokens, title, body, data? }) that pushes one
- * message to each device token and throws on a refusal. Takes the account,
- * fetch and the clock as arguments, so a test can check the requests.
+ * message to each device token. One phone's failure is logged and never stops
+ * the others. Returns the tokens of phones that no longer exist; throws only
+ * when the sign-in is refused. Takes the account, fetch and the clock as
+ * arguments, so a test can check the requests.
  */
 export function fcmAdapter({
   serviceAccount,
@@ -87,16 +89,25 @@ export function fcmAdapter({
   return async function push({ tokens, title, body, data }) {
     const auth = await accessToken();
     const url = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
-    for (const token of tokens) {
-      const message = { token, notification: { title, body } };
+    const gone = [];
+    async function pushTo(token) {
+      // High: a sleeping phone gets it at once.
+      const message = { token, notification: { title, body }, android: { priority: 'high' } };
       if (data) message.data = data; // FCM data values must be strings
       const res = await fetch(url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message }),
       });
-      if (!res.ok) throw new Error(`FCM refused the push (HTTP ${res.status})`);
+      if (res.ok) return;
+      // Only this code means the phone is gone; a plain 404 can be a wrong project.
+      if ((await res.text()).includes('UNREGISTERED')) gone.push(token);
+      else console.error(`FCM refused the push (HTTP ${res.status})`);
     }
+    await Promise.all(
+      tokens.map((token) => pushTo(token).catch((err) => console.error('Push failed:', err.message))),
+    );
+    return gone;
   };
 }
 
