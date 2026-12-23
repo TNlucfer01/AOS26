@@ -1,5 +1,5 @@
-// AOS26: a student's own Attempts ("tests" on their screens), for the Student app's Home and Tests tab
-// (student app #6). Every query takes the student from the caller, who takes
+// AOS26: a student's own Attempts ("tests" on their screens), for the Student app's Home, Tests and
+// Progress tabs (student app #6). Every query takes the student from the caller, who takes
 // it from the login token, so nobody can read another student's tests.
 
 import { inTransaction, query } from '../config/db.js';
@@ -30,7 +30,7 @@ export const studentAttemptStore = {
          SELECT at.id, t.name, t.time_limit_minutes, t.ends_at, t.closed_at,
                 ${paperLengthSql('at', 's')} AS question_count,
                 at.started_at, ${ATTEMPT_DEADLINE_SQL} AS deadline,
-                at.submitted_at, at.score, at.time_taken_seconds,
+                at.submitted_at, at.score, at.time_taken_seconds, ${levelSatSql('at', 's')} AS level,
                 (SELECT min(q.position) FROM assessment_questions q
                   WHERE q.assessment_id = at.assessment_id AND q.level = ${levelSatSql('at', 's')}
                     AND NOT EXISTS (SELECT 1 FROM answers a
