@@ -5,11 +5,12 @@
 // One answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
 // (SD-9) and no questions: before Start the app only learns how many.
+// A test's id here is the id of the student's Attempt.
 
 import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
-import { studentTestStore } from '../models/studentTest.model.js';
+import { studentAttemptStore } from '../models/studentAttempt.model.js';
 import { publicStudent } from './studentAuth.controller.js';
 
 const num = (v) => (v == null ? null : Number(v));
@@ -44,7 +45,7 @@ export async function listTests(req, res) {
   const studentId = studentOf(req);
   const [student, rows] = await Promise.all([
     studentLoginStore.findById(studentId),
-    studentTestStore.listForStudent(studentId),
+    studentAttemptStore.listForStudent(studentId),
   ]);
   if (!student) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   res.json({

@@ -153,6 +153,10 @@ _Avoid_: Quiz, practice test
 One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken. It keeps the **Level** of the paper sat, and accuracy is right answers out of every question on that paper (D-83).
 _Avoid_: Submission, try
 
+**Missed**:
+An **Assessment** that ended before the **Student** started their **Attempt**; it has no marks. For a **Competition** the word is **Absent**.
+_Avoid_: Absent, not attempted
+
 **Skipped**:
 A **Question** the **Student** moved past without answering. They can come back to it until they hand in; left without an answer, it gets no mark (SD-5).
 _Avoid_: Missed question, blank, unanswered

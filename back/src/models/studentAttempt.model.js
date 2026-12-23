@@ -1,4 +1,4 @@
-// AOS26: a student's own tests, for the Student app's Home and Tests tab
+// AOS26: a student's own Attempts ("tests" on their screens), for the Student app's Home and Tests tab
 // (student app #6). Every query takes the student from the caller, who takes
 // it from the login token, so nobody can read another student's tests.
 
@@ -6,7 +6,7 @@ import { query } from '../config/db.js';
 import { ATTEMPT_DEADLINE_SQL, HANDED_IN_SQL } from '../services/academy.assessment.js';
 import { paperLengthSql } from '../services/attempt.result.js';
 
-export const studentTestStore = {
+export const studentAttemptStore = {
   /**
    * The student's Attempts with what the lists show: how many questions,
    * never the questions. `list` is where it goes:
