@@ -106,7 +106,8 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
   ]);
   await tickCompetitions(IST('10:00'));
 
-  const who = { competitionId: C, studentId: sitter };
+  const phoneKey = 'phone-a';
+  const who = { competitionId: C, studentId: sitter, body: { phoneKey } };
 
   await t.test('start is refused outside the student’s own Slot', async () => {
     await rejects(attempt.startAttempt({ ...who, now: IST('11:00') }), 'NOT_YOUR_SLOT');
@@ -115,14 +116,18 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
   await t.test('the deadline is the earlier of time limit and Slot end', async () => {
     const started = await attempt.startAttempt({ ...who, now: IST('10:40') });
     // 10:40 + 30 min = 11:10, but the Slot ends at 11:00.
-    assert.equal(started.attempt.deadline, IST('11:00').toISOString());
+    assert.equal(started.test.secondsLeft, 20 * 60);
     assert.equal(started.questions.length, 1);
 
     const paperId = started.questions[0].id;
-    const saved = await attempt.saveAnswer({ ...who, body: { paperId, answerGiven: 9 }, now: IST('10:50') });
+    const saved = await attempt.saveAnswer({
+      ...who,
+      body: { phoneKey, paperId, answerGiven: 9 },
+      now: IST('10:50'),
+    });
     assert.deepEqual(saved, { ok: true });
     await rejects(
-      attempt.saveAnswer({ ...who, body: { paperId, answerGiven: 9 }, now: IST('11:00') }),
+      attempt.saveAnswer({ ...who, body: { phoneKey, paperId, answerGiven: 9 }, now: IST('11:00') }),
       'TIME_UP',
     );
   });
