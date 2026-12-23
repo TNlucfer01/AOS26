@@ -252,3 +252,17 @@ test('no Late answers after the student handed in', { skip }, async () => {
   const res = await call('put', ravi, `${id}/answers/${q1}`, { answer: 88, secondsLeft: 500 });
   assert.deepEqual(code(res), [409, 'ALREADY_HANDED_IN']);
 });
+
+test('Hand in pressed in time without internet keeps its time', { skip }, async () => {
+  const id = await give(await sendTest('Offline hand-in'), ravi);
+  await start(ravi, id);
+  await query(`UPDATE attempts SET started_at = now() - interval '12 minutes' WHERE id = $1`, [id]);
+  // The clock handed it in meanwhile, with the full 10 minutes.
+  assert.equal((await handIn(ravi, id)).body.marks.timeTakenSeconds, 600);
+
+  const late = await call('post', ravi, `${id}/hand-in`, { secondsLeft: 240 });
+  assert.deepEqual([late.body.marks.timeUp, late.body.marks.timeTakenSeconds], [false, 360]);
+  // Again, or with another time: the first one stays.
+  const again = await call('post', ravi, `${id}/hand-in`, { secondsLeft: 500 });
+  assert.equal(again.body.marks.timeTakenSeconds, 360);
+});

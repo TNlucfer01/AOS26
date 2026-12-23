@@ -93,14 +93,11 @@ export const studentAttemptStore = {
       if (at.status === 'assigned') throw notStarted();
       const deadline = deadlineOf(at);
       // The phone's word for when it was given, trusted for Assessments (SD-6).
-      const inTime = secondsLeft > 0 && now < deadline.getTime() + LATE_ANSWERS_MS;
+      const inTime = inTimeButLate(secondsLeft, deadline, now);
       const open =
         at.status === 'started' ? now < deadline || inTime : at.status === 'auto_submitted' && inTime;
       if (!open) throw alreadyHandedIn();
-      const givenAt =
-        secondsLeft === null
-          ? now
-          : new Date(Math.max(new Date(at.started_at), Math.min(now, deadline - secondsLeft * 1000)));
+      const givenAt = whenOnTimer(secondsLeft, at, now);
       const question = (
         await client.query(
           `SELECT answer FROM assessment_questions WHERE id = $1 AND assessment_id = $2 AND level = $3`,
@@ -150,14 +147,16 @@ export const studentAttemptStore = {
    * Hands the Attempt in and returns its marks. Handing in again, or after the
    * clock did it, only returns the marks.
    */
-  async handIn(studentId, attemptId, now) {
+  async handIn(studentId, attemptId, { secondsLeft }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (at.status === 'assigned') throw notStarted();
-      if (at.status === 'started') {
-        const deadline = deadlineOf(at);
-        const timeUp = now >= deadline;
-        const handedInAt = timeUp ? deadline : now;
+      const deadline = deadlineOf(at);
+      // Pressed in time without internet, and arrived later.
+      const inTime = inTimeButLate(secondsLeft, deadline, now);
+      if (at.status === 'started' || (at.status === 'auto_submitted' && inTime)) {
+        const timeUp = now >= deadline && !inTime;
+        const handedInAt = timeUp ? deadline : whenOnTimer(secondsLeft, at, now);
         await client.query(
           `UPDATE attempts at
               SET status = $2, submitted_at = $3, time_taken_seconds = $4
@@ -192,6 +191,16 @@ const deadlineOf = (at) => attemptDeadline({ startedAt: at.started_at, minutes: 
 
 /** How long after the deadline an answer given in time may still arrive (SD-6). */
 const LATE_ANSWERS_MS = 10 * 60_000;
+
+/** The phone did it before the time ran out, and it may still arrive. */
+const inTimeButLate = (secondsLeft, deadline, now) =>
+  secondsLeft > 0 && now < deadline.getTime() + LATE_ANSWERS_MS;
+
+/** The moment the test's timer showed [secondsLeft]; now, if the phone didn't say. */
+function whenOnTimer(secondsLeft, at, now) {
+  if (secondsLeft === null) return now;
+  return new Date(Math.max(new Date(at.started_at), Math.min(now, deadlineOf(at) - secondsLeft * 1000)));
+}
 
 /** Works out the score and accuracy, again if it had them. */
 async function markAttempt(client, attemptId) {

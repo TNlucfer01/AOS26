@@ -5,7 +5,7 @@
 //   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs?, secondsLeft? }
 //        (answer null = Skip, student app #8; secondsLeft = what the
 //        timer said when it was given, for one sent late, student app #10)
-//   POST /api/student/tests/:id/hand-in -> { marks }
+//   POST /api/student/tests/:id/hand-in { secondsLeft? } -> { marks }
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
@@ -115,7 +115,13 @@ export async function saveAnswer(req, res) {
 }
 
 export async function handInTest(req, res) {
-  const at = await studentAttemptStore.handIn(studentOf(req), idParam(req.params.id, 'test'), new Date());
+  const { secondsLeft } = req.body ?? {};
+  const at = await studentAttemptStore.handIn(
+    studentOf(req),
+    idParam(req.params.id, 'test'),
+    { secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft') },
+    new Date(),
+  );
   const [score, outOf, answered] = [num(at.score) ?? 0, num(at.out_of) ?? 0, Number(at.answered)];
   res.json({
     marks: {
