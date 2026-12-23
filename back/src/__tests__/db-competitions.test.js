@@ -230,6 +230,26 @@ test('competition rules on a real database', { skip }, async (t) => {
     assert.equal(acadAfter.body.results.length, 1);
     assert.equal(acadAfter.body.results[0].studentName, 'Meena');
 
+    // The Competitions card's line: how many sat and the best rank, from the same rows.
+    const list = await academy.get('/competitions');
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const card = list.body.competitions.find((c) => c.id === C);
+    assert.equal(card.mySatCount, acadAfter.body.summary.satCount);
+    assert.equal(card.registrationClosesAt, null);
+    assert.equal(card.resultsDueAt, null);
+    const best = acadAfter.body.results.find((r) => r.rankInLevel != null);
+    assert.deepEqual(
+      card.myBest,
+      best
+        ? {
+            studentName: best.studentName,
+            rank: best.rankInLevel,
+            level: best.level,
+            levelName: best.levelName,
+          }
+        : null,
+    );
+
     const studentAfter = await student.get(`/competitions/${C}/result`);
     assert.equal(studentAfter.status, 200);
     assert.ok(studentAfter.body.result);

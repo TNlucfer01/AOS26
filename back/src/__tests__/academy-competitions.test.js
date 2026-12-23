@@ -61,6 +61,17 @@ beforeEach(() => {
   ];
 });
 
+/** The best ranked paid entry, once results are out (the SQL's LATERAL join). */
+function bestOf(c, mine) {
+  if (c.status !== 'results_released') return {};
+  const ranked = mine.filter((r) => r.paid && r.rank_in_level != null);
+  ranked.sort((a, b) => a.rank_in_level - b.rank_in_level);
+  const best = ranked[0];
+  return best
+    ? { my_best_name: best.student_name, my_best_rank: best.rank_in_level, my_best_level: best.level }
+    : {};
+}
+
 // The same rules as the SQL in models/competition.model.js.
 competitionStore.listForAcademy = async (academyId) =>
   competitions
@@ -78,6 +89,8 @@ competitionStore.listForAcademy = async (academyId) =>
         seats_used: all.length,
         my_count: mine.length,
         my_paid_count: mine.filter((r) => r.paid).length,
+        my_sat_count: mine.filter((r) => r.paid && r.rank_in_level !== undefined).length,
+        ...bestOf(c, mine),
       };
     });
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
@@ -114,6 +127,31 @@ test('the list shows open competitions and later ones this academy is in', async
   assert.equal(cup.canRegister, true);
   assert.deepEqual([cup.myCount, cup.myPaidCount, cup.myUnpaidCount], [2, 1, 1]);
   assert.equal(cup.slots.length, 12, '9 am to 9 pm, one hour each');
+});
+
+test('each card gets its extra line: registration closes, results due, or how my students did', async () => {
+  competitions[1].results_release_at = '2027-01-22T04:30:00.000Z';
+  registrations[3].rank_in_level = 3; // Student 11 sat Cup 2 and came 3rd
+  registrations.push({ ...reg(6, 2, 1, 13, true), rank_in_level: 5 }); // Student 13 came 5th
+  registrations.push(reg(7, 2, 1, 14, true)); // Student 14 did not sit
+  competitions.push(comp(6, 'marked', { results_release_at: '2027-01-25T04:30:00.000Z' }));
+  registrations.push(reg(8, 6, 1, 11, true));
+
+  const res = await get(1, '/competitions');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const byId = Object.fromEntries(res.body.competitions.map((c) => [c.id, c]));
+
+  assert.equal(byId[1].registrationClosesAt, OPENS, 'registration closes when the first slot opens');
+  assert.equal(byId[1].resultsDueAt, null);
+  assert.equal(byId[1].myBest, null);
+
+  assert.equal(byId[2].registrationClosesAt, null);
+  assert.equal(byId[2].resultsDueAt, null, 'results are already out');
+  assert.equal(byId[2].mySatCount, 2);
+  assert.deepEqual(byId[2].myBest, { studentName: 'Student 11', rank: 3, level: 2, levelName: 'Level 2' });
+
+  assert.equal(byId[6].resultsDueAt, '2027-01-25T04:30:00.000Z');
+  assert.equal(byId[6].myBest, null, 'no best before results are out');
 });
 
 test("the list never carries another academy's counts or money", async () => {

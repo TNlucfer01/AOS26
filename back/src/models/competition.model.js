@@ -71,8 +71,25 @@ export const competitionStore = {
               (SELECT count(*)::int FROM registrations r
                 WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
               (SELECT count(*)::int FROM registrations r
-                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count
+                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count,
+              (SELECT count(*)::int FROM registrations r
+                 JOIN competition_attempts ca ON ca.registration_id = r.id
+                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_sat_count,
+              best.student_name AS my_best_name, best.rank_in_level AS my_best_rank,
+              best.level AS my_best_level
          FROM competitions c
+         -- This academy's best rank, only once results are out (the card's "Best:" line).
+         LEFT JOIN LATERAL (
+              SELECT s.name AS student_name, ca.rank_in_level, r.level
+                FROM registrations r
+                JOIN students s ON s.id = r.student_id
+                JOIN competition_attempts ca ON ca.registration_id = r.id
+               WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid
+                 AND ca.rank_in_level IS NOT NULL
+               ORDER BY ca.rank_in_level ASC, ca.score DESC NULLS LAST,
+                        ca.time_taken_seconds ASC NULLS LAST, lower(s.name)
+               LIMIT 1
+         ) best ON c.status = 'results_released'
         WHERE c.status = 'registration_open'
            OR (c.status <> 'draft'
                AND EXISTS (SELECT 1 FROM registrations r WHERE r.competition_id = c.id AND r.academy_id = $1))

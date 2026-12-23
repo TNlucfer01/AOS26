@@ -366,6 +366,7 @@ function academyCompetitionOut(row) {
   const seatsUsed = Number(row.seats_used ?? 0);
   const myCount = Number(row.my_count ?? 0);
   const myPaidCount = Number(row.my_paid_count ?? 0);
+  const resultsOut = row.status === 'results_released';
   return {
     id: Number(row.id),
     code: row.public_code,
@@ -388,6 +389,20 @@ function academyCompetitionOut(row) {
     myPaidCount,
     myUnpaidCount: myCount - myPaidCount,
     resultsReleasedAt: row.results_released_at,
+    // The card's extra line (redesign): when registration closes, when results
+    // come, or how this academy's students did.
+    registrationClosesAt: row.status === 'registration_open' ? row.exam_opens_at : null,
+    resultsDueAt: resultsOut ? null : row.results_release_at || null,
+    mySatCount: Number(row.my_sat_count ?? 0),
+    myBest:
+      row.my_best_name == null
+        ? null
+        : {
+            studentName: row.my_best_name,
+            rank: Number(row.my_best_rank),
+            level: Number(row.my_best_level),
+            levelName: levelName(Number(row.my_best_level)),
+          },
   };
 }
 

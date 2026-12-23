@@ -148,6 +148,25 @@ test('an early renewal warns that the credits left will end, and days carry over
   assert.ok(res.body.daysLeft >= 19 && res.body.daysLeft <= 20);
 });
 
+test('each choice says when the new plan would run: from today, with the days left added', async () => {
+  const before = Date.now();
+  const res = await quote(1);
+  const days = res.body.daysLeft;
+  for (const o of res.body.options) {
+    const starts = new Date(o.startsAt);
+    assert.ok(starts.getTime() >= before - 1000 && starts.getTime() <= Date.now() + 1000, 'starts now');
+    const ends = new Date(o.endsAt);
+    const months =
+      (ends.getUTCFullYear() - starts.getUTCFullYear()) * 12 + ends.getUTCMonth() - starts.getUTCMonth();
+    assert.ok(months >= o.months && months <= o.months + 1, `${o.months} months and ${days} days`);
+    assert.ok(ends.getTime() - starts.getTime() >= (o.months * 28 + days) * 864e5);
+  }
+  const ended = await quote(2);
+  const one = ended.body.options[0];
+  const span = new Date(one.endsAt).getTime() - new Date(one.startsAt).getTime();
+  assert.ok(span <= 31 * 864e5, 'no days carry over');
+});
+
 test('with an ended plan there is no credits warning and renew still works', async () => {
   const q = await quote(2);
   assert.equal(q.body.creditsWarning, null);
