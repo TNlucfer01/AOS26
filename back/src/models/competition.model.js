@@ -8,6 +8,7 @@ import { AppError } from '../utils/httpError.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
+import { pickStudents } from './student.model.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -261,26 +262,17 @@ export const competitionStore = {
       }
 
       const free = comp.fee_per_student_paise === 0;
+      // Any academy's students (the owner registers for many); the academy
+      // route has already checked they are all its own.
+      const picked = await pickStudents(client, {
+        academyId: null,
+        studentIds: [...new Set(entries.map((e) => Number(e.studentId)))],
+        invalid: new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId'),
+      });
+      const byId = new Map(picked.map((s) => [Number(s.id), s]));
       const inserted = [];
       for (const e of entries) {
-        const student = (
-          await client.query(`SELECT id, academy_id, name, level, status FROM students WHERE id = $1`, [
-            e.studentId,
-          ])
-        ).rows[0];
-        if (student?.status === 'archived') {
-          // Academy app #94 (AD-21): a picker that was out of date gets a reason.
-          throw new AppError(
-            409,
-            'STUDENT_ARCHIVED',
-            `${student.name} is archived. Unarchive them first to pick them.`,
-            'studentIds',
-            { studentIds: [Number(student.id)] },
-          );
-        }
-        if (!student || student.status !== 'active') {
-          throw new AppError(400, 'INVALID_STUDENT', 'Choose an active student.', 'studentId');
-        }
+        const student = byId.get(Number(e.studentId));
         const { rows } = await client
           .query(
             `INSERT INTO registrations (competition_id, student_id, academy_id, level, slot, paid)

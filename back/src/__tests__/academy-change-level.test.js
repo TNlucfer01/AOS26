@@ -8,6 +8,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
+import { archivedRefusal } from '../models/student.model.js';
 import { sessionLookups } from '../services/session.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import { AppError } from '../utils/httpError.js';
@@ -24,6 +25,7 @@ beforeEach(() => {
     [1, { id: 1, academy_id: 1, level: 0 }],
     [2, { id: 2, academy_id: 1, level: 1 }],
     [3, { id: 3, academy_id: 1, level: 2 }],
+    [4, { id: 4, academy_id: 1, level: 2, name: 'Ravi M.', status: 'archived' }],
     [9, { id: 9, academy_id: 2, level: 1 }],
   ]);
   promotions = [];
@@ -36,7 +38,10 @@ beforeEach(() => {
 // The same rules as the SQL in models/academyStudent.model.js.
 academyStudentStore.changeLevel = async (academyId, ids, toLevel, reason) => {
   assertCan(academies[academyId], 'changeLevel');
-  const rows = ids.map((id) => students.get(id)).filter((s) => s && s.academy_id === academyId);
+  const mine = ids.map((id) => students.get(id)).filter((s) => s && s.academy_id === academyId);
+  const archived = mine.filter((s) => s.status === 'archived');
+  if (archived.length) throw archivedRefusal(archived);
+  const rows = mine.filter((s) => s.status !== 'archived');
   if (rows.length !== ids.length) throw new AppError(404, 'NOT_FOUND', 'No such student.');
   const moving = rows.filter((s) => s.level !== toLevel);
   for (const s of moving) {
@@ -95,4 +100,13 @@ test("tenant isolation: another academy's student in the list stops the whole ch
   assert.equal(promotions.length, 0);
   assert.equal(students.get(1).level, 0, 'nothing changed');
   assert.equal(students.get(9).level, 1);
+});
+
+test('an Archived student is refused by name and nobody moves (AD-21)', async () => {
+  const res = await post(1, { studentIds: [1, 4], toLevel: 3, reason: 'Term 1' });
+  assert.equal(res.status, 409);
+  assert.equal(res.body.error.code, 'STUDENT_ARCHIVED');
+  assert.equal(res.body.error.message, 'Ravi M. is archived. Unarchive them first to pick them.');
+  assert.equal(promotions.length, 0);
+  assert.equal(students.get(1).level, 0, 'nothing changed');
 });

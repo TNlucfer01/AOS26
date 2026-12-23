@@ -4,6 +4,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { assertCan } from '../services/academy.standing.js';
+import { pickStudents } from './student.model.js';
 
 export const academyStudentStore = {
   /**
@@ -34,8 +35,10 @@ export const academyStudentStore = {
   /**
    * Change level (#12): one new level and one reason for one or many of the
    * academy's own students, each saved as a Promotion. The academy's plan
-   * must be running (changeLevel, D-26). Students already in that level are
-   * left as they are. Returns how many changed.
+   * must be running (changeLevel, D-26). An Archived student is refused by
+   * name (AD-21), as every picker does; a student waiting for approval can
+   * still be moved. Students already in that level are left as they are.
+   * Returns how many changed.
    */
   async changeLevel(academyId, studentIds, toLevel, reason) {
     return inTransaction(async (client) => {
@@ -44,11 +47,12 @@ export const academyStudentStore = {
         [academyId],
       );
       assertCan(academy.rows[0], 'changeLevel');
-      const { rows } = await client.query(
-        `SELECT id, level FROM students WHERE academy_id = $1 AND id = ANY($2::bigint[]) FOR UPDATE`,
-        [academyId, studentIds],
-      );
-      if (rows.length !== studentIds.length) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const rows = await pickStudents(client, {
+        academyId,
+        studentIds,
+        statuses: ['active', 'waiting_approval'],
+        invalid: new AppError(404, 'NOT_FOUND', 'No such student.'),
+      });
       const moving = rows.filter((s) => Number(s.level) !== toLevel);
       for (const s of moving) {
         await client.query(
