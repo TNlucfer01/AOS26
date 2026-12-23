@@ -49,6 +49,14 @@ import {
   quoteFirstPlan,
   quoteRenew,
 } from '../services/plan.quote.js';
+import {
+  addonPurchase,
+  assertFitsAtRenewal,
+  assertOtherPackage,
+  assertStarted,
+  changePurchase,
+  renewPurchase,
+} from '../services/plan.purchase.js';
 
 export { PAID_BY, paidInput } from '../utils/paymentInput.js';
 
@@ -103,8 +111,9 @@ export function paymentOut(row) {
 
 // ---- quotes, renew, change package, add-ons --------------------------------
 //
-// Every price comes from the Quote (services/plan.quote.js). These
-// functions only read what the Quote needs and open the payment.
+// Every price comes from the Quote (services/plan.quote.js), and whether it
+// may be bought from the Plan purchase (services/plan.purchase.js). These
+// functions only read what those need and open the payment.
 
 async function packageFor(packageId) {
   const id = Number(packageId);
@@ -119,8 +128,7 @@ async function addonFor(addonId) {
 /** The Quote for a package change now, read from the academy's current plan. */
 async function changeQuoteFor(academy, toPackage) {
   assertUsablePackage(toPackage);
-  const from = await planStore.currentPackage(academy.id);
-  if (!from) throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet.');
+  const from = assertStarted(await planStore.currentPackage(academy.id));
   const days = await planStore.daysLeft(academy.id);
   return {
     from,
@@ -180,20 +188,14 @@ export async function renew(req, res) {
   const pkg = await packageFor(b.packageId);
   // A fixed price: the owner can't type another one here (Figma D-22).
   // A discount can be given with Change limits.
-  const quote = quoteRenew({ pkg, months: b.months });
-  assertSamePrice(quote, b.expectedAmountPaise);
-  const paid = b.markPaid ? paidInput(b.markPaid) : null;
-  const paymentId = await planStore.createPayment({
+  const purchase = renewPurchase({
     academyId: id,
-    purpose: 'renew',
-    packageId: pkg.id,
-    months: quote.months,
-    baseAmountPaise: quote.baseAmountPaise,
-    gstPaise: quote.gstPaise,
-    amountPaise: quote.amountPaise,
-    ownerId: req.user.id,
-    paid,
+    pkg,
+    months: b.months,
+    expectedAmountPaise: b.expectedAmountPaise,
   });
+  const paid = b.markPaid ? paidInput(b.markPaid) : null;
+  const paymentId = await planStore.createPayment({ ...purchase, ownerId: req.user.id, paid });
   res.status(201).json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
 }
 
@@ -221,70 +223,32 @@ export async function quoteChangePackage(req, res) {
   });
 }
 
-/**
- * A fixed-price purchase must be saved at the price the owner saw: the
- * website sends the total it showed, and a different Quote now is refused.
- */
-function assertSamePrice(quote, expected) {
-  const shown = wholeNumber(expected, 'expectedAmountPaise', { label: 'Amount shown' });
-  if (shown !== quote.amountPaise) {
-    throw new AppError(409, 'PRICE_CHANGED', 'The price changed, check it again.', 'expectedAmountPaise');
-  }
-}
-
-const NEXT_RENEWAL_HINT = ' Pick "At next renewal" instead.';
-
-function studentsDontFit(academy, to, extra = '', used = academy.students_used) {
-  return new AppError(
-    409,
-    'STUDENTS_DONT_FIT',
-    `${academy.name} has ${used} students and ${to.name} allows ${to.student_limit}.${extra}`,
-    'packageId',
-  );
-}
-
 export async function changePackage(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyOr404(id);
   const b = req.body ?? {};
   const to = assertUsablePackage(await packageFor(b.packageId));
   const from = await planStore.currentPackage(id);
-  if (!from) throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet.');
-  if (Number(from.id) === Number(to.id))
-    throw new AppError(400, 'SAME', `${academy.name} is already on ${to.name}.`, 'packageId');
+  assertOtherPackage({ academy, from, to });
 
   if (b.when === 'next_renewal') {
-    if (Number(academy.students_used) > to.student_limit) throw studentsDontFit(academy, to);
+    assertFitsAtRenewal({ academy, to });
     await planStore.setNextPackage(id, to.id);
     res.json({ academy: { nextPackageId: to.id, nextPackageName: to.name }, payment: null });
     return;
   }
   if (b.when !== 'now') throw new AppError(400, 'INVALID', 'Choose when the change happens.', 'when');
   assertCan(academy, 'changePackageNow', { field: 'when' });
-  const { quote } = await changeQuoteFor(academy, to);
-  // A smaller package works only if the students already fit (Figma D-23).
-  if (!quote.studentsFit) throw studentsDontFit(academy, to, NEXT_RENEWAL_HINT);
-  assertSamePrice(quote, b.expectedAmountPaise);
-  // Nothing to pay (a smaller package): it happens at once, with no refund.
-  const paid =
-    quote.amountPaise === 0
-      ? { paidOn: todayInIndia(), paidBy: null, reference: null, note: 'Nothing to pay.' }
-      : b.markPaid
-        ? paidInput(b.markPaid)
-        : null;
-  const paymentId = await planStore.createPayment({
+  const purchase = changePurchase({
     academyId: id,
-    purpose: quote.isUpgrade ? 'upgrade' : 'downgrade',
-    packageId: to.id,
-    baseAmountPaise: quote.baseAmountPaise,
-    gstPaise: quote.gstPaise,
-    amountPaise: quote.amountPaise,
-    creditsDelta: quote.credits,
-    ownerId: req.user.id,
-    paid,
-    // Checked again with the academy locked, so a student added meanwhile counts.
-    mustFit: { pkg: to, fail: (used) => studentsDontFit(academy, to, NEXT_RENEWAL_HINT, used) },
+    academy,
+    from,
+    to,
+    days: await planStore.daysLeft(id),
+    expectedAmountPaise: b.expectedAmountPaise,
   });
+  const paid = purchase.paid ?? (b.markPaid ? paidInput(b.markPaid) : null);
+  const paymentId = await planStore.createPayment({ ...purchase, ownerId: req.user.id, paid });
   res.status(201).json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
 }
 
@@ -301,18 +265,13 @@ export async function buyAddon(req, res) {
     b.markPaid && b.markPaid.amountPaise !== undefined
       ? wholeNumber(b.markPaid.amountPaise, 'amountPaise', { label: 'Amount' })
       : undefined;
-  const quote = quoteAddon({ addon, typedTotalPaise });
-  if (typedTotalPaise === undefined) assertSamePrice(quote, b.expectedAmountPaise);
-  const paymentId = await planStore.createPayment({
+  const purchase = addonPurchase({
     academyId: id,
-    purpose: 'addon',
-    addonId: addon.id,
-    baseAmountPaise: quote.baseAmountPaise,
-    gstPaise: quote.gstPaise,
-    amountPaise: quote.amountPaise,
-    ownerId: req.user.id,
-    paid,
+    addon,
+    typedTotalPaise,
+    expectedAmountPaise: b.expectedAmountPaise,
   });
+  const paymentId = await planStore.createPayment({ ...purchase, ownerId: req.user.id, paid });
   res.status(201).json({ payment: paymentOut(await planStore.findPayment(paymentId)) });
 }
 
