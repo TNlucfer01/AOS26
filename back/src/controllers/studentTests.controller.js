@@ -1,15 +1,18 @@
 // AOS26: the Student app's Home and Tests tab (student app #6).
 //
 //   GET  /api/student/tests -> { student, toTake, finished }
-//   POST /api/student/tests/:id/start -> { test, questions } (student app #7)
-//   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs?, secondsLeft? }
+//   POST /api/student/tests/:id/start { phoneKey, takeOver? } -> { test, questions }
+//        (student app #7; takeOver false = only if this phone still holds it, #11)
+//   PUT  /api/student/tests/:id/answers/:questionId { phoneKey, answer, timeTakenMs?, secondsLeft? }
 //        (answer null = Skip, student app #8; secondsLeft = what the
 //        timer said when it was given, for one sent late, student app #10)
-//   POST /api/student/tests/:id/hand-in { secondsLeft? } -> { marks }
+//   POST /api/student/tests/:id/hand-in { phoneKey, secondsLeft? } -> { marks }
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
 // (SD-9) and no questions: before Start the app only learns how many.
+// phoneKey is the random key each phone makes: the phone that opened a test
+// last holds it, and another one gets TEST_MOVED (SD-11).
 // A test's id here is the id of the student's Attempt.
 // No reply here ever holds a right answer, or says if an answer was right.
 
@@ -17,8 +20,10 @@ import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
-import { idParam, wholeNumber } from '../utils/validate.js';
+import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
+
+const phoneKeyOf = (req) => requiredText(req.body?.phoneKey, 'phoneKey', { label: 'The phone key' });
 
 const num = (v) => (v == null ? null : Number(v));
 
@@ -72,7 +77,12 @@ export async function listTests(req, res) {
 
 export async function startTest(req, res) {
   const now = new Date();
-  const at = await studentAttemptStore.start(studentOf(req), idParam(req.params.id, 'test'), now);
+  const at = await studentAttemptStore.start(
+    studentOf(req),
+    idParam(req.params.id, 'test'),
+    { phoneKey: phoneKeyOf(req), takeOver: req.body.takeOver !== false },
+    now,
+  );
   res.json({
     test: {
       id: Number(at.id),
@@ -104,6 +114,7 @@ export async function saveAnswer(req, res) {
     studentOf(req),
     idParam(req.params.id, 'test'),
     {
+      phoneKey: phoneKeyOf(req),
       questionId: idParam(req.params.questionId, 'question'),
       answer,
       timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
@@ -119,7 +130,10 @@ export async function handInTest(req, res) {
   const at = await studentAttemptStore.handIn(
     studentOf(req),
     idParam(req.params.id, 'test'),
-    { secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft') },
+    {
+      phoneKey: phoneKeyOf(req),
+      secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
+    },
     new Date(),
   );
   const [score, outOf, answered] = [num(at.score) ?? 0, num(at.out_of) ?? 0, Number(at.answered)];
