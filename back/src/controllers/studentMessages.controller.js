@@ -19,6 +19,13 @@ const KINDS = {
   promotion: 'level',
 };
 
+// Messages sent before the Student app was there (student app #18) hold a web
+// link that doesn't work and a certificate the app doesn't have.
+const withoutOldWords = (text) =>
+  text
+    .replace(/Open it in the Student app: \S+\s*/, '')
+    .replace(' The certificate is in the Student app.', '');
+
 export async function listMessages(req, res) {
   const rows = await inboxStore.listForStudent(studentOf(req));
   res.json({
@@ -26,7 +33,7 @@ export async function listMessages(req, res) {
       id: Number(r.id),
       kind: KINDS[r.trigger] ?? 'other',
       title: r.subject ?? '',
-      text: r.body ?? '',
+      text: withoutOldWords(r.body ?? ''),
       sentAt: r.created_at,
       seen: r.seen_at !== null,
       // The test it is about; null when there is none, or not any more.

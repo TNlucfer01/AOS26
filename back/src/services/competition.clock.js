@@ -15,6 +15,7 @@ let running = false;
 /**
  * Tells one family the exam day and Slot. The first message goes once per
  * registration; a `changed` one goes for every change, so its key has the time.
+ * The key also says which competition the message is about.
  */
 export async function sendCompetitionExamDetails(comp, reg, { changed = false } = {}) {
   const { day } = dateToIstDayHour(comp.exam_opens_at);

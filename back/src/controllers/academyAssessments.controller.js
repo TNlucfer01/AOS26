@@ -154,7 +154,8 @@ export async function updateDraft(req, res) {
 
 /**
  * Messages each picked student's family in-app (the family's inbox in the
- * Student app, #98, AD-20) with the test name and end time: once per student per Send, or per Remind press (`pressedAt`).
+ * Student app, #98, AD-20) with the test name and end time: once per
+ * student per Send, or per Remind press (`pressedAt`).
  * Never throws: a failed message is in the message log for the owner.
  */
 export async function messageParents(

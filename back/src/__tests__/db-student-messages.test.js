@@ -144,6 +144,18 @@ test("a student can never read or open another student's messages", { skip }, as
   assert.equal((await student(ravi)('post', '/messages/abc/seen')).status, 404);
 });
 
+test('a message sent before the app was there loses its old link and certificate', { skip }, async () => {
+  const kid = await makeStudent('Meena');
+  await sendTest('Old words', [kid]);
+  await query(
+    `UPDATE notification_logs
+        SET body = E'Take it.\\n\\nOpen it in the Student app: https://x.test/a/AST-1\\n\\nSri. The certificate is in the Student app.'
+      WHERE student_id = $1`,
+    [kid],
+  );
+  assert.equal((await messagesOf(kid))[0].text, 'Take it.\n\nSri.');
+});
+
 test('promotions and exam details have their own kind; a removed test has no id', { skip }, async () => {
   const kid = await makeStudent('Kiran');
   const assessmentId = await sendTest('Removed', [kid, ravi]);
