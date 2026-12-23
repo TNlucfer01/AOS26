@@ -11,6 +11,7 @@ Judgement-call rules for code review (`/code-review`). Mechanical rules (syntax,
 ## Domain state and limits
 
 - **Use glossary terms consistently**: UI copy, API errors, models, and tests must use the canonical terms in `AOS26-GLOSSARY.md` rather than avoided synonyms.
+- **One rule, two audiences**: When the Owner and the Academy can do the same action, one module in `services/` or `models/` decides whether it is allowed, and both controllers call it. Only the wording differs, picked by `audience` (see `assertCan` in `academy.standing.js`) or passed in by the caller (see `pickStudents` in `student.model.js`).
 - **Seat-holding status transitions**: Transitions between statuses that already hold an Academy student seat (such as `waiting_approval` to `active`) must not re-run `assertSeat`; otherwise an Academy at 100% capacity cannot approve waiting students.
 - **Lock what a check depends on (D-79)**: When a rule reads one table to allow a change to another (enough questions in the bank to open a competition), every change that could break the rule takes the same lock, in the same order (for the question bank, `questionBank.lock` first, then the row). A count checked outside that lock can be wrong a moment later.
 - **Mark out of what the student got (D-79)**: A score is out of the questions on that student's own paper or attempt, never a setting that could differ from it.
