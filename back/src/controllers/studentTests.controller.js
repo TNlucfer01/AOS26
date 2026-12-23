@@ -1,6 +1,6 @@
 // AOS26: the Student app's Home and Tests tab (student app #6).
 //
-//   GET  /api/student/tests -> { student, toTake, finished, levels }
+//   GET  /api/student/tests -> { student, toTake, finished, levels, limited }
 //   POST /api/student/tests/:id/start { phoneKey, takeOver? } -> { test, questions }
 //        (student app #7; takeOver false = only if this phone still holds it, #11)
 //   PUT  /api/student/tests/:id/answers/:questionId { phoneKey, answer, timeTakenMs?, secondsLeft? }
@@ -14,6 +14,7 @@
 // take them; finished is newest first and holds Missed ones too. No rank
 // (SD-9) and no questions: before Start the app only learns how many. levels is
 // the Level history, newest first, for Progress (student app #22).
+// limited says why the login can open so little now, or null (student app #25).
 // phoneKey is the random key each phone makes: the phone that opened a test
 // last holds it, and another one gets TEST_MOVED (SD-11).
 // A test's id here is the id of the student's Attempt.
@@ -25,6 +26,7 @@ import { studentOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
+import { limitedWords } from '../services/student.access.js';
 import { isAnswer, levelName } from '../services/question.rules.js';
 import { questionResult } from '../services/academy.assessment.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
@@ -96,6 +98,7 @@ export async function listTests(req, res) {
     toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
     levels: levelsOut(student, changes),
+    limited: limitedWords(req.user.only),
   });
 }
 

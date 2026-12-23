@@ -68,7 +68,8 @@ export async function login(req, res) {
     const now = await studentLoginStore.findById(student.id);
     throw isLocked(now) ? studentLockedError(now.locked_until) : wrongLogin();
   }
-  assertAccess(studentAccess(student));
+  const facts = await studentLoginStore.accessFacts(student.id, new Date());
+  assertAccess(studentAccess({ ...facts, inside: [] }));
 
   const studentId = Number(student.id);
   const academyId = Number(student.academy_id);
