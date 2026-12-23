@@ -441,8 +441,11 @@ export const academyAssessmentStore = {
         await this.close(Number(t.academy_id), Number(t.id), new Date(t.ends_at ?? now));
         closed += 1;
       } catch (err) {
-        // Closed by Close early in the meantime: nothing to do.
-        if (err?.code !== 'NOT_RUNNING') throw err;
+        // NOT_RUNNING: closed by Close early in the meantime. Any other error is
+        // this assessment's own: the rest must still close and be handed in.
+        if (err?.code !== 'NOT_RUNNING') {
+          console.error(`Assessment ${t.id} could not be closed:`, err.message);
+        }
       }
     }
     const handedIn = await query(
