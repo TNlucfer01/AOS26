@@ -11,6 +11,7 @@ import { Icon } from '../../components/ui/Icon.jsx';
 import { api } from '../../api/client.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
+import { levelName } from '../../lib/levels.js';
 import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
 
 export function AssessmentResultsPage() {
@@ -68,7 +69,7 @@ export function AssessmentResultsPage() {
         <div className="flex flex-col">
           <span className="font-semibold">{s.name}</span>
           <span className="text-xs text-secondary">
-            {s.rollNo} · Level {s.level}
+            {s.rollNo} · {levelName(s.level)}
           </span>
         </div>
       ),
@@ -78,7 +79,7 @@ export function AssessmentResultsPage() {
       header: 'Marks',
       sortValue: (r) => r.score,
       align: 'right',
-      render: (s) => <span className="tabular-nums">{formatMark(s.score, a.outOf)}</span>,
+      render: (s) => <span className="tabular-nums">{formatMark(s.score, s.outOf)}</span>,
     },
     {
       key: 'time',

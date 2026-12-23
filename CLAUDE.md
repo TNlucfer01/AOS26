@@ -44,6 +44,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |
 | `back/src/services/plan.purchase.js` | The Plan purchase: whether a renewal, Package change now or Add-on may be bought, for the owner website and the Academy app alike. Returns the payment to open; `audience` picks the wording |
+| `back/src/services/attempt.result.js` | One Attempt's result (D-83), as SQL: level sat, own paper length, accuracy. Every page that shows a mark uses it |
 | `back/src/services/words.js` | The words for every code the API sends in a row (D-74). Pages show `statusWords`, `triggerWords`, `name`; the website keeps only badge colours |
 | `back/src/models/questionBank.model.js` | The question bank lock and checks (D-79). Opening registration, a count change, a question delete and a level move all take `questionBank.lock` first, then their own row |
 | `front/src/lib/sortRows.js`, `back/src/utils/sort.js` | Sorting (D-80): the website's one sort module, and the server's sort for lists with pages. Empty cells go last both ways on both |

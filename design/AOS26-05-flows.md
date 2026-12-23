@@ -289,6 +289,7 @@ flowchart TD
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
 | Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
 | Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
+| New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 

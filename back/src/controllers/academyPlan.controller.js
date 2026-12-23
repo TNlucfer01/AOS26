@@ -34,7 +34,7 @@ import {
 import { razorpayReady } from '../services/razorpay.service.js';
 import { makePaymentLink } from '../services/paymentLink.service.js';
 import { PLAN_MONTHS } from '../utils/paymentInput.js';
-import { REASON_WORDS, describe } from './plan.controller.js';
+import { creditReasonWords, paymentWords } from '../services/words.js';
 
 const PAYMENT_STATUS_WORDS = { pending: 'Waiting for payment', paid: 'Paid', failed: 'Not paid' };
 
@@ -45,7 +45,7 @@ export function academyPaymentRow(row) {
   return {
     id: Number(row.id),
     purpose: row.purpose,
-    description: describe(row),
+    description: paymentWords(row),
     amountPaise: Number(row.amount_paise),
     status: row.status, // pending | paid | failed
     statusWords: PAYMENT_STATUS_WORDS[row.status] ?? row.status,
@@ -58,10 +58,7 @@ export function creditRow(h) {
   return {
     id: Number(h.id),
     change: Number(h.change),
-    reasonText:
-      h.reason === 'assessment' && h.assessment_name
-        ? `Assessment: ${h.assessment_name}`
-        : REASON_WORDS[h.reason],
+    reasonText: creditReasonWords(h),
     // The test a row can open: null for other changes and for a deleted test.
     assessmentId: h.assessment_id && h.assessment_name ? Number(h.assessment_id) : null,
     balanceAfter: Number(h.balance_after),
@@ -178,7 +175,7 @@ async function payLinkFor(paymentId, academy) {
   const payment = await academyPlanViewStore.findPayment(paymentId);
   let link;
   try {
-    link = await makePaymentLink(payment, academy, describe(payment));
+    link = await makePaymentLink(payment, academy, paymentWords(payment));
   } catch (err) {
     // No link, so nothing can be paid: don't leave a payment waiting.
     await academyPlanViewStore.linkNotMade(paymentId);

@@ -9,15 +9,18 @@ import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
-import { competitionStore } from '../models/competition.model.js';
+import { competitionStore, lockCompetition } from '../models/competition.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
 import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
+  assertRegistrationOpen,
   dateToIstDayHour,
   formatSlot,
   isAbsent,
+  registrationEntries,
+  registrationIsOpen,
   slotsFromCompetition,
   validateCompetitionInput,
 } from '../services/competition.rules.js';
@@ -145,8 +148,12 @@ export async function updateCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   const input = validateOrThrow(req.body);
   // The store re-checks the bank under its lock if the count goes up (D-79).
-  const comp = await competitionStore.update(id, input);
-  res.json({ competition: competitionOut(comp) });
+  const { competition, toTell } = await competitionStore.update(id, input);
+  // The exam day changed: families told the old day get the new one.
+  for (const reg of toTell) {
+    await sendCompetitionExamDetails(competition, reg, { changed: true }).catch(() => {});
+  }
+  res.json({ competition: competitionOut(competition) });
 }
 
 export async function deleteCompetition(req, res) {
@@ -192,29 +199,23 @@ export async function listRegistrations(req, res) {
   });
 }
 
+/** At fee 0 a registration is paid at once, so its family gets the exam details now. */
+async function tellFreeEntries(comp, created) {
+  if (comp.fee_per_student_paise !== 0) return;
+  const createdIds = new Set(created.map((c) => Number(c.id)));
+  for (const r of await competitionStore.listRegistrations(Number(comp.id))) {
+    if (createdIds.has(Number(r.id))) await sendCompetitionExamDetails(comp, r).catch(() => {});
+  }
+}
+
 export async function registerStudentsOwner(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
-  const items = Array.isArray(req.body?.registrations) ? req.body.registrations : [];
-  if (!items.length) throw new AppError(400, 'REQUIRED', 'Pick at least one student.', 'registrations');
-  const entries = items.map((item) => {
-    const studentId = Number(item.studentId);
-    const slot = Number(item.slot);
-    if (!Number.isInteger(studentId)) throw new AppError(400, 'REQUIRED', 'Choose a student.', 'studentId');
-    if (!validSlots.has(slot)) throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
-    return { studentId, slot };
-  });
-  const created = await competitionStore.registerStudents(id, entries);
-  if (comp.fee_per_student_paise === 0) {
-    const all = await competitionStore.listRegistrations(id);
-    const createdIds = new Set(created.map((c) => Number(c.id)));
-    for (const r of all) {
-      if (createdIds.has(Number(r.id))) {
-        await sendCompetitionExamDetails(comp, r).catch(() => {});
-      }
-    }
-  }
+  const created = await competitionStore.registerStudents(
+    id,
+    registrationEntries(comp, req.body?.registrations),
+  );
+  await tellFreeEntries(comp, created);
   res.status(201).json({ count: created.length });
 }
 
@@ -241,10 +242,6 @@ export async function markRegistrationsPaid(req, res) {
 export async function withdrawRegistrationOwner(req, res) {
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
-  const comp = await competitionOr404(id);
-  if (!['draft', 'registration_open'].includes(comp.status)) {
-    throw new AppError(409, 'CLOSED', 'Cannot withdraw after registration has closed.');
-  }
   await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId));
   res.status(204).end();
 }
@@ -384,7 +381,7 @@ function academyCompetitionOut(row) {
     seatsLeft: Math.max(0, seats - seatsUsed),
     status: row.status,
     statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
-    canRegister: row.status === 'registration_open',
+    canRegister: registrationIsOpen(row),
     myCount,
     myPaidCount,
     myUnpaidCount: myCount - myPaidCount,
@@ -493,38 +490,13 @@ export async function academyRegisterStudents(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
-  const items = Array.isArray(req.body?.registrations) ? req.body.registrations : [];
-  if (!items.length) throw new AppError(400, 'REQUIRED', 'Pick at least one student.', 'registrations');
-  if (new Set(items.map((i) => Number(i.studentId))).size !== items.length) {
-    throw new AppError(400, 'INVALID', 'Each student can be registered once.', 'registrations');
-  }
-
-  for (const item of items) {
-    if (!Number.isInteger(Number(item.studentId))) {
-      throw new AppError(400, 'REQUIRED', 'Choose a student.', 'studentId');
-    }
-    if (!validSlots.has(Number(item.slot))) {
-      throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
-    }
-  }
-  const studentIds = items.map((i) => Number(i.studentId));
+  const entries = registrationEntries(comp, req.body?.registrations);
+  const studentIds = entries.map((e) => e.studentId);
   if (!(await competitionStore.allStudentsOf(academyId, studentIds))) {
     throw new AppError(403, 'FORBIDDEN', 'You can only register your own students.');
   }
-  const created = await competitionStore.registerStudents(
-    id,
-    items.map((i) => ({ studentId: Number(i.studentId), slot: Number(i.slot) })),
-  );
-  if (comp.fee_per_student_paise === 0) {
-    const all = await competitionStore.listRegistrations(id, { academyId });
-    const createdIds = new Set(created.map((c) => Number(c.id)));
-    for (const r of all) {
-      if (createdIds.has(Number(r.id))) {
-        await sendCompetitionExamDetails(comp, r).catch(() => {});
-      }
-    }
-  }
+  const created = await competitionStore.registerStudents(id, entries);
+  await tellFreeEntries(comp, created);
   const free = Number(comp.fee_per_student_paise) === 0;
   res.status(201).json({
     registrations: created.map((r) => ({ id: Number(r.id), paid: r.paid })),
@@ -540,17 +512,9 @@ export async function academyMoveSlot(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
-  const comp = await competitionOr404(id);
-  if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', "Registration has closed, so the slot can't be changed now.");
-  }
   const slot = Number(req.body?.slot);
-  const validSlots = new Set(slotsFromCompetition(comp).map((s) => s.hour));
-  if (!validSlots.has(slot)) throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
-
-  if (!(await competitionStore.moveSlot(id, regId, slot, academyId))) {
-    throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-  }
+  const { comp, toTell } = await competitionStore.moveSlot(id, regId, slot, academyId);
+  if (toTell) await sendCompetitionExamDetails(comp, toTell, { changed: true }).catch(() => {});
   res.json({ ok: true, slot });
 }
 
@@ -558,10 +522,6 @@ export async function academyWithdrawRegistration(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
-  const comp = await competitionOr404(id);
-  if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', "Registration has closed, so entries can't be withdrawn now.");
-  }
   await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId, academyId));
   res.status(204).end();
 }
@@ -570,9 +530,7 @@ export async function academyPayRegistrations(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  if (comp.status !== 'registration_open') {
-    throw new AppError(409, 'CLOSED', 'Registration has closed, so entries can no longer be paid for.');
-  }
+  assertRegistrationOpen(comp, 'pay');
   if (!razorpayReady()) {
     throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
   }
@@ -597,9 +555,12 @@ export async function academyPayRegistrations(req, res) {
   }
 
   const academy = await academyStore.findById(academyId);
-  const { paymentId, amountPaise, oldLinkIds } = await inTransaction((client) =>
-    openCompetitionFee(client, { academyId, comp, regIds }),
-  );
+  const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
+    // Asked again with the row locked: it may have closed while Razorpay answered.
+    const locked = await lockCompetition(client, id);
+    assertRegistrationOpen(locked, 'pay');
+    return openCompetitionFee(client, { academyId, comp: locked, regIds });
+  });
   await cancelRazorpayLinks(oldLinkIds);
   const link = await razorpay.createLink({
     paymentId,

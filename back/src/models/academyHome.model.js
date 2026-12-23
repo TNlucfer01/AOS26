@@ -3,6 +3,8 @@
 
 import { query } from '../config/db.js';
 import { holdsSeatSql } from './student.model.js';
+import { accuracySql, levelSatSql } from '../services/attempt.result.js';
+import { creditsHeldSql } from '../services/credits.js';
 import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 
 // A finished attempt (the student pressed Submit, or the clock did).
@@ -15,8 +17,7 @@ export const academyHomeStore = {
       `SELECT a.id, a.name, a.status, a.plan_ends_at, a.student_limit, a.credits_total, a.credits_used,
               (SELECT count(*) FROM students s
                 WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS students_used,
-              (SELECT coalesce(sum(t.credits_held), 0)::int FROM assessments t
-                WHERE t.academy_id = a.id AND t.status = 'sent') AS credits_held
+              ${creditsHeldSql('a')} AS credits_held
          FROM academies a
         WHERE a.id = $1`,
       [academyId],
@@ -61,13 +62,13 @@ export const academyHomeStore = {
             AND EXISTS (SELECT 1 FROM attempts at WHERE at.assessment_id = t.id AND at.status IN ${DONE})
           ORDER BY t.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 1)
-       SELECT last.id, last.name, last.sent_at, s.level,
-              count(*) AS took, round(avg(at.accuracy_percent), 1) AS average_accuracy
+       SELECT last.id, last.name, last.sent_at, ${levelSatSql('at', 's')} AS level,
+              count(*) AS took, round(avg(${accuracySql('at', 's')}), 1) AS average_accuracy
          FROM last
          JOIN attempts at ON at.assessment_id = last.id AND at.academy_id = $1 AND at.status IN ${DONE}
          JOIN students s ON s.id = at.student_id
-        GROUP BY last.id, last.name, last.sent_at, s.level
-        ORDER BY s.level`,
+        GROUP BY last.id, last.name, last.sent_at, ${levelSatSql('at', 's')}
+        ORDER BY level`,
       [academyId],
     );
     return rows;
@@ -77,12 +78,12 @@ export const academyHomeStore = {
   async topStudents(academyId) {
     const { rows } = await query(
       `SELECT DISTINCT ON (s.level) s.level, s.id, s.name,
-              round(avg(at.accuracy_percent), 1) AS average_accuracy, count(*) AS tests
+              round(avg(${accuracySql('at', 's')}), 1) AS average_accuracy, count(*) AS tests
          FROM attempts at
          JOIN students s ON s.id = at.student_id
         WHERE at.academy_id = $1 AND s.academy_id = $1 AND at.status IN ${DONE}
         GROUP BY s.level, s.id, s.name
-        ORDER BY s.level, avg(at.accuracy_percent) DESC, sum(at.time_taken_seconds), s.id`,
+        ORDER BY s.level, avg(${accuracySql('at', 's')}) DESC NULLS LAST, sum(at.time_taken_seconds), s.id`,
       [academyId],
     );
     return rows;

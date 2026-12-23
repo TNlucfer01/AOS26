@@ -2,8 +2,7 @@
 //
 // The server sends the words with the code, and the website shows them as
 // they are, so the same code always reads the same on every page. Colours and
-// icons stay on the website; only the words live here. Payment purposes have
-// their own words in plan.controller.js (PURPOSE_WORDS), sent as `description`.
+// icons stay on the website; only the words live here.
 
 /** What a message in the message log was. Reminders use the Settings page's words. */
 export const TRIGGER_WORDS = {
@@ -81,6 +80,36 @@ export const COMPETITION_STATUS_WORDS = {
   marked: 'Marked',
   results_released: 'Results out',
 };
+
+const PURPOSE_WORDS = {
+  new: 'New',
+  renew: 'Renew',
+  upgrade: 'Change package',
+  downgrade: 'Change package',
+  addon: 'Add-on',
+  competition_fee: 'Competition fee',
+};
+
+/** What a payment was for: "Renew · Standard", "Add-on · +500 credits", ... as on the Figma tables. */
+export function paymentWords(row) {
+  const what = row.addon_name ?? row.competition_name ?? row.package_name;
+  return what ? `${PURPOSE_WORDS[row.purpose]} · ${what}` : PURPOSE_WORDS[row.purpose];
+}
+
+const CREDIT_REASON_WORDS = {
+  plan_grant: 'Plan started',
+  plan_ended: 'Plan ended',
+  top_up: 'Top-up add-on',
+  owner_change: 'Changed by owner',
+  assessment: 'Assessment',
+};
+
+/** Why the credits changed. An assessment row names its assessment (#140). */
+export function creditReasonWords(row) {
+  return row.reason === 'assessment' && row.assessment_name
+    ? `Assessment: ${row.assessment_name}`
+    : CREDIT_REASON_WORDS[row.reason];
+}
 
 /** The words for a code, or the code itself if it has none yet. */
 export function wordsFor(map, code) {

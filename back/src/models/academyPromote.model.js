@@ -10,6 +10,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
+import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 import { pickStudents } from './student.model.js';
 
@@ -44,21 +45,21 @@ export const academyPromoteStore = {
       where.push(`(s.name ILIKE ${pattern} OR coalesce(s.roll_no, '') ILIKE ${pattern})`);
     }
     const having =
-      f.minAccuracy !== undefined ? `HAVING avg(t.accuracy_percent) >= ${add(f.minAccuracy)}` : '';
+      f.minAccuracy !== undefined ? `HAVING avg(${accuracySql('t', 's')}) >= ${add(f.minAccuracy)}` : '';
     const { rows } = await query(
       `SELECT s.id, s.name, s.roll_no, s.level,
-              round(avg(t.accuracy_percent), 2) AS avg_accuracy,
+              round(avg(${accuracySql('t', 's')}), 2) AS avg_accuracy,
               round(avg(t.score) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_score,
               round(avg(paper.n) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_out_of,
               count(t.id)::int AS tests
          FROM students s
          LEFT JOIN attempts t
            ON t.student_id = s.id AND t.academy_id = s.academy_id
-          AND t.status IN ${HANDED_IN_SQL} AND t.accuracy_percent IS NOT NULL
+          AND t.status IN ${HANDED_IN_SQL} AND ${accuracySql('t', 's')} IS NOT NULL
           ${testFence}
          LEFT JOIN LATERAL (
            SELECT count(*)::int AS n FROM assessment_questions q
-            WHERE q.assessment_id = t.assessment_id AND q.level = coalesce(t.level, s.level)
+            WHERE q.assessment_id = t.assessment_id AND q.level = ${levelSatSql('t', 's')}
          ) paper ON t.id IS NOT NULL
         WHERE ${where.join(' AND ')}
         GROUP BY s.id

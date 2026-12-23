@@ -32,7 +32,7 @@ Create competitions, follow registrations and fees, run the exam window automati
 - A competition **always covers every level** (Pre-level to Level 8). I set **one number of questions** (default 100) and every level gets that many. *(D-59)*
 - If any level has fewer questions in the bank than that number, **Open registration** is blocked and tells me which level is short. *(D-59)*
 - Each paid student gets **their own paper**: the set number of questions drawn **at random** from the bank for their level. All papers are drawn and **copied** at once when registration closes (the first slot opens), like assessments (D-27/D-30). Competitions use the same bank as assessments. No preview or re-pick (D-57). *(D-68)*
-- Once anyone has paid, the **fee can't change**; seats can't go below the number registered. Seats are a **total for the competition**, not per slot. *(agreed, D-58, D-66)*
+- Once anyone has paid, the **fee can't change**; seats can't go below the number registered. The from/to hours **can't drop a slot a student is registered in**, paid or not; the academy moves them first *(D-82)*. If the exam day changes, paid families get the new day. Seats are a **total for the competition**, not per slot. *(agreed, D-58, D-66)*
 - A registration uses the student's **current level** until registration closes (the first slot opens); at that moment the level is **locked** for the paper and the rank. *(D-60)*
 - The academy or the owner can **withdraw an unpaid registration**; the seat frees up. Paid registrations can't be withdrawn (refunds, OQ-4). *(D-62)*
 - The owner can **mark registrations as paid by hand** (cash, UPI, bank), the same as plan payments; they count as paid. *(D-61, ADR AOS26-0001)*
@@ -44,7 +44,7 @@ Create competitions, follow registrations and fees, run the exam window automati
 
 #### US-26 / US-27 Registration, fees and exam details
 - Only students **registered through an academy** can join; no direct student sign-up. *(Obsidian rule 1, D-12)*
-- The academy picks a **slot** for each registration and can **move** it to another slot until registration closes. *(D-66)*
+- The academy picks a **slot** for each registration and can **move** it to another slot until registration closes; a paid family is told the new slot. *(D-66, D-82)*
 - Seats are **first come, first served** when the academy registers. When seats are full, registration closes. *(Obsidian rule 2)*
 - The fee is **per student**, set per competition. The academy can pay for many students in one Razorpay payment, at registration or later. *(D-53)*
 - An unpaid registration **holds its seat** until the first slot opens. *(agreed, D-58)*
@@ -88,6 +88,7 @@ flowchart TD
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
 | Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
 | Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
+| New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 
@@ -236,6 +237,7 @@ flowchart TD
 |-------|-----------|
 | Wrong time order | Red message under the bad time; buttons still visible, save blocked |
 | Not enough questions | Under the questions box: "Only 12 questions in L8" |
+| New hours would drop a slot students are registered in | Under the From or To box: "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* |
 | Editing after payments | Fee box locked with "Fee can't change after payments" *(agreed, D-58)* |
 | Saving | "Opening…" and buttons disabled |
 

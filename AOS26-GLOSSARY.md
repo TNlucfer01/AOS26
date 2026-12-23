@@ -67,7 +67,7 @@ A timed exam that Markitech runs for students from any academy; it always covers
 _Avoid_: Contest, event, olympiad
 
 **Registration**:
-One **Student** entered in one **Competition**, in one **Slot**, by their **Academy** (or by the **Owner** on the academy's behalf); it holds a **Seat**, and it is unpaid or paid.
+One **Student** entered in one **Competition**, in one **Slot**, by their **Academy** (or by the **Owner** on the academy's behalf); it holds a **Seat**, and it is unpaid or paid. The competition's hours can't be cut while it sits in a **Slot** they would drop (D-82).
 _Avoid_: Entry, enrolment, sign-up
 
 **Seat**:
@@ -150,7 +150,7 @@ A timed test created and sent by an **Academy** to its **Students**, spending on
 _Avoid_: Quiz, practice test
 
 **Attempt**:
-One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
+One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken. It keeps the **Level** of the paper sat, and accuracy is right answers out of every question on that paper (D-83).
 _Avoid_: Submission, try
 
 **Skipped**:

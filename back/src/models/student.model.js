@@ -9,6 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
+import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
@@ -263,16 +264,17 @@ export const studentStore = {
 
   /**
    * S-14 portfolio: every assessment the student finished, oldest first (the
-   * growth graph reads left to right). out_of is the questions per paper.
+   * growth graph reads left to right). out_of is the questions on their own paper.
    */
   async results(id) {
     return (
       await query(
         `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code, t.levels,
-                at.status, at.score, at.accuracy_percent, at.time_taken_seconds,
+                at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent, at.time_taken_seconds,
                 coalesce(at.submitted_at, at.started_at, at.created_at) AS taken_at,
-                (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of
+                at.level, ${paperLengthSql('at', 's')} AS out_of
            FROM attempts at
+           JOIN students s ON s.id = at.student_id
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
           WHERE at.student_id = $1 AND at.status IN ${HANDED_IN_SQL}
           ORDER BY coalesce(at.submitted_at, at.started_at, at.created_at), at.id`,

@@ -4,14 +4,14 @@
 
 import { query } from '../config/db.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
+import { levelSatSql, paperLengthSql, sharedPaperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
-// out_of: questions per paper. Every level gets the same number of each
-// type (question_counts), so it is the same for every student.
+// out_of: questions per paper, null when the levels' papers differ in length.
 const ASSESSMENT_SQL = `
   SELECT t.id, t.public_code, t.name, t.status, t.sent_at, t.closed_at, t.levels,
-         (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
+         ${sharedPaperLengthSql('t')} AS out_of,
          count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
          round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
@@ -23,7 +23,7 @@ const ASSESSMENT_SQL = `
 const ALL_SQL = `
   SELECT t.id, t.academy_id, a.name AS academy_name, t.public_code, t.name, t.status, t.sent_at,
          t.closed_at, t.levels,
-         (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
+         ${sharedPaperLengthSql('t')} AS out_of,
          count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
          round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
@@ -90,7 +90,8 @@ export const assessmentStore = {
   /** The students who wrote it, best mark first, then the quickest. */
   async studentsWhoTook(academyId, assessmentId) {
     const { rows } = await query(
-      `SELECT s.id AS student_id, s.name, s.roll_no, s.level,
+      `SELECT s.id AS student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level,
+              ${paperLengthSql('at', 's')} AS out_of,
               at.status, at.score, at.time_taken_seconds, at.submitted_at
          FROM attempts at
          JOIN students s ON s.id = at.student_id
