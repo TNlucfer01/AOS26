@@ -1,8 +1,8 @@
 // AOS26: asks what the Student login may do now, on every student request
-// (student app #13). The rules are in services/student.access.js.
+// (student app #13, #25). The rules are in services/student.access.js.
 
 import { studentLoginStore } from '../models/studentLogin.model.js';
-import { assertAccess, assertMayOpenTest, studentAccess } from '../services/student.access.js';
+import { assertAccess, assertMayOpen, studentAccess } from '../services/student.access.js';
 import { AppError } from '../utils/httpError.js';
 import { studentOf } from './auth.js';
 
@@ -10,16 +10,25 @@ import { studentOf } from './auth.js';
 export async function requireAccess(req, res, next) {
   const facts = await studentLoginStore.accessFacts(studentOf(req), new Date());
   if (!facts) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
-  req.user.onlyTests = assertAccess(studentAccess(facts, facts.inside)).onlyTests;
+  req.user.limitedTo = assertAccess(studentAccess(facts)).limitedTo;
   next();
 }
 
 /**
  * Runs after requireAccess on the student route group. The list of tests stays
- * open to a student who may only finish a test: the app opens with it.
+ * open to a limited login, because the app opens with it, and the list of
+ * Competitions too when there is a paid exam today.
  */
-export function onlyOpenTests(req, res, next) {
-  const testId = Number(/^\/tests\/(\d+)(\/|$)/.exec(req.path)?.[1]);
-  if (req.path !== '/tests') assertMayOpenTest(req.user, testId);
+export function onlyWhatIsOpen(req, res, next) {
+  const { limitedTo } = req.user;
+  const isList = req.path === '/tests' || (req.path === '/competitions' && limitedTo?.exams.length > 0);
+  if (!isList) {
+    // An id written any other way (/tests/%35) is refused: it matches nothing.
+    const [, kind, id] = /^\/(tests|competitions)\/(\d+)(?:\/|$)/.exec(req.path) ?? [];
+    assertMayOpen(limitedTo, {
+      testId: kind === 'tests' ? Number(id) : null,
+      competitionId: kind === 'competitions' ? Number(id) : null,
+    });
+  }
   next();
 }
