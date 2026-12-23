@@ -111,7 +111,7 @@ academyPromoteStore.promote = async (academyId, ids, reason) => {
   });
 };
 let lastMessageSearch;
-academyPromoteStore.familyMessages = async (academyId, f = {}) => {
+notificationStore.familyMessages = async (academyId, f = {}) => {
   lastMessageSearch = f.search;
   return academyId === 1
     ? [

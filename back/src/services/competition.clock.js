@@ -7,7 +7,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { dateToIstDayHour, formatExamDetailsMessage, rankLevelAttempts } from './competition.rules.js';
-import { IN_APP, sendMessage } from './messaging.service.js';
+import { sendFamilyMessage } from './familyMessage.service.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 
 let running = false;
@@ -23,15 +23,14 @@ export async function sendCompetitionExamDetails(comp, reg) {
   // #99 (AD-20): every reminder to a family goes in-app, to the Student
   // app's inbox; only the Student login still goes by email and WhatsApp.
   return [
-    await sendMessage({
-      channel: IN_APP,
+    await sendFamilyMessage({
+      trigger: 'competition_exam_details',
+      academyId: reg.academy_id,
+      studentId: reg.student_id,
       subject: msg.subject,
       text: msg.text,
       about: comp.name,
-      trigger: 'competition_exam_details',
-      academyId: Number(reg.academy_id),
-      studentId: Number(reg.student_id),
-      periodKey: `comp:${comp.id}:reg:${reg.id}:in_app`,
+      once: ['comp', comp.id, 'reg', reg.id],
     }),
   ];
 }

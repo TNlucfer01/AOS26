@@ -20,8 +20,9 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { isLevel, levelName } from '../services/question.rules.js';
-import { CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
-import { IN_APP, sendMessage } from '../services/messaging.service.js';
+import { TRIGGER_WORDS } from '../services/words.js';
+import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
+import { notificationStore } from '../models/notification.model.js';
 
 const MAX_ROWS = 500;
 const MAX_TESTS = 50;
@@ -116,18 +117,15 @@ export async function promote(req, res) {
   );
   // #99 (AD-20): each family hears in-app, with the certificate in the
   // Student app. A message that fails never undoes the promotion.
-  await Promise.all(
-    moved.map((s) =>
-      sendMessage({
-        channel: IN_APP,
-        subject: `Moved up to ${levelName(s.toLevel)}`,
-        text: `${s.name} has moved up to ${levelName(s.toLevel)}. The certificate is in the Student app.`,
-        about: levelName(s.toLevel),
-        trigger: 'promotion',
-        academyId,
-        studentId: s.id,
-      }).catch(() => null),
-    ),
+  await sendFamilyMessages(
+    moved.map((s) => ({
+      trigger: 'promotion',
+      academyId,
+      studentId: s.id,
+      subject: `Moved up to ${levelName(s.toLevel)}`,
+      text: `${s.name} has moved up to ${levelName(s.toLevel)}. The certificate is in the Student app.`,
+      about: levelName(s.toLevel),
+    })),
   );
   res.json({
     promoted: moved.map((s) => ({
@@ -156,34 +154,10 @@ function studentFilter(raw) {
 
 export async function familyMessages(req, res) {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const rows = await academyPromoteStore.familyMessages(academyOf(req), {
+  const rows = await notificationStore.familyMessages(academyOf(req), {
     search: search || undefined,
     triggers: search ? triggersMatching(search) : undefined,
     studentId: studentFilter(req.query.studentId),
   });
-  res.json({
-    data: rows.map((m) => ({
-      id: Number(m.id),
-      studentId: Number(m.student_id),
-      studentName: m.student_name,
-      trigger: m.trigger,
-      triggerWords: wordsFor(TRIGGER_WORDS, m.trigger),
-      channel: m.channel,
-      channelWords: wordsFor(CHANNEL_WORDS, m.channel),
-      recipient: m.recipient,
-      about: m.about ?? null,
-      // The message as the family got it, for the detail view. A login's
-      // text isn't kept (its password is never stored), so it is null.
-      subject: m.subject ?? null,
-      text: m.body ?? null,
-      status: m.status,
-      // Why it wasn't sent (#116), so the app can say "Not sent: <reason>".
-      error: m.status === 'failed' ? (m.error ?? null) : null,
-      // Only an in-app message can be seen; the Student app sets it (#86).
-      seenAt: m.seen_at ? new Date(m.seen_at).toISOString() : null,
-      seenWords: m.channel === IN_APP ? SEEN_WORDS[m.seen_at ? 'seen' : 'not_seen'] : null,
-      createdAt: new Date(m.created_at).toISOString(),
-      sentAt: m.sent_at ? new Date(m.sent_at).toISOString() : null,
-    })),
-  });
+  res.json({ data: rows.map(familyMessageOut) });
 }

@@ -1,7 +1,8 @@
 // AOS26: Academy app Promote tab (app ticket #21). The academy's students
-// with their marks, a Promote that moves each one up a level, and the log
-// of messages sent to the academy's families. The system never promotes on
-// its own (D-6): a promotion happens only when the academy presses Promote.
+// with their marks and a Promote that moves each one up a level (the log of
+// messages sent to families is notificationStore.familyMessages). The system
+// never promotes on its own (D-6): a promotion happens only when the academy
+// presses Promote.
 //
 // Every query is fenced by academy_id, so one academy never sees or changes
 // another's students.
@@ -12,13 +13,6 @@ import { lockAcademyFor } from '../services/academy.standing.js';
 import { pickStudents } from './student.model.js';
 
 export const TOP_LEVEL = 8;
-
-/** A search word for ILIKE, with % and _ meaning themselves. */
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
-
-const LOG_ROWS = 200;
 
 export const academyPromoteStore = {
   /**
@@ -128,42 +122,5 @@ export const academyPromoteStore = {
       );
       return moved;
     });
-  },
-
-  /**
-   * Messages sent to this academy's families (rows that name a student),
-   * newest first. An in-app row (#98) carries its inbox entry's seen_at.
-   * f = { search?, triggers?: string[], studentId? }
-   * search matches the student's name or what the message was about (the
-   * test name); triggers are the codes whose words match the search, worked
-   * out by the controller from the same words the rows show.
-   */
-  async familyMessages(academyId, f = {}) {
-    const params = [academyId];
-    const where = ['n.academy_id = $1'];
-    if (f.studentId) {
-      params.push(f.studentId);
-      where.push(`n.student_id = $${params.length}`);
-    }
-    if (f.search) {
-      params.push(likeParam(f.search));
-      const like = `$${params.length}`;
-      params.push(f.triggers ?? []);
-      where.push(
-        `(s.name ILIKE ${like} OR n.about ILIKE ${like} OR n.trigger = ANY($${params.length}::text[]))`,
-      );
-    }
-    const { rows } = await query(
-      `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
-              n.about, n.status, n.error, n.created_at, n.sent_at, i.seen_at, n.subject, n.body
-         FROM notification_logs n
-         JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
-         LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
-        WHERE ${where.join(' AND ')}
-        ORDER BY n.created_at DESC, n.id DESC
-        LIMIT ${LOG_ROWS}`,
-      params,
-    );
-    return rows;
   },
 };
