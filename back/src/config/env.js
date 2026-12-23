@@ -44,7 +44,7 @@ export const config = {
   // is ready" with a button to the download page. Change both when a release
   // can be downloaded, never before. While one is empty, no app shows it.
   studentApp: {
-    newestVersion: process.env.STUDENT_APP_VERSION || '', // like 1.2.0, as in the app's pubspec.yaml
+    newestVersion: process.env.STUDENT_APP_VERSION || '', // like 1.2.0
     downloadUrl: process.env.STUDENT_APP_DOWNLOAD_URL || '',
   },
 
