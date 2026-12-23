@@ -7,7 +7,6 @@ import { config } from '../config/env.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore, notRunning } from '../models/academyAssessment.model.js';
 import { archivedRefusal } from '../models/student.model.js';
-import { asAcademy } from './academyStudents.controller.js';
 import {
   assessmentReminderMessage,
   assessmentSentMessage,
@@ -21,6 +20,7 @@ import {
   validateDraft,
   validateNewEnd,
 } from '../services/academy.assessment.js';
+import { asAcademy } from '../services/academy.standing.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_CHIP_WORDS, ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';

@@ -8,7 +8,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { assertCan } from '../services/academy.standing.js';
+import { lockAcademyFor } from '../services/academy.standing.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
 const LIST_SQL = `
@@ -96,16 +96,15 @@ export function archivedRefusal(rows) {
 
 /** Locks the academy row, then checks its plan is running (D-26) and there is a free seat. */
 async function assertSeat(client, academyId) {
-  const { rows } = await client.query(
-    `SELECT a.name, a.status, a.plan_ends_at, a.login_paused_at, a.student_limit,
-            (SELECT count(*)::int FROM students s
-              WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS used
-       FROM academies a WHERE a.id = $1 FOR UPDATE`,
-    [academyId],
-  );
-  const a = rows[0];
-  if (!a) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
-  assertCan(a, 'addStudent', { field: 'academyId' });
+  const a = await lockAcademyFor(client, academyId, {
+    action: 'addStudent',
+    field: 'academyId',
+    columns: [
+      'a.student_limit',
+      `(SELECT count(*)::int FROM students s WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS used`,
+    ],
+    missing: () => new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId'),
+  });
   if (a.used >= a.student_limit) {
     throw new AppError(
       409,
@@ -240,11 +239,7 @@ export const studentStore = {
       if (s.status !== 'waiting_approval') {
         throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to active.`);
       }
-      const academy = await client.query(
-        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
-        [s.academy_id],
-      );
-      assertCan(academy.rows[0], 'approveStudent');
+      await lockAcademyFor(client, s.academy_id, { action: 'approveStudent', lock: 'share' });
       await client.query(
         `UPDATE students
             SET status = 'active', login_username = $2, password_hash = $3, updated_at = now()
@@ -390,7 +385,7 @@ export const studentStore = {
       const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
       if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       const academyId = found.rows[0].academy_id;
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      await lockAcademyFor(client, academyId);
       await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
       const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
       if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
@@ -449,7 +444,7 @@ export const studentStore = {
     await inTransaction(async (client) => {
       const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
       if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [found.rows[0].academy_id]);
+      await lockAcademyFor(client, found.rows[0].academy_id);
       const decision = decide(
         await this.unarchiveFacts(id, (sql, p) => client.query(sql, p), 'FOR UPDATE OF s'),
       );

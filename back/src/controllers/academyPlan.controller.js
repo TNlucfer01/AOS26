@@ -29,7 +29,6 @@ import { makePaymentLink } from '../services/paymentLink.service.js';
 import { PLAN_MONTHS, todayInIndia } from '../utils/paymentInput.js';
 import { wholeNumber } from '../utils/validate.js';
 import { REASON_WORDS, describe } from './plan.controller.js';
-import { asAcademy } from './academyStudents.controller.js';
 
 const PAYMENT_STATUS_WORDS = { pending: 'Waiting for payment', paid: 'Paid', failed: 'Not paid' };
 
@@ -305,7 +304,7 @@ export async function listChangePackages(req, res) {
 export async function changePackageNow(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
-  await asAcademy(async () => assertCan(academy, 'changePackageNow'), 'change package now');
+  assertCan(academy, 'changePackageNow', { audience: 'academy' });
   const b = req.body ?? {};
   const id = Number(b.packageId);
   const to = Number.isInteger(id) ? await academyPlanViewStore.findPackage(id) : undefined;
@@ -374,7 +373,7 @@ export async function listAddons(req, res) {
 export async function buyAddon(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
-  await asAcademy(async () => assertCan(academy, 'buyAddon'), 'buy add-ons');
+  assertCan(academy, 'buyAddon', { audience: 'academy' });
   const b = req.body ?? {};
   const id = Number(b.addonId);
   const addon = Number.isInteger(id) ? await academyPlanViewStore.findAddon(id) : undefined;
