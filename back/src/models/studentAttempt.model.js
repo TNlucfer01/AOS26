@@ -52,8 +52,11 @@ export const studentAttemptStore = {
   /**
    * Starts the student's Attempt, or opens it again: the same Attempt, its
    * deadline and the answers so far. The questions come without right answers.
+   *
+   * The phone that opens it holds it from then on (SD-11). With takeOver
+   * false a phone only asks for its own test again, after it slept.
    */
-  async start(studentId, attemptId, now) {
+  async start(studentId, attemptId, { phoneKey, takeOver }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (HANDED_IN.includes(at.status)) throw alreadyHandedIn();
@@ -61,12 +64,14 @@ export const studentAttemptStore = {
         if (at.assessment_status !== 'sent' || (at.ends_at && new Date(at.ends_at) <= now)) {
           throw new AppError(409, 'TEST_ENDED', 'This test has ended.');
         }
-        await client.query(`UPDATE attempts SET status = 'started', started_at = $2 WHERE id = $1`, [
-          attemptId,
-          now,
-        ]);
         at.started_at = now;
+      } else if (!takeOver) {
+        assertHolds(at, phoneKey);
       }
+      await client.query(
+        `UPDATE attempts SET status = 'started', started_at = $2, phone_key = $3 WHERE id = $1`,
+        [attemptId, at.started_at, phoneKey],
+      );
       const { rows: questions } = await client.query(
         `SELECT q.id, q.position, q.type, q.numbers, a.answer_given,
                 (a.id IS NOT NULL AND a.answer_given IS NULL) AS skipped
@@ -87,10 +92,12 @@ export const studentAttemptStore = {
    * Late answers (SD-6): one given in time still counts when it arrives up to
    * 10 minutes after the deadline, and the marks are worked out again.
    */
-  async saveAnswer(studentId, attemptId, { questionId, answer, timeTakenMs, secondsLeft }, now) {
+  async saveAnswer(studentId, attemptId, { phoneKey, questionId, answer, timeTakenMs, secondsLeft }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (at.status === 'assigned') throw notStarted();
+      // Before anything else, so a phone always learns that its answer is lost.
+      assertHolds(at, phoneKey);
       const deadline = deadlineOf(at);
       // The phone's word for when it was given, trusted for Assessments (SD-6).
       const inTime = inTimeButLate(secondsLeft, deadline, now);
@@ -145,16 +152,21 @@ export const studentAttemptStore = {
 
   /**
    * Hands the Attempt in and returns its marks. Handing in again, or after the
-   * clock did it, only returns the marks.
+   * clock did it, only returns the marks. So does a phone that no longer
+   * holds it, once it is handed in.
    */
-  async handIn(studentId, attemptId, { secondsLeft }, now) {
+  async handIn(studentId, attemptId, { phoneKey, secondsLeft }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (at.status === 'assigned') throw notStarted();
       const deadline = deadlineOf(at);
       // Pressed in time without internet, and arrived later.
       const inTime = inTimeButLate(secondsLeft, deadline, now);
-      if (at.status === 'started' || (at.status === 'auto_submitted' && inTime)) {
+      if (at.status === 'started') assertHolds(at, phoneKey);
+      if (
+        at.status === 'started' ||
+        (at.status === 'auto_submitted' && inTime && at.phone_key === phoneKey)
+      ) {
         const timeUp = now >= deadline && !inTime;
         const handedInAt = timeUp ? deadline : whenOnTimer(secondsLeft, at, now);
         await client.query(
@@ -217,6 +229,13 @@ async function markAttempt(client, attemptId) {
 }
 
 const notStarted = () => new AppError(409, 'NOT_STARTED', 'Start the test first.');
+/** The test is on the phone that opened it last (SD-11). */
+function assertHolds(at, phoneKey) {
+  if (at.phone_key !== phoneKey) {
+    throw new AppError(409, 'TEST_MOVED', 'This test moved to another phone.');
+  }
+}
+
 const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test is already handed in.');
 
 /**
@@ -238,7 +257,7 @@ async function lockAttempt(client, studentId, attemptId) {
   if (!t) throw none();
   const at = (
     await client.query(
-      `SELECT at.id, at.assessment_id, at.status, at.started_at, ${levelSatSql('at', 's')} AS level
+      `SELECT at.id, at.assessment_id, at.status, at.started_at, at.phone_key, ${levelSatSql('at', 's')} AS level
          FROM attempts at JOIN students s ON s.id = at.student_id
         WHERE at.id = $1 AND at.student_id = $2 AND at.academy_id = s.academy_id
           FOR UPDATE OF at`,

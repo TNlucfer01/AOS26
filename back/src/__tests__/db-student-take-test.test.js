@@ -75,10 +75,12 @@ const call = (method, studentId, path, body) =>
       `Bearer ${signToken({ sub: String(studentId), role: 'student', academyId, studentId }, null)}`,
     )
     .send(body);
-const start = (studentId, id) => call('post', studentId, `${id}/start`);
-const save = (studentId, id, questionId, answer) =>
-  call('put', studentId, `${id}/answers/${questionId}`, { answer, timeTakenMs: 1500 });
-const handIn = (studentId, id) => call('post', studentId, `${id}/hand-in`);
+// Every test uses one phone, unless it says which.
+const phoneKey = 'phone-1';
+const start = (studentId, id, body) => call('post', studentId, `${id}/start`, { phoneKey, ...body });
+const save = (studentId, id, questionId, answer, body) =>
+  call('put', studentId, `${id}/answers/${questionId}`, { phoneKey, answer, timeTakenMs: 1500, ...body });
+const handIn = (studentId, id, body) => call('post', studentId, `${id}/hand-in`, { phoneKey, ...body });
 const code = (res) => [res.status, res.body.error?.code];
 
 test(
@@ -171,7 +173,7 @@ test('Skip is saved, and only a Skipped question can be answered later', { skip 
   const { marks } = (await handIn(anu, id)).body;
   assert.deepEqual([marks.score, marks.wrong, marks.skipped], [1, 1, 1]);
   // No answer at all is a mistake in the call, not a Skip.
-  assert.deepEqual(code(await call('put', anu, `${id}/answers/${q2}`, {})), [400, 'INVALID']);
+  assert.deepEqual(code(await call('put', anu, `${id}/answers/${q2}`, { phoneKey })), [400, 'INVALID']);
 });
 
 test('started just before the end: the full minutes, then handed in', { skip }, async () => {
@@ -208,8 +210,7 @@ test('refused: after the end, before Start, and tests of another student', { ski
 test('Late answers: given in time counts up to 10 minutes after the end', { skip }, async () => {
   const id = await give(await sendTest('Late', { questions: 4 }), anu);
   const [q1, q2, q3, q4] = (await start(anu, id)).body.questions.map((q) => q.id);
-  const late = (questionId, answer, secondsLeft) =>
-    call('put', anu, `${id}/answers/${questionId}`, { answer, timeTakenMs: 1500, secondsLeft });
+  const late = (questionId, answer, secondsLeft) => save(anu, id, questionId, answer, { secondsLeft });
   const minutesLate = (minutes) =>
     query(`UPDATE attempts SET started_at = now() - make_interval(mins => $2) WHERE id = $1`, [
       id,
@@ -249,7 +250,7 @@ test('no Late answers after the student handed in', { skip }, async () => {
   const id = await give(await sendTest('Pressed Hand in'), ravi);
   const [q1] = (await start(ravi, id)).body.questions.map((q) => q.id);
   await handIn(ravi, id);
-  const res = await call('put', ravi, `${id}/answers/${q1}`, { answer: 88, secondsLeft: 500 });
+  const res = await save(ravi, id, q1, 88, { secondsLeft: 500 });
   assert.deepEqual(code(res), [409, 'ALREADY_HANDED_IN']);
 });
 
@@ -260,9 +261,52 @@ test('Hand in pressed in time without internet keeps its time', { skip }, async 
   // The clock handed it in meanwhile, with the full 10 minutes.
   assert.equal((await handIn(ravi, id)).body.marks.timeTakenSeconds, 600);
 
-  const late = await call('post', ravi, `${id}/hand-in`, { secondsLeft: 240 });
+  const late = await handIn(ravi, id, { secondsLeft: 240 });
   assert.deepEqual([late.body.marks.timeUp, late.body.marks.timeTakenSeconds], [false, 360]);
   // Again, or with another time: the first one stays.
-  const again = await call('post', ravi, `${id}/hand-in`, { secondsLeft: 500 });
+  const again = await handIn(ravi, id, { secondsLeft: 500 });
   assert.equal(again.body.marks.timeTakenSeconds, 360);
+});
+
+test('the phone that opened the test last holds it', { skip }, async () => {
+  const id = await give(await sendTest('Two phones', { questions: 3 }), anu);
+  const other = { phoneKey: 'phone-2' };
+  const [q1, q2] = (await start(anu, id)).body.questions.map((q) => q.id);
+  await save(anu, id, q1, 88);
+
+  const moved = await start(anu, id, other);
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  assert.ok(moved.body.test.secondsLeft > 590);
+  assert.deepEqual(
+    moved.body.questions.map((q) => q.answerGiven),
+    [88, null, null],
+  );
+
+  assert.deepEqual(code(await save(anu, id, q2, 88)), [409, 'TEST_MOVED']);
+  assert.deepEqual(code(await handIn(anu, id)), [409, 'TEST_MOVED']);
+  // The first phone only woke up: it must not take the test back.
+  assert.deepEqual(code(await start(anu, id, { takeOver: false })), [409, 'TEST_MOVED']);
+  assert.equal((await start(anu, id, { ...other, takeOver: false })).status, 200);
+
+  // Opened again on the first phone: it moves back.
+  assert.equal((await start(anu, id)).status, 200);
+  assert.deepEqual(code(await save(anu, id, q2, 88, other)), [409, 'TEST_MOVED']);
+  assert.equal((await save(anu, id, q2, 88)).status, 200);
+  assert.equal((await handIn(anu, id)).body.marks.score, 2);
+});
+
+test('after the end, the other phone changes nothing but may see the marks', { skip }, async () => {
+  const id = await give(await sendTest('Moved, then ended'), ravi);
+  const [q1] = (await start(ravi, id)).body.questions.map((q) => q.id);
+  await start(ravi, id, { phoneKey: 'phone-2' });
+  await query(`UPDATE attempts SET started_at = now() - interval '11 minutes' WHERE id = $1`, [id]);
+  // Given on the first phone in time, but the test had moved.
+  assert.deepEqual(code(await save(ravi, id, q1, 88, { secondsLeft: 300 })), [409, 'TEST_MOVED']);
+  const { marks } = (await handIn(ravi, id, { secondsLeft: 300 })).body;
+  assert.deepEqual([marks.score, marks.timeUp, marks.timeTakenSeconds], [0, true, 600]);
+});
+
+test('a call without the phone key is refused', { skip }, async () => {
+  const id = await give(await sendTest('No key'), ravi);
+  assert.deepEqual(code(await call('post', ravi, `${id}/start`)), [400, 'REQUIRED']);
 });
