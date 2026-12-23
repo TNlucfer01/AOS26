@@ -151,8 +151,18 @@ test('competition rules on a real database', { skip }, async (t) => {
       registrations: [{ studentId, slot: 10 }],
     });
     assert.equal(reg.status, 201, JSON.stringify(reg.body));
-    // Mark paid in SQL so no exam-details message is sent from a test.
-    await query(`UPDATE registrations SET paid = true WHERE competition_id = $1`, [C]);
+    const { id: registrationId } = (
+      await query(`SELECT id FROM registrations WHERE competition_id = $1`, [C])
+    ).rows[0];
+    const { config } = await import('../config/env.js');
+    config.fcm.serviceAccount = ''; // inbox only, no push
+    const paid = await owner.post(`/competitions/${C}/registrations/mark-paid`, {
+      registrationIds: [Number(registrationId)],
+      paidBy: 'cash',
+      paidOn: new Date().toISOString().slice(0, 10),
+    });
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.equal(paid.body.paidCount, 1);
 
     // Move the exam to "now": the current IST hour becomes the only slot.
     const now = dateToIstDayHour(new Date());

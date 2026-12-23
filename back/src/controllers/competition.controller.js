@@ -33,7 +33,7 @@ import { razorpay, razorpayReady } from '../services/razorpay.service.js';
 import {
   saveAnswer,
   startAttempt,
-  studentEntries,
+  studentCompetitions,
   studentResult,
   submitAttempt,
 } from '../services/competition.attempt.js';
@@ -236,7 +236,7 @@ export async function markRegistrationsPaid(req, res) {
   const paid = paidInput(req.body);
   const { comp, regs, oldLinkIds } = await competitionStore.markRegistrationsPaid(id, regIds, {
     ...paid,
-    ownerId: studentOf(req),
+    ownerId: req.user.id,
   });
   await cancelRazorpayLinks(oldLinkIds);
   for (const r of regs) {
@@ -625,9 +625,9 @@ export async function academyResults(req, res) {
 
 // ---- Student routes (#15, #17) --------------------------------------------
 
-/** GET /competitions -> { competitions }, the newest exam day first (student app #23). */
+/** GET /competitions -> { competitions }, the latest Slot first (student app #23). */
 export async function listStudentCompetitions(req, res) {
-  res.json({ competitions: await studentEntries({ studentId: studentOf(req) }) });
+  res.json({ competitions: await studentCompetitions({ studentId: studentOf(req) }) });
 }
 
 export async function startStudentAttempt(req, res) {

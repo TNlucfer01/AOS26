@@ -98,6 +98,7 @@ test('only their own paid entries, from the login token', { skip }, async () => 
       closesAt: at('11:00').toISOString(),
       startBy: at('10:30').toISOString(),
       secondsToChange: 10 * 86400 + 3600,
+      fullTime: true,
       questionCount: 2,
       minutes: 30,
       levelName: 'Level 2', // the Level now, until the paper is drawn
@@ -114,29 +115,41 @@ test('coming, open, handed in and Absent, by the server clock', { skip }, async 
   await enter(id, ravi);
   const stateOf = async (studentId) => {
     const c = (await listOf(studentId)).find((x) => x.id === id);
-    return [c.state, c.secondsToChange];
+    return [c.state, c.secondsToChange, c.fullTime];
   };
 
   setClock('09:59', day);
-  assert.deepEqual(await stateOf(anu), ['coming', 60]);
+  assert.deepEqual(await stateOf(anu), ['coming', 60, true]);
   setClock('10:00', day);
-  assert.deepEqual(await stateOf(anu), ['open', 3600]);
+  assert.deepEqual(await stateOf(anu), ['open', 1800, true]);
   await call(anu, 'post', `/competitions/${id}/start`);
   setClock('10:20', day);
   // Started: it changes when their own time is up.
-  assert.deepEqual(await stateOf(anu), ['open', 600]);
+  assert.deepEqual(await stateOf(anu), ['open', 600, false]);
   setClock('10:30', day);
-  assert.deepEqual(await stateOf(anu), ['handed_in', null]);
-  assert.deepEqual(await stateOf(ravi), ['open', 1800]);
+  assert.deepEqual(await stateOf(anu), ['handed_in', null, false]);
+  assert.deepEqual(await stateOf(ravi), ['open', 1800, false]);
   setClock('11:00', day);
-  assert.deepEqual(await stateOf(ravi), ['absent', null]);
+  assert.deepEqual(await stateOf(ravi), ['absent', null, false]);
 
   // Marked at 12:00, but nothing says so before Markitech releases them.
   setClock('12:00', day);
-  assert.deepEqual(await stateOf(anu), ['handed_in', null]);
+  assert.deepEqual(await stateOf(anu), ['handed_in', null, false]);
   await query(`UPDATE competitions SET status = 'results_released' WHERE id = $1`, [id]);
-  assert.deepEqual(await stateOf(anu), ['results_out', null]);
-  assert.deepEqual(await stateOf(ravi), ['absent', null]);
+  assert.deepEqual(await stateOf(anu), ['results_out', null, false]);
+  assert.deepEqual(await stateOf(ravi), ['absent', null, false]);
+});
+
+test('two exams on one day: by the student’s own Slot', { skip }, async () => {
+  const day = '2032-05-20';
+  const early = await makeCompetition('Early', day);
+  const late = await makeCompetition('Late', day);
+  await enter(early, anu, { slot: 11 });
+  await enter(late, anu, { slot: 10 });
+  assert.deepEqual(
+    (await listOf(anu)).slice(0, 2).map((c) => c.id),
+    [early, late],
+  );
 });
 
 test('another student can’t open an exam that isn’t theirs', { skip }, async () => {
