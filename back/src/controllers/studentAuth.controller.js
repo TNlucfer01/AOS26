@@ -31,6 +31,9 @@ export function publicStudent(row) {
     level: Number(row.level),
     levelName: levelName(Number(row.level)),
     academyName: row.academy_name,
+    academyPhone: row.academy_phone,
+    // Families reach the academy here from Profile (student app #14).
+    academyWhatsapp: row.academy_whatsapp ?? row.academy_phone,
   };
 }
 

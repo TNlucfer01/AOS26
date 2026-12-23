@@ -11,6 +11,7 @@ import jwt from 'jsonwebtoken';
 const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
 const stamp = (Date.now() % 1_000_000) + 29;
 const PASSWORD = 'family pass 42';
+const ACADEMY_PHONE = `5${String(stamp).padStart(9, '3')}`;
 const ANU = `SL${stamp}1`;
 const RAVI = `SL${stamp}2`;
 
@@ -35,7 +36,7 @@ before(async () => {
   const academy = await query(
     `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at)
      VALUES ('Sri Abacus Academy', 'Sri', $1, $2, 'active', now() + interval '30 days') RETURNING id`,
-    [`5${String(stamp).padStart(9, '3')}`, `studentlogin${stamp}@test.local`],
+    [ACADEMY_PHONE, `studentlogin${stamp}@test.local`],
   );
   academyId = Number(academy.rows[0].id);
   const hash = await hashPassword(PASSWORD);
@@ -67,6 +68,8 @@ test('right roll number and password: a token with no end date that opens /me', 
     level: 2,
     levelName: 'Level 2',
     academyName: 'Sri Abacus Academy',
+    academyPhone: ACADEMY_PHONE,
+    academyWhatsapp: ACADEMY_PHONE, // it has no WhatsApp number of its own
   };
   assert.deepEqual(res.body.student, student); // nothing more, so never the hash
   const { exp, role, studentId } = jwt.decode(res.body.token);
@@ -81,6 +84,12 @@ test('a wrong roll number and a wrong password get the same answer', { skip }, a
   assert.equal(wrongPassword.body.error.code, 'WRONG_LOGIN');
   assert.equal(wrongRoll.status, 401);
   assert.deepEqual(wrongRoll.body, wrongPassword.body);
+});
+
+test("the academy's own WhatsApp number, when it has one", { skip }, async () => {
+  await query(`UPDATE academies SET whatsapp = '9000012345' WHERE id = $1`, [academyId]);
+  const { student } = (await login(ANU)).body;
+  assert.deepEqual([student.academyPhone, student.academyWhatsapp], [ACADEMY_PHONE, '9000012345']);
 });
 
 test('an empty roll number or password names the field', { skip }, async () => {
