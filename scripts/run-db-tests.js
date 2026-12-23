@@ -11,11 +11,13 @@ const dbTests = readdirSync(testsDir)
   .sort()
   .map((name) => path.join('src', '__tests__', name));
 
-// One file at a time: every DB test shares one database, so files run side
-// by side can trip over each other (one file's assessment clock closing
+// With DATABASE_URL, one file at a time: every DB test shares that database, so
+// files run side by side can trip over each other (one file's assessment clock closing
 // another file's running assessments, or two files taking the same package
-// sort_order).
-const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...dbTests], {
+// sort_order). Without it each file is its own process with its own in-memory
+// database, so a few can run at once.
+const atOnce = process.env.DATABASE_URL ? 1 : 3;
+const result = spawnSync(process.execPath, ['--test', `--test-concurrency=${atOnce}`, ...dbTests], {
   cwd: path.resolve('back'),
   stdio: 'inherit',
   env: { ...process.env, AOS26_DB_TEST: '1' },
