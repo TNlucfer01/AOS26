@@ -102,12 +102,19 @@ test('results group by level, sorted by marks then time, with Rank in Level N', 
     'a tie shares its rank',
   );
   assert.equal(l2.rows[0].rankWords, 'Rank 1 in Level 2');
+  assert.equal(l2.rows[0].archived, false);
   assert.deepEqual(
     l5.rows.map((r) => [r.rank, r.name, r.marksWords]),
     [[1, 'Karthik S.', '19/20']],
   );
   assert.equal(l2.rows[0].studentId, 101, 'a row opens the student page');
   assert.equal(l2.rows[0].attemptId, 1, 'a row opens Attempt review (#82)');
+});
+
+test('a row says when the student is archived now', async () => {
+  data[1].attempts[0].student_status = 'archived';
+  const res = await as(request(app).get('/api/academy/assessments/1/results'), 1);
+  assert.equal(res.body.levels[0].rows[0].archived, true);
 });
 
 test('Not taken yet lists the rest, at the bottom', async () => {
