@@ -34,8 +34,20 @@ services:
         value: https://aos26-web.onrender.com
       - key: APP_URL # the website address, used in the password reset link
         value: https://aos26-web.onrender.com
-      - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
-        value: log
+      # Set these on Render's Environment page. A value written here would
+      # replace the live one each time this file changes, and stop the emails.
+      - key: MAIL_PROVIDER # smtp; empty or "log" = printed in the Logs page, not sent
+        sync: false
+      - key: MAIL_FROM # e.g. Abacus Online <login@your-domain.in>
+        sync: false
+      - key: SMTP_HOST # smtp-relay.brevo.com
+        sync: false
+      - key: SMTP_PORT # 2525: Render's free plan blocks 25, 465 and 587
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
       # Render asks for these two only when the service is first made. On a
       # service that runs already, add them by hand: aos26-api > Environment.
       - key: STUDENT_APP_VERSION # newest Student app, like 1.2.0; empty = no app says there is a new one

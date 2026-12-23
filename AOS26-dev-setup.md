@@ -187,8 +187,9 @@ migration before pushing.
   password changes. No table of tokens is needed.
 - Setting a new password logs the owner out everywhere
   (`owners.password_changed_at`).
-- When the provider is chosen, add it in `back/src/services/mail.service.js` and set
-  `MAIL_PROVIDER` to its name. Nothing else changes.
+- To really send emails, set `MAIL_PROVIDER=smtp`, `MAIL_FROM` and the `SMTP_`
+  settings on Render's Environment page. The free plan blocks ports 25, 465 and 587,
+  so Gmail times out there. Brevo's server (`smtp-relay.brevo.com`) works on port 2525.
 
 ## 6. Packages and assessment credits (M05)
 
