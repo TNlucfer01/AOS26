@@ -204,3 +204,51 @@ test('refused: after the end, before Start, and tests of another student', { ski
   await start(anu, other);
   assert.deepEqual(code(await save(anu, other, mine, 88)), [404, 'NOT_FOUND']);
 });
+
+test('Late answers: given in time counts up to 10 minutes after the end', { skip }, async () => {
+  const id = await give(await sendTest('Late', { questions: 4 }), anu);
+  const [q1, q2, q3, q4] = (await start(anu, id)).body.questions.map((q) => q.id);
+  const late = (questionId, answer, secondsLeft) =>
+    call('put', anu, `${id}/answers/${questionId}`, { answer, timeTakenMs: 1500, secondsLeft });
+  const minutesLate = (minutes) =>
+    query(`UPDATE attempts SET started_at = now() - make_interval(mins => $2) WHERE id = $1`, [
+      id,
+      10 + minutes,
+    ]);
+  const marks = async () => {
+    const { score, skipped, accuracyPercent, timeUp } = (await handIn(anu, id)).body.marks;
+    return [score, skipped, accuracyPercent, timeUp];
+  };
+
+  // The clock hasn't handed it in yet.
+  await minutesLate(1);
+  assert.equal((await late(q1, 88, 300)).status, 200);
+  assert.deepEqual(await marks(), [1, 3, 25, true]);
+
+  // Handed in already: the marks are worked out again.
+  await minutesLate(9);
+  assert.equal((await late(q2, 88, 120)).status, 200);
+  assert.equal((await late(q2, 88, 120)).status, 200, 'sending it again is fine');
+  assert.deepEqual(await marks(), [2, 2, 50, true]);
+  const given = await query(
+    `SELECT extract(epoch FROM a.answered_at - at.started_at)::int AS after
+       FROM answers a JOIN attempts at ON at.id = a.attempt_id
+      WHERE a.attempt_id = $1 AND a.assessment_question_id = $2`,
+    [id, q2],
+  );
+  assert.equal(given.rows[0].after, 480, 'kept with the time it was given');
+
+  assert.deepEqual(code(await late(q3, 88, 0)), [409, 'ALREADY_HANDED_IN'], 'given after the time ran out');
+  assert.deepEqual(code(await save(anu, id, q3, 88)), [409, 'ALREADY_HANDED_IN'], 'no time given');
+  await minutesLate(11);
+  assert.deepEqual(code(await late(q4, 88, 120)), [409, 'ALREADY_HANDED_IN'], '11 minutes late');
+  assert.deepEqual(await marks(), [2, 2, 50, true]);
+});
+
+test('no Late answers after the student handed in', { skip }, async () => {
+  const id = await give(await sendTest('Pressed Hand in'), ravi);
+  const [q1] = (await start(ravi, id)).body.questions.map((q) => q.id);
+  await handIn(ravi, id);
+  const res = await call('put', ravi, `${id}/answers/${q1}`, { answer: 88, secondsLeft: 500 });
+  assert.deepEqual(code(res), [409, 'ALREADY_HANDED_IN']);
+});
