@@ -18,7 +18,7 @@
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
-import { asAcademy } from './academyStudents.controller.js';
+import { asAcademy } from '../services/academy.standing.js';
 import { isLevel, levelName } from '../services/question.rules.js';
 import { CHANNEL_WORDS, SEEN_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 import { IN_APP, sendMessage } from '../services/messaging.service.js';

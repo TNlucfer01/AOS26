@@ -52,6 +52,7 @@ import {
   removeStudent,
   unarchiveStudent as unarchive,
 } from '../services/student.lifecycle.js';
+import { asAcademy } from '../services/academy.standing.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
@@ -119,36 +120,6 @@ export async function listStudents(req, res) {
 }
 
 // ---- Add and approve (app ticket #9) ------------------------------------------
-
-/**
- * The website's refusals speak to Markitech ("Raise the limit"); the app's
- * speak to the academy, and say which way out to offer.
- */
-export async function asAcademy(action, words) {
-  try {
-    return await action();
-  } catch (err) {
-    if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {
-      throw new AppError(
-        409,
-        'STUDENT_LIMIT',
-        'You have used all your student places. Buy an add-on or change your package to add more.',
-        null,
-        { offers: ['buy_addon', 'change_package'] },
-      );
-    }
-    if (err instanceof AppError && err.code === 'NOT_ACTIVE') {
-      throw new AppError(
-        409,
-        'NOT_ACTIVE',
-        `Your plan has ended, so you can't ${words}. Renew your plan to keep going.`,
-        null,
-        { offers: ['renew'] },
-      );
-    }
-    throw err;
-  }
-}
 
 function idParam(raw) {
   const n = Number(raw);

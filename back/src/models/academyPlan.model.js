@@ -12,9 +12,8 @@
 // - Every function takes the caller's database client and runs inside its
 //   transaction; the caller locks the academy with lockAcademy() first.
 
-import { AppError } from '../utils/httpError.js';
 import { recordCreditChange } from './creditHistory.model.js';
-import { planActiveSql } from '../services/academy.standing.js';
+import { lockAcademyFor, planActiveSql } from '../services/academy.standing.js';
 import { quoteChange } from '../services/plan.quote.js';
 import { holdsSeatSql } from './student.model.js';
 
@@ -57,10 +56,9 @@ export async function studentsDontFit(client, academyId, pkg) {
   return (await studentsUsed(client, academyId)) > pkg.student_limit;
 }
 
+/** The whole academy row, locked FOR UPDATE (plan changes rewrite most of it). */
 export async function lockAcademy(client, academyId) {
-  const { rows } = await client.query(`SELECT * FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
-  if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
-  return rows[0];
+  return lockAcademyFor(client, academyId, { columns: ['a.*'] });
 }
 
 export async function findPackage(client, id) {

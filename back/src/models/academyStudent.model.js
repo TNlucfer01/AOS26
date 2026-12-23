@@ -3,7 +3,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { assertCan } from '../services/academy.standing.js';
+import { lockAcademyFor } from '../services/academy.standing.js';
 import { pickStudents } from './student.model.js';
 
 export const academyStudentStore = {
@@ -42,11 +42,7 @@ export const academyStudentStore = {
    */
   async changeLevel(academyId, studentIds, toLevel, reason) {
     return inTransaction(async (client) => {
-      const academy = await client.query(
-        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
-        [academyId],
-      );
-      assertCan(academy.rows[0], 'changeLevel');
+      await lockAcademyFor(client, academyId, { action: 'changeLevel', lock: 'share' });
       const rows = await pickStudents(client, {
         academyId,
         studentIds,

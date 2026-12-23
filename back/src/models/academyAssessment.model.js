@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { ATTEMPT_DEADLINE_SQL, closeCredits, creditsShort } from '../services/academy.assessment.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
-import { assertCan } from '../services/academy.standing.js';
+import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
 import { useCredits } from './academyPlan.model.js';
@@ -101,11 +101,7 @@ export const academyAssessmentStore = {
    */
   async saveDraft(academyId, id, d, createdBy) {
     return inTransaction(async (client) => {
-      const academy = await client.query(
-        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
-        [academyId],
-      );
-      assertCan(academy.rows[0], 'makeAssessment');
+      await lockAcademyFor(client, academyId, { action: 'makeAssessment', lock: 'share' });
       await pickStudents(client, { academyId, studentIds: d.studentIds, invalid: notYourActive() });
       let assessmentId = id;
       if (id == null) {
@@ -179,14 +175,10 @@ export const academyAssessmentStore = {
    */
   async send(academyId, id, now = new Date()) {
     return inTransaction(async (client) => {
-      const academy = (
-        await client.query(
-          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
-             FROM academies WHERE id = $1 FOR UPDATE`,
-          [academyId],
-        )
-      ).rows[0];
-      assertCan(academy, 'sendAssessment');
+      const academy = await lockAcademyFor(client, academyId, {
+        action: 'sendAssessment',
+        columns: ['a.credits_total', 'a.credits_used'],
+      });
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'draft')
         throw new AppError(409, 'NOT_DRAFT', 'This assessment has already been sent.');
@@ -269,7 +261,7 @@ export const academyAssessmentStore = {
    */
   async close(academyId, id, now = new Date()) {
     return inTransaction(async (client) => {
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      await lockAcademyFor(client, academyId);
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'sent') throw notRunning(t.status);
       const notStarted = (
@@ -315,14 +307,10 @@ export const academyAssessmentStore = {
    */
   async addStudents(academyId, id, studentIds, now = new Date()) {
     return inTransaction(async (client) => {
-      const academy = (
-        await client.query(
-          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
-             FROM academies WHERE id = $1 FOR UPDATE`,
-          [academyId],
-        )
-      ).rows[0];
-      assertCan(academy, 'sendAssessment');
+      const academy = await lockAcademyFor(client, academyId, {
+        action: 'sendAssessment',
+        columns: ['a.credits_total', 'a.credits_used'],
+      });
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'sent') throw notRunning(t.status);
       // Past the end, the clock closes it within a minute: too late to add.
@@ -403,7 +391,7 @@ export const academyAssessmentStore = {
    */
   async removeStudent(academyId, id, studentId) {
     return inTransaction(async (client) => {
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+      await lockAcademyFor(client, academyId);
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'sent') throw notRunning(t.status);
       const at = (

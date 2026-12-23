@@ -2,7 +2,15 @@
 // A fake "now" is passed in, so the tests never depend on today's date.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { can, standingOf, planState, standingOut, assertCan } from '../services/academy.standing.js';
+import {
+  asAcademy,
+  assertCan,
+  can,
+  lockAcademyFor,
+  planState,
+  standingOf,
+  standingOut,
+} from '../services/academy.standing.js';
 
 const NOW = new Date('2026-12-14T06:30:00Z');
 const academy = (over = {}) => ({
@@ -86,4 +94,63 @@ test('standingOut sends the standing and every answer for the website', () => {
 
 test('an unknown action is a programming mistake', () => {
   assert.throws(() => can(ACTIVE, 'flyToMoon', NOW), /Unknown academy action/);
+});
+
+// ---- lockAcademyFor and the Academy app's words (architecture review #3) ----
+
+function fakeClient(row) {
+  const calls = [];
+  return {
+    calls,
+    async query(sql, params) {
+      calls.push({ sql, params });
+      return { rows: row ? [row] : [] };
+    },
+  };
+}
+
+test('lockAcademyFor loads and locks the row, then asks can() for the action', async () => {
+  const client = fakeClient(ACTIVE);
+  const row = await lockAcademyFor(client, 7, { action: 'sendAssessment', columns: ['a.credits_total'] });
+  assert.equal(row, ACTIVE);
+  assert.match(
+    client.calls[0].sql,
+    /a\.name, a\.status, a\.plan_ends_at, a\.login_paused_at, a\.credits_total/,
+  );
+  assert.match(client.calls[0].sql, /FOR UPDATE$/);
+  assert.deepEqual(client.calls[0].params, [7]);
+
+  const shared = fakeClient(ACTIVE);
+  await lockAcademyFor(shared, 7, { action: 'changeLevel', lock: 'share' });
+  assert.match(shared.calls[0].sql, /FOR SHARE$/);
+
+  const whole = fakeClient(ACTIVE);
+  await lockAcademyFor(whole, 7, { columns: ['a.*'] });
+  assert.match(whole.calls[0].sql, /^SELECT a\.\* FROM academies a/);
+});
+
+test('lockAcademyFor refuses in the owner words, or the app words for audience academy', async () => {
+  await assert.rejects(lockAcademyFor(fakeClient(EXPIRED), 7, { action: 'sendAssessment', now: NOW }), {
+    code: 'NOT_ACTIVE',
+    message: /Renew the plan first/,
+  });
+  await assert.rejects(
+    lockAcademyFor(fakeClient(EXPIRED), 7, { action: 'sendAssessment', now: NOW, audience: 'academy' }),
+    {
+      code: 'NOT_ACTIVE',
+      message: "Your plan has ended, so you can't send assessments. Renew your plan to keep going.",
+    },
+  );
+  await assert.rejects(lockAcademyFor(fakeClient(null), 7), { status: 404, code: 'NOT_FOUND' });
+});
+
+test('asAcademy puts a deeper refusal in the app words, with the words it was given', async () => {
+  await assert.rejects(
+    asAcademy(async () => assertCan(EXPIRED, 'changeLevel', { now: NOW }), 'promote students'),
+    { message: "Your plan has ended, so you can't promote students. Renew your plan to keep going." },
+  );
+  await assert.rejects(
+    asAcademy(async () => assertCan(EXPIRED, 'changeLevel', { now: NOW })),
+    { message: "Your plan has ended, so you can't change levels. Renew your plan to keep going." },
+  );
 });

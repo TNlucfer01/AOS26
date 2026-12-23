@@ -9,7 +9,9 @@
 // end date is the truth. Nothing is stored and no daily job is needed.
 //
 // The core is pure (no database). `now` is passed in, so tests can use a fake
-// clock (an idea taken from the old, unused billing.js).
+// clock (an idea taken from the old, unused billing.js). lockAcademyFor is the
+// one step that touches a row: it takes the caller's transaction client, so
+// this file still opens no connection of its own.
 
 import { AppError } from '../utils/httpError.js';
 
@@ -108,10 +110,93 @@ export function can(academy, action, now = new Date()) {
   return { ok: true };
 }
 
-/** Like can(), but throws the API's 409 error when the answer is no. */
-export function assertCan(academy, action, { now = new Date(), field = null } = {}) {
+/**
+ * Like can(), but throws the API's 409 error when the answer is no. The
+ * owner website gets the reason as can() words it ("Renew the plan first");
+ * audience 'academy' gets the Academy app's words (inAppWords).
+ */
+export function assertCan(academy, action, { now = new Date(), field = null, audience = 'owner' } = {}) {
   const answer = can(academy, action, now);
-  if (!answer.ok) throw new AppError(409, answer.code, answer.reason, field);
+  if (answer.ok) return;
+  const err = new AppError(409, answer.code, answer.reason, field);
+  err.action = action;
+  throw audience === 'academy' ? inAppWords(err) : err;
+}
+
+const STANDING_COLUMNS = ['a.name', 'a.status', 'a.plan_ends_at', 'a.login_paused_at'];
+
+/**
+ * The one way a change loads and locks an academy row: inside the caller's
+ * transaction, lock the row (FOR UPDATE when the change counts credits or
+ * seats, so two changes go one after the other; FOR SHARE when it only needs
+ * the plan to stay as it is), then refuse unless it may do `action` now.
+ * Returns the row: the standing columns plus `columns` (SQL on alias `a`,
+ * e.g. 'a.credits_total', or 'a.*' for the whole row).
+ * @param {{ query: Function }} client a client inside the caller's transaction
+ */
+export async function lockAcademyFor(
+  client,
+  academyId,
+  {
+    action = null,
+    lock = 'update',
+    columns = [],
+    field = null,
+    audience = 'owner',
+    missing = () => new AppError(404, 'NOT_FOUND', 'No such academy.'),
+    now = new Date(),
+  } = {},
+) {
+  const select = columns.includes('a.*') ? columns : [...STANDING_COLUMNS, ...columns];
+  const { rows } = await client.query(
+    `SELECT ${select.join(', ')} FROM academies a WHERE a.id = $1 FOR ${lock === 'share' ? 'SHARE' : 'UPDATE'}`,
+    [academyId],
+  );
+  if (!rows[0]) throw missing();
+  if (action) assertCan(rows[0], action, { now, field, audience });
+  return rows[0];
+}
+
+// ---- The Academy app's words ------------------------------------------------
+// The website's refusals speak to Markitech ("Raise the limit", "Renew the
+// plan first"); the app's speak to the academy, and say which way out to offer.
+
+/**
+ * The same refusal in the Academy app's words, or `err` unchanged when it
+ * has none. `words` names what was refused ("promote students"); it defaults
+ * to the action's own words.
+ */
+export function inAppWords(err, words) {
+  if (!(err instanceof AppError)) return err;
+  if (err.code === 'STUDENT_LIMIT') {
+    return new AppError(
+      409,
+      'STUDENT_LIMIT',
+      'You have used all your student places. Buy an add-on or change your package to add more.',
+      null,
+      { offers: ['buy_addon', 'change_package'] },
+    );
+  }
+  if (err.code === 'NOT_ACTIVE') {
+    const what = words ?? ACTIONS[err.action]?.words ?? 'do that';
+    return new AppError(
+      409,
+      'NOT_ACTIVE',
+      `Your plan has ended, so you can't ${what}. Renew your plan to keep going.`,
+      null,
+      { offers: ['renew'] },
+    );
+  }
+  return err;
+}
+
+/** Runs `action` and rewrites its refusal in the Academy app's words. */
+export async function asAcademy(action, words) {
+  try {
+    return await action();
+  } catch (err) {
+    throw inAppWords(err, words);
+  }
 }
 
 /**

@@ -5,7 +5,7 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { onPaid, openPayment } from './payment.model.js';
 import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
-import { assertCan, can, planStateSql } from '../services/academy.standing.js';
+import { can, lockAcademyFor, planStateSql } from '../services/academy.standing.js';
 import { makeLogin, sendLogin } from '../services/login.service.js';
 import { creditsHeldSql } from '../services/credits.js';
 import { holdsSeatSql } from './student.model.js';
@@ -70,8 +70,7 @@ function explainDuplicate(err) {
  * one marked paid; the caller has cancelled its Razorpay link already.
  */
 async function startFirstPlan(client, academyId, plan, login) {
-  const academy = await lockAcademy(client, academyId);
-  assertCan(academy, 'recordFirstPayment');
+  await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
   // The first payment goes through the same Payment door as a renewal, and
   // the plan starts through the same Academy plan door (decision Q3).
   const paymentId =
@@ -153,8 +152,7 @@ async function payWaitingFirst(client, academyId, plan) {
  */
 async function openFirstPayment(academyId, plan) {
   return inTransaction(async (client) => {
-    const academy = await lockAcademy(client, academyId);
-    assertCan(academy, 'recordFirstPayment');
+    await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
     const waiting = await client.query(
       `SELECT 1 FROM payments WHERE academy_id = $1 AND purpose = 'new' AND status = 'pending'`,
       [academyId],
