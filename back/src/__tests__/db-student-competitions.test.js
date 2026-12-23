@@ -103,6 +103,7 @@ test('only their own paid entries, from the login token', { skip }, async () => 
       questionCount: 2,
       minutes: 30,
       levelName: 'Level 2', // the Level now, until the paper is drawn
+      result: null,
     },
   ]);
   const [ravis] = await listOf(ravi);

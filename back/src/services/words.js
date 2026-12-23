@@ -16,6 +16,7 @@ export const TRIGGER_WORDS = {
   days_1: 'Plan ends in 1 day',
   expired: 'Plan expired',
   competition_exam_details: 'Competition exam details', // registration and slot, in-app (#99)
+  competition_results: 'Competition results', // they are out, in-app (student app #26)
   assessment_sent: 'Assessment sent',
   assessment_reminder: 'Assessment reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app

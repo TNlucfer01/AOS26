@@ -21,7 +21,7 @@ const LIST_SQL = `
      AND at.assessment_id::text = split_part(n.period_key, ':', 2)
     LEFT JOIN registrations r
       ON r.student_id = i.student_id AND r.paid
-     AND n.trigger = 'competition_exam_details'
+     AND n.trigger IN ('competition_exam_details', 'competition_results')
      AND r.competition_id::text = split_part(n.period_key, ':', 2)
    WHERE i.student_id = $1
    ORDER BY i.created_at DESC, i.id DESC

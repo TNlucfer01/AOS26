@@ -17,6 +17,7 @@ const KINDS = {
   assessment_sent: 'test',
   assessment_reminder: 'reminder',
   competition_exam_details: 'competition',
+  competition_results: 'result',
   promotion: 'level',
 };
 

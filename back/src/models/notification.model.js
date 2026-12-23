@@ -88,7 +88,7 @@ export const notificationStore = {
   },
 
   /**
-   * Failed automatic reminders from the last 2 days that have had fewer than
+   * Failed automatic messages from the last 2 days that have had fewer than
    * 3 tries. The reminder check tries them again (D-34: 3 tries).
    */
   async listToRetry() {
@@ -96,7 +96,8 @@ export const notificationStore = {
       await query(
         `SELECT id FROM notification_logs
           WHERE status = 'failed' AND tries < 3 AND body IS NOT NULL
-            AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired')
+            AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired',
+                            'competition_results')
             AND created_at >= now() - interval '2 days'
           ORDER BY id`,
       )

@@ -270,7 +270,8 @@ export async function studentCompetitions({ studentId, now = new Date() }) {
             CASE WHEN c.status = 'registration_open' THEN s.level ELSE r.level END AS level,
             coalesce((SELECT nullif(count(*), 0)::int FROM competition_papers p WHERE p.registration_id = r.id),
                      c.question_count) AS paper_length,
-            ca.id AS attempt_id, ca.status AS attempt_status, ca.started_at
+            ca.id AS attempt_id, ca.status AS attempt_status, ca.started_at, ca.score, ca.time_taken_seconds,
+            ca.rank_in_level
        FROM registrations r
        JOIN competitions c ON c.id = r.competition_id
        JOIN students s ON s.id = r.student_id
@@ -299,6 +300,16 @@ export async function studentCompetitions({ studentId, now = new Date() }) {
       questionCount: Number(row.paper_length),
       minutes,
       levelName: levelName(Number(row.level)),
+      // Nothing about marks or rank leaves the server before the release.
+      result:
+        state === 'results_out'
+          ? {
+              score: row.score,
+              outOf: Number(row.paper_length),
+              timeTakenSeconds: row.time_taken_seconds,
+              rankInLevel: row.rank_in_level,
+            }
+          : null,
     };
   });
   return list.sort((a, b) => b.opensAt.localeCompare(a.opensAt));

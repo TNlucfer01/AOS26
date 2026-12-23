@@ -256,3 +256,14 @@ export function formatExamDetailsMessage({ studentName, competitionName, examDay
       `Markitech`,
   };
 }
+
+/** Says only that they are out: the student may be Absent, with no marks. */
+export function formatResultsMessage({ studentName, competitionName }) {
+  return {
+    subject: `${competitionName} results are out`,
+    text:
+      `Hello,\n\n` +
+      `The results of ${competitionName} are out. See ${studentName}'s result in the Student app.\n\n` +
+      `Markitech`,
+  };
+}

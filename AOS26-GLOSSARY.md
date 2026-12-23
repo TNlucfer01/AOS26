@@ -174,7 +174,7 @@ A recorded change in a **Student**'s **Level**, capturing who changed it and why
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or **Competition** exam details. It goes on a channel: Email, WhatsApp or in-app.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or a **Competition** (exam details, or its results are out). It goes on a channel: Email, WhatsApp or in-app.
 _Avoid_: Alert, notification
 
 **In-app Reminder** (the **Reminder**'s in-app channel):
