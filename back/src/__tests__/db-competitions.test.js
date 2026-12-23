@@ -6,7 +6,7 @@
 //   AOS26_DB_TEST=1 DATABASE_URL="postgres://postgres@localhost:5433/aos26dev?sslmode=disable" \
 //   DATABASE_SSL=false node --test src/__tests__/db-competitions.test.js
 
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 
@@ -23,6 +23,12 @@ let LEVELS;
 let dateToIstDayHour;
 let istHourToDate;
 const stamp = Date.now() % 1_000_000;
+
+/** Half past 12 today in India: the tests make a Slot of "this hour", which can't be the day's last one. */
+const setClock = () => {
+  const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  mock.timers.enable({ apis: ['Date'], now: new Date(`${day}T12:30:00+05:30`) });
+};
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
@@ -105,9 +111,13 @@ function form(extra = {}) {
   };
 }
 
-after(async () => pool?.end());
+after(async () => {
+  mock.timers.reset();
+  await pool?.end();
+});
 
 test('competition rules on a real database', { skip }, async (t) => {
+  setClock();
   await setup();
   await ensureOneQuestionPerLevel();
   const { academyId, studentId } = await makeStudent();
@@ -141,8 +151,18 @@ test('competition rules on a real database', { skip }, async (t) => {
       registrations: [{ studentId, slot: 10 }],
     });
     assert.equal(reg.status, 201, JSON.stringify(reg.body));
-    // Mark paid in SQL so no exam-details message is sent from a test.
-    await query(`UPDATE registrations SET paid = true WHERE competition_id = $1`, [C]);
+    const { id: registrationId } = (
+      await query(`SELECT id FROM registrations WHERE competition_id = $1`, [C])
+    ).rows[0];
+    const { config } = await import('../config/env.js');
+    config.fcm.serviceAccount = ''; // inbox only, no push
+    const paid = await owner.post(`/competitions/${C}/registrations/mark-paid`, {
+      registrationIds: [Number(registrationId)],
+      paidBy: 'cash',
+      paidOn: new Date().toISOString().slice(0, 10),
+    });
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.equal(paid.body.paidCount, 1);
 
     // Move the exam to "now": the current IST hour becomes the only slot.
     const now = dateToIstDayHour(new Date());

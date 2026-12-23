@@ -248,7 +248,7 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
     assert.equal(acadMarked.out.body.competition.id, 7);
 
     const studentMarked = mockRes();
-    await studentResults({ params: { id: '7' }, user: { id: 22 } }, studentMarked);
+    await studentResults({ params: { id: '7' }, user: { id: 'someone-else', studentId: 22 } }, studentMarked);
     assert.deepEqual(studentMarked.out.body, { result: null });
 
     status = 'results_released';

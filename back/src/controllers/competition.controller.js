@@ -1,9 +1,9 @@
 // AOS26: M10 Competitions controller (Owner, Academy, Student, and Cron).
 
 import crypto from 'node:crypto';
-import { inTransaction, query } from '../config/db.js';
+import { inTransaction } from '../config/db.js';
 import { config } from '../config/env.js';
-import { academyOf } from '../middlewares/auth.js';
+import { academyOf, studentOf } from '../middlewares/auth.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
@@ -30,7 +30,13 @@ import {
   tickCompetitionsSafely,
 } from '../services/competition.clock.js';
 import { razorpay, razorpayReady } from '../services/razorpay.service.js';
-import { saveAnswer, startAttempt, studentResult, submitAttempt } from '../services/competition.attempt.js';
+import {
+  saveAnswer,
+  startAttempt,
+  studentCompetitions,
+  studentResult,
+  submitAttempt,
+} from '../services/competition.attempt.js';
 
 const COMP_STATUSES = ['draft', 'registration_open', 'exam_live', 'marked', 'results_released'];
 
@@ -619,47 +625,35 @@ export async function academyResults(req, res) {
 
 // ---- Student routes (#15, #17) --------------------------------------------
 
+/** GET /competitions -> { competitions }, the latest Slot first (student app #23). */
 export async function listStudentCompetitions(req, res) {
-  const studentId = req.user.id;
-  const { rows } = await query(
-    `SELECT c.id, c.name, c.exam_opens_at, c.exam_closes_at, c.time_limit_minutes,
-            c.question_count, c.status AS competition_status,
-            r.id AS registration_id, r.slot, r.level, r.paid,
-            ca.id AS attempt_id, ca.status AS attempt_status, ca.score, ca.rank_in_level
-       FROM registrations r
-       JOIN competitions c ON c.id = r.competition_id
-       LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-      WHERE r.student_id = $1 AND r.paid = true
-      ORDER BY c.exam_opens_at DESC`,
-    [studentId],
-  );
-  res.json({ competitions: rows });
+  res.json({ competitions: await studentCompetitions({ studentId: studentOf(req) }) });
 }
 
 export async function startStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
   const competitionId = idParam(req.params.id, 'competition');
-  res.json(await startAttempt({ competitionId, studentId: req.user.id, now }));
+  res.json(await startAttempt({ competitionId, studentId: studentOf(req), now }));
 }
 
 export async function saveStudentAnswer(req, res) {
   const now = new Date();
   await tickCompetitions(now);
   const competitionId = idParam(req.params.id, 'competition');
-  res.json(await saveAnswer({ competitionId, studentId: req.user.id, body: req.body ?? {}, now }));
+  res.json(await saveAnswer({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function submitStudentAttempt(req, res) {
   const now = new Date();
   await tickCompetitions(now);
   const competitionId = idParam(req.params.id, 'competition');
-  res.json(await submitAttempt({ competitionId, studentId: req.user.id, now }));
+  res.json(await submitAttempt({ competitionId, studentId: studentOf(req), now }));
 }
 
 export async function studentResults(req, res) {
   const competition = await competitionOr404(idParam(req.params.id, 'competition'));
-  res.json({ result: await studentResult({ competition, studentId: req.user.id }) });
+  res.json({ result: await studentResult({ competition, studentId: studentOf(req) }) });
 }
 
 // ---- Cron endpoint (#14) --------------------------------------------------

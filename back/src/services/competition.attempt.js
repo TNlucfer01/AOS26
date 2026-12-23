@@ -5,6 +5,7 @@
 //   answer -> saved and marked until the deadline
 //   submit -> by the Student, or by the competition clock at the deadline
 //   result -> the Student's own result once results are released
+//   list   -> the Student's own Competitions, and what each one is waiting for
 //
 // The deadline is the earlier of (start + time limit) and the Slot's end (D-66).
 // It is written twice, side by side here: in JavaScript (computeAttemptDeadline)
@@ -16,7 +17,7 @@
 import { query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { wholeNumber } from '../utils/validate.js';
-import { isCorrectAnswer } from './question.rules.js';
+import { isCorrectAnswer, levelName } from './question.rules.js';
 import { computeAttemptDeadline, dateToIstDayHour, isAbsent, istHourToDate } from './competition.rules.js';
 
 /**
@@ -183,6 +184,64 @@ export async function autoSubmitExpired(now = new Date()) {
         AND ${DEADLINE_SQL} <= $1`,
     [now],
   );
+}
+
+/**
+ * Where one Competition is for the Student now. `until` is when the clock
+ * changes the answer, so the app can ask again then. `fullTime`: starting now
+ * (or when the Slot opens) still gives every minute.
+ */
+function stateNow(row, { slotStart, startBy, slotEnd }, now) {
+  if (!row.attempt_id) {
+    if (now < slotStart) return { state: 'coming', until: slotStart, fullTime: true };
+    if (now < startBy) return { state: 'open', until: startBy, fullTime: true };
+    return now < slotEnd ? { state: 'open', until: slotEnd } : { state: 'absent' };
+  }
+  if (row.attempt_status === 'started') {
+    const until = deadlineFor(row, row);
+    if (now < until) return { state: 'open', until };
+  }
+  return { state: row.competition_status === 'results_released' ? 'results_out' : 'handed_in' };
+}
+
+/** The Student's own Competitions, paid ones only, the latest Slot first (student app #23). */
+export async function studentCompetitions({ studentId, now = new Date() }) {
+  const { rows } = await query(
+    `SELECT c.id, c.name, c.exam_opens_at, c.time_limit_minutes, c.status AS competition_status, r.slot,
+            -- The Level is locked and the Paper drawn when registration closes (D-60).
+            CASE WHEN c.status = 'registration_open' THEN s.level ELSE r.level END AS level,
+            coalesce((SELECT nullif(count(*), 0)::int FROM competition_papers p WHERE p.registration_id = r.id),
+                     c.question_count) AS paper_length,
+            ca.id AS attempt_id, ca.status AS attempt_status, ca.started_at
+       FROM registrations r
+       JOIN competitions c ON c.id = r.competition_id
+       JOIN students s ON s.id = r.student_id
+       LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
+      WHERE r.student_id = $1 AND r.paid AND c.status <> 'draft'
+      ORDER BY c.id DESC`,
+    [studentId],
+  );
+  const list = rows.map((row) => {
+    const { slotStart, slotEnd } = slotWindow(row);
+    const minutes = Number(row.time_limit_minutes);
+    // The last moment to start and still get every minute.
+    const startBy = new Date(slotEnd.getTime() - minutes * 60_000);
+    const { state, until, fullTime = false } = stateNow(row, { slotStart, startBy, slotEnd }, now);
+    return {
+      id: Number(row.id),
+      name: row.name,
+      state,
+      opensAt: slotStart.toISOString(),
+      closesAt: slotEnd.toISOString(),
+      startBy: startBy.toISOString(),
+      fullTime,
+      secondsToChange: until ? Math.ceil((until - now) / 1000) : null,
+      questionCount: Number(row.paper_length),
+      minutes,
+      levelName: levelName(Number(row.level)),
+    };
+  });
+  return list.sort((a, b) => b.opensAt.localeCompare(a.opensAt));
 }
 
 /** The Student's own result, or null until results are released. */
