@@ -11,7 +11,7 @@ AOS26
 | ID | Decision |
 |----|----------|
 | D-46 | Academies **can't see the questions** in an assessment, only "Level 2 · 50 questions". *Why:* stops papers leaking to students in advance (a parked risk). |
-| — | Whether students see the **correct answer** next to their wrong ones: **open**, Aathi to decide later (OQ-1). |
+| — | Whether students see the **correct answer** next to their wrong ones: yes, but only after the Assessment has ended (SD-2). |
 
 ## Roles (who uses the system)
 
@@ -104,7 +104,7 @@ erDiagram
 | Assessment: view | — | own assigned | own | 👁 all | |
 | Attempt + answers: create | — | self, while open | — | — | ✓ (auto-submit) |
 | Results: view | — | self | own students | 👁 all | |
-| Correct answers: view | — | **OQ-1** | own students | ✓ | |
+| Correct answers: view | — | ✓ after the Assessment ends (SD-2) | own students | ✓ | |
 | Promotion: do | — | — | own | — | **never** |
 | Reminders: send | — | — | — | ✓ (manual WhatsApp) | ✓ (automatic) |
 | Competition: create/edit | — | — | — | ✓ | |
@@ -138,7 +138,7 @@ erDiagram
 
 | ID | Question | Why it matters |
 |----|----------|----------------|
-| OQ-1 | Do students see the correct answer next to wrong ones (after the assessment closes)? | Changes the Student app and the permission above. Aathi to decide later |
+| ~~OQ-1~~ | ✅ Decided (SD-2): students see the right answers **after the Assessment ends**, not on hand-in. | On hand-in they see marks and right, wrong or skipped |
 | OQ-2 | Your Academy note says academies can **delete** students, but the SaaS rules say data is never deleted. Should "delete" really mean **archive** (hidden, but results kept)? | If it's a real delete, students' results and promotion history vanish. **Waiting for Aathi's supervisor** |
 | OQ-4 | Can a competition be **cancelled**, and are fees **refunded** (fully, partly, never)? | Changes payments (Razorpay refunds) and what happens to registrations. Not designed yet |
 | OQ-5 | How does a student enter a competition exam: username + password, or a code? (D-52) | Changes the Registration fields, the message sent after payment, and the Student app login |
