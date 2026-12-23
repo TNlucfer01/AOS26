@@ -115,6 +115,10 @@ _Avoid_: Membership, contract
 What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved, and refused with "The price changed, check it again." if it no longer matches what the owner was shown (D-76).
 _Avoid_: Estimate, price check
 
+**Plan purchase**:
+A renewal, a **Package** change now or an **Add-on**, bought by the **Academy** in its app or by the **Owner** for it. The same rules decide both: the price shown must still match the **Quote**, and the **Students** must fit a new **Package**. Only the wording and the way it is paid differ.
+_Avoid_: Order, checkout
+
 **Assessment Credits**:
 The quota of **Attempts** an **Academy** can use across its **Assessments**; granted by its **Package** and **Add-ons**, with one credit spent per student sitting and unused credits cleared on renewal.
 _Avoid_: Quota, tokens
