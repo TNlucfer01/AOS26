@@ -194,8 +194,9 @@ async function releaseDueResults(now) {
 
 /**
  * One "results are out" message per paid student, Absent ones too. Only the
- * timer sends them, so no request waits for it. Whoever has the message in the
- * log is skipped, so a restart in the middle loses and doubles nothing.
+ * timer sends them, so no request waits for it. Whoever is in the message log is
+ * skipped, so nobody gets two; one that failed is tried again by the reminder
+ * check (notificationStore.listToRetry).
  * Results older than a day stay quiet: they were out before this existed.
  */
 export async function sendResultMessages() {
@@ -262,8 +263,10 @@ export async function tickCompetitionsSafely(now = new Date()) {
 export function startCompetitionTimer() {
   const run = () =>
     tickCompetitionsSafely()
+      .catch((err) => console.error('Competition clock error:', err.message))
+      // Also when the clock failed: other results may be out already.
       .then(sendResultMessages)
-      .catch((err) => console.error('Competition clock error:', err.message));
+      .catch((err) => console.error('Result messages error:', err.message));
   const timer = setInterval(run, 60_000);
   timer.unref?.();
   return timer;

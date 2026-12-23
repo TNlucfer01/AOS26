@@ -125,6 +125,18 @@ test('nothing before the release; after it marks, time, rank and one message', {
   assert.deepEqual(await messages('Unpaid'), []);
 });
 
+test('a message that failed is tried again', { skip }, async () => {
+  const { notificationStore } = await import('../models/notification.model.js');
+  const { resendMessage } = await import('../services/messaging.service.js');
+  const [{ id }] = await messages('Anu');
+  await query(`DELETE FROM inbox_entries WHERE notification_log_id = $1`, [id]);
+  await query(`UPDATE notification_logs SET status = 'failed', tries = 1 WHERE id = $1`, [id]);
+  assert.deepEqual(await messages('Anu'), []);
+  assert.ok((await notificationStore.listToRetry()).includes(id));
+  await resendMessage(id);
+  assert.equal((await messages('Anu')).length, 1);
+});
+
 test('results released long before this message existed stay quiet', { skip }, async () => {
   await query(`DELETE FROM notification_logs WHERE student_id = $1`, [students.Anu]);
   await query(`UPDATE competitions SET results_released_at = now() - interval '2 days' WHERE id = $1`, [
