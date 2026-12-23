@@ -10,6 +10,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
+import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 import { pickStudents } from './student.model.js';
 
 export const TOP_LEVEL = 8;
@@ -53,7 +54,7 @@ export const academyPromoteStore = {
          FROM students s
          LEFT JOIN attempts t
            ON t.student_id = s.id AND t.academy_id = s.academy_id
-          AND t.status IN ('submitted', 'auto_submitted') AND t.accuracy_percent IS NOT NULL
+          AND t.status IN ${HANDED_IN_SQL} AND t.accuracy_percent IS NOT NULL
           ${testFence}
          LEFT JOIN LATERAL (
            SELECT count(*)::int AS n FROM assessment_questions q

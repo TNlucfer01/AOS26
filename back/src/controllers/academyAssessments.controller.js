@@ -13,6 +13,7 @@ import {
   attemptReview,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
+  HANDED_IN,
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
@@ -263,7 +264,7 @@ export async function remindNotTaken(req, res) {
   const t = found.assessment;
   if (t.status !== 'sent')
     throw notRunning(t.status, 'This assessment has closed, so there is nothing to remind.');
-  const notTaken = found.attempts.filter((a) => !['submitted', 'auto_submitted'].includes(a.status));
+  const notTaken = found.attempts.filter((a) => !HANDED_IN.includes(a.status));
   // Each press is its own key, so the academy can remind again later.
   const messages = await messageParents(
     notTaken.map((a) => ({ id: a.student_id, name: a.name })),

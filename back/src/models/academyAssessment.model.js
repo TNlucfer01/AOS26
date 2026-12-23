@@ -5,7 +5,12 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { ATTEMPT_DEADLINE_SQL, closeCredits, creditsShort } from '../services/academy.assessment.js';
+import {
+  ATTEMPT_DEADLINE_SQL,
+  closeCredits,
+  creditsShort,
+  HANDED_IN_SQL,
+} from '../services/academy.assessment.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
@@ -31,7 +36,7 @@ const LIST_SQL = `
          END AS student_count,
          (SELECT count(*)::int FROM attempts at
            WHERE at.assessment_id = t.id AND at.academy_id = t.academy_id
-             AND at.status IN ('submitted', 'auto_submitted')) AS took_count
+             AND at.status IN ${HANDED_IN_SQL}) AS took_count
     FROM assessments t
    WHERE t.academy_id = $1`;
 
@@ -470,7 +475,7 @@ export const academyAssessmentStore = {
            FROM attempts at
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
            JOIN students s ON s.id = at.student_id
-          WHERE at.id = $1 AND at.academy_id = $2 AND at.status IN ('submitted', 'auto_submitted')`,
+          WHERE at.id = $1 AND at.academy_id = $2 AND at.status IN ${HANDED_IN_SQL}`,
         [attemptId, academyId],
       )
     ).rows[0];
@@ -490,7 +495,7 @@ export const academyAssessmentStore = {
         `SELECT at.id, at.score, at.time_taken_seconds
            FROM attempts at JOIN students s ON s.id = at.student_id
           WHERE at.assessment_id = $1 AND at.academy_id = $2
-            AND coalesce(at.level, s.level) = $3 AND at.status IN ('submitted', 'auto_submitted')`,
+            AND coalesce(at.level, s.level) = $3 AND at.status IN ${HANDED_IN_SQL}`,
         [attempt.assessment_id, academyId, attempt.level],
       )
     ).rows;
