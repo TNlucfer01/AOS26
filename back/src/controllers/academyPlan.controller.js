@@ -17,7 +17,13 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyPlanViewStore } from '../models/academyPlanView.model.js';
 import { homeSummary } from '../services/academy.home.js';
 import { assertCan } from '../services/academy.standing.js';
-import { isUsablePackage, quoteAddon, quoteChange, quoteRenew } from '../services/plan.quote.js';
+import {
+  isUsablePackage,
+  planEndsAfter,
+  quoteAddon,
+  quoteChange,
+  quoteRenew,
+} from '../services/plan.quote.js';
 import { razorpayReady } from '../services/razorpay.service.js';
 import { makePaymentLink } from '../services/paymentLink.service.js';
 import { PLAN_MONTHS, todayInIndia } from '../utils/paymentInput.js';
@@ -126,7 +132,11 @@ export function creditsEndWarning(summary) {
   return `Your ${n} ${n === 1 ? 'credit' : 'credits'} left will end when the new plan starts.`;
 }
 
-function renewOption(quote) {
+/**
+ * One renewal choice. startsAt and endsAt say when the new plan would run if
+ * paid now: it starts at once and the days left carry over (startPlan).
+ */
+function renewOption(quote, { now, daysLeft }) {
   return {
     months: quote.months,
     baseAmountPaise: quote.baseAmountPaise,
@@ -134,6 +144,8 @@ function renewOption(quote) {
     amountPaise: quote.amountPaise,
     credits: quote.credits,
     studentLimit: quote.studentLimit,
+    startsAt: now.toISOString(),
+    endsAt: planEndsAfter(now, quote.months, daysLeft).toISOString(),
   };
 }
 
@@ -142,11 +154,13 @@ export async function renewQuote(req, res) {
   const academy = await academyOrSessionEnded(academyId);
   const pkg = await renewalPackage(academy);
   const summary = await creditsLeftNow(academyId);
+  const daysLeft = summary?.daysLeft ?? 0;
+  const now = new Date();
   res.json({
     packageId: Number(pkg.id),
     packageName: pkg.name,
-    options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }))),
-    daysLeft: summary?.daysLeft ?? 0,
+    options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }), { now, daysLeft })),
+    daysLeft,
     creditsLeft: summary?.creditsLeft ?? 0,
     creditsWarning: creditsEndWarning(summary),
   });

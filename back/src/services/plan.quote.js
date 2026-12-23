@@ -148,3 +148,21 @@ export function quoteAddon({ addon, typedTotalPaise }) {
     extraStudents: addon.extra_students ?? 0,
   };
 }
+
+/**
+ * When a plan bought now would end: now + months + the days still left, the
+ * same sum startPlan() makes in SQL (months first, then days). A month that
+ * has no such day ends on its last day, as Postgres does (31 Jan + 1 month
+ * = 28 Feb).
+ */
+export function planEndsAfter(now, months, daysLeft = 0) {
+  const start = new Date(now);
+  const day = start.getUTCDate();
+  const end = new Date(start);
+  end.setUTCDate(1);
+  end.setUTCMonth(end.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
+  end.setUTCDate(Math.min(day, lastDay));
+  end.setUTCDate(end.getUTCDate() + daysLeft);
+  return end;
+}
