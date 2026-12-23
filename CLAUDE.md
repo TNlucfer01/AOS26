@@ -57,14 +57,14 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 
 **Worktree setup** (from a new git worktree on Windows): `npm run setup:worktree` links `node_modules` from the main repo instead of re-running `npm install`.
 
-**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run build`.
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run test:db`, `npm run build`. `npm test` skips the `db-*.test.js` files and still passes; `npm run test:db` runs them, on an in-memory database unless `DATABASE_URL` is set.
 
 **Coding standards (for code review):** `AOS26-CODING-STANDARDS.md`.
 
 **Migrations go live on merge:** Render runs `npm run db:migrate` on every start, so a migration merged to `main` changes the live Supabase database at once. Ask Aathi before adding one.
 
 ## Where the work stands
-Release 1 of the Markitech admin website (D-15) is designed and built, including M10 competitions. Next: the Academy app, then the Student app. Current status, what's waiting on the supervisor, and open questions (OQ-n, A-n): the top of `design/AOS26-00-overview.md`.
+Release 1 of the Markitech admin website (D-15) is designed and built, including M10 competitions. The Academy app and the Student app are built in their own repos; their API routes live here. Current status, what's waiting on the supervisor, and open questions (OQ-n, A-n): the top of `design/AOS26-00-overview.md`.
 
 ## Key decisions to remember (full list in the overview)
 - The website has **one user: the Markitech owner** (D-18).
