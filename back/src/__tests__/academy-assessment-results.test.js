@@ -142,7 +142,7 @@ test("Remind messages in-app only the families of students who haven't taken it"
   assert.deepEqual([mail.sent, whatsapp.sent], [[], []], 'no email or WhatsApp any more');
   assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
   assert.match(inApp.sent[0].text, /Ravi M\. hasn't taken Weekly 14 yet/);
-  assert.match(inApp.sent[0].text, /AST-ABC/);
+  assert.doesNotMatch(inApp.sent[0].text, /https?:/);
 });
 
 test('Remind can be pressed again later', async () => {

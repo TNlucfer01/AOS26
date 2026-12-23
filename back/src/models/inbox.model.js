@@ -1,13 +1,43 @@
 // AOS26: the family's inbox in the Student app (Academy app #98, AD-20).
 // Each in-app message gets one inbox entry, linked to its row in the
 // message log (notification_logs), so the log stays the one record of what
-// was sent. seen_at stays empty until the Student app opens it (#86).
+// was sent. seen_at stays empty until the Student app opens it (student app #18).
 // device_tokens holds each phone's Firebase Cloud Messaging token, kept with
 // the Student login; the Student app (#86) registers them.
 
 import { query } from '../config/db.js';
 
+// The student's Attempt a test message is about. The message log has no column
+// for it, but its once-only key does: "assessment_sent:<assessment>:..."
+// (familyMessageKey). Compared as text, so an odd key never breaks the list.
+const LIST_SQL = `
+  SELECT n.id, n.trigger, n.subject, n.body, i.created_at, i.seen_at, at.id AS test_id
+    FROM inbox_entries i
+    JOIN notification_logs n ON n.id = i.notification_log_id
+    LEFT JOIN attempts at
+      ON at.student_id = i.student_id
+     AND n.trigger IN ('assessment_sent', 'assessment_reminder')
+     AND at.assessment_id::text = split_part(n.period_key, ':', 2)
+   WHERE i.student_id = $1
+   ORDER BY i.created_at DESC, i.id DESC
+   LIMIT 100`;
+
 export const inboxStore = {
+  /** The student's newest messages. A message's id is its message-log id. */
+  async listForStudent(studentId) {
+    return (await query(LIST_SQL, [studentId])).rows;
+  },
+
+  /** Opened in the Student app. Keeps the first time. False when it isn't theirs. */
+  async markSeen(studentId, logId) {
+    const { rowCount } = await query(
+      `UPDATE inbox_entries SET seen_at = COALESCE(seen_at, now())
+        WHERE student_id = $1 AND notification_log_id = $2`,
+      [studentId, logId],
+    );
+    return rowCount === 1;
+  },
+
   /**
    * Saves the inbox entry for one in-app message. Saving the same log row
    * twice (a resend) keeps the first entry.

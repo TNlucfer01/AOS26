@@ -183,27 +183,25 @@ export function istDayTime(value) {
   return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hour12}:${min} ${h < 12 ? 'am' : 'pm'}`;
 }
 
-/** The message each parent gets at Send: test name, end time, Student app link. */
-export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes, link }) {
+/** The message each parent gets at Send. They read it in the Student app, which has its own button to the test. */
+export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes }) {
   return {
     subject: `${assessmentName}: a test for ${studentName}`,
     text:
       `Hello,\n\n` +
       `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minutes).\n` +
       `Please take it before ${istDayTime(endsAt)}.\n\n` +
-      `Open it in the Student app: ${link}\n\n` +
       `${academyName}`,
   };
 }
 
 /** The Remind message for parents whose child hasn't taken it yet (#18). */
-export function assessmentReminderMessage({ studentName, academyName, assessmentName, endsAt, link }) {
+export function assessmentReminderMessage({ studentName, academyName, assessmentName, endsAt }) {
   return {
     subject: `Reminder: ${assessmentName} for ${studentName}`,
     text:
       `Hello,\n\n` +
       `${studentName} hasn't taken ${assessmentName} yet. It closes at ${istDayTime(endsAt)}.\n\n` +
-      `Open it in the Student app: ${link}\n\n` +
       `${academyName}`,
   };
 }

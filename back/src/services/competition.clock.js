@@ -14,7 +14,7 @@ let running = false;
 
 /**
  * Tells one family the exam day and Slot. The first message goes once per
- * registration; a `changed` one goes for every change, so it has no key.
+ * registration; a `changed` one goes for every change, so its key has the time.
  */
 export async function sendCompetitionExamDetails(comp, reg, { changed = false } = {}) {
   const { day } = dateToIstDayHour(comp.exam_opens_at);
@@ -35,7 +35,7 @@ export async function sendCompetitionExamDetails(comp, reg, { changed = false } 
       subject: msg.subject,
       text: msg.text,
       about: comp.name,
-      once: changed ? null : ['comp', comp.id, 'reg', reg.id],
+      once: ['comp', comp.id, 'reg', reg.id, ...(changed ? [Date.now()] : [])],
     }),
   ];
 }

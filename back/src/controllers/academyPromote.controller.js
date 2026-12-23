@@ -115,15 +115,15 @@ export async function promote(req, res) {
     () => academyPromoteStore.promote(academyId, ids, reason),
     'promote students',
   );
-  // #99 (AD-20): each family hears in-app, with the certificate in the
-  // Student app. A message that fails never undoes the promotion.
+  // #99 (AD-20): each family hears in-app. No certificate is promised: the
+  // Student app has none for now (SD-1). A message that fails never undoes the promotion.
   await sendFamilyMessages(
     moved.map((s) => ({
       trigger: 'promotion',
       academyId,
       studentId: s.id,
       subject: `Moved up to ${levelName(s.toLevel)}`,
-      text: `${s.name} has moved up to ${levelName(s.toLevel)}. The certificate is in the Student app.`,
+      text: `${s.name} has moved up to ${levelName(s.toLevel)}.`,
       about: levelName(s.toLevel),
     })),
   );
