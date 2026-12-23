@@ -37,14 +37,24 @@ export function channelsInput(value) {
 
 /**
  * Sends a login on each channel. who = { greeting, label, email, whatsapp,
- * academyId, studentId }.
+ * academyId, studentId }. A student's message also says where to get the app,
+ * once it can be downloaded.
  */
 export async function sendLogin(who, login, channels) {
   const results = [];
+  const appPage = who.studentId ? config.studentApp.downloadUrl : '';
+  const params = [who.label, login.username, login.password];
+  // Meta refuses a gap too many, so the link needs a template of its own.
+  const { loginTemplate, studentLoginTemplate } = config.whatsapp;
+  const whatsappTemplate =
+    appPage && studentLoginTemplate
+      ? { name: studentLoginTemplate, params: [...params, appPage] }
+      : { name: loginTemplate, params };
   for (const channel of channels) {
     const text =
       `Hello ${who.greeting},\n\nHere is the Abacus Online login for ${who.label}.\n\n` +
       `Username: ${login.username}\nPassword: ${login.password}\n\n` +
+      (appPage ? `Get the Student app: ${appPage}\n\n` : '') +
       `Please keep it safe. Any older password no longer works.\n\nMarkitech`;
     results.push(
       await sendMessage({
@@ -56,11 +66,7 @@ export async function sendLogin(who, login, channels) {
         trigger: 'login_details',
         academyId: who.academyId,
         studentId: who.studentId,
-        // WhatsApp template gaps: {{1}} who it's for, {{2}} username, {{3}} password.
-        whatsappTemplate: {
-          name: config.whatsapp.loginTemplate,
-          params: [who.label, login.username, login.password],
-        },
+        whatsappTemplate,
       }),
     );
   }

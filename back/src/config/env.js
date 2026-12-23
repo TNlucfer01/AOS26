@@ -43,6 +43,7 @@ export const config = {
   // The newest Student app (student app #15). Older apps show "A new version
   // is ready" with a button to the download page. Change both when a release
   // can be downloaded, never before. While one is empty, no app shows it.
+  // The Student login message carries downloadUrl too (student app #17).
   studentApp: {
     newestVersion: process.env.STUDENT_APP_VERSION || '', // like 1.2.0
     downloadUrl: process.env.STUDENT_APP_DOWNLOAD_URL || '',
@@ -79,6 +80,7 @@ export const config = {
     apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
     // Approved template names in WhatsApp Manager. Empty = plain text.
     loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || '',
+    studentLoginTemplate: process.env.WHATSAPP_TEMPLATE_STUDENT_LOGIN || '',
     reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || '',
     usageTemplate: process.env.WHATSAPP_TEMPLATE_USAGE || '',
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',

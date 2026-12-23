@@ -22,6 +22,7 @@ import { memoryTransport, useTransports } from '../services/transport.js';
 const saved = {
   mailProvider: config.mailProvider,
   whatsapp: { ...config.whatsapp },
+  studentApp: { ...config.studentApp },
 };
 const realNotificationStore = { ...notificationStore };
 const realOwnerLookup = sessionLookups.owner;
@@ -67,6 +68,7 @@ afterEach(() => {
   sessionLookups.owner = realOwnerLookup;
   config.mailProvider = saved.mailProvider;
   Object.assign(config.whatsapp, saved.whatsapp);
+  Object.assign(config.studentApp, saved.studentApp);
 });
 
 const login = { username: 'sunrise-academy', password: 'Secret123abc' };
@@ -129,20 +131,62 @@ test('a provider refusal is logged as failed with its reason', async () => {
   assert.equal(logs[0].status, 'failed');
 });
 
+const studentWho = {
+  greeting: 'Ravi',
+  label: 'Asha (Sunrise Academy)',
+  email: 'asha@example.com',
+  whatsapp: '9876543210',
+  academyId: 7,
+  studentId: 42,
+};
+const studentLogin = { username: 'AB10042', password: 'Secret123abc' };
+
+test('the Student login message says where to get the app, on both channels', async () => {
+  const email = memoryTransport();
+  const whatsapp = memoryTransport();
+  undo = useTransports({ email, whatsapp });
+  Object.assign(config.whatsapp, { loginTemplate: 'login', studentLoginTemplate: 'student_login' });
+  config.studentApp.downloadUrl = 'https://example.com/student-app';
+
+  await sendLogin(studentWho, studentLogin, ['email', 'whatsapp']);
+  for (const { text } of [email.sent[0], whatsapp.sent[0]]) {
+    assert.match(text, /^Get the Student app: https:\/\/example\.com\/student-app$/m);
+  }
+  assert.deepEqual(whatsapp.sent[0].whatsappTemplate, {
+    name: 'student_login',
+    params: ['Asha (Sunrise Academy)', 'AB10042', 'Secret123abc', 'https://example.com/student-app'],
+  });
+
+  // An academy has its own app and its own template.
+  await sendLogin(who, login, ['email', 'whatsapp']);
+  assert.doesNotMatch(email.sent[1].text, /student-app/);
+  assert.equal(whatsapp.sent[1].whatsappTemplate.name, 'login');
+  assert.equal(whatsapp.sent[1].whatsappTemplate.params.length, 3);
+});
+
+test('no link before the app can be downloaded, and the old template until Meta approves the new one', async () => {
+  const whatsapp = memoryTransport();
+  undo = useTransports({ whatsapp });
+  Object.assign(config.whatsapp, { loginTemplate: 'login', studentLoginTemplate: 'student_login' });
+  config.studentApp.downloadUrl = '';
+  await sendLogin(studentWho, studentLogin, ['whatsapp']);
+  assert.doesNotMatch(whatsapp.sent[0].text, /Get the Student app/);
+  assert.equal(whatsapp.sent[0].whatsappTemplate.name, 'login');
+
+  config.studentApp.downloadUrl = 'https://example.com/student-app';
+  config.whatsapp.studentLoginTemplate = '';
+  await sendLogin(studentWho, studentLogin, ['whatsapp']);
+  // Meta refuses a template with a gap too many, so nobody would get a login.
+  assert.deepEqual(whatsapp.sent[1].whatsappTemplate, {
+    name: 'login',
+    params: ['Asha (Sunrise Academy)', 'AB10042', 'Secret123abc'],
+  });
+});
+
 test('Student login email and WhatsApp message never ask to change the password', async () => {
   const email = memoryTransport();
   const whatsapp = memoryTransport();
   undo = useTransports({ email, whatsapp });
-
-  const studentWho = {
-    greeting: 'Ravi',
-    label: 'Asha (Sunrise Academy)',
-    email: 'asha@example.com',
-    whatsapp: '9876543210',
-    academyId: 7,
-    studentId: 42,
-  };
-  const studentLogin = { username: 'AB10042', password: 'Secret123abc' };
 
   const results = await sendLogin(studentWho, studentLogin, ['email', 'whatsapp']);
   assert.deepEqual(
