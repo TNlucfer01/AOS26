@@ -30,7 +30,7 @@ export const studentAttemptStore = {
          SELECT at.id, t.name, t.time_limit_minutes, t.ends_at, t.closed_at,
                 ${paperLengthSql('at', 's')} AS question_count,
                 at.started_at, ${ATTEMPT_DEADLINE_SQL} AS deadline,
-                at.submitted_at, at.score, at.time_taken_seconds,
+                at.submitted_at, at.score, at.time_taken_seconds, ${levelSatSql('at', 's')} AS level,
                 (SELECT min(q.position) FROM assessment_questions q
                   WHERE q.assessment_id = at.assessment_id AND q.level = ${levelSatSql('at', 's')}
                     AND NOT EXISTS (SELECT 1 FROM answers a

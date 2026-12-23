@@ -108,8 +108,8 @@ test('to take, finished and Missed, with anything due handed in first', { skip }
   assert.ok(new Date(body.toTake[0].endsAt) > new Date());
   const byName = Object.fromEntries(body.finished.map((t) => [t.name, t]));
   assert.deepEqual(Object.keys(byName).sort(), ['Monthly Nov', 'Weekly 14']);
-  const { missed, score, outOf, timeTakenSeconds } = byName['Weekly 14'];
-  assert.deepEqual([missed, score, outOf, timeTakenSeconds], [false, 1, 2, 600]);
+  const { missed, score, outOf, timeTakenSeconds, levelName } = byName['Weekly 14'];
+  assert.deepEqual([missed, score, outOf, timeTakenSeconds, levelName], [false, 1, 2, 600, 'Level 2']);
   assert.deepEqual([byName['Monthly Nov'].missed, byName['Monthly Nov'].score], [true, null]);
   assert.ok(byName['Monthly Nov'].endedAt);
 });
@@ -134,6 +134,7 @@ test('no question, answer or rank is sent', { skip }, async () => {
     assert.deepEqual(Object.keys(t).sort(), [
       'endedAt',
       'id',
+      'levelName',
       'missed',
       'name',
       'outOf',

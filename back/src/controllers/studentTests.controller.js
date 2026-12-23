@@ -23,6 +23,7 @@ import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
+import { levelName } from '../services/question.rules.js';
 import { questionResult } from '../services/academy.assessment.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
@@ -61,6 +62,9 @@ function finishedOut(r) {
     score: missed ? null : num(r.score),
     outOf: num(r.question_count),
     timeTakenSeconds: missed ? null : num(r.time_taken_seconds),
+    // The Level of its paper, for Progress (student app #21); it can be lower
+    // than the student's Level now.
+    levelName: levelName(Number(r.level)),
   };
 }
 
