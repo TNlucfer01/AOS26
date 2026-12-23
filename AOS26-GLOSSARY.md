@@ -27,7 +27,7 @@ An **Academy** added without a first **Payment**, having no active **Subscriptio
 _Avoid_: Pending academy, unpaid academy
 
 **Login paused**:
-A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running.
+A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running. A **Student** with a paid **Registration** can still log in to sit that exam on its day (SD-10).
 _Avoid_: Suspended, deactivated
 
 **Archived academy**:
@@ -148,6 +148,14 @@ _Avoid_: Quiz, practice test
 **Attempt**:
 One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
 _Avoid_: Submission, try
+
+**Skipped**:
+A **Question** the **Student** moved past without answering. They can come back to it until they hand in; left without an answer, it gets no mark (SD-5).
+_Avoid_: Missed question, blank, unanswered
+
+**Late answer**:
+An answer given in time but received by the server after the time ran out, because the phone had no internet. It counts for an **Assessment** if it arrives within 10 minutes, and never for a **Competition** (SD-6).
+_Avoid_: Offline answer, delayed submission
 
 **Attempt review**:
 One handed-in **Attempt** at an **Assessment** shown question by question: the sum, the answer given, the right answer, whether it was right, wrong or skipped (no answer), and the time spent, with totals by question type. An **Academy** sees only its own. It is the one place an **Academy** sees an **Assessment**'s questions, and only after the **Student** has handed in (AD-22, an exception to D-46).

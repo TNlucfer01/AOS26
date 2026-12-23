@@ -60,7 +60,7 @@ A session that ends with only "looks good!" hasn't taught us much. Ask the super
 | A font per app (D-44) | Step 8 |
 | Package prices (pricing is parked) | Sign-up (US-05) and packages (US-08), a **launch blocker** |
 | OQ-2: delete or archive students? | Data model, Academy app |
-| OQ-1: show correct answers to students? | Student app |
+| ~~OQ-1: show correct answers to students?~~ Decided (SD-2): after the Assessment ends | Student app |
 | An introduction to 2–3 academy owners | Round 2 usability test, and checking assumptions A-1, A-2, A-9, A-10 |
 
 ## Results (fill in after the session)
