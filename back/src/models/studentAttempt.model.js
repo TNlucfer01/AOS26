@@ -83,12 +83,21 @@ export const studentAttemptStore = {
   /**
    * Saves one answer and marks it; an answer of null is a Skip. A given answer stays as it is (SD-8), but
    * the same one again is fine, so the phone can safely retry.
+   *
+   * Late answers (SD-6): one given in time still counts when it arrives up to
+   * 10 minutes after the deadline, and the marks are worked out again.
    */
-  async saveAnswer(studentId, attemptId, { questionId, answer, timeTakenMs }, now) {
+  async saveAnswer(studentId, attemptId, { questionId, answer, timeTakenMs, secondsLeft }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (at.status === 'assigned') throw notStarted();
-      if (at.status !== 'started' || now >= deadlineOf(at)) throw alreadyHandedIn();
+      const deadline = deadlineOf(at);
+      // The phone's word for when it was given, trusted for Assessments (SD-6).
+      const inTime = inTimeButLate(secondsLeft, deadline, now);
+      const open =
+        at.status === 'started' ? now < deadline || inTime : at.status === 'auto_submitted' && inTime;
+      if (!open) throw alreadyHandedIn();
+      const givenAt = whenOnTimer(secondsLeft, at, now);
       const question = (
         await client.query(
           `SELECT answer FROM assessment_questions WHERE id = $1 AND assessment_id = $2 AND level = $3`,
@@ -113,10 +122,14 @@ export const studentAttemptStore = {
           answer,
           answer === null ? null : isCorrectAnswer(answer, question.answer),
           timeTakenMs,
-          now,
+          givenAt,
         ],
       );
-      if (saved.rowCount) return;
+      if (saved.rowCount) {
+        // The clock handed it in before this answer arrived.
+        if (at.status === 'auto_submitted') await markAttempt(client, attemptId);
+        return;
+      }
       const before = (
         await client.query(
           `SELECT answer_given FROM answers WHERE attempt_id = $1 AND assessment_question_id = $2`,
@@ -134,17 +147,19 @@ export const studentAttemptStore = {
    * Hands the Attempt in and returns its marks. Handing in again, or after the
    * clock did it, only returns the marks.
    */
-  async handIn(studentId, attemptId, now) {
+  async handIn(studentId, attemptId, { secondsLeft }, now) {
     return inTransaction(async (client) => {
       const at = await lockAttempt(client, studentId, attemptId);
       if (at.status === 'assigned') throw notStarted();
-      if (at.status === 'started') {
-        const deadline = deadlineOf(at);
-        const timeUp = now >= deadline;
-        const handedInAt = timeUp ? deadline : now;
+      const deadline = deadlineOf(at);
+      // Pressed in time without internet, and arrived later.
+      const inTime = inTimeButLate(secondsLeft, deadline, now);
+      if (at.status === 'started' || (at.status === 'auto_submitted' && inTime)) {
+        const timeUp = now >= deadline && !inTime;
+        const handedInAt = timeUp ? deadline : whenOnTimer(secondsLeft, at, now);
         await client.query(
           `UPDATE attempts at
-              SET status = $2, submitted_at = $3, time_taken_seconds = $4, score = ${rightCountSql('at.id')}
+              SET status = $2, submitted_at = $3, time_taken_seconds = $4
             WHERE at.id = $1`,
           [
             attemptId,
@@ -153,12 +168,7 @@ export const studentAttemptStore = {
             Math.max(0, Math.floor((handedInAt - new Date(at.started_at)) / 1000)),
           ],
         );
-        // Accuracy needs the score just saved.
-        await client.query(
-          `UPDATE attempts at SET accuracy_percent = ${accuracySql('at', 's')}
-             FROM students s WHERE s.id = at.student_id AND at.id = $1`,
-          [attemptId],
-        );
+        await markAttempt(client, attemptId);
       }
       return (
         await client.query(
@@ -178,6 +188,33 @@ export const studentAttemptStore = {
 };
 
 const deadlineOf = (at) => attemptDeadline({ startedAt: at.started_at, minutes: at.time_limit_minutes });
+
+/** How long after the deadline an answer given in time may still arrive (SD-6). */
+const LATE_ANSWERS_MS = 10 * 60_000;
+
+/** The phone did it before the time ran out, and it may still arrive. */
+const inTimeButLate = (secondsLeft, deadline, now) =>
+  secondsLeft > 0 && now < deadline.getTime() + LATE_ANSWERS_MS;
+
+/** The moment the test's timer showed [secondsLeft]; now, if the phone didn't say. */
+function whenOnTimer(secondsLeft, at, now) {
+  if (secondsLeft === null) return now;
+  return new Date(Math.max(new Date(at.started_at), Math.min(now, deadlineOf(at) - secondsLeft * 1000)));
+}
+
+/** Works out the score and accuracy, again if it had them. */
+async function markAttempt(client, attemptId) {
+  await client.query(
+    `UPDATE attempts at SET score = ${rightCountSql('at.id')}, accuracy_percent = NULL WHERE at.id = $1`,
+    [attemptId],
+  );
+  // Accuracy needs the score just saved.
+  await client.query(
+    `UPDATE attempts at SET accuracy_percent = ${accuracySql('at', 's')}
+       FROM students s WHERE s.id = at.student_id AND at.id = $1`,
+    [attemptId],
+  );
+}
 
 const notStarted = () => new AppError(409, 'NOT_STARTED', 'Start the test first.');
 const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test is already handed in.');

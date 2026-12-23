@@ -2,9 +2,10 @@
 //
 //   GET  /api/student/tests -> { student, toTake, finished }
 //   POST /api/student/tests/:id/start -> { test, questions } (student app #7)
-//   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs? }
-//        (answer null = Skip, student app #8)
-//   POST /api/student/tests/:id/hand-in -> { marks }
+//   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs?, secondsLeft? }
+//        (answer null = Skip, student app #8; secondsLeft = what the
+//        timer said when it was given, for one sent late, student app #10)
+//   POST /api/student/tests/:id/hand-in { secondsLeft? } -> { marks }
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
@@ -94,7 +95,7 @@ export async function startTest(req, res) {
 const MAX_ANSWER = 9_999_999_999; // the answer column's size
 
 export async function saveAnswer(req, res) {
-  const { answer, timeTakenMs } = req.body ?? {};
+  const { answer, timeTakenMs, secondsLeft } = req.body ?? {};
   const isNumber = Number.isFinite(answer) && Math.abs(answer) <= MAX_ANSWER;
   if (answer !== null && !isNumber) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
@@ -106,6 +107,7 @@ export async function saveAnswer(req, res) {
       questionId: idParam(req.params.questionId, 'question'),
       answer,
       timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
+      secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
     },
     new Date(),
   );
@@ -113,7 +115,13 @@ export async function saveAnswer(req, res) {
 }
 
 export async function handInTest(req, res) {
-  const at = await studentAttemptStore.handIn(studentOf(req), idParam(req.params.id, 'test'), new Date());
+  const { secondsLeft } = req.body ?? {};
+  const at = await studentAttemptStore.handIn(
+    studentOf(req),
+    idParam(req.params.id, 'test'),
+    { secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft') },
+    new Date(),
+  );
   const [score, outOf, answered] = [num(at.score) ?? 0, num(at.out_of) ?? 0, Number(at.answered)];
   res.json({
     marks: {
