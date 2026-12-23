@@ -21,7 +21,11 @@ import { publicStudent } from './studentAuth.controller.js';
 
 const num = (v) => (v == null ? null : Number(v));
 
-function toTakeOut(r) {
+// The time left by the server's clock, so a wrong clock on the phone changes
+// nothing.
+const secondsLeft = (deadline, now) => Math.max(0, Math.floor((new Date(deadline) - now) / 1000));
+
+function toTakeOut(r, now) {
   return {
     id: Number(r.id),
     name: r.name,
@@ -30,6 +34,9 @@ function toTakeOut(r) {
     endsAt: r.ends_at ?? null,
     // Set once the student has pressed Start: when their minutes are up.
     deadline: r.deadline ?? null,
+    secondsLeft: r.deadline ? secondsLeft(r.deadline, now) : null,
+    // Where Continue opens (student app #9); null when only handing in is left.
+    nextQuestion: r.deadline ? num(r.next_question) : null,
   };
 }
 
@@ -49,6 +56,7 @@ function finishedOut(r) {
 
 export async function listTests(req, res) {
   const studentId = studentOf(req);
+  const now = new Date();
   const [student, rows] = await Promise.all([
     studentLoginStore.findById(studentId),
     studentAttemptStore.listForStudent(studentId),
@@ -56,7 +64,7 @@ export async function listTests(req, res) {
   if (!student) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   res.json({
     student: publicStudent(student),
-    toTake: rows.filter((r) => r.list === 'to_take').map(toTakeOut),
+    toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
   });
 }
@@ -70,9 +78,7 @@ export async function startTest(req, res) {
       name: at.name,
       level: Number(at.level),
       deadline: at.deadline,
-      // The time left by the server's clock, so a wrong clock on the phone
-      // changes nothing.
-      secondsLeft: Math.max(0, Math.floor((at.deadline - now) / 1000)),
+      secondsLeft: secondsLeft(at.deadline, now),
     },
     questions: at.questions.map((q) => ({
       id: Number(q.id),

@@ -20,7 +20,7 @@ export const studentAttemptStore = {
    *  'to_take'   can start it, or is inside it
    *  'finished'  handed in by the student or the clock
    *  'missed'    ended before they started
-   * To take: the one that ends first is first. The others: newest first.
+   * To take: a running one first, then the one that ends first. The others: newest first.
    */
   async listForStudent(studentId) {
     const { rows } = await query(
@@ -29,6 +29,11 @@ export const studentAttemptStore = {
                 ${paperLengthSql('at', 's')} AS question_count,
                 at.started_at, ${ATTEMPT_DEADLINE_SQL} AS deadline,
                 at.submitted_at, at.score, at.time_taken_seconds,
+                (SELECT min(q.position) FROM assessment_questions q
+                  WHERE q.assessment_id = at.assessment_id AND q.level = ${levelSatSql('at', 's')}
+                    AND NOT EXISTS (SELECT 1 FROM answers a
+                                     WHERE a.attempt_id = at.id AND a.assessment_question_id = q.id)
+                ) AS next_question,
                 CASE WHEN at.status IN ${HANDED_IN_SQL} THEN 'finished'
                      WHEN at.status = 'started' OR t.status = 'sent' THEN 'to_take'
                      ELSE 'missed' END AS list
@@ -36,7 +41,8 @@ export const studentAttemptStore = {
            JOIN students s ON s.id = at.student_id
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
           WHERE at.student_id = $1 AND at.academy_id = s.academy_id AND t.status <> 'draft') x
-        ORDER BY CASE WHEN x.list = 'to_take' THEN coalesce(x.deadline, x.ends_at) END,
+        ORDER BY (x.list = 'to_take' AND x.started_at IS NOT NULL) DESC,
+                 CASE WHEN x.list = 'to_take' THEN coalesce(x.deadline, x.ends_at) END,
                  coalesce(x.submitted_at, x.closed_at) DESC, x.id DESC`,
       [studentId],
     );
