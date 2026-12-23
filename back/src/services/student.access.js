@@ -2,14 +2,15 @@
 //
 // One place joins the rules: an Archived student, Login paused, and work
 // already started. The login (controllers/studentAuth.controller.js) and every
-// student request (middlewares/studentAccess.js) both ask here. A plan that has ended
-// stops nothing: tests already sent can be taken, and old marks stay.
+// student request (middlewares/studentAccess.js) both ask here. A plan that
+// has ended stops nothing: tests already sent can be taken, and old marks stay.
+// Not here yet: logging in to sit a paid exam on its day (SD-10, app #25).
 
 import { AppError } from '../utils/httpError.js';
 
 /**
- * Pure. `inside` holds the ids of tests the student is in, or left so shortly
- * ago that Late answers can still arrive. The login passes none: a pause stops
+ * Pure. `inside` holds the ids of tests the student started and may still
+ * finish. The login passes none: a pause stops
  * every new login.
  * @returns {{ ok: true, onlyTests: number[] | null } | { ok: false, code: string, reason: string }}
  *   onlyTests: they may finish these tests and nothing else; null = everything.
@@ -35,4 +36,15 @@ export function studentAccess({ status, login_paused_at: paused }, inside = []) 
 export function assertAccess(access) {
   if (!access.ok) throw new AppError(403, access.code, access.reason);
   return access;
+}
+
+/** Throws if a student who may only finish [onlyTests] asks for anything else. */
+export function assertMayOpenTest({ onlyTests }, testId) {
+  if (onlyTests === null || onlyTests.includes(testId)) return;
+  // Not LOGIN_PAUSED: the app ends the login on that one.
+  throw new AppError(
+    403,
+    'ONLY_RUNNING_TEST',
+    "Your academy's login is paused. You can only finish the test you started.",
+  );
 }

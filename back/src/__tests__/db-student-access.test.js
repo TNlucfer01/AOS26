@@ -78,7 +78,7 @@ const phoneKey = 'phone-1';
 const start = (id) => call('post', `/tests/${id}/start`, { phoneKey });
 const answer = (id, questionId, more) =>
   call('put', `/tests/${id}/answers/${questionId}`, { phoneKey, answer: 88, ...more });
-const handIn = (id) => call('post', `/tests/${id}/hand-in`, { phoneKey });
+const handIn = (id, more) => call('post', `/tests/${id}/hand-in`, { phoneKey, ...more });
 const refusal = (res) => [res.status, res.body.error?.code, res.body.error?.message];
 
 test('Login paused stops the login and phones already logged in, with the same words', { skip }, async () => {
@@ -120,9 +120,9 @@ test('a student inside a test when the pause starts can finish it, and nothing e
 
   assert.equal((await answer(id, q1)).status, 200);
   assert.equal((await handIn(id)).body.marks.score, 1);
-  // Long enough to see the marks, and for Late answers.
+  // Until the test's time and the 10 minutes for Late answers are over.
   assert.equal((await call('get', `/tests/${id}`)).status, 200);
-  await query(`UPDATE attempts SET submitted_at = now() - interval '10 minutes' WHERE id = $1`, [id]);
+  await query(`UPDATE attempts SET started_at = now() - interval '20 minutes' WHERE id = $1`, [id]);
   assert.equal(refusal(await call('get', `/tests/${id}`))[1], 'LOGIN_PAUSED');
 });
 
@@ -133,6 +133,17 @@ test('Late answers still arrive after the clock handed the test in', { skip }, a
   await query(`UPDATE attempts SET started_at = now() - interval '15 minutes' WHERE id = $1`, [id]);
   assert.equal((await answer(id, q1, { secondsLeft: 60 })).status, 200);
   assert.equal((await handIn(id)).body.marks.score, 1);
+});
+
+test('a hand-in that waited for the internet still shows its marks', { skip }, async () => {
+  const id = await giveTest('Waited');
+  await start(id);
+  await pause();
+  // Pressed with 9 of 10 minutes left; the phone was offline for 14 minutes.
+  await query(`UPDATE attempts SET started_at = now() - interval '15 minutes' WHERE id = $1`, [id]);
+  assert.equal((await handIn(id, { secondsLeft: 540 })).status, 200);
+  assert.equal((await call('get', '/tests')).status, 200);
+  assert.equal((await call('get', `/tests/${id}`)).status, 200);
 });
 
 test('Archived keeps its own words, paused or not', { skip }, async () => {

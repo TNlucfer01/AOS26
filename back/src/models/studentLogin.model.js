@@ -4,7 +4,7 @@
 // (controllers/studentAuth.controller.js), the SQL lives here.
 
 import { query } from '../config/db.js';
-import { LATE_ANSWERS_SQL } from '../services/academy.assessment.js';
+import { ATTEMPT_DEADLINE_SQL, LATE_ANSWERS_SQL } from '../services/academy.assessment.js';
 import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
@@ -44,15 +44,15 @@ export const studentLoginStore = {
 
   /**
    * What services/student.access.js decides from, or undefined. `inside`: the
-   * student's tests that are running, or were handed in so shortly ago that
-   * Late answers can still arrive.
+   * tests the student started whose time, with the minutes for Late answers,
+   * isn't over. Handing in doesn't end it, so the marks can still be seen.
    */
   async accessFacts(id, now) {
     const { rows } = await query(
       `SELECT s.status, a.login_paused_at,
-              ARRAY(SELECT at.id::int FROM attempts at
+              ARRAY(SELECT at.id::int FROM attempts at JOIN assessments t ON t.id = at.assessment_id
                      WHERE at.student_id = s.id
-                       AND (at.status = 'started' OR at.submitted_at > $2::timestamptz - ${LATE_ANSWERS_SQL})
+                       AND ${ATTEMPT_DEADLINE_SQL} + ${LATE_ANSWERS_SQL} > $2::timestamptz
               ) AS inside
          FROM students s JOIN academies a ON a.id = s.academy_id
         WHERE s.id = $1`,
