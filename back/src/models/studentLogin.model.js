@@ -4,9 +4,10 @@
 // (controllers/studentAuth.controller.js), the SQL lives here.
 
 import { query } from '../config/db.js';
+import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
-  SELECT s.id, s.name, s.roll_no, s.level, s.status, s.password_hash,
+  SELECT s.id, s.name, s.roll_no, s.level, s.status, s.password_hash, s.locked_until,
          s.academy_id, a.name AS academy_name
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;
@@ -19,6 +20,16 @@ export const studentLoginStore = {
       [username],
     );
     return rows[0];
+  },
+
+  /** Count one wrong password (services/login.lock.js). */
+  async recordWrongPassword(id) {
+    return countWrongPassword('students', id);
+  },
+
+  /** A good login: clear the wrong-try count. */
+  async recordLogin(id) {
+    await query(`UPDATE students SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [id]);
   },
 
   /** The student with this id, or undefined. Used by "who am I". */

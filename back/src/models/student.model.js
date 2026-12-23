@@ -244,7 +244,8 @@ export const studentStore = {
       await lockAcademyFor(client, s.academy_id, { action: 'approveStudent', lock: 'share' });
       await client.query(
         `UPDATE students
-            SET status = 'active', login_username = $2, password_hash = $3, updated_at = now()
+            SET status = 'active', login_username = $2, password_hash = $3, password_changed_at = now(),
+                failed_logins = 0, locked_until = NULL, updated_at = now()
           WHERE id = $1`,
         [id, login.username, login.passwordHash],
       );
@@ -297,9 +298,13 @@ export const studentStore = {
     return rows[0];
   },
 
+  /** A new login. password_changed_at logs out every phone that used the old one. */
   async setLogin(id, login) {
     await query(
-      `UPDATE students SET login_username = $2, password_hash = $3, updated_at = now() WHERE id = $1`,
+      `UPDATE students
+          SET login_username = $2, password_hash = $3, password_changed_at = now(),
+              failed_logins = 0, locked_until = NULL, updated_at = now()
+        WHERE id = $1`,
       [id, login.username, login.passwordHash],
     );
   },

@@ -19,6 +19,7 @@ import { ownerStore } from '../models/owner.model.js';
 import { checkPassword, hashPassword, assertGoodNewPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
 import { requiredText, email as emailInput, mobileNumber } from '../utils/validate.js';
+import { lockedError } from '../services/login.lock.js';
 
 const SESSION_HOURS = 12;
 const RESET_MINUTES = 15;
@@ -38,14 +39,6 @@ function text(value, field, label) {
     throw new AppError(400, 'REQUIRED', `Enter your ${label}.`, field);
   }
   return value.trim();
-}
-
-function lockedError(until) {
-  const seconds = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
-  return new AppError(423, 'ACCOUNT_LOCKED', 'Too many tries. Try again in 15 minutes.', null, {
-    lockedUntil: until.toISOString(),
-    retryAfterSeconds: seconds,
-  });
 }
 
 // What the website is allowed to know about the owner. Never the hash.

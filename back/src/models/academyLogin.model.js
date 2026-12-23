@@ -5,7 +5,7 @@
 // swap these functions for pretend ones.
 
 import { query } from '../config/db.js';
-import { LOCK_MINUTES, MAX_WRONG_TRIES } from './owner.model.js';
+import { countWrongPassword } from '../services/login.lock.js';
 
 // What the login needs: the password check, the lock, and the standing
 // (academy.standing.js reads status, plan_ends_at and login_paused_at).
@@ -36,23 +36,9 @@ export const academyLoginStore = {
     return rows[0];
   },
 
-  /**
-   * Count one wrong password. On the 5th in a row, lock for 15 minutes and
-   * start counting again. One UPDATE, so two quick tries can't both slip past
-   * the count. Returns the lock end time, or null if not locked.
-   */
+  /** Count one wrong password (services/login.lock.js). */
   async recordWrongPassword(id) {
-    const { rows } = await query(
-      `UPDATE academies
-          SET failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END,
-              locked_until  = CASE WHEN failed_logins + 1 >= $2
-                                   THEN now() + make_interval(mins => $3) ELSE locked_until END
-        WHERE id = $1
-        RETURNING locked_until`,
-      [id, MAX_WRONG_TRIES, LOCK_MINUTES],
-    );
-    const until = rows[0]?.locked_until;
-    return until && until > new Date() ? until : null;
+    return countWrongPassword('academies', id);
   },
 
   /** A good login: clear the wrong-try count. */

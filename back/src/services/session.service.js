@@ -10,8 +10,8 @@
 //
 // Student (Academy app #92, AD-21): an Archived student's token is refused
 // with the Student lifecycle's reason ("Your academy has archived this
-// login..."), so the family sees why. Students have no password-change time
-// yet, so any other token of a student who still exists stays current.
+// login..."), so the family sees why. Sending a new login ends every token
+// made before it (Student app #5).
 //
 // The Academy app's token has no expiry time (AD-1), so for an academy this
 // check is the only thing that ends a session: a new password, or the owner
@@ -48,11 +48,11 @@ export const sessionLookups = {
   async student(sub, payload) {
     const id = Number(payload?.studentId ?? sub);
     if (!Number.isSafeInteger(id) || id <= 0) return undefined;
-    const { rows } = await query('SELECT status FROM students WHERE id = $1', [id]);
+    const { rows } = await query('SELECT status, password_changed_at FROM students WHERE id = $1', [id]);
     if (!rows[0]) return undefined;
     const decision = canLogIn(rows[0]);
     if (!decision.ok) throw new AppError(403, decision.code, decision.reason);
-    return new Date(0);
+    return rows[0].password_changed_at;
   },
 };
 

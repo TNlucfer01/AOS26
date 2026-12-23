@@ -149,8 +149,8 @@ test('Student login email and WhatsApp message instruct changing password in the
     results.map((r) => r.status),
     ['sent', 'sent'],
   );
-  assert.match(email.sent[0].text, /change your password after logging into the Student app/i);
-  assert.match(whatsapp.sent[0].text, /change your password after logging into the Student app/i);
+  assert.doesNotMatch(email.sent[0].text, /change your password/i);
+  assert.doesNotMatch(whatsapp.sent[0].text, /change your password/i);
   assert.ok(!JSON.stringify(logs).includes(studentLogin.password));
 
   // Academy login emails do not mention the Student app.

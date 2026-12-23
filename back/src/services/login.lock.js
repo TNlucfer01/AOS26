@@ -1,0 +1,49 @@
+// AOS26: the login lock (D-27), one rule for the owner, academy and student
+// logins: 5 wrong passwords in a row stop login for 15 minutes.
+
+import { query } from '../config/db.js';
+import { AppError } from '../utils/httpError.js';
+
+export const MAX_WRONG_TRIES = 5;
+export const LOCK_MINUTES = 15;
+
+/**
+ * Count one wrong password. On the 5th in a row, lock for 15 minutes and
+ * start counting again. One UPDATE, so two quick tries can't both slip past
+ * the count. Returns the lock end time, or null if not locked.
+ * `table` is written in our code, never taken from a request.
+ */
+export async function countWrongPassword(table, id) {
+  const { rows } = await query(
+    `UPDATE ${table}
+        SET failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END,
+            locked_until  = CASE WHEN failed_logins + 1 >= $2
+                                 THEN now() + make_interval(mins => $3) ELSE locked_until END
+      WHERE id = $1
+      RETURNING locked_until`,
+    [id, MAX_WRONG_TRIES, LOCK_MINUTES],
+  );
+  const until = rows[0]?.locked_until;
+  return until && until > new Date() ? until : null;
+}
+
+/** The refusal while locked. The screens read how long is left from the details. */
+export function lockedError(until, message = 'Too many tries. Try again in 15 minutes.') {
+  return new AppError(423, 'ACCOUNT_LOCKED', message, null, {
+    lockedUntil: until.toISOString(),
+    retryAfterSeconds: secondsLeft(until),
+  });
+}
+
+/** The same refusal in the Student app's words (L-3), with the minutes left. */
+export function studentLockedError(until) {
+  const minutes = Math.ceil(secondsLeft(until) / 60);
+  return lockedError(
+    until,
+    `Too many wrong tries. You can try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+  );
+}
+
+function secondsLeft(until) {
+  return Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
+}

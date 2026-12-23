@@ -41,14 +41,11 @@ export function channelsInput(value) {
  */
 export async function sendLogin(who, login, channels) {
   const results = [];
-  const changeNote = who.studentId
-    ? 'Please change your password after logging into the Student app.\n\n'
-    : '';
   for (const channel of channels) {
     const text =
       `Hello ${who.greeting},\n\nHere is the Abacus Online login for ${who.label}.\n\n` +
       `Username: ${login.username}\nPassword: ${login.password}\n\n` +
-      `${changeNote}Please keep it safe. Any older password no longer works.\n\nMarkitech`;
+      `Please keep it safe. Any older password no longer works.\n\nMarkitech`;
     results.push(
       await sendMessage({
         channel,
