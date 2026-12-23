@@ -48,6 +48,12 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
+      # Render asks for these two only when the service is first made. On a
+      # service that runs already, add them by hand: aos26-api > Environment.
+      - key: STUDENT_APP_VERSION # newest Student app, like 1.2.0; empty = no app says there is a new one
+        sync: false
+      - key: STUDENT_APP_DOWNLOAD_URL # https://aos26-web.onrender.com/student-app, once a release can be downloaded
+        sync: false
       - key: FCM_SERVICE_ACCOUNT # Firebase service account JSON for in-app pushes; empty = inbox only, no push
         sync: false
 
