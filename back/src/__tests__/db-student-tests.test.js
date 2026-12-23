@@ -115,8 +115,24 @@ test('to take, finished and Missed, with anything due handed in first', { skip }
 });
 
 test('no question, answer or rank is sent', { skip }, async () => {
-  const { text } = await tests(anu);
-  assert.doesNotMatch(text, /numbers|"answer|77|88|rank/i);
+  const { body } = await tests(anu);
+  assert.deepEqual(Object.keys(body).sort(), ['finished', 'student', 'toTake']);
+  // The exact fields, so a new one that gives something away fails here.
+  for (const t of body.toTake) {
+    assert.deepEqual(Object.keys(t).sort(), ['deadline', 'endsAt', 'id', 'minutes', 'name', 'questionCount']);
+  }
+  for (const t of body.finished) {
+    assert.deepEqual(Object.keys(t).sort(), [
+      'endedAt',
+      'id',
+      'missed',
+      'name',
+      'outOf',
+      'score',
+      'timeTakenSeconds',
+    ]);
+  }
+  assert.ok(body.toTake.length && body.finished.length);
 });
 
 test('a test the student is inside stays in To take, even after it closed', { skip }, async () => {
