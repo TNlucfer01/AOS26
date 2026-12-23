@@ -9,6 +9,13 @@ import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
 import { pickStudents } from './student.model.js';
+import {
+  assertRegistrationOpen,
+  assertSlot,
+  assertSlotsKept,
+  dateToIstDayHour,
+  registrationIsOpen,
+} from '../services/competition.rules.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -41,6 +48,17 @@ function likeParam(text) {
 
 function makeCode() {
   return `CMP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+/**
+ * The competition, locked until the transaction ends. Every change to its
+ * registrations takes this lock first, so an edit of the exam times, a move
+ * and the clock closing registration wait for each other.
+ */
+export async function lockCompetition(client, id) {
+  const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
+  if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
+  return rows[0];
 }
 
 export const competitionStore = {
@@ -126,8 +144,13 @@ export const competitionStore = {
     return this.findById(rows[0].id);
   },
 
+  /**
+   * Saves an edit. Refused when new hours would drop a Slot a student is
+   * registered in. Returns the competition and, when the exam day changed, the
+   * paid registrations whose families must be told.
+   */
   async update(id, c) {
-    await inTransaction(async (client) => {
+    const toTell = await inTransaction(async (client) => {
       // Bank lock first, then the row: the same order as openRegistration (D-79).
       await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
@@ -140,18 +163,21 @@ export const competitionStore = {
       if (existing.status === 'registration_open' && c.questionCount > existing.question_count) {
         await questionBank.assertEnough(client, c.questionCount);
       }
-      const counts = (
-        await client.query(
-          `SELECT count(*)::int AS used, count(*) FILTER (WHERE paid)::int AS paid
-             FROM registrations WHERE competition_id = $1`,
-          [id],
-        )
-      ).rows[0];
-      if (counts.paid > 0 && c.feePerStudentPaise !== existing.fee_per_student_paise) {
+      const { rows: regs } = await client.query(
+        `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
+          WHERE r.competition_id = $1`,
+        [id],
+      );
+      const paid = regs.filter((r) => r.paid);
+      if (paid.length > 0 && c.feePerStudentPaise !== existing.fee_per_student_paise) {
         throw new AppError(409, 'FEE_LOCKED', "Fee can't change after payments.", 'feePerStudentPaise');
       }
-      if (c.seats < counts.used) {
-        throw new AppError(409, 'SEATS_TAKEN', `${counts.used} students are already registered.`, 'seats');
+      assertSlotsKept(
+        c,
+        regs.map((r) => Number(r.slot)),
+      );
+      if (c.seats < regs.length) {
+        throw new AppError(409, 'SEATS_TAKEN', `${regs.length} students are already registered.`, 'seats');
       }
       await client.query(
         `UPDATE competitions
@@ -171,8 +197,10 @@ export const competitionStore = {
           c.feePerStudentPaise,
         ],
       );
+      const dayBefore = dateToIstDayHour(existing.exam_opens_at).day;
+      return dayBefore === dateToIstDayHour(c.examOpensAt).day ? [] : paid;
     });
-    return this.findById(id);
+    return { competition: await this.findById(id), toTell };
   },
 
   async removeDraft(id) {
@@ -233,11 +261,8 @@ export const competitionStore = {
 
   async registerStudents(competitionId, entries) {
     return inTransaction(async (client) => {
-      const comp = (
-        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
-      ).rows[0];
-      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-      if (comp.status !== 'registration_open') {
+      const comp = await lockCompetition(client, competitionId);
+      if (!registrationIsOpen(comp)) {
         throw new AppError(409, 'NOT_OPEN', 'Registration is not open for this competition.');
       }
       const used = (
@@ -298,13 +323,8 @@ export const competitionStore = {
 
   async markRegistrationsPaid(competitionId, regIds, paid) {
     return inTransaction(async (client) => {
-      const comp = (
-        await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId])
-      ).rows[0];
-      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-      if (!['registration_open', 'draft'].includes(comp.status)) {
-        throw new AppError(409, 'CLOSED', 'Registration has already closed.');
-      }
+      const comp = await lockCompetition(client, competitionId);
+      assertRegistrationOpen(comp, 'pay');
       const { rows: regs } = await client.query(
         `SELECT r.*, s.name AS student_name, s.email AS student_email,
                 s.whatsapp AS student_whatsapp, s.parent_phone, s.roll_no,
@@ -363,6 +383,7 @@ export const competitionStore = {
    */
   async withdrawRegistration(competitionId, regId, academyId = null) {
     return inTransaction(async (client) => {
+      assertRegistrationOpen(await lockCompetition(client, competitionId), 'withdraw');
       const { rows } = await client.query(
         `SELECT id, paid FROM registrations
           WHERE id = $1 AND competition_id = $2 AND ($3::bigint IS NULL OR academy_id = $3)
@@ -383,13 +404,28 @@ export const competitionStore = {
     });
   },
 
-  /** Moves an academy's registration to another slot. False if not found. */
+  /**
+   * Moves an academy's registration to another Slot (D-66). Returns the
+   * competition and, when a paid one really moved, the registration whose
+   * family must be told (else null).
+   */
   async moveSlot(competitionId, regId, slot, academyId) {
-    const { rowCount } = await query(
-      `UPDATE registrations SET slot = $3 WHERE id = $1 AND competition_id = $2 AND academy_id = $4`,
-      [regId, competitionId, slot, academyId],
-    );
-    return rowCount > 0;
+    return inTransaction(async (client) => {
+      const comp = await lockCompetition(client, competitionId);
+      assertRegistrationOpen(comp, 'move');
+      assertSlot(comp, slot);
+      const reg = (
+        await client.query(
+          `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
+            WHERE r.id = $1 AND r.competition_id = $2 AND r.academy_id = $3 FOR UPDATE OF r`,
+          [regId, competitionId, academyId],
+        )
+      ).rows[0];
+      if (!reg) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+      const moved = Number(reg.slot) !== slot;
+      if (moved) await client.query(`UPDATE registrations SET slot = $2 WHERE id = $1`, [regId, slot]);
+      return { comp, toTell: moved && reg.paid ? { ...reg, slot } : null };
+    });
   },
 
   /**

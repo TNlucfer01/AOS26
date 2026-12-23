@@ -26,7 +26,8 @@ const numbers = {
 };
 
 export function ProgressBar({ label, used, limit, done = false }) {
-  const percent = limit > 0 ? Math.round((used / limit) * 100) : 0;
+  // Rounded down, so 199 of 200 is still "nearly full", not full.
+  const percent = limit > 0 ? Math.floor((used * 100) / limit) : 0;
   const level = levelFor(percent, done);
   const suffix = level === 'full' ? ' !' : level === 'done' ? ' ✓' : '';
 

@@ -18,6 +18,7 @@
 // button on the Settings page.
 
 import { config } from '../config/env.js';
+import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage, resendMessage, channelReady } from './messaging.service.js';
@@ -64,7 +65,8 @@ export function reminderMessage(trigger, academy, detail = {}) {
   if (trigger.startsWith('usage_')) {
     const what = detail.kind === 'students' ? 'students' : 'assessment credits';
     const full = trigger === 'usage_100';
-    const usage = `${detail.used} of ${detail.limit} ${what}`;
+    const held = detail.held ? ` (${detail.held} held by running assessments)` : '';
+    const usage = `${detail.used} of ${detail.limit} ${what}${held}`;
     return {
       subject: full
         ? `${academy.name} has used all its ${what}`
@@ -142,7 +144,12 @@ export async function runReminders(now = new Date()) {
     if (planTrigger === 'expired') continue; // no usage alerts on an ended plan
     const usage = [
       { kind: 'students', used: academy.student_count, limit: academy.student_limit },
-      { kind: 'credits', used: academy.credits_used, limit: academy.credits_total },
+      {
+        kind: 'credits',
+        used: creditsSpokenFor(academy),
+        held: academy.credits_held,
+        limit: academy.credits_total,
+      },
     ];
     for (const u of usage) {
       const trigger = usageTriggerDue(u.used, u.limit);

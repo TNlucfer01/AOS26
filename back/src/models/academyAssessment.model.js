@@ -11,6 +11,7 @@ import {
   creditsShort,
   HANDED_IN_SQL,
 } from '../services/academy.assessment.js';
+import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
@@ -449,9 +450,16 @@ export const academyAssessmentStore = {
           SET status = 'auto_submitted',
               submitted_at = ${ATTEMPT_DEADLINE_SQL},
               time_taken_seconds = t.time_limit_minutes::int * 60,
-              score = (SELECT count(*)::int FROM answers a WHERE a.attempt_id = at.id AND a.is_correct)
-         FROM assessments t
+              score = marks.score,
+              accuracy_percent = round(100.0 * marks.score / nullif(marks.out_of, 0), 2)
+         FROM assessments t,
+              LATERAL (SELECT x.id, ${paperLengthSql('x', 's')} AS out_of,
+                              (SELECT count(*)::int FROM answers a
+                                WHERE a.attempt_id = x.id AND a.is_correct) AS score
+                         FROM attempts x JOIN students s ON s.id = x.student_id
+                        WHERE x.assessment_id = t.id AND x.status = 'started') marks
         WHERE t.id = at.assessment_id
+          AND marks.id = at.id
           AND at.status = 'started'
           AND ${ATTEMPT_DEADLINE_SQL} <= $1`,
       [now],
@@ -470,7 +478,7 @@ export const academyAssessmentStore = {
     const attempt = (
       await query(
         `SELECT at.id, at.assessment_id, t.name AS assessment_name, at.student_id, s.name AS student_name,
-                coalesce(at.level, s.level) AS level, at.status, at.score, at.accuracy_percent,
+                ${levelSatSql('at', 's')} AS level, at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent,
                 at.time_taken_seconds
            FROM attempts at
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
@@ -495,7 +503,7 @@ export const academyAssessmentStore = {
         `SELECT at.id, at.score, at.time_taken_seconds
            FROM attempts at JOIN students s ON s.id = at.student_id
           WHERE at.assessment_id = $1 AND at.academy_id = $2
-            AND coalesce(at.level, s.level) = $3 AND at.status IN ${HANDED_IN_SQL}`,
+            AND ${levelSatSql('at', 's')} = $3 AND at.status IN ${HANDED_IN_SQL}`,
         [attempt.assessment_id, academyId, attempt.level],
       )
     ).rows;
@@ -520,7 +528,7 @@ export const academyAssessmentStore = {
     if (!t) return null;
     const attempts = (
       await query(
-        `SELECT at.id, at.student_id, s.name, s.roll_no, coalesce(at.level, s.level) AS level, at.status, at.score,
+        `SELECT at.id, at.student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level, at.status, at.score,
                 at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone,
                 s.status AS student_status
            FROM attempts at JOIN students s ON s.id = at.student_id

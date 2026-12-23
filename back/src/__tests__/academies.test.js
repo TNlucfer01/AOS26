@@ -340,6 +340,7 @@ Object.assign(assessmentStore, {
         level: 2,
         status: 'submitted',
         score: 18,
+        out_of: 20,
         time_taken_seconds: 540,
       },
       {
@@ -349,6 +350,7 @@ Object.assign(assessmentStore, {
         level: 1,
         status: 'auto_submitted',
         score: 15,
+        out_of: 30,
         time_taken_seconds: 600,
       },
     ];
@@ -373,10 +375,10 @@ test('one assessment shows the students who wrote it', async () => {
   const res = await asOwner(request(app).get('/api/owner/academies/1/assessments/10'));
   assert.equal(res.status, 200);
   assert.deepEqual(
-    res.body.students.map((s) => [s.name, s.score, s.timeTakenSeconds, s.autoSubmitted]),
+    res.body.students.map((s) => [s.name, s.score, s.outOf, s.timeTakenSeconds, s.autoSubmitted]),
     [
-      ['Anu', 18, 540, false],
-      ['Bala', 15, 600, true],
+      ['Anu', 18, 20, 540, false],
+      ['Bala', 15, 30, 600, true],
     ],
   );
 });

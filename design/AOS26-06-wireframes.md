@@ -500,6 +500,7 @@ View only: no edit or delete anywhere.
 |-------|-----------|
 | Wrong time order | Red message under the bad time; buttons still visible, save blocked |
 | Not enough questions | Under the questions box: "Only 12 questions in L8" |
+| New hours would drop a slot students are registered in | Under the From or To box: "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* |
 | Editing after payments | Fee box locked with "Fee can't change after payments" *(agreed, D-58)* |
 | Saving | "Opening…" and buttons disabled |
 

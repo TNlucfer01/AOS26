@@ -12,13 +12,18 @@ import { autoSubmitExpired } from './competition.attempt.js';
 
 let running = false;
 
-export async function sendCompetitionExamDetails(comp, reg) {
+/**
+ * Tells one family the exam day and Slot. The first message goes once per
+ * registration; a `changed` one goes for every change, so it has no key.
+ */
+export async function sendCompetitionExamDetails(comp, reg, { changed = false } = {}) {
   const { day } = dateToIstDayHour(comp.exam_opens_at);
   const msg = formatExamDetailsMessage({
     studentName: reg.student_name,
     competitionName: comp.name,
     examDay: day,
     slot: reg.slot,
+    changed,
   });
   // #99 (AD-20): every reminder to a family goes in-app, to the Student
   // app's inbox; only the Student login still goes by email and WhatsApp.
@@ -30,7 +35,7 @@ export async function sendCompetitionExamDetails(comp, reg) {
       subject: msg.subject,
       text: msg.text,
       about: comp.name,
-      once: ['comp', comp.id, 'reg', reg.id],
+      once: changed ? null : ['comp', comp.id, 'reg', reg.id],
     }),
   ];
 }

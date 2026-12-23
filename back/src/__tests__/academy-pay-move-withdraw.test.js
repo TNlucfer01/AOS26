@@ -12,6 +12,7 @@ import { competitionStore } from '../models/competition.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { clock } from '../routes/competitions.routes.js';
 import { academyPaymentState } from '../services/academy.payment.js';
+import { assertRegistrationOpen, assertSlot } from '../services/competition.rules.js';
 import { sessionLookups } from '../services/session.service.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -60,14 +61,21 @@ beforeEach(() => {
 // The same rules as the SQL in models/competition.model.js and payment.model.js.
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
 competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
+  const comp = competitions.find((c) => c.id === competitionId);
+  assertRegistrationOpen(comp, 'move');
+  assertSlot(comp, slot);
   const r = registrations.find(
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
   );
-  if (!r) return false;
+  if (!r) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
   r.slot = slot;
-  return true;
+  return { comp, toTell: null };
 };
 competitionStore.withdrawRegistration = async (competitionId, regId, academyId) => {
+  assertRegistrationOpen(
+    competitions.find((c) => c.id === competitionId),
+    'withdraw',
+  );
   const r = registrations.find(
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
   );

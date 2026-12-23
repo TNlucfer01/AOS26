@@ -43,7 +43,8 @@ import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
-import { describe, paymentOut } from './plan.controller.js';
+import { paymentOut } from './plan.controller.js';
+import { paymentWords } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
@@ -308,7 +309,7 @@ export async function sendFirstPaymentLink(req, res) {
   }
   const paymentId = await academyStore.openFirstPayment(id, plan);
   const payment = await planStore.findPayment(paymentId);
-  const what = describe(payment);
+  const what = paymentWords(payment);
   let link;
   try {
     link = await makePaymentLink(payment, existing, what);
@@ -337,7 +338,8 @@ export function assessmentOut(row) {
     sentAt: row.sent_at,
     closedAt: row.closed_at,
     levels: row.levels,
-    outOf: Number(row.out_of),
+    // null when the levels had papers of different lengths
+    outOf: row.out_of === null ? null : Number(row.out_of),
     studentsTook: Number(row.students_took),
     studentsAssigned: Number(row.students_assigned),
     averageScore: average,
@@ -375,8 +377,9 @@ export async function getAssessment(req, res) {
       id: Number(s.student_id),
       name: s.name,
       rollNo: s.roll_no,
-      level: s.level,
+      level: s.level, // the level of the paper they sat
       score: s.score,
+      outOf: Number(s.out_of),
       timeTakenSeconds: s.time_taken_seconds,
       submittedAt: s.submitted_at,
       // auto_submitted = time ran out and the app handed it in

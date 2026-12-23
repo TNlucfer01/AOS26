@@ -1,6 +1,8 @@
 // AOS26: Pure competition rules (no HTTP, no SQL).
 // Shared by controllers, the competition clock, and fast unit tests (#8, #15, #16).
 
+import { AppError } from '../utils/httpError.js';
+
 const PAD = (n) => String(n).padStart(2, '0');
 
 export function formatSlot(hour) {
@@ -36,6 +38,69 @@ export function slotsFromCompetition(comp) {
   const start = dateToIstDayHour(comp.exam_opens_at ?? comp.examOpensAt);
   const end = dateToIstDayHour(comp.exam_closes_at ?? comp.examClosesAt);
   return slotsForWindow(start.hour, end.hour);
+}
+
+// ---- Registration (glossary): one entry in one Slot ---------------------------
+//
+// The rules for the Owner and the Academy alike. The stores ask them with the
+// competition row locked, so the clock can't close registration half way.
+
+const CLOSED_WORDS = {
+  move: "Registration has closed, so the slot can't be changed now.",
+  withdraw: "Registration has closed, so entries can't be withdrawn now.",
+  pay: 'Registration has closed, so entries can no longer be paid for.',
+};
+
+export function registrationIsOpen(comp) {
+  return comp.status === 'registration_open';
+}
+
+/** Refuses a move, withdraw or pay once registration has closed (D-62, D-66). */
+export function assertRegistrationOpen(comp, action) {
+  if (!registrationIsOpen(comp)) throw new AppError(409, 'CLOSED', CLOSED_WORDS[action]);
+}
+
+/** The Slot asked for, refused when the competition has no such Slot. */
+export function assertSlot(comp, slot) {
+  if (!slotsFromCompetition(comp).some((s) => s.hour === slot)) {
+    throw new AppError(400, 'INVALID_SLOT', 'Choose a valid exam slot.', 'slot');
+  }
+  return slot;
+}
+
+/** The entries of a register request, checked: [{ studentId, slot }]. */
+export function registrationEntries(comp, items) {
+  if (!Array.isArray(items) || !items.length) {
+    throw new AppError(400, 'REQUIRED', 'Pick at least one student.', 'registrations');
+  }
+  const entries = items.map((item) => {
+    const studentId = Number(item?.studentId);
+    if (!Number.isInteger(studentId)) throw new AppError(400, 'REQUIRED', 'Choose a student.', 'studentId');
+    return { studentId, slot: assertSlot(comp, Number(item.slot)) };
+  });
+  if (new Set(entries.map((e) => e.studentId)).size !== entries.length) {
+    throw new AppError(400, 'INVALID', 'Each student can be registered once.', 'registrations');
+  }
+  return entries;
+}
+
+/**
+ * New exam hours must keep every Slot a student is already registered in,
+ * paid or not. Otherwise that student could never sit the exam.
+ * @param {number[]} heldSlots the Slot of each registration
+ */
+export function assertSlotsKept(newTimes, heldSlots) {
+  const kept = slotsFromCompetition(newTimes).map((s) => s.hour);
+  const lost = heldSlots.filter((h) => !kept.includes(h));
+  if (!lost.length) return;
+  const slots = [...new Set(lost)].sort((a, b) => a - b);
+  const who = lost.length === 1 ? '1 student is' : `${lost.length} students are`;
+  throw new AppError(
+    409,
+    'SLOTS_TAKEN',
+    `${who} registered in ${slots.map(formatSlot).join(', ')}. Keep ${slots.length === 1 ? 'that slot' : 'those slots'}, or ask the academy to move them first.`,
+    slots[0] < (kept[0] ?? 24) ? 'fromHour' : 'toHour',
+  );
 }
 
 /**
@@ -173,15 +238,18 @@ export function rankLevelAttempts(attempts) {
 }
 
 /**
- * Exam details message sent when a competition registration is paid (#12, #13, D-52).
+ * Exam details message sent when a competition registration is paid (#12, #13, D-52),
+ * and again, with `changed`, when its exam day or Slot changes after that.
  */
-export function formatExamDetailsMessage({ studentName, competitionName, examDay, slot }) {
+export function formatExamDetailsMessage({ studentName, competitionName, examDay, slot, changed = false }) {
   const slotText = formatSlot(slot);
   return {
-    subject: `${competitionName} — Exam details`,
+    subject: `${competitionName} — Exam details${changed ? ' changed' : ''}`,
     text:
       `Hello,\n\n` +
-      `${studentName} is confirmed for ${competitionName}.\n` +
+      (changed
+        ? `The exam details for ${studentName} in ${competitionName} have changed. Please use these:\n`
+        : `${studentName} is confirmed for ${competitionName}.\n`) +
       `Date: ${examDay}\n` +
       `Your slot: ${slotText}\n\n` +
       `Please log in to the Student app during your slot to take the exam.\n\n` +

@@ -202,7 +202,8 @@ export async function getStudent(req, res) {
     student: studentDetail(student),
     // Oldest first, so the growth graph reads left to right.
     results: results.map((r) => {
-      const level = levelAt(r.taken_at, history, student.level);
+      // Attempts from before migration 018 didn't keep their level: work it out.
+      const level = r.level ?? levelAt(r.taken_at, history, student.level);
       return {
         // Opens Attempt review (#82).
         attemptId: Number(r.id),

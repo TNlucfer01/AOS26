@@ -8,12 +8,13 @@
 // Rules kept here:
 // - A plan start (first plan or renewal) ends the old plan's credits (no
 //   rollover) and carries over the days left, so renewing early loses none.
-// - Credits already used are never taken back.
+// - Credits already used, or held by a running assessment, are never taken back.
 // - Every function takes the caller's database client and runs inside its
 //   transaction; the caller locks the academy with lockAcademy() first.
 
 import { recordCreditChange } from './creditHistory.model.js';
 import { lockAcademyFor, planActiveSql } from '../services/academy.standing.js';
+import { creditsHeldSql, creditsSpokenFor } from '../services/credits.js';
 import { quoteChange } from '../services/plan.quote.js';
 import { holdsSeatSql } from './student.model.js';
 
@@ -181,8 +182,12 @@ export async function changePackage(client, payment) {
   const days = await daysLeft(client, academy.id);
   const creditsDelta =
     payment.credits_delta ?? quoteChange({ fromPackage: from, toPackage: to, days }).credits;
-  // Never take away credits already used.
-  const newTotal = Math.max(academy.credits_used, academy.credits_total + creditsDelta);
+  // Never take away credits already used or held by a running assessment.
+  const { rows } = await client.query(
+    `SELECT a.credits_used, ${creditsHeldSql('a')} AS credits_held FROM academies a WHERE a.id = $1`,
+    [academy.id],
+  );
+  const newTotal = Math.max(creditsSpokenFor(rows[0]), academy.credits_total + creditsDelta);
   const creditChange = newTotal - academy.credits_total;
   await client.query(`UPDATE academies SET student_limit = $2, next_package_id = NULL WHERE id = $1`, [
     academy.id,

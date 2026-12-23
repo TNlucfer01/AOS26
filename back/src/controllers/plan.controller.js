@@ -40,6 +40,7 @@ import {
   makePaymentLink,
   settleFromRazorpay,
 } from '../services/paymentLink.service.js';
+import { creditReasonWords, paymentWords } from '../services/words.js';
 import { assertCan } from '../services/academy.standing.js';
 import {
   PURCHASES,
@@ -68,28 +69,13 @@ async function academyOr404(id) {
   return academy;
 }
 
-const PURPOSE_WORDS = {
-  new: 'New',
-  renew: 'Renew',
-  upgrade: 'Change package',
-  downgrade: 'Change package',
-  addon: 'Add-on',
-  competition_fee: 'Competition fee',
-};
-
-/** "Renew · Standard", "Add-on · +500 credits", ... as on the Figma tables. */
-export function describe(row) {
-  const what = row.addon_name ?? row.competition_name ?? row.package_name;
-  return what ? `${PURPOSE_WORDS[row.purpose]} · ${what}` : PURPOSE_WORDS[row.purpose];
-}
-
 export function paymentOut(row) {
   return {
     id: Number(row.id),
     academyId: Number(row.academy_id),
     academyName: row.academy_name,
     purpose: row.purpose,
-    description: describe(row),
+    description: paymentWords(row),
     packageName: row.package_name ?? null,
     months: row.months ?? null,
     addonName: row.addon_name ?? null,
@@ -358,7 +344,7 @@ export async function exportPayments(req, res) {
     [
       ['Date', (r) => (r.paid_at ?? r.created_at)?.toISOString?.().slice(0, 10) ?? ''],
       ['Academy', (r) => r.academy_name],
-      ['Purpose', (r) => describe(r)],
+      ['Purpose', (r) => paymentWords(r)],
       ['Base (Rs)', (r) => (r.base_amount_paise != null ? (r.base_amount_paise / 100).toFixed(2) : '')],
       ['GST 18% (Rs)', (r) => (r.gst_paise != null ? (r.gst_paise / 100).toFixed(2) : '')],
       ['Amount (Rs)', (r) => (r.amount_paise / 100).toFixed(2)],
@@ -502,7 +488,7 @@ export async function makeRazorpayLink(req, res) {
   }
   if (payment.amount_paise < 100) throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.');
   const academy = await academyOr404(Number(payment.academy_id));
-  const what = describe(payment);
+  const what = paymentWords(payment);
   const link = await makePaymentLink(payment, academy, what);
   const email = await emailPaymentLink(academy, payment, { url: link.url, what });
   res.json({ payment: paymentOut(await planStore.findPayment(payment.id)), email: emailOut(email) });
@@ -517,7 +503,7 @@ export async function sendLinkAgain(req, res) {
   const academy = await academyOr404(Number(payment.academy_id));
   const email = await emailPaymentLink(academy, payment, {
     url: payment.razorpay_link_url,
-    what: describe(payment),
+    what: paymentWords(payment),
   });
   res.json({ payment: paymentOut(payment), email: emailOut(email) });
 }
@@ -625,14 +611,6 @@ export async function razorpayCallback(req, res) {
 
 // ---- limits -----------------------------------------------------------------
 
-export const REASON_WORDS = {
-  plan_grant: 'Plan started',
-  plan_ended: 'Plan ended',
-  top_up: 'Top-up add-on',
-  owner_change: 'Changed by owner',
-  assessment: 'Assessment',
-};
-
 /**
  * ?reason=&from=&to= on the credit history table (Figma D-35 filters).
  * A reason outside the list, a bad date or from after to is refused.
@@ -675,10 +653,7 @@ export async function getLimits(req, res) {
       id: Number(h.id),
       change: h.change,
       reason: h.reason,
-      reasonText:
-        h.reason === 'assessment' && h.assessment_name
-          ? `Assessment: ${h.assessment_name}`
-          : REASON_WORDS[h.reason],
+      reasonText: creditReasonWords(h),
       note: h.note,
       balanceAfter: h.balance_after,
       createdAt: h.created_at,
