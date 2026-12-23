@@ -1,6 +1,7 @@
 // AOS26: the family reads its messages in the Student app (student app #18).
 //
-//   GET  /api/student/messages -> { messages: [{ id, kind, title, text, sentAt, seen, testId }] }
+//   GET  /api/student/messages -> { messages: [{ id, kind, title, text, sentAt, seen, testId,
+//        competitionId }] }
 //        (newest first; the app counts the new ones itself)
 //   POST /api/student/messages/:id/seen -> { ok }
 //        (the message was opened, so the academy sees Seen)
@@ -36,8 +37,9 @@ export async function listMessages(req, res) {
       text: withoutOldWords(r.body ?? ''),
       sentAt: r.created_at,
       seen: r.seen_at !== null,
-      // The test it is about; null when there is none, or not any more.
+      // What it is about; null when there is none, or not any more.
       testId: r.test_id === null ? null : Number(r.test_id),
+      competitionId: r.competition_id === null ? null : Number(r.competition_id),
     })),
   });
 }

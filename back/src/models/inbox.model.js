@@ -7,17 +7,22 @@
 
 import { query } from '../config/db.js';
 
-// The student's Attempt a test message is about. The message log has no column
-// for it, but its once-only key does: "assessment_sent:<assessment>:..."
-// (familyMessageKey). Compared as text, so an odd key never breaks the list.
+// The student's Attempt or Competition a message is about. The message log has
+// no column for it, but its once-only key does: "assessment_sent:<assessment>:..."
+// and "comp:<competition>:..." (familyMessageKey). Compared as text, so an odd
+// key never breaks the list.
 const LIST_SQL = `
-  SELECT n.id, n.trigger, n.subject, n.body, i.created_at, i.seen_at, at.id AS test_id
+  SELECT n.id, n.trigger, n.subject, n.body, i.created_at, i.seen_at, at.id AS test_id, r.competition_id
     FROM inbox_entries i
     JOIN notification_logs n ON n.id = i.notification_log_id
     LEFT JOIN attempts at
       ON at.student_id = i.student_id
      AND n.trigger IN ('assessment_sent', 'assessment_reminder')
      AND at.assessment_id::text = split_part(n.period_key, ':', 2)
+    LEFT JOIN registrations r
+      ON r.student_id = i.student_id AND r.paid
+     AND n.trigger = 'competition_exam_details'
+     AND r.competition_id::text = split_part(n.period_key, ':', 2)
    WHERE i.student_id = $1
    ORDER BY i.created_at DESC, i.id DESC
    LIMIT 100`;
