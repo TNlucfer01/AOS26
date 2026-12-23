@@ -82,6 +82,27 @@ test('a new student has no tests yet', { skip }, async () => {
   assert.deepEqual([res.body.student.name, res.body.student.levelName], ['Anu Kumar', 'Level 2']);
 });
 
+test('Level history: every change, newest first, and only their own', { skip }, async () => {
+  await query(`UPDATE students SET created_at = '2026-06-02T06:00:00Z' WHERE id = $1`, [ravi]);
+  assert.deepEqual((await tests(ravi)).body.levels, [
+    { level: 2, levelName: 'Level 2', since: '2026-06-02T06:00:00.000Z' },
+  ]);
+  const move = (id, from, to, at) =>
+    query(
+      `INSERT INTO promotions (student_id, academy_id, from_level, to_level, note, created_at)
+       VALUES ($1, $2, $3, $4, 'Ready for it', $5)`,
+      [id, academyId, from, to, at],
+    );
+  await move(ravi, 0, 1, '2026-08-10T06:00:00Z');
+  await move(ravi, 1, 2, '2026-11-05T06:00:00Z');
+  assert.deepEqual((await tests(ravi)).body.levels, [
+    { level: 2, levelName: 'Level 2', since: '2026-11-05T06:00:00.000Z' },
+    { level: 1, levelName: 'Level 1', since: '2026-08-10T06:00:00.000Z' },
+    { level: 0, levelName: 'Pre-level', since: '2026-06-02T06:00:00.000Z' },
+  ]);
+  assert.equal((await tests(anu)).body.levels.length, 1);
+});
+
 test('to take, finished and Missed, with anything due handed in first', { skip }, async () => {
   const later = await sendTest('Holiday practice', { questions: 3, minutes: 8, endsIn: '3 days' });
   const soon = await sendTest('Weekly 15');
@@ -116,7 +137,7 @@ test('to take, finished and Missed, with anything due handed in first', { skip }
 
 test('no question, answer or rank is sent', { skip }, async () => {
   const { body } = await tests(anu);
-  assert.deepEqual(Object.keys(body).sort(), ['finished', 'student', 'toTake']);
+  assert.deepEqual(Object.keys(body).sort(), ['finished', 'levels', 'student', 'toTake']);
   // The exact fields, so a new one that gives something away fails here.
   for (const t of body.toTake) {
     assert.deepEqual(Object.keys(t).sort(), [

@@ -1,6 +1,6 @@
 // AOS26: the Student app's Home and Tests tab (student app #6).
 //
-//   GET  /api/student/tests -> { student, toTake, finished }
+//   GET  /api/student/tests -> { student, toTake, finished, levels }
 //   POST /api/student/tests/:id/start { phoneKey, takeOver? } -> { test, questions }
 //        (student app #7; takeOver false = only if this phone still holds it, #11)
 //   PUT  /api/student/tests/:id/answers/:questionId { phoneKey, answer, timeTakenMs?, secondsLeft? }
@@ -12,7 +12,8 @@
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
-// (SD-9) and no questions: before Start the app only learns how many.
+// (SD-9) and no questions: before Start the app only learns how many. levels is
+// the Level history, newest first, for Progress (student app #22).
 // phoneKey is the random key each phone makes: the phone that opened a test
 // last holds it, and another one gets TEST_MOVED (SD-11).
 // A test's id here is the id of the student's Attempt.
@@ -21,6 +22,7 @@
 
 import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
+import { studentStore } from '../models/student.model.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
 import { levelName } from '../services/question.rules.js';
@@ -68,18 +70,32 @@ function finishedOut(r) {
   };
 }
 
+/**
+ * Every Level the student has had, newest first. The first one is from before
+ * any change, so it starts when they joined. The academy's note stays out.
+ */
+function levelsOut(student, changes) {
+  const at = (level, since) => ({ level: Number(level), levelName: levelName(Number(level)), since });
+  return [
+    ...changes.map((c) => at(c.to_level, c.created_at)),
+    at(changes.at(-1)?.from_level ?? student.level, student.created_at),
+  ];
+}
+
 export async function listTests(req, res) {
   const studentId = studentOf(req);
   const now = new Date();
-  const [student, rows] = await Promise.all([
+  const [student, rows, changes] = await Promise.all([
     studentLoginStore.findById(studentId),
     studentAttemptStore.listForStudent(studentId),
+    studentStore.levelHistory(studentId),
   ]);
   if (!student) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   res.json({
     student: publicStudent(student),
     toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
+    levels: levelsOut(student, changes),
   });
 }
 
