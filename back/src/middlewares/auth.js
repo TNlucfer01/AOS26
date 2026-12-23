@@ -29,7 +29,7 @@ function readToken(req) {
 
 /**
  * Make a login token. The login route calls this after checking the password.
- * expiresIn = null makes a token with no expiry time (the Academy app, AD-1):
+ * expiresIn = null makes a token with no expiry time (the Academy app, AD-1, and the Student app):
  * it then ends only through the session check below.
  */
 export function signToken(payload, expiresIn = '12h') {
