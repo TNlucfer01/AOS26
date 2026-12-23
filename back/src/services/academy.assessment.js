@@ -230,6 +230,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         studentId: Number(a.student_id),
         name: a.name,
         rollNo: a.roll_no ?? null,
+        archived: a.student_status === 'archived',
       }))
       .sort(
         (a, b) =>
@@ -253,6 +254,8 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         rollNo: r.rollNo,
         score: r.score,
         outOf,
+        // An archived student can't be promoted from this screen.
+        archived: r.archived,
         marksWords: `${r.score ?? 0}/${outOf}`,
         timeTakenSeconds: r.timeTakenSeconds,
       })),
