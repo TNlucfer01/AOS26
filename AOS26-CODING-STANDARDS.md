@@ -15,6 +15,7 @@ Judgement-call rules for code review (`/code-review`). Mechanical rules (syntax,
 - **Seat-holding status transitions**: Transitions between statuses that already hold an Academy student seat (such as `waiting_approval` to `active`) must not re-run `assertSeat`; otherwise an Academy at 100% capacity cannot approve waiting students.
 - **Lock what a check depends on (D-79)**: When a rule reads one table to allow a change to another (enough questions in the bank to open a competition), every change that could break the rule takes the same lock, in the same order (for the question bank, `questionBank.lock` first, then the row). A count checked outside that lock can be wrong a moment later.
 - **Check again in the write after a slow step**: When a rule is read, then something slow runs (a password check, a payment call), the `UPDATE` that follows repeats the rule in its `WHERE`, and no row updated means refused. See `recordLogin` in `studentLogin.model.js`.
+- **Count a grace period from the test's deadline**: `attempts.submitted_at` is when the student pressed Hand in, which can be many minutes before it reached the server. Anything that stays open "for a while after" uses `ATTEMPT_DEADLINE_SQL` with `LATE_ANSWERS_SQL` (student app #13).
 - **Mark out of what the student got (D-79)**: A score is out of the questions on that student's own paper or attempt, never a setting that could differ from it.
 - **Payment uniformity (ADR `AOS26-0001`)**: All payment revenue, settlement, and visibility logic must flow through `payment.model.js` (`onPaid` settlers) and support both `razorpay` and `manual` payment methods unless a feature explicitly distinguishes them.
 
@@ -22,4 +23,5 @@ Judgement-call rules for code review (`/code-review`). Mechanical rules (syntax,
 
 - **Test at the highest existing seam**: Prefer `supertest` against `createApp()` for backend API/DB checks and `node --test` pure-model helpers for frontend logic.
 - **Test the code that really runs (D-80)**: Test the function the screen or route actually calls. When a helper ends up used only by its tests, delete it rather than keep testing it.
+- **Test tokens look like real ones**: A token made with `signToken` in a test carries the same fields as the one the login route makes, so a new check on it can't break the test.
 - **No ad-hoc test hooks in production modules**: Keep test-only database setup in dedicated test helpers or `db-*.test.js` harnesses rather than adding test-only mutators to production runtime modules.

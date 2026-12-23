@@ -95,22 +95,6 @@ export function canUnarchive({ status, used, limit }) {
   return { ok: true };
 }
 
-/**
- * Pure: may this Student log in? An Archived student can't (AD-21). The
- * Student app's login and every student request ask this
- * (services/session.service.js).
- */
-export function canLogIn({ status }) {
-  if (status === 'archived') {
-    return {
-      ok: false,
-      code: 'STUDENT_ARCHIVED',
-      reason: 'Your academy has archived this login. Please contact your academy.',
-    };
-  }
-  return { ok: true };
-}
-
 /** The archive and unarchive decisions for one Student, for the API to send with the Student. */
 export async function archiveDecisions(id) {
   const [archive, unarchive] = await Promise.all([

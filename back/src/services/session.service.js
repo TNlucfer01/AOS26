@@ -8,18 +8,14 @@
 // One lookup per role: owner, academy (Academy app, ticket #3) and student.
 // Tests replace these functions so they run without a database.
 //
-// Student (Academy app #92, AD-21): an Archived student's token is refused
-// with the Student lifecycle's reason ("Your academy has archived this
-// login..."), so the family sees why. Sending a new login ends every token
-// made before it (Student app #5).
+// Student: sending a new login ends every token made before it (Student app
+// #5). Archived and Login paused are asked after this, in student.access.js.
 //
 // The Academy app's token has no expiry time (AD-1), so for an academy this
 // check is the only thing that ends a session: a new password, or the owner
 // pausing its login.
 import { query } from '../config/db.js';
 import { academyLoginStore } from '../models/academyLogin.model.js';
-import { AppError } from '../utils/httpError.js';
-import { canLogIn } from './student.lifecycle.js';
 
 // A UUID looks like 8-4-4-4-12 hex digits. Checking first means a made-up
 // ID gets a clean "log in again" instead of a database error.
@@ -43,16 +39,13 @@ export const sessionLookups = {
 
   /**
    * The student is found by the token's studentId (or `sub`). undefined = no
-   * such student (log out); an Archived student is refused with the reason.
+   * such student (log out).
    */
   async student(sub, payload) {
     const id = Number(payload?.studentId ?? sub);
     if (!Number.isSafeInteger(id) || id <= 0) return undefined;
-    const { rows } = await query('SELECT status, password_changed_at FROM students WHERE id = $1', [id]);
-    if (!rows[0]) return undefined;
-    const decision = canLogIn(rows[0]);
-    if (!decision.ok) throw new AppError(403, decision.code, decision.reason);
-    return rows[0].password_changed_at;
+    const { rows } = await query('SELECT password_changed_at FROM students WHERE id = $1', [id]);
+    return rows[0]?.password_changed_at;
   },
 };
 

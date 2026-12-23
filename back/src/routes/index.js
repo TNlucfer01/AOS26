@@ -35,6 +35,7 @@ import {
   ownerCompetitionsRouter,
   studentCompetitionsRouter,
 } from './competitions.routes.js';
+import { onlyOpenTests, requireAccess } from '../middlewares/studentAccess.js';
 import { runCompetitionsFromCron } from '../controllers/competition.controller.js';
 
 export const publicRouter = Router();
@@ -71,7 +72,7 @@ academyRouter.use(academyPlanRouter); // app #22 to #24: /plan
 academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();
-studentRouter.use(requireRole('student'));
+studentRouter.use(requireRole('student'), requireAccess, onlyOpenTests);
 studentRouter.use(studentTestsRouter); // student app #6: /tests
 studentRouter.use(studentCompetitionsRouter);
 

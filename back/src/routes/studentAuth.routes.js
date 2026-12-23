@@ -6,9 +6,10 @@
 
 import { Router } from 'express';
 import { requireRole } from '../middlewares/auth.js';
+import { requireAccess } from '../middlewares/studentAccess.js';
 import * as studentAuthController from '../controllers/studentAuth.controller.js';
 
 export const studentAuthRouter = Router();
 
 studentAuthRouter.post('/login', studentAuthController.login);
-studentAuthRouter.get('/me', requireRole('student'), studentAuthController.me);
+studentAuthRouter.get('/me', requireRole('student'), requireAccess, studentAuthController.me);

@@ -4,11 +4,12 @@
 // (controllers/studentAuth.controller.js), the SQL lives here.
 
 import { query } from '../config/db.js';
+import { ATTEMPT_DEADLINE_SQL, LATE_ANSWERS_SQL } from '../services/academy.assessment.js';
 import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
   SELECT s.id, s.name, s.roll_no, s.level, s.status, s.password_hash, s.locked_until,
-         s.academy_id, a.name AS academy_name
+         s.academy_id, a.name AS academy_name, a.login_paused_at
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;
 
@@ -39,6 +40,25 @@ export const studentLoginStore = {
       [student.id, student.password_hash],
     );
     return rows.length > 0;
+  },
+
+  /**
+   * What services/student.access.js decides from, or undefined. `inside`: the
+   * tests the student started whose time, with the minutes for Late answers,
+   * isn't over. Handing in doesn't end it, so the marks can still be seen.
+   */
+  async accessFacts(id, now) {
+    const { rows } = await query(
+      `SELECT s.status, a.login_paused_at,
+              ARRAY(SELECT at.id::int FROM attempts at JOIN assessments t ON t.id = at.assessment_id
+                     WHERE at.student_id = s.id
+                       AND ${ATTEMPT_DEADLINE_SQL} + ${LATE_ANSWERS_SQL} > $2::timestamptz
+              ) AS inside
+         FROM students s JOIN academies a ON a.id = s.academy_id
+        WHERE s.id = $1`,
+      [id, now],
+    );
+    return rows[0];
   },
 
   /** The student with this id, or undefined. Used by "who am I". */
