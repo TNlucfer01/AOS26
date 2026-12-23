@@ -3,6 +3,7 @@
 //   GET  /api/student/tests -> { student, toTake, finished }
 //   POST /api/student/tests/:id/start -> { test, questions } (student app #7)
 //   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs? }
+//        (answer null = Skip, student app #8)
 //   POST /api/student/tests/:id/hand-in -> { marks }
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
@@ -79,6 +80,7 @@ export async function startTest(req, res) {
       type: q.type,
       numbers: q.numbers.map(Number),
       answerGiven: num(q.answer_given),
+      skipped: q.skipped,
     })),
   });
 }
@@ -87,7 +89,8 @@ const MAX_ANSWER = 9_999_999_999; // the answer column's size
 
 export async function saveAnswer(req, res) {
   const { answer, timeTakenMs } = req.body ?? {};
-  if (typeof answer !== 'number' || !Number.isFinite(answer) || Math.abs(answer) > MAX_ANSWER) {
+  const isNumber = Number.isFinite(answer) && Math.abs(answer) <= MAX_ANSWER;
+  if (answer !== null && !isNumber) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
   }
   await studentAttemptStore.saveAnswer(

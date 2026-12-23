@@ -91,7 +91,14 @@ test(
     assert.ok(started.body.test.secondsLeft > 595 && started.body.test.secondsLeft <= 600);
     assert.deepEqual([started.body.test.name, started.body.test.level], ['Weekly 15', 2]);
     const { questions } = started.body;
-    assert.deepEqual(Object.keys(questions[0]).sort(), ['answerGiven', 'id', 'numbers', 'position', 'type']);
+    assert.deepEqual(Object.keys(questions[0]).sort(), [
+      'answerGiven',
+      'id',
+      'numbers',
+      'position',
+      'skipped',
+      'type',
+    ]);
     assert.deepEqual(questions[0].numbers, [77, 11]);
 
     // Right and wrong answers get the same reply.
@@ -132,6 +139,39 @@ test('a given answer stays, and sending it again is fine', { skip }, async () =>
   assert.deepEqual(code(await save(anu, id, q, 88)), [409, 'ALREADY_ANSWERED']);
   assert.equal((await handIn(anu, id)).body.marks.score, 0);
   assert.deepEqual(code(await save(anu, id, q, 'x')), [400, 'INVALID']);
+});
+
+test('Skip is saved, and only a Skipped question can be answered later', { skip }, async () => {
+  const id = await give(await sendTest('Skip', { questions: 3 }), anu);
+  const [q1, q2, q3] = (await start(anu, id)).body.questions.map((q) => q.id);
+  assert.equal((await save(anu, id, q1, null)).status, 200);
+  assert.equal((await save(anu, id, q1, null)).status, 200, 'skipping twice is fine');
+  await save(anu, id, q2, null);
+  await save(anu, id, q3, 80);
+  assert.deepEqual(code(await save(anu, id, q3, null)), [409, 'ALREADY_ANSWERED'], 'answered stays answered');
+
+  // Another phone, or the app opened again.
+  const again = (await start(anu, id)).body.questions;
+  assert.deepEqual(
+    again.map((q) => [q.skipped, q.answerGiven]),
+    [
+      [true, null],
+      [true, null],
+      [false, 80],
+    ],
+  );
+
+  assert.equal((await save(anu, id, q1, 88)).status, 200);
+  assert.deepEqual(code(await save(anu, id, q1, 80)), [409, 'ALREADY_ANSWERED']);
+  const spent = await query(
+    `SELECT time_taken_ms FROM answers WHERE attempt_id = $1 AND assessment_question_id = $2`,
+    [id, q1],
+  );
+  assert.equal(spent.rows[0].time_taken_ms, 3000, 'both visits count');
+  const { marks } = (await handIn(anu, id)).body;
+  assert.deepEqual([marks.score, marks.wrong, marks.skipped], [1, 1, 1]);
+  // No answer at all is a mistake in the call, not a Skip.
+  assert.deepEqual(code(await call('put', anu, `${id}/answers/${q2}`, {})), [400, 'INVALID']);
 });
 
 test('started just before the end: the full minutes, then handed in', { skip }, async () => {

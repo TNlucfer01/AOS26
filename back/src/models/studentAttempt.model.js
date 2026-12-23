@@ -62,7 +62,8 @@ export const studentAttemptStore = {
         at.started_at = now;
       }
       const { rows: questions } = await client.query(
-        `SELECT q.id, q.position, q.type, q.numbers, a.answer_given
+        `SELECT q.id, q.position, q.type, q.numbers, a.answer_given,
+                (a.id IS NOT NULL AND a.answer_given IS NULL) AS skipped
            FROM assessment_questions q
            LEFT JOIN answers a ON a.assessment_question_id = q.id AND a.attempt_id = $3
           WHERE q.assessment_id = $1 AND q.level = $2
@@ -74,7 +75,7 @@ export const studentAttemptStore = {
   },
 
   /**
-   * Saves one answer and marks it. A given answer stays as it is (SD-8), but
+   * Saves one answer and marks it; an answer of null is a Skip. A given answer stays as it is (SD-8), but
    * the same one again is fine, so the phone can safely retry.
    */
   async saveAnswer(studentId, attemptId, { questionId, answer, timeTakenMs }, now) {
@@ -89,11 +90,25 @@ export const studentAttemptStore = {
         )
       ).rows[0];
       if (!question) throw new AppError(404, 'NOT_FOUND', 'No such question.');
+      // Only a Skipped question can still change: from no answer to an answer.
       const saved = await client.query(
-        `INSERT INTO answers (attempt_id, assessment_question_id, answer_given, is_correct, time_taken_ms, answered_at)
+        `INSERT INTO answers AS a
+           (attempt_id, assessment_question_id, answer_given, is_correct, time_taken_ms, answered_at)
          VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (attempt_id, assessment_question_id) DO NOTHING`,
-        [attemptId, questionId, answer, isCorrectAnswer(answer, question.answer), timeTakenMs, now],
+         ON CONFLICT (attempt_id, assessment_question_id) DO UPDATE
+           SET answer_given = EXCLUDED.answer_given,
+               is_correct = EXCLUDED.is_correct,
+               time_taken_ms = coalesce(a.time_taken_ms, 0) + coalesce(EXCLUDED.time_taken_ms, 0),
+               answered_at = EXCLUDED.answered_at
+         WHERE a.answer_given IS NULL AND EXCLUDED.answer_given IS NOT NULL`,
+        [
+          attemptId,
+          questionId,
+          answer,
+          answer === null ? null : isCorrectAnswer(answer, question.answer),
+          timeTakenMs,
+          now,
+        ],
       );
       if (saved.rowCount) return;
       const before = (
@@ -102,7 +117,8 @@ export const studentAttemptStore = {
           [attemptId, questionId],
         )
       ).rows[0].answer_given;
-      if (before === null || !isCorrectAnswer(answer, before)) {
+      // Not saved: skipped twice (before is null), or answered already.
+      if (before !== null && (answer === null || !isCorrectAnswer(answer, before))) {
         throw new AppError(409, 'ALREADY_ANSWERED', 'You have already answered this one.');
       }
     });
