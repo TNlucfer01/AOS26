@@ -115,7 +115,7 @@ test('competition rules on a real database', { skip }, async (t) => {
   // The academy comes from academyId, not sub (#2), so sub is deliberately something else.
   const academyToken = signToken({ sub: `user-of-${academyId}`, role: 'academy', academyId });
   academyAuth = (req) => req.set('Authorization', `Bearer ${academyToken}`);
-  const studentToken = signToken({ sub: studentId, role: 'student' });
+  const studentToken = signToken({ sub: String(studentId), role: 'student', studentId });
   studentAuth = (req) => req.set('Authorization', `Bearer ${studentToken}`);
 
   const made = await owner.post('/competitions', form());

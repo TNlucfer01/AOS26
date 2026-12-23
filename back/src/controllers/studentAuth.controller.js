@@ -9,9 +9,9 @@
 // academy sends a new login (SD-7).
 //
 // A wrong roll number and a wrong password get the same words, so nobody can
-// find out which roll numbers exist. An Archived student is told so only after
-// the right password; the session check says the same on a phone that is
-// already logged in (services/session.service.js).
+// find out which roll numbers exist. An Archived student, or one whose academy
+// is paused, is told so only after the right password; a phone that is already
+// logged in hears the same (services/student.access.js).
 
 import { AppError } from '../utils/httpError.js';
 import { requiredText } from '../utils/validate.js';
@@ -20,7 +20,7 @@ import { studentLoginStore } from '../models/studentLogin.model.js';
 import { isLocked, studentLockedError } from '../services/login.lock.js';
 import { checkPassword } from '../services/password.service.js';
 import { levelName } from '../services/question.rules.js';
-import { canLogIn } from '../services/student.lifecycle.js';
+import { assertAccess, studentAccess } from '../services/student.access.js';
 
 // What the app may know about the student. Never the hash.
 export function publicStudent(row) {
@@ -65,8 +65,7 @@ export async function login(req, res) {
     const now = await studentLoginStore.findById(student.id);
     throw isLocked(now) ? studentLockedError(now.locked_until) : wrongLogin();
   }
-  const decision = canLogIn(student);
-  if (!decision.ok) throw new AppError(403, decision.code, decision.reason);
+  assertAccess(studentAccess(student));
 
   const studentId = Number(student.id);
   const academyId = Number(student.academy_id);

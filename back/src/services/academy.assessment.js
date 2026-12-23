@@ -402,6 +402,10 @@ export function attemptDeadline({ startedAt, minutes }) {
 /** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
 export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
 
+/** How long after the deadline an answer given in time may still arrive (SD-6). */
+export const LATE_ANSWERS_MINUTES = 10;
+export const LATE_ANSWERS_SQL = `make_interval(mins => ${LATE_ANSWERS_MINUTES})`;
+
 /**
  * The attempt statuses that count as handed in: the student pressed Submit
  * ('submitted') or the clock did ('auto_submitted'). Every "took it" count,

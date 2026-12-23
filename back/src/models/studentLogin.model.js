@@ -4,11 +4,12 @@
 // (controllers/studentAuth.controller.js), the SQL lives here.
 
 import { query } from '../config/db.js';
+import { LATE_ANSWERS_SQL } from '../services/academy.assessment.js';
 import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
   SELECT s.id, s.name, s.roll_no, s.level, s.status, s.password_hash, s.locked_until,
-         s.academy_id, a.name AS academy_name
+         s.academy_id, a.name AS academy_name, a.login_paused_at
     FROM students s
     JOIN academies a ON a.id = s.academy_id`;
 
@@ -39,6 +40,25 @@ export const studentLoginStore = {
       [student.id, student.password_hash],
     );
     return rows.length > 0;
+  },
+
+  /**
+   * What services/student.access.js decides from, or undefined. `inside`: the
+   * student's tests that are running, or were handed in so shortly ago that
+   * Late answers can still arrive.
+   */
+  async accessFacts(id, now) {
+    const { rows } = await query(
+      `SELECT s.status, a.login_paused_at,
+              ARRAY(SELECT at.id::int FROM attempts at
+                     WHERE at.student_id = s.id
+                       AND (at.status = 'started' OR at.submitted_at > $2::timestamptz - ${LATE_ANSWERS_SQL})
+              ) AS inside
+         FROM students s JOIN academies a ON a.id = s.academy_id
+        WHERE s.id = $1`,
+      [id, now],
+    );
+    return rows[0];
   },
 
   /** The student with this id, or undefined. Used by "who am I". */

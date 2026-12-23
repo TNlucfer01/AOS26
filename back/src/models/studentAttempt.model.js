@@ -8,6 +8,8 @@ import {
   attemptDeadline,
   HANDED_IN,
   HANDED_IN_SQL,
+  LATE_ANSWERS_MINUTES,
+  LATE_ANSWERS_SQL,
 } from '../services/academy.assessment.js';
 import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from '../services/attempt.result.js';
 import { isCorrectAnswer } from '../services/question.rules.js';
@@ -205,10 +207,6 @@ export const studentAttemptStore = {
     return { attempt: at, questions, answersOpen: open, answersExpectedAt: open ? null : expected_at };
   },
 };
-
-/** How long after the deadline an answer given in time may still arrive (SD-6). */
-const LATE_ANSWERS_MINUTES = 10;
-const LATE_ANSWERS_SQL = `make_interval(mins => ${LATE_ANSWERS_MINUTES})`;
 
 /** The marks of the student's own Attempt ($1, of student $2), once it is handed in. */
 const MARKS_SQL = `
