@@ -33,7 +33,7 @@ export function publicStudent(row) {
     academyName: row.academy_name,
     academyPhone: row.academy_phone,
     // Families reach the academy here from Profile (student app #14).
-    academyWhatsapp: row.academy_whatsapp || row.academy_phone,
+    academyWhatsapp: row.academy_whatsapp ?? row.academy_phone,
   };
 }
 
