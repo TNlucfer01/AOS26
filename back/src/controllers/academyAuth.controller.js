@@ -27,7 +27,7 @@ import { academyLoginStore } from '../models/academyLogin.model.js';
 import { assertGoodNewPassword, checkPassword, hashPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
 import { planState, standingOut } from '../services/academy.standing.js';
-import { lockedError } from '../services/login.lock.js';
+import { isLocked, lockedError } from '../services/login.lock.js';
 
 function text(value, field, label) {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -57,7 +57,7 @@ export async function login(req, res) {
   const academy = await academyLoginStore.findByLogin(email);
 
   // Locked: refuse without even checking the password.
-  if (academy?.locked_until && academy.locked_until > new Date()) throw lockedError(academy.locked_until);
+  if (isLocked(academy)) throw lockedError(academy.locked_until);
 
   // checkPassword takes the same time for an unknown email.
   if (!(await checkPassword(password, academy?.password_hash))) {

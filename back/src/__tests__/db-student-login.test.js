@@ -131,6 +131,20 @@ test('5 wrong passwords in a row stop login for 15 minutes', { skip }, async () 
   assert.equal((await login(ANU)).status, 200);
 });
 
+test('a lock or a new login that comes during the password check wins', { skip }, async () => {
+  const { studentLoginStore } = await import('../models/studentLogin.model.js');
+  const before = await studentLoginStore.findByLogin(ANU);
+  await query(`UPDATE students SET locked_until = now() + interval '9 minutes' WHERE id = $1`, [anuId]);
+  assert.equal(await studentLoginStore.recordLogin(before), false);
+  assert.equal(
+    (await login(ANU)).body.error.message,
+    'Too many wrong tries. You can try again in 9 minutes.',
+  );
+  await query(`UPDATE students SET locked_until = NULL WHERE id = $1`, [anuId]);
+  assert.equal(await studentLoginStore.recordLogin({ ...before, password_hash: 'the old one' }), false);
+  assert.equal(await studentLoginStore.recordLogin(before), true);
+});
+
 test('a new login ends the old one on every phone, and the lock', { skip }, async () => {
   const { makeLogin } = await import('../services/login.service.js');
   const { studentStore } = await import('../models/student.model.js');

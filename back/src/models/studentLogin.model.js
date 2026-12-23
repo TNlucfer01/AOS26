@@ -27,9 +27,18 @@ export const studentLoginStore = {
     return countWrongPassword('students', id);
   },
 
-  /** A good login: clear the wrong-try count. */
-  async recordLogin(id) {
-    await query(`UPDATE students SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [id]);
+  /**
+   * A right password: clear the wrong-try count. False, and nothing changes,
+   * if the login was locked or replaced after `student` was read.
+   */
+  async recordLogin(student) {
+    const { rows } = await query(
+      `UPDATE students SET failed_logins = 0, locked_until = NULL
+        WHERE id = $1 AND password_hash = $2 AND (locked_until IS NULL OR locked_until <= now())
+        RETURNING id`,
+      [student.id, student.password_hash],
+    );
+    return rows.length > 0;
   },
 
   /** The student with this id, or undefined. Used by "who am I". */

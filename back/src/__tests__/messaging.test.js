@@ -129,7 +129,7 @@ test('a provider refusal is logged as failed with its reason', async () => {
   assert.equal(logs[0].status, 'failed');
 });
 
-test('Student login email and WhatsApp message instruct changing password in the Student app', async () => {
+test('Student login email and WhatsApp message never ask to change the password', async () => {
   const email = memoryTransport();
   const whatsapp = memoryTransport();
   undo = useTransports({ email, whatsapp });

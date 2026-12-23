@@ -19,7 +19,7 @@ import { ownerStore } from '../models/owner.model.js';
 import { checkPassword, hashPassword, assertGoodNewPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
 import { requiredText, email as emailInput, mobileNumber } from '../utils/validate.js';
-import { lockedError } from '../services/login.lock.js';
+import { isLocked, lockedError } from '../services/login.lock.js';
 
 const SESSION_HOURS = 12;
 const RESET_MINUTES = 15;
@@ -60,7 +60,7 @@ export async function login(req, res) {
   const owner = await ownerStore.findByEmail(email);
 
   // Locked: refuse without even checking the password.
-  if (owner?.locked_until && owner.locked_until > new Date()) throw lockedError(owner.locked_until);
+  if (isLocked(owner)) throw lockedError(owner.locked_until);
 
   // checkPassword takes the same time for an unknown email (see services/password.service.js).
   if (!(await checkPassword(password, owner?.password_hash))) {

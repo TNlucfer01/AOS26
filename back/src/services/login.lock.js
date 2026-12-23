@@ -27,6 +27,11 @@ export async function countWrongPassword(table, id) {
   return until && until > new Date() ? until : null;
 }
 
+/** Is this login locked now? `row` is what the login query found, or undefined. */
+export function isLocked(row) {
+  return Boolean(row?.locked_until && row.locked_until > new Date());
+}
+
 /** The refusal while locked. The screens read how long is left from the details. */
 export function lockedError(until, message = 'Too many tries. Try again in 15 minutes.') {
   return new AppError(423, 'ACCOUNT_LOCKED', message, null, {
@@ -37,7 +42,8 @@ export function lockedError(until, message = 'Too many tries. Try again in 15 mi
 
 /** The same refusal in the Student app's words (L-3), with the minutes left. */
 export function studentLockedError(until) {
-  const minutes = Math.ceil(secondsLeft(until) / 60);
+  // Never 16: the database's clock can be a little ahead of ours.
+  const minutes = Math.min(LOCK_MINUTES, Math.ceil(secondsLeft(until) / 60));
   return lockedError(
     until,
     `Too many wrong tries. You can try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
