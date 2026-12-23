@@ -56,6 +56,8 @@ export function creditRow(h) {
       h.reason === 'assessment' && h.assessment_name
         ? `Assessment: ${h.assessment_name}`
         : REASON_WORDS[h.reason],
+    // The test a row can open: null for other changes and for a deleted test.
+    assessmentId: h.assessment_id && h.assessment_name ? Number(h.assessment_id) : null,
     balanceAfter: Number(h.balance_after),
     createdAt: iso(h.created_at),
   };
