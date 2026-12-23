@@ -448,8 +448,18 @@ export const academyAssessmentStore = {
         }
       }
     }
-    const handedIn = await query(
-      `UPDATE attempts at
+    // Lock first, mark second: a student's last answer may be saving right now,
+    // and the marks must count it.
+    const handedIn = await inTransaction(async (client) => {
+      const timeUp = await client.query(
+        `SELECT at.id FROM attempts at JOIN assessments t ON t.id = at.assessment_id
+          WHERE at.status = 'started' AND ${ATTEMPT_DEADLINE_SQL} <= $1
+          ORDER BY at.id
+            FOR UPDATE OF at`,
+        [now],
+      );
+      return client.query(
+        `UPDATE attempts at
           SET status = 'auto_submitted',
               submitted_at = ${ATTEMPT_DEADLINE_SQL},
               time_taken_seconds = t.time_limit_minutes::int * 60,
@@ -462,10 +472,10 @@ export const academyAssessmentStore = {
                         WHERE x.assessment_id = t.id AND x.status = 'started') marks
         WHERE t.id = at.assessment_id
           AND marks.id = at.id
-          AND at.status = 'started'
-          AND ${ATTEMPT_DEADLINE_SQL} <= $1`,
-      [now],
-    );
+          AND at.id = ANY($1::bigint[])`,
+        [timeUp.rows.map((r) => r.id)],
+      );
+    });
     return { closed, handedIn: handedIn.rowCount ?? 0 };
   },
 
