@@ -22,7 +22,7 @@ import { levelName } from '../services/question.rules.js';
 import { canLogIn } from '../services/student.lifecycle.js';
 
 // What the app may know about the student. Never the hash.
-function publicStudent(row) {
+export function publicStudent(row) {
   return {
     id: Number(row.id),
     name: row.name,

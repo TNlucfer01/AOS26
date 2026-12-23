@@ -25,6 +25,7 @@ import { packagesRouter } from './packages.routes.js';
 import { academiesRouter } from './academies.routes.js';
 import { paymentsRouter } from './payments.routes.js';
 import { studentsRouter } from './students.routes.js';
+import { studentTestsRouter } from './studentTests.routes.js';
 import { overviewRouter, questionsRouter } from './questions.routes.js';
 import { razorpayCallback, razorpayWebhook } from '../controllers/plan.controller.js';
 import { settingsRouter } from './settings.routes.js';
@@ -71,6 +72,7 @@ academyRouter.use(academyCompetitionsRouter);
 
 export const studentRouter = Router();
 studentRouter.use(requireRole('student'));
+studentRouter.use(studentTestsRouter); // student app #6: /tests
 studentRouter.use(studentCompetitionsRouter);
 
 export const apiRouter = Router();
