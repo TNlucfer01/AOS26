@@ -159,7 +159,7 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
 
     await rejects(attempt.startAttempt({ ...who, now: IST('10:59') }), 'SUBMITTED');
     const again = await attempt.submitAttempt({ ...who, now: IST('11:05') });
-    assert.deepEqual(again, { ok: true, status: 'auto_submitted' });
+    assert.deepEqual(again, { ok: true, status: 'auto_submitted', timeUp: true });
   });
 
   await t.test('results: the sitter is marked right, the other is Absent', async () => {

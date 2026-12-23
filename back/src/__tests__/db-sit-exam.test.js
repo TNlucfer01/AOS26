@@ -108,6 +108,7 @@ test('sitting an exam', { skip }, async (t) => {
     assert.deepEqual(await rows(), [{ given: 9, is_correct: true, time_taken_ms: 2000 }]);
     assert.equal(await answer(ids[1], 'abc', {}, 400), 'INVALID');
     assert.equal(await answer(ids[1], undefined, {}, 400), 'INVALID');
+    assert.equal(await answer(ids[1], 1e12, {}, 400), 'INVALID');
   });
 
   await t.test('the last phone to open it holds it', async () => {
@@ -127,7 +128,13 @@ test('sitting an exam', { skip }, async (t) => {
     assert.equal(await answer(ids[2], 9, { secondsLeft: 900 }, 409), 'SUBMITTED');
     assert.equal(await start('phone-a', {}, 409), 'SUBMITTED');
     assert.equal((await rows()).length, 2);
+    // The first phone hears that its answers are lost, also when it is over.
+    assert.equal(await answer(ids[2], 9, { phoneKey: 'phone-b' }, 409), 'TEST_MOVED');
     // Any phone may ask again how it ended.
-    assert.deepEqual(await post('submit', { phoneKey: 'phone-b' }), { ok: true, status: 'auto_submitted' });
+    assert.deepEqual(await post('submit', { phoneKey: 'phone-b' }), {
+      ok: true,
+      status: 'auto_submitted',
+      timeUp: true,
+    });
   });
 });

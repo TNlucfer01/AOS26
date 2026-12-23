@@ -25,7 +25,7 @@ import { studentOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
-import { levelName } from '../services/question.rules.js';
+import { isAnswer, levelName } from '../services/question.rules.js';
 import { questionResult } from '../services/academy.assessment.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
@@ -126,12 +126,9 @@ export async function startTest(req, res) {
   });
 }
 
-const MAX_ANSWER = 9_999_999_999; // the answer column's size
-
 export async function saveAnswer(req, res) {
   const { answer, timeTakenMs, secondsLeft } = req.body ?? {};
-  const isNumber = Number.isFinite(answer) && Math.abs(answer) <= MAX_ANSWER;
-  if (answer !== null && !isNumber) {
+  if (answer !== null && !isAnswer(answer)) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
   }
   await studentAttemptStore.saveAnswer(

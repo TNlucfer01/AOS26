@@ -20,7 +20,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
-import { isCorrectAnswer, levelName } from './question.rules.js';
+import { isAnswer, isCorrectAnswer, levelName } from './question.rules.js';
 import { computeAttemptDeadline, dateToIstDayHour, isAbsent, istHourToDate } from './competition.rules.js';
 
 /**
@@ -146,7 +146,7 @@ export async function saveAnswer({ competitionId, studentId, body = {}, now = ne
   const paperId = Number(body.paperId);
   if (!Number.isInteger(paperId)) throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
   const { answerGiven } = body;
-  if (answerGiven !== null && (typeof answerGiven !== 'number' || !Number.isFinite(answerGiven))) {
+  if (answerGiven !== null && !isAnswer(answerGiven)) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answerGiven');
   }
   const timeTakenMs = body.timeTakenMs == null ? null : wholeNumber(body.timeTakenMs, 'timeTakenMs');
@@ -154,8 +154,10 @@ export async function saveAnswer({ competitionId, studentId, body = {}, now = ne
 
   return inTransaction(async (client) => {
     const attempt = await lockAttempt(client, reg);
-    if (!attempt || attempt.status !== 'started') throw submitted();
+    if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
+    // Before anything else, so a phone always learns that its answer is lost.
     assertHolds(attempt, phoneKey);
+    if (attempt.status !== 'started') throw submitted();
     if (now >= deadlineFor(reg, attempt)) throw new AppError(409, 'TIME_UP', 'Time is up.');
 
     const paper = (
@@ -204,7 +206,7 @@ export async function saveAnswer({ competitionId, studentId, body = {}, now = ne
 
 /**
  * The Student hands in their paper. Handing in twice is fine (returns the
- * status), also from a phone that no longer holds it.
+ * status), also from a phone that no longer holds it. `timeUp`: the clock did it.
  */
 export async function submitAttempt({ competitionId, studentId, body = {}, now = new Date() }) {
   const phoneKey = phoneKeyOf(body);
@@ -212,14 +214,17 @@ export async function submitAttempt({ competitionId, studentId, body = {}, now =
   return inTransaction(async (client) => {
     const attempt = await lockAttempt(client, reg);
     if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
-    if (attempt.status !== 'started') return { ok: true, status: attempt.status };
+    if (attempt.status !== 'started') {
+      const timeUp = new Date(attempt.submitted_at) >= deadlineFor(reg, attempt);
+      return { ok: true, status: attempt.status, timeUp };
+    }
     assertHolds(attempt, phoneKey);
     const seconds = Math.max(0, Math.floor((now - new Date(attempt.started_at)) / 1000));
     await client.query(
       `UPDATE competition_attempts SET status = 'submitted', submitted_at = $2, time_taken_seconds = $3 WHERE id = $1`,
       [attempt.id, now, seconds],
     );
-    return { ok: true, status: 'submitted' };
+    return { ok: true, status: 'submitted', timeUp: false };
   });
 }
 
