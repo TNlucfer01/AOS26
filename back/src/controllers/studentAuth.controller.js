@@ -17,6 +17,7 @@ import { AppError } from '../utils/httpError.js';
 import { requiredText } from '../utils/validate.js';
 import { signToken, studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
+import { isLocked, studentLockedError } from '../services/login.lock.js';
 import { checkPassword } from '../services/password.service.js';
 import { levelName } from '../services/question.rules.js';
 import { canLogIn } from '../services/student.lifecycle.js';
@@ -33,19 +34,36 @@ function publicStudent(row) {
   };
 }
 
+function wrongLogin() {
+  return new AppError(
+    401,
+    'WRONG_LOGIN',
+    "That roll number and password don't match. Check them and try again.",
+  );
+}
+
 export async function login(req, res) {
   const rollNumber = requiredText(req.body?.rollNumber, 'rollNumber', { label: 'Roll number' });
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!password) throw new AppError(400, 'REQUIRED', 'Enter your password.', 'password');
 
   const student = await studentLoginStore.findByLogin(rollNumber);
+  // Locked: refuse without even checking the password.
+  if (isLocked(student)) throw studentLockedError(student.locked_until);
+
   // checkPassword takes the same time for an unknown roll number.
   if (!(await checkPassword(password, student?.password_hash))) {
-    throw new AppError(
-      401,
-      'WRONG_LOGIN',
-      "That roll number and password don't match. Check them and try again.",
-    );
+    if (student) {
+      const until = await studentLoginStore.recordWrongPassword(student.id);
+      if (until) throw studentLockedError(until);
+    }
+    throw wrongLogin();
+  }
+  // Checking a password is slow. Guesses sent all at once may have locked the
+  // login meanwhile, or the academy may have sent a new one: ask again.
+  if (!(await studentLoginStore.recordLogin(student))) {
+    const now = await studentLoginStore.findById(student.id);
+    throw isLocked(now) ? studentLockedError(now.locked_until) : wrongLogin();
   }
   const decision = canLogIn(student);
   if (!decision.ok) throw new AppError(403, decision.code, decision.reason);

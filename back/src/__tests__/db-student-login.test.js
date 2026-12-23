@@ -113,6 +113,60 @@ test('an owner or academy token is refused on student routes, and no token too',
   }
 });
 
+test('5 wrong passwords in a row stop login for 15 minutes', { skip }, async () => {
+  for (let i = 1; i < 5; i += 1) assert.equal((await login(ANU, 'guess')).status, 401);
+  // The right password still works on the 5th try, and clears the count.
+  assert.equal((await login(ANU)).status, 200);
+  for (let i = 1; i < 5; i += 1) assert.equal((await login(ANU, 'guess')).status, 401);
+
+  for (const res of [await login(ANU, 'guess'), await login(ANU)]) {
+    assert.equal(res.status, 423);
+    assert.equal(res.body.error.code, 'ACCOUNT_LOCKED');
+    assert.equal(res.body.error.message, 'Too many wrong tries. You can try again in 15 minutes.');
+    assert.ok(res.body.error.retryAfterSeconds > 14 * 60);
+  }
+  assert.equal((await login(RAVI)).status, 200, 'another student is not locked');
+
+  await query(`UPDATE students SET locked_until = now() - interval '1 second' WHERE id = $1`, [anuId]);
+  assert.equal((await login(ANU)).status, 200);
+});
+
+test('a lock or a new login that comes during the password check wins', { skip }, async () => {
+  const { studentLoginStore } = await import('../models/studentLogin.model.js');
+  const before = await studentLoginStore.findByLogin(ANU);
+  await query(`UPDATE students SET locked_until = now() + interval '9 minutes' WHERE id = $1`, [anuId]);
+  assert.equal(await studentLoginStore.recordLogin(before), false);
+  assert.equal(
+    (await login(ANU)).body.error.message,
+    'Too many wrong tries. You can try again in 9 minutes.',
+  );
+  await query(`UPDATE students SET locked_until = NULL WHERE id = $1`, [anuId]);
+  assert.equal(await studentLoginStore.recordLogin({ ...before, password_hash: 'the old one' }), false);
+  assert.equal(await studentLoginStore.recordLogin(before), true);
+});
+
+test('a new login ends the old one on every phone, and the lock', { skip }, async () => {
+  const { makeLogin } = await import('../services/login.service.js');
+  const { studentStore } = await import('../models/student.model.js');
+  // A phone that logged in a minute ago (tokens keep whole seconds).
+  const iat = Math.floor(Date.now() / 1000) - 60;
+  const oldPhone = signToken({ sub: String(anuId), role: 'student', academyId, studentId: anuId, iat }, null);
+  await query(
+    `UPDATE students SET password_changed_at = now() - interval '1 hour',
+            locked_until = now() + interval '9 minutes' WHERE id = $1`,
+    [anuId],
+  );
+  assert.equal((await get('/auth/me', oldPhone)).status, 200);
+
+  const fresh = await makeLogin(ANU);
+  await studentStore.setLogin(anuId, fresh);
+  const refused = await get('/auth/me', oldPhone);
+  assert.deepEqual([refused.status, refused.body.error.code], [401, 'SESSION_EXPIRED']);
+  assert.equal((await login(ANU)).body.error.code, 'WRONG_LOGIN');
+  const again = await login(ANU, fresh.password);
+  assert.equal((await get('/auth/me', again.body.token)).status, 200);
+});
+
 test('an Archived student is told so at login and on a logged-in phone', { skip }, async () => {
   const { token } = (await login(RAVI)).body;
   await query(`UPDATE students SET status = 'archived', archived_at = now() WHERE id = $1`, [raviId]);

@@ -9,7 +9,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../app.js';
 import { academyLoginStore } from '../models/academyLogin.model.js';
-import { MAX_WRONG_TRIES } from '../models/owner.model.js';
+import { MAX_WRONG_TRIES } from '../services/login.lock.js';
 import { sessionLookups } from '../services/session.service.js';
 import { hashPassword } from '../services/password.service.js';
 
