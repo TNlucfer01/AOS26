@@ -9,6 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
+import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
 const LIST_SQL = `
@@ -273,7 +274,7 @@ export const studentStore = {
                 (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of
            FROM attempts at
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
-          WHERE at.student_id = $1 AND at.status IN ('submitted', 'auto_submitted')
+          WHERE at.student_id = $1 AND at.status IN ${HANDED_IN_SQL}
           ORDER BY coalesce(at.submitted_at, at.started_at, at.created_at), at.id`,
         [id],
       )
@@ -284,9 +285,9 @@ export const studentStore = {
   async deleteCounts(id) {
     const { rows } = await query(
       `SELECT (SELECT count(*)::int FROM attempts WHERE student_id = $1
-                 AND status IN ('submitted', 'auto_submitted')) AS results,
+                 AND status IN ${HANDED_IN_SQL}) AS results,
               (SELECT count(*)::int FROM attempts WHERE student_id = $1
-                 AND status NOT IN ('submitted', 'auto_submitted')) AS open_assessments,
+                 AND status NOT IN ${HANDED_IN_SQL}) AS open_assessments,
               (SELECT count(*)::int FROM registrations WHERE student_id = $1) AS competition_entries,
               (SELECT count(*)::int FROM promotions WHERE student_id = $1) AS level_changes`,
       [id],

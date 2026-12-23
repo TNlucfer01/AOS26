@@ -4,6 +4,7 @@
 
 import { query } from '../config/db.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
+import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
 // out_of: questions per paper. Every level gets the same number of each
@@ -11,9 +12,9 @@ import { orderBySql, textColumn } from '../utils/sort.js';
 const ASSESSMENT_SQL = `
   SELECT t.id, t.public_code, t.name, t.status, t.sent_at, t.closed_at, t.levels,
          (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
-         count(at.id) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')) AS students_took,
+         count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
-         round(avg(at.score) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')), 1) AS average_score
+         round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
     FROM assessments t
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id
    WHERE t.academy_id = $1 AND t.status <> 'draft'`;
@@ -23,9 +24,9 @@ const ALL_SQL = `
   SELECT t.id, t.academy_id, a.name AS academy_name, t.public_code, t.name, t.status, t.sent_at,
          t.closed_at, t.levels,
          (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
-         count(at.id) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')) AS students_took,
+         count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
-         round(avg(at.score) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')), 1) AS average_score
+         round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
     FROM assessments t
     JOIN academies a ON a.id = t.academy_id
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id`;
@@ -94,7 +95,7 @@ export const assessmentStore = {
          FROM attempts at
          JOIN students s ON s.id = at.student_id
         WHERE at.academy_id = $1 AND at.assessment_id = $2
-          AND at.status IN ('submitted', 'auto_submitted')
+          AND at.status IN ${HANDED_IN_SQL}
         ORDER BY at.score DESC NULLS LAST, at.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
       [academyId, assessmentId],
     );

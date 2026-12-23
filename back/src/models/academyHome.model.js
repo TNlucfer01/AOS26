@@ -3,9 +3,10 @@
 
 import { query } from '../config/db.js';
 import { holdsSeatSql } from './student.model.js';
+import { HANDED_IN_SQL } from '../services/academy.assessment.js';
 
 // A finished attempt (the student pressed Submit, or the clock did).
-const DONE = `('submitted', 'auto_submitted')`;
+const DONE = HANDED_IN_SQL;
 
 export const academyHomeStore = {
   /** The academy's plan facts and how many students hold a seat, or undefined. */

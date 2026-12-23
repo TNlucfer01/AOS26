@@ -208,8 +208,6 @@ export function assessmentReminderMessage({ studentName, academyName, assessment
   };
 }
 
-const TOOK = new Set(['submitted', 'auto_submitted']);
-
 /**
  * Results grouped by level (app #18): within each level sorted by marks,
  * then time, with Rank in Level N (shared on a tie). Those who haven't taken
@@ -218,7 +216,7 @@ const TOOK = new Set(['submitted', 'auto_submitted']);
  * attempts: [{ id, student_id, name, level, status, score, time_taken_seconds }]
  */
 export function resultsByLevel(attempts, outOfByLevel = {}) {
-  const took = attempts.filter((a) => TOOK.has(a.status));
+  const took = attempts.filter((a) => HANDED_IN.includes(a.status));
   const levels = [...new Set(took.map((a) => Number(a.level)))].sort((a, b) => a - b);
   const groups = levels.map((level) => {
     const rows = took
@@ -262,7 +260,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
     };
   });
   const notTaken = attempts
-    .filter((a) => !TOOK.has(a.status))
+    .filter((a) => !HANDED_IN.includes(a.status))
     .map((a) => ({
       studentId: Number(a.student_id),
       name: a.name,
@@ -403,6 +401,16 @@ export function attemptDeadline({ startedAt, minutes }) {
 
 /** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
 export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
+
+/**
+ * The attempt statuses that count as handed in: the student pressed Submit
+ * ('submitted') or the clock did ('auto_submitted'). Every "took it" count,
+ * result and review asks this, so a new handed-in status is one edit here.
+ */
+export const HANDED_IN = Object.freeze(['submitted', 'auto_submitted']);
+
+/** The same list as SQL, for `at.status IN ${HANDED_IN_SQL}`. */
+export const HANDED_IN_SQL = `(${HANDED_IN.map((s) => `'${s}'`).join(', ')})`;
 
 // ---- Add or remove students after Send (app #20, AD-14) --------------------
 
