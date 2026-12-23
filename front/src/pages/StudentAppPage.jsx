@@ -15,7 +15,7 @@ const steps = [
   ],
   [
     'Press Install',
-    'If Google Play Protect stops it, press More details, then Install anyway. It asks because the app is not from the Play Store.',
+    'If Google Play Protect asks, press Scan app, or More details and then Install anyway. It asks because the app is not from the Play Store.',
   ],
   ['Log in', 'Use the login message you got. The username in it is the roll number.'],
 ];
@@ -42,6 +42,11 @@ export function StudentAppPage() {
           </li>
         ))}
       </ol>
+      <h2 className="mt-6 text-base font-semibold text-primary">A Samsung phone still says no?</h2>
+      <p className="mt-1 text-sm text-secondary">
+        Open Settings, then Security and privacy, and turn off Auto Blocker. Turn it on again after the
+        install.
+      </p>
       <h2 className="mt-6 text-base font-semibold text-primary">You have the app already?</h2>
       <p className="mt-1 text-sm text-secondary">
         Do the same to get the newest version. Don&apos;t remove the old one first: it is replaced, and you
