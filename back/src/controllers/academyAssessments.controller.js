@@ -24,7 +24,7 @@ import { asAcademy } from '../services/academy.standing.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { ASSESSMENT_CHIP_WORDS, ASSESSMENT_STATUS_WORDS, wordsFor } from '../services/words.js';
-import { IN_APP, sendMessage } from '../services/messaging.service.js';
+import { sendFamilyMessages } from '../services/familyMessage.service.js';
 import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 
@@ -160,41 +160,35 @@ export function studentAppLink(code) {
 /**
  * Messages each picked student's family in-app (the family's inbox in the
  * Student app, #98, AD-20) with the test name, end time and the Student app
- * link. No email or WhatsApp: only the Student login goes that way.
+ * link: once per student per Send, or per Remind press (`pressedAt`).
  * Never throws: a failed message is in the message log for the owner.
  */
-export async function messageParents(students, { assessment, academyName, academyId, trigger, format }) {
+export async function messageParents(
+  students,
+  { assessment, academyName, academyId, trigger, format, pressedAt },
+) {
   const link = studentAppLink(assessment.public_code);
-  const tasks = [];
-  for (const s of students) {
-    const msg = format({
-      studentName: s.name,
-      academyName,
-      assessmentName: assessment.name,
-      endsAt: assessment.ends_at,
-      minutes: Number(assessment.time_limit_minutes),
-      link,
-    });
-    tasks.push(
-      sendMessage({
-        channel: IN_APP,
+  return sendFamilyMessages(
+    students.map((s) => {
+      const msg = format({
+        studentName: s.name,
+        academyName,
+        assessmentName: assessment.name,
+        endsAt: assessment.ends_at,
+        minutes: Number(assessment.time_limit_minutes),
+        link,
+      });
+      return {
         trigger,
         academyId,
-        studentId: Number(s.id),
+        studentId: s.id,
         subject: msg.subject,
         text: msg.text,
         about: assessment.name,
-        // One message per student per Send (or per Remind press); the channel
-        // stays on the end of the key, as for the other channels.
-        periodKey: `${trigger}:${assessment.id}:${s.id}:${IN_APP}`,
-      }),
-    );
-  }
-  const results = await Promise.all(tasks.map((t) => t.catch(() => ({ status: 'failed' }))));
-  return {
-    sent: results.filter((r) => r.status === 'sent').length,
-    failed: results.filter((r) => r.status === 'failed').length,
-  };
+        once: [trigger, assessment.id, ...(pressedAt ? [pressedAt] : []), s.id],
+      };
+    }),
+  );
 }
 
 /**
@@ -270,21 +264,16 @@ export async function remindNotTaken(req, res) {
   if (t.status !== 'sent')
     throw notRunning(t.status, 'This assessment has closed, so there is nothing to remind.');
   const notTaken = found.attempts.filter((a) => !['submitted', 'auto_submitted'].includes(a.status));
-  // A new key each time, so the academy can remind again later.
+  // Each press is its own key, so the academy can remind again later.
   const messages = await messageParents(
-    notTaken.map((a) => ({
-      id: a.student_id,
-      name: a.name,
-      email: a.email,
-      whatsapp: a.whatsapp,
-      parent_phone: a.parent_phone,
-    })),
+    notTaken.map((a) => ({ id: a.student_id, name: a.name })),
     {
-      assessment: { ...t, id: `${t.id}:${Date.now()}` },
+      assessment: t,
       academyName: t.academy_name ?? '',
       academyId,
       trigger: 'assessment_reminder',
       format: assessmentReminderMessage,
+      pressedAt: Date.now(),
     },
   );
   res.json({ reminded: notTaken.length, messages });
