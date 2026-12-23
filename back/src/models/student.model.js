@@ -43,22 +43,40 @@ export function holdsSeatSql(alias = 's') {
   return `${alias}.status <> 'archived'`;
 }
 
+const PICKED_COLUMNS = `id, academy_id, name, level, status, roll_no, email, whatsapp, parent_phone`;
+
 /**
- * Refuses (409 STUDENT_ARCHIVED) when any picked student of this academy is
- * Archived (Academy app #94, AD-21), naming them, so a picker that was out of
- * date gets a reason and not just "pick active students". Students of another
- * academy, or waiting ones, are left to the caller's own check.
- * @param {{ query: Function }} db a client inside the caller's transaction, or the pool
+ * The Student picker (Academy app #94, AD-21): every screen that picks
+ * students (a draft, add after Send, Promote, Change level, Register students)
+ * calls this inside its transaction, so the rule lives once:
+ *  - an Archived student is refused by name (409 STUDENT_ARCHIVED), so a
+ *    picker that was out of date gets a reason and not just "pick active
+ *    students";
+ *  - any other id that isn't a pickable student is refused with the caller's
+ *    own `invalid` error (each screen keeps its words).
+ * Returns the picked rows locked FOR UPDATE, in id order (one lock order for
+ * every caller, after the academy row, as archive does).
+ *
+ * academyId null picks across academies (the owner registering students for
+ * a competition); otherwise only this academy's students count, and another
+ * academy's Archived student is never named. `statuses` are the statuses a
+ * caller may pick; Archived is never one of them.
+ * @param {{ query: Function }} client a client inside the caller's transaction
+ * @param {{ academyId: number|null, studentIds: number[], invalid: AppError, statuses?: string[] }} pick
  */
-export async function refuseArchived(db, academyId, studentIds) {
-  if (!studentIds?.length) return;
-  const { rows } = await db.query(
-    `SELECT id, name FROM students
-      WHERE academy_id = $1 AND id = ANY($2::bigint[]) AND status = 'archived'
-      ORDER BY lower(name), id`,
-    [academyId, studentIds],
+export async function pickStudents(client, { academyId, studentIds, invalid, statuses = ['active'] }) {
+  const ids = studentIds ?? [];
+  const { rows } = await client.query(
+    `SELECT ${PICKED_COLUMNS} FROM students
+      WHERE id = ANY($1::bigint[]) AND ($2::bigint IS NULL OR academy_id = $2)
+      ORDER BY id FOR UPDATE`,
+    [ids, academyId ?? null],
   );
-  if (rows.length) throw archivedRefusal(rows);
+  const archived = rows.filter((r) => r.status === 'archived');
+  if (archived.length) throw archivedRefusal(archived);
+  const picked = rows.filter((r) => statuses.includes(r.status));
+  if (picked.length !== ids.length) throw invalid;
+  return picked;
 }
 
 /** The STUDENT_ARCHIVED refusal (#94) for these Archived students ({ id, name }). */

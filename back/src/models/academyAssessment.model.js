@@ -10,7 +10,12 @@ import { assertCan } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
 import { useCredits } from './academyPlan.model.js';
-import { refuseArchived } from './student.model.js';
+import { pickStudents } from './student.model.js';
+
+/** A picked id that isn't an active student of this academy (a draft, add after Send). */
+function notYourActive() {
+  return new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
+}
 
 function makeCode() {
   return `AST-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -102,15 +107,7 @@ export const academyAssessmentStore = {
         [academyId],
       );
       assertCan(academy.rows[0], 'makeAssessment');
-      await refuseArchived(client, academyId, d.studentIds);
-      const ok = await client.query(
-        `SELECT count(*)::int AS n FROM students
-          WHERE academy_id = $1 AND status = 'active' AND id = ANY($2::bigint[])`,
-        [academyId, d.studentIds],
-      );
-      if (ok.rows[0].n !== d.studentIds.length) {
-        throw new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
-      }
+      await pickStudents(client, { academyId, studentIds: d.studentIds, invalid: notYourActive() });
       let assessmentId = id;
       if (id == null) {
         const made = await client.query(
@@ -362,19 +359,9 @@ export const academyAssessmentStore = {
         );
       }
 
-      await refuseArchived(client, academyId, studentIds);
-      const students = (
-        await client.query(
-          `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
-             FROM students s
-            WHERE s.academy_id = $1 AND s.status = 'active' AND s.id = ANY($2::bigint[])
-            ORDER BY s.level, s.id`,
-          [academyId, studentIds],
-        )
-      ).rows;
-      if (students.length !== studentIds.length) {
-        throw new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
-      }
+      const students = (await pickStudents(client, { academyId, studentIds, invalid: notYourActive() })).sort(
+        (a, b) => Number(a.level) - Number(b.level) || Number(a.id) - Number(b.id),
+      );
       const already = (
         await client.query(
           `SELECT count(*)::int AS n FROM attempts
