@@ -1,16 +1,21 @@
 // AOS26: the Student app's Home and Tests tab (student app #6).
 //
-//   GET /api/student/tests -> { student, toTake, finished }
+//   GET  /api/student/tests -> { student, toTake, finished }
+//   POST /api/student/tests/:id/start -> { test, questions } (student app #7)
+//   PUT  /api/student/tests/:id/answers/:questionId { answer, timeTakenMs? }
+//   POST /api/student/tests/:id/hand-in -> { marks }
 //
-// One answer for both tabs, so they always agree. toTake is in the order to
+// GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
 // (SD-9) and no questions: before Start the app only learns how many.
 // A test's id here is the id of the student's Attempt.
+// No reply here ever holds a right answer, or says if an answer was right.
 
 import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
+import { idParam, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
 
 const num = (v) => (v == null ? null : Number(v));
@@ -52,5 +57,67 @@ export async function listTests(req, res) {
     student: publicStudent(student),
     toTake: rows.filter((r) => r.list === 'to_take').map(toTakeOut),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
+  });
+}
+
+export async function startTest(req, res) {
+  const now = new Date();
+  const at = await studentAttemptStore.start(studentOf(req), idParam(req.params.id, 'test'), now);
+  res.json({
+    test: {
+      id: Number(at.id),
+      name: at.name,
+      level: Number(at.level),
+      deadline: at.deadline,
+      // The time left by the server's clock, so a wrong clock on the phone
+      // changes nothing.
+      secondsLeft: Math.max(0, Math.floor((at.deadline - now) / 1000)),
+    },
+    questions: at.questions.map((q) => ({
+      id: Number(q.id),
+      position: Number(q.position),
+      type: q.type,
+      numbers: q.numbers.map(Number),
+      answerGiven: num(q.answer_given),
+    })),
+  });
+}
+
+const MAX_ANSWER = 9_999_999_999; // the answer column's size
+
+export async function saveAnswer(req, res) {
+  const { answer, timeTakenMs } = req.body ?? {};
+  if (typeof answer !== 'number' || !Number.isFinite(answer) || Math.abs(answer) > MAX_ANSWER) {
+    throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
+  }
+  await studentAttemptStore.saveAnswer(
+    studentOf(req),
+    idParam(req.params.id, 'test'),
+    {
+      questionId: idParam(req.params.questionId, 'question'),
+      answer,
+      timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
+    },
+    new Date(),
+  );
+  res.json({ ok: true });
+}
+
+export async function handInTest(req, res) {
+  const at = await studentAttemptStore.handIn(studentOf(req), idParam(req.params.id, 'test'), new Date());
+  const [score, outOf, answered] = [num(at.score) ?? 0, num(at.out_of) ?? 0, Number(at.answered)];
+  res.json({
+    marks: {
+      id: Number(at.id),
+      name: at.name,
+      // Time ran out, so the student didn't press Hand in.
+      timeUp: at.status === 'auto_submitted',
+      score,
+      outOf,
+      wrong: answered - score,
+      skipped: outOf - answered,
+      accuracyPercent: num(at.accuracy_percent) ?? 0,
+      timeTakenSeconds: num(at.time_taken_seconds) ?? 0,
+    },
   });
 }

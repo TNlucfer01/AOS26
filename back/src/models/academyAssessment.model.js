@@ -11,7 +11,7 @@ import {
   creditsShort,
   HANDED_IN_SQL,
 } from '../services/academy.assessment.js';
-import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
+import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from '../services/attempt.result.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
@@ -457,8 +457,7 @@ export const academyAssessmentStore = {
               accuracy_percent = round(100.0 * marks.score / nullif(marks.out_of, 0), 2)
          FROM assessments t,
               LATERAL (SELECT x.id, ${paperLengthSql('x', 's')} AS out_of,
-                              (SELECT count(*)::int FROM answers a
-                                WHERE a.attempt_id = x.id AND a.is_correct) AS score
+                              ${rightCountSql('x.id')} AS score
                          FROM attempts x JOIN students s ON s.id = x.student_id
                         WHERE x.assessment_id = t.id AND x.status = 'started') marks
         WHERE t.id = at.assessment_id

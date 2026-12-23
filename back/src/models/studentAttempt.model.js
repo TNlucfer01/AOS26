@@ -2,9 +2,16 @@
 // (student app #6). Every query takes the student from the caller, who takes
 // it from the login token, so nobody can read another student's tests.
 
-import { query } from '../config/db.js';
-import { ATTEMPT_DEADLINE_SQL, HANDED_IN_SQL } from '../services/academy.assessment.js';
-import { paperLengthSql } from '../services/attempt.result.js';
+import { inTransaction, query } from '../config/db.js';
+import {
+  ATTEMPT_DEADLINE_SQL,
+  attemptDeadline,
+  HANDED_IN,
+  HANDED_IN_SQL,
+} from '../services/academy.assessment.js';
+import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from '../services/attempt.result.js';
+import { isCorrectAnswer } from '../services/question.rules.js';
+import { AppError } from '../utils/httpError.js';
 
 export const studentAttemptStore = {
   /**
@@ -35,4 +42,156 @@ export const studentAttemptStore = {
     );
     return rows;
   },
+
+  /**
+   * Starts the student's Attempt, or opens it again: the same Attempt, its
+   * deadline and the answers so far. The questions come without right answers.
+   */
+  async start(studentId, attemptId, now) {
+    return inTransaction(async (client) => {
+      const at = await lockAttempt(client, studentId, attemptId);
+      if (HANDED_IN.includes(at.status)) throw alreadyHandedIn();
+      if (at.status === 'assigned') {
+        if (at.assessment_status !== 'sent' || (at.ends_at && new Date(at.ends_at) <= now)) {
+          throw new AppError(409, 'TEST_ENDED', 'This test has ended.');
+        }
+        await client.query(`UPDATE attempts SET status = 'started', started_at = $2 WHERE id = $1`, [
+          attemptId,
+          now,
+        ]);
+        at.started_at = now;
+      }
+      const { rows: questions } = await client.query(
+        `SELECT q.id, q.position, q.type, q.numbers, a.answer_given
+           FROM assessment_questions q
+           LEFT JOIN answers a ON a.assessment_question_id = q.id AND a.attempt_id = $3
+          WHERE q.assessment_id = $1 AND q.level = $2
+          ORDER BY q.position`,
+        [at.assessment_id, at.level, attemptId],
+      );
+      return { ...at, deadline: deadlineOf(at), questions };
+    });
+  },
+
+  /**
+   * Saves one answer and marks it. A given answer stays as it is (SD-8), but
+   * the same one again is fine, so the phone can safely retry.
+   */
+  async saveAnswer(studentId, attemptId, { questionId, answer, timeTakenMs }, now) {
+    return inTransaction(async (client) => {
+      const at = await lockAttempt(client, studentId, attemptId);
+      if (at.status === 'assigned') throw notStarted();
+      if (at.status !== 'started' || now >= deadlineOf(at)) throw alreadyHandedIn();
+      const question = (
+        await client.query(
+          `SELECT answer FROM assessment_questions WHERE id = $1 AND assessment_id = $2 AND level = $3`,
+          [questionId, at.assessment_id, at.level],
+        )
+      ).rows[0];
+      if (!question) throw new AppError(404, 'NOT_FOUND', 'No such question.');
+      const saved = await client.query(
+        `INSERT INTO answers (attempt_id, assessment_question_id, answer_given, is_correct, time_taken_ms, answered_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (attempt_id, assessment_question_id) DO NOTHING`,
+        [attemptId, questionId, answer, isCorrectAnswer(answer, question.answer), timeTakenMs, now],
+      );
+      if (saved.rowCount) return;
+      const before = (
+        await client.query(
+          `SELECT answer_given FROM answers WHERE attempt_id = $1 AND assessment_question_id = $2`,
+          [attemptId, questionId],
+        )
+      ).rows[0].answer_given;
+      if (before === null || !isCorrectAnswer(answer, before)) {
+        throw new AppError(409, 'ALREADY_ANSWERED', 'You have already answered this one.');
+      }
+    });
+  },
+
+  /**
+   * Hands the Attempt in and returns its marks. Handing in again, or after the
+   * clock did it, only returns the marks.
+   */
+  async handIn(studentId, attemptId, now) {
+    return inTransaction(async (client) => {
+      const at = await lockAttempt(client, studentId, attemptId);
+      if (at.status === 'assigned') throw notStarted();
+      if (at.status === 'started') {
+        const deadline = deadlineOf(at);
+        const timeUp = now >= deadline;
+        const handedInAt = timeUp ? deadline : now;
+        await client.query(
+          `UPDATE attempts at
+              SET status = $2, submitted_at = $3, time_taken_seconds = $4, score = ${rightCountSql('at.id')}
+            WHERE at.id = $1`,
+          [
+            attemptId,
+            timeUp ? 'auto_submitted' : 'submitted',
+            handedInAt,
+            Math.max(0, Math.floor((handedInAt - new Date(at.started_at)) / 1000)),
+          ],
+        );
+        // Accuracy needs the score just saved.
+        await client.query(
+          `UPDATE attempts at SET accuracy_percent = ${accuracySql('at', 's')}
+             FROM students s WHERE s.id = at.student_id AND at.id = $1`,
+          [attemptId],
+        );
+      }
+      return (
+        await client.query(
+          `SELECT at.id, t.name, at.status, at.score, at.accuracy_percent, at.time_taken_seconds,
+                  ${paperLengthSql('at', 's')} AS out_of,
+                  (SELECT count(*)::int FROM answers a
+                    WHERE a.attempt_id = at.id AND a.answer_given IS NOT NULL) AS answered
+             FROM attempts at
+             JOIN students s ON s.id = at.student_id
+             JOIN assessments t ON t.id = at.assessment_id
+            WHERE at.id = $1`,
+          [attemptId],
+        )
+      ).rows[0];
+    });
+  },
 };
+
+const deadlineOf = (at) => attemptDeadline({ startedAt: at.started_at, minutes: at.time_limit_minutes });
+
+const notStarted = () => new AppError(409, 'NOT_STARTED', 'Start the test first.');
+const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test is already handed in.');
+
+/**
+ * The student's own Attempt with its Assessment, locked until the transaction
+ * ends. The Assessment first, like close(), so a Start and a close can't cross.
+ */
+async function lockAttempt(client, studentId, attemptId) {
+  const none = () => new AppError(404, 'NOT_FOUND', 'No such test.');
+  const t = (
+    await client.query(
+      `SELECT t.id, t.name, t.status, t.ends_at, t.time_limit_minutes
+         FROM assessments t
+        WHERE t.status <> 'draft'
+          AND t.id = (SELECT assessment_id FROM attempts WHERE id = $1 AND student_id = $2)
+          FOR SHARE`,
+      [attemptId, studentId],
+    )
+  ).rows[0];
+  if (!t) throw none();
+  const at = (
+    await client.query(
+      `SELECT at.id, at.assessment_id, at.status, at.started_at, ${levelSatSql('at', 's')} AS level
+         FROM attempts at JOIN students s ON s.id = at.student_id
+        WHERE at.id = $1 AND at.student_id = $2 AND at.academy_id = s.academy_id
+          FOR UPDATE OF at`,
+      [attemptId, studentId],
+    )
+  ).rows[0];
+  if (!at) throw none(); // the academy removed the student just now
+  return {
+    ...at,
+    name: t.name,
+    assessment_status: t.status,
+    ends_at: t.ends_at,
+    time_limit_minutes: t.time_limit_minutes,
+  };
+}
