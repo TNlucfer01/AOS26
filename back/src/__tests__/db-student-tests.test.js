@@ -119,7 +119,16 @@ test('no question, answer or rank is sent', { skip }, async () => {
   assert.deepEqual(Object.keys(body).sort(), ['finished', 'student', 'toTake']);
   // The exact fields, so a new one that gives something away fails here.
   for (const t of body.toTake) {
-    assert.deepEqual(Object.keys(t).sort(), ['deadline', 'endsAt', 'id', 'minutes', 'name', 'questionCount']);
+    assert.deepEqual(Object.keys(t).sort(), [
+      'deadline',
+      'endsAt',
+      'id',
+      'minutes',
+      'name',
+      'nextQuestion',
+      'questionCount',
+      'secondsLeft',
+    ]);
   }
   for (const t of body.finished) {
     assert.deepEqual(Object.keys(t).sort(), [
@@ -152,4 +161,38 @@ test('a student never sees another student’s tests', { skip }, async () => {
     [...body.toTake, ...body.finished].map((t) => t.name),
     ['Late start'],
   );
+});
+
+test('a running test is first, with the time left and the next question', { skip }, async () => {
+  const meena = await one(
+    `INSERT INTO students (academy_id, name, level, roll_no, status) VALUES ($1, 'Meena', 2, $2, 'active') RETURNING id`,
+    [academyId, `ST${stamp}3`],
+  );
+  await give(await sendTest('Ends first', { endsIn: '1 minute' }), meena);
+  const running = await sendTest('Running', { questions: 3, minutes: 30 });
+  const attempt = await give(running, meena, 'started', '5 minutes');
+  const answer = (position, given) =>
+    query(
+      `INSERT INTO answers (attempt_id, assessment_question_id, answer_given, is_correct)
+       SELECT $1, id, $4::int, $4::int = answer FROM assessment_questions WHERE assessment_id = $2 AND position = $3`,
+      [attempt, running, position, given],
+    );
+  await answer(1, 88);
+  await answer(2, null); // Skipped: Continue goes past it
+
+  let { toTake } = (await tests(meena)).body;
+  assert.deepEqual(
+    toTake.map((t) => [t.name, t.nextQuestion]),
+    [
+      ['Running', 3],
+      ['Ends first', null],
+    ],
+  );
+  assert.equal(toTake[1].secondsLeft, null);
+  const { secondsLeft } = toTake[0];
+  assert.ok(secondsLeft > 24 * 60 && secondsLeft <= 25 * 60, `25 minutes left, not ${secondsLeft} seconds`);
+
+  await answer(3, 88);
+  ({ toTake } = (await tests(meena)).body);
+  assert.equal(toTake[0].nextQuestion, null);
 });
