@@ -40,6 +40,14 @@ export const config = {
     `${(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/student`
   ).replace(/\/+$/, ''),
 
+  // The newest Student app (student app #15). Older apps show "A new version
+  // is ready" with a button to the download page. Change both when a release
+  // can be downloaded, never before. While one is empty, no app shows it.
+  studentApp: {
+    newestVersion: process.env.STUDENT_APP_VERSION || '', // like 1.2.0, as in the app's pubspec.yaml
+    downloadUrl: process.env.STUDENT_APP_DOWNLOAD_URL || '',
+  },
+
   // How emails are sent (see services/mail.service.js):
   //   log = print in the server log, send nothing (default for local work)
   //   resend / brevo = really send, using that service's API key below.

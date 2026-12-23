@@ -36,6 +36,10 @@ services:
         value: https://aos26-web.onrender.com
       - key: MAIL_PROVIDER # "log" = emails are printed in the Logs page, not sent (provider not chosen yet)
         value: log
+      - key: STUDENT_APP_VERSION # newest Student app, like 1.2.0; empty = no app says there is a new one
+        sync: false
+      - key: STUDENT_APP_DOWNLOAD_URL # the page families download it from
+        sync: false
       - key: FCM_SERVICE_ACCOUNT # Firebase service account JSON for in-app pushes; empty = inbox only, no push
         sync: false
 
