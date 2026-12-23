@@ -35,6 +35,11 @@ export function accuracySql(at, s) {
   return `coalesce(${at}.accuracy_percent, round(100.0 * ${at}.score / nullif(${paperLengthSql(at, s)}, 0), 2))`;
 }
 
+/** How many answers of the attempt with this id are right. */
+export function rightCountSql(attemptId) {
+  return `(SELECT count(*)::int FROM answers a WHERE a.attempt_id = ${attemptId} AND a.is_correct)`;
+}
+
 /** The one length every paper of assessment `t` has, or null when its levels differ. */
 export function sharedPaperLengthSql(t) {
   return `(SELECT CASE WHEN count(*) = 0 THEN ${QUESTION_COUNTS_SUM(`${t}.id`)}

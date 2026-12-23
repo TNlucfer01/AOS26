@@ -11,7 +11,7 @@ import {
   creditsShort,
   HANDED_IN_SQL,
 } from '../services/academy.assessment.js';
-import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
+import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from '../services/attempt.result.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
@@ -448,8 +448,18 @@ export const academyAssessmentStore = {
         }
       }
     }
-    const handedIn = await query(
-      `UPDATE attempts at
+    // Lock first, mark second: a student's last answer may be saving right now,
+    // and the marks must count it.
+    const handedIn = await inTransaction(async (client) => {
+      const timeUp = await client.query(
+        `SELECT at.id FROM attempts at JOIN assessments t ON t.id = at.assessment_id
+          WHERE at.status = 'started' AND ${ATTEMPT_DEADLINE_SQL} <= $1
+          ORDER BY at.id
+            FOR UPDATE OF at`,
+        [now],
+      );
+      return client.query(
+        `UPDATE attempts at
           SET status = 'auto_submitted',
               submitted_at = ${ATTEMPT_DEADLINE_SQL},
               time_taken_seconds = t.time_limit_minutes::int * 60,
@@ -457,16 +467,15 @@ export const academyAssessmentStore = {
               accuracy_percent = round(100.0 * marks.score / nullif(marks.out_of, 0), 2)
          FROM assessments t,
               LATERAL (SELECT x.id, ${paperLengthSql('x', 's')} AS out_of,
-                              (SELECT count(*)::int FROM answers a
-                                WHERE a.attempt_id = x.id AND a.is_correct) AS score
+                              ${rightCountSql('x.id')} AS score
                          FROM attempts x JOIN students s ON s.id = x.student_id
                         WHERE x.assessment_id = t.id AND x.status = 'started') marks
         WHERE t.id = at.assessment_id
           AND marks.id = at.id
-          AND at.status = 'started'
-          AND ${ATTEMPT_DEADLINE_SQL} <= $1`,
-      [now],
-    );
+          AND at.id = ANY($1::bigint[])`,
+        [timeUp.rows.map((r) => r.id)],
+      );
+    });
     return { closed, handedIn: handedIn.rowCount ?? 0 };
   },
 

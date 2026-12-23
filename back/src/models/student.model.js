@@ -398,6 +398,16 @@ export const studentStore = {
       const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
       if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
 
+      // The tests before the attempts, the order Start uses, so an archive and
+      // a Start at the same moment can't block each other.
+      await client.query(
+        `SELECT t.id FROM assessments t
+          WHERE t.academy_id = $2 AND t.status = 'sent'
+            AND t.id IN (SELECT assessment_id FROM attempts WHERE student_id = $1 AND status = 'assigned')
+          ORDER BY t.id
+            FOR UPDATE`,
+        [id, academyId],
+      );
       const notStarted = (
         await client.query(
           `SELECT at.id, at.assessment_id
