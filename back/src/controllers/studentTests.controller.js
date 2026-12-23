@@ -7,6 +7,8 @@
 //        (answer null = Skip, student app #8; secondsLeft = what the
 //        timer said when it was given, for one sent late, student app #10)
 //   POST /api/student/tests/:id/hand-in { phoneKey, secondsLeft? } -> { marks }
+//   GET  /api/student/tests/:id -> { marks, rightAnswers: { open, expectedAt }, questions }
+//        (a handed-in test, student app #12)
 //
 // GET is one answer for both tabs, so they always agree. toTake is in the order to
 // take them; finished is newest first and holds Missed ones too. No rank
@@ -14,12 +16,14 @@
 // phoneKey is the random key each phone makes: the phone that opened a test
 // last holds it, and another one gets TEST_MOVED (SD-11).
 // A test's id here is the id of the student's Attempt.
-// No reply here ever holds a right answer, or says if an answer was right.
+// Only GET :id says if an answer was right, and it holds the right answers only
+// once the test has ended for everyone (SD-14).
 
 import { AppError } from '../utils/httpError.js';
 import { studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
+import { questionResult } from '../services/academy.assessment.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
 
@@ -136,19 +140,42 @@ export async function handInTest(req, res) {
     },
     new Date(),
   );
+  res.json({ marks: marksOut(at) });
+}
+
+function marksOut(at) {
   const [score, outOf, answered] = [num(at.score) ?? 0, num(at.out_of) ?? 0, Number(at.answered)];
+  return {
+    id: Number(at.id),
+    name: at.name,
+    takenAt: at.submitted_at,
+    // Time ran out, so the student didn't press Hand in.
+    timeUp: at.status === 'auto_submitted',
+    score,
+    outOf,
+    wrong: answered - score,
+    skipped: outOf - answered,
+    accuracyPercent: num(at.accuracy_percent) ?? 0,
+    timeTakenSeconds: num(at.time_taken_seconds) ?? 0,
+  };
+}
+
+export async function reviewTest(req, res) {
+  const { attempt, questions, answersOpen, answersExpectedAt } = await studentAttemptStore.review(
+    studentOf(req),
+    idParam(req.params.id, 'test'),
+    new Date(),
+  );
   res.json({
-    marks: {
-      id: Number(at.id),
-      name: at.name,
-      // Time ran out, so the student didn't press Hand in.
-      timeUp: at.status === 'auto_submitted',
-      score,
-      outOf,
-      wrong: answered - score,
-      skipped: outOf - answered,
-      accuracyPercent: num(at.accuracy_percent) ?? 0,
-      timeTakenSeconds: num(at.time_taken_seconds) ?? 0,
-    },
+    marks: marksOut(attempt),
+    rightAnswers: { open: answersOpen, expectedAt: answersExpectedAt },
+    questions: questions.map((q) => ({
+      position: Number(q.position),
+      type: q.type,
+      numbers: q.numbers.map(Number),
+      answerGiven: num(q.answer_given),
+      result: questionResult(q),
+      ...(answersOpen && { rightAnswer: Number(q.answer) }),
+    })),
   });
 }

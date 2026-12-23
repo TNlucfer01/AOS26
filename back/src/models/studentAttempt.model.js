@@ -182,22 +182,61 @@ export const studentAttemptStore = {
         );
         await markAttempt(client, attemptId);
       }
-      return (
-        await client.query(
-          `SELECT at.id, t.name, at.status, at.score, at.accuracy_percent, at.time_taken_seconds,
-                  ${paperLengthSql('at', 's')} AS out_of,
-                  (SELECT count(*)::int FROM answers a
-                    WHERE a.attempt_id = at.id AND a.answer_given IS NOT NULL) AS answered
-             FROM attempts at
-             JOIN students s ON s.id = at.student_id
-             JOIN assessments t ON t.id = at.assessment_id
-            WHERE at.id = $1`,
-          [attemptId],
-        )
-      ).rows[0];
+      return (await client.query(MARKS_SQL, [attemptId, studentId])).rows[0];
     });
   },
+
+  /**
+   * A handed-in Attempt question by question. The right answers come only
+   * when `answersOpen`; until then `answersExpectedAt` says when to look again.
+   */
+  async review(studentId, attemptId, now) {
+    const at = (await query(MARKS_SQL, [attemptId, studentId])).rows[0];
+    if (!at) throw noSuchTest();
+    const { open, expected_at } = (
+      await query(RIGHT_ANSWERS_SQL, [at.assessment_id, now, new Date(now.getTime() - LATE_ANSWERS_MS)])
+    ).rows[0];
+    const { rows: questions } = await query(
+      `SELECT q.position, q.type, q.numbers, q.answer, a.answer_given, a.is_correct
+         FROM assessment_questions q
+         LEFT JOIN answers a ON a.assessment_question_id = q.id AND a.attempt_id = $3
+        WHERE q.assessment_id = $1 AND q.level = $2
+        ORDER BY q.position`,
+      [at.assessment_id, at.level, attemptId],
+    );
+    return { attempt: at, questions, answersOpen: open, answersExpectedAt: open ? null : expected_at };
+  },
 };
+
+/** The marks of the student's own Attempt ($1, of student $2), once it is handed in. */
+const MARKS_SQL = `
+  SELECT at.id, at.assessment_id, t.name, at.status, at.submitted_at, at.score,
+         ${accuracySql('at', 's')} AS accuracy_percent, at.time_taken_seconds,
+         ${levelSatSql('at', 's')} AS level,
+         ${paperLengthSql('at', 's')} AS out_of,
+         (SELECT count(*)::int FROM answers a
+           WHERE a.attempt_id = at.id AND a.answer_given IS NOT NULL) AS answered
+    FROM attempts at
+    JOIN students s ON s.id = at.student_id
+    JOIN assessments t ON t.id = at.assessment_id
+   WHERE at.id = $1 AND at.student_id = $2 AND at.academy_id = s.academy_id
+     AND at.status IN ${HANDED_IN_SQL}`;
+
+/**
+ * Whether the right answers of Assessment $1 may show (SD-14): it is closed,
+ * nobody is inside it, and what the clock handed in is too old ($3) for Late
+ * answers. `expected_at` is when that should be true; before the end that is
+ * the end time, which someone still inside then moves on.
+ */
+const RIGHT_ANSWERS_SQL = `
+  SELECT t.status = 'closed' AND count(at.id) = 0 AS open,
+         greatest(CASE WHEN t.status = 'sent' THEN t.ends_at END,
+                  max(${ATTEMPT_DEADLINE_SQL}) + ($2::timestamptz - $3::timestamptz)) AS expected_at
+    FROM assessments t
+    LEFT JOIN attempts at ON at.assessment_id = t.id
+         AND (at.status = 'started' OR (at.status = 'auto_submitted' AND at.submitted_at > $3))
+   WHERE t.id = $1
+   GROUP BY t.id`;
 
 const deadlineOf = (at) => attemptDeadline({ startedAt: at.started_at, minutes: at.time_limit_minutes });
 
@@ -228,6 +267,7 @@ async function markAttempt(client, attemptId) {
   );
 }
 
+const noSuchTest = () => new AppError(404, 'NOT_FOUND', 'No such test.');
 const notStarted = () => new AppError(409, 'NOT_STARTED', 'Start the test first.');
 /** The test is on the phone that opened it last (SD-11). */
 function assertHolds(at, phoneKey) {
@@ -243,7 +283,6 @@ const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test 
  * ends. The Assessment first, like close(), so a Start and a close can't cross.
  */
 async function lockAttempt(client, studentId, attemptId) {
-  const none = () => new AppError(404, 'NOT_FOUND', 'No such test.');
   const t = (
     await client.query(
       `SELECT t.id, t.name, t.status, t.ends_at, t.time_limit_minutes
@@ -254,7 +293,7 @@ async function lockAttempt(client, studentId, attemptId) {
       [attemptId, studentId],
     )
   ).rows[0];
-  if (!t) throw none();
+  if (!t) throw noSuchTest();
   const at = (
     await client.query(
       `SELECT at.id, at.assessment_id, at.status, at.started_at, at.phone_key, ${levelSatSql('at', 's')} AS level
@@ -264,7 +303,7 @@ async function lockAttempt(client, studentId, attemptId) {
       [attemptId, studentId],
     )
   ).rows[0];
-  if (!at) throw none(); // the academy removed the student just now
+  if (!at) throw noSuchTest(); // the academy removed the student just now
   return {
     ...at,
     name: t.name,
