@@ -385,6 +385,7 @@ export const studentStore = {
    */
   async archive(id, decide) {
     const { releaseRegistrationPayments } = await import('./competitionPayment.model.js');
+    const { dropNotStartedAttempt } = await import('./academyAssessment.model.js');
     const done = await inTransaction(async (client) => {
       const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
       if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
@@ -405,15 +406,12 @@ export const studentStore = {
         )
       ).rows;
       for (const at of notStarted) {
-        await client.query(`DELETE FROM attempts WHERE id = $1`, [at.id]);
-        await client.query(`DELETE FROM assessment_students WHERE assessment_id = $1 AND student_id = $2`, [
-          at.assessment_id,
-          id,
-        ]);
-        await client.query(
-          `UPDATE assessments SET credits_held = greatest(credits_held - 1, 0) WHERE id = $1 AND academy_id = $2`,
-          [at.assessment_id, academyId],
-        );
+        await dropNotStartedAttempt(client, {
+          attemptId: at.id,
+          assessmentId: at.assessment_id,
+          academyId,
+          studentId: id,
+        });
       }
       await client.query(
         `DELETE FROM assessment_students x USING assessments t
