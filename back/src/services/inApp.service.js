@@ -2,7 +2,8 @@
 // An in-app message is "sent" once its inbox entry is saved. Then, if an FCM
 // key is set and the student's phone has a device token, it is also pushed.
 // The push is a bonus: a missing key, no token or a refused push never fails
-// the message, so Send and Remind never fail because of it.
+// the message, so Send and Remind never fail because of it. A phone that no
+// longer exists (the app was removed, or logged out) is forgotten.
 
 import { inboxStore } from '../models/inbox.model.js';
 import { pushSender } from './push.service.js';
@@ -22,7 +23,14 @@ export async function sendInApp({ logId, studentId, academyId, subject, text }) 
   try {
     const tokens = await inboxStore.deviceTokens(studentId);
     if (tokens.length === 0) return;
-    await push({ tokens, title: subject ?? 'New message', body: text ?? '', data: { logId: String(logId) } });
+    const gone = await push({
+      tokens,
+      title: subject ?? 'New message',
+      // A closed alert shows one line, so not the greeting.
+      body: (text ?? '').replace(/^Hello,\s*/, ''),
+      data: { logId: String(logId) },
+    });
+    if (gone.length > 0) await inboxStore.removeDeviceTokens(gone);
   } catch (err) {
     console.error('Push failed:', err.message);
   }
