@@ -193,9 +193,7 @@ export const studentAttemptStore = {
   async review(studentId, attemptId, now) {
     const at = (await query(MARKS_SQL, [attemptId, studentId])).rows[0];
     if (!at) throw noSuchTest();
-    const { open, expected_at } = (
-      await query(RIGHT_ANSWERS_SQL, [at.assessment_id, now, new Date(now.getTime() - LATE_ANSWERS_MS)])
-    ).rows[0];
+    const { open, expected_at } = (await query(RIGHT_ANSWERS_SQL, [at.assessment_id, now])).rows[0];
     const { rows: questions } = await query(
       `SELECT q.position, q.type, q.numbers, q.answer, a.answer_given, a.is_correct
          FROM assessment_questions q
@@ -207,6 +205,10 @@ export const studentAttemptStore = {
     return { attempt: at, questions, answersOpen: open, answersExpectedAt: open ? null : expected_at };
   },
 };
+
+/** How long after the deadline an answer given in time may still arrive (SD-6). */
+const LATE_ANSWERS_MINUTES = 10;
+const LATE_ANSWERS_SQL = `make_interval(mins => ${LATE_ANSWERS_MINUTES})`;
 
 /** The marks of the student's own Attempt ($1, of student $2), once it is handed in. */
 const MARKS_SQL = `
@@ -224,28 +226,25 @@ const MARKS_SQL = `
 
 /**
  * Whether the right answers of Assessment $1 may show (SD-14): it is closed,
- * nobody is inside it, and what the clock handed in is too old ($3) for Late
- * answers. `expected_at` is when that should be true; before the end that is
+ * nobody is inside it, and what the clock handed in is too old for Late
+ * answers at $2 (now). `expected_at` is when that should be true; before the end that is
  * the end time, which someone still inside then moves on.
  */
 const RIGHT_ANSWERS_SQL = `
   SELECT t.status = 'closed' AND count(at.id) = 0 AS open,
          greatest(CASE WHEN t.status = 'sent' THEN t.ends_at END,
-                  max(${ATTEMPT_DEADLINE_SQL}) + ($2::timestamptz - $3::timestamptz)) AS expected_at
+                  max(${ATTEMPT_DEADLINE_SQL}) + ${LATE_ANSWERS_SQL}) AS expected_at
     FROM assessments t
     LEFT JOIN attempts at ON at.assessment_id = t.id
-         AND (at.status = 'started' OR (at.status = 'auto_submitted' AND at.submitted_at > $3))
+         AND (at.status = 'started' OR (at.status = 'auto_submitted' AND at.submitted_at > $2::timestamptz - ${LATE_ANSWERS_SQL}))
    WHERE t.id = $1
    GROUP BY t.id`;
 
 const deadlineOf = (at) => attemptDeadline({ startedAt: at.started_at, minutes: at.time_limit_minutes });
 
-/** How long after the deadline an answer given in time may still arrive (SD-6). */
-const LATE_ANSWERS_MS = 10 * 60_000;
-
 /** The phone did it before the time ran out, and it may still arrive. */
 const inTimeButLate = (secondsLeft, deadline, now) =>
-  secondsLeft > 0 && now < deadline.getTime() + LATE_ANSWERS_MS;
+  secondsLeft > 0 && now < deadline.getTime() + LATE_ANSWERS_MINUTES * 60_000;
 
 /** The moment the test's timer showed [secondsLeft]; now, if the phone didn't say. */
 function whenOnTimer(secondsLeft, at, now) {
