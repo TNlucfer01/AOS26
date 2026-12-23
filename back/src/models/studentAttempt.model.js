@@ -1,5 +1,5 @@
-// AOS26: a student's own Attempts ("tests" on their screens), for the Student app's Home and Tests tab
-// (student app #6). Every query takes the student from the caller, who takes
+// AOS26: a student's own Attempts ("tests" on their screens), for the Student app's Home, Tests and
+// Progress tabs (student app #6). Every query takes the student from the caller, who takes
 // it from the login token, so nobody can read another student's tests.
 
 import { inTransaction, query } from '../config/db.js';
