@@ -70,7 +70,7 @@ function explainDuplicate(err) {
  * one marked paid; the caller has cancelled its Razorpay link already.
  */
 async function startFirstPlan(client, academyId, plan, login) {
-  const academy = await lockAcademyFor(client, academyId, { action: 'recordFirstPayment', columns: ['a.*'] });
+  await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
   // The first payment goes through the same Payment door as a renewal, and
   // the plan starts through the same Academy plan door (decision Q3).
   const paymentId =
@@ -152,10 +152,7 @@ async function payWaitingFirst(client, academyId, plan) {
  */
 async function openFirstPayment(academyId, plan) {
   return inTransaction(async (client) => {
-    const academy = await lockAcademyFor(client, academyId, {
-      action: 'recordFirstPayment',
-      columns: ['a.*'],
-    });
+    await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
     const waiting = await client.query(
       `SELECT 1 FROM payments WHERE academy_id = $1 AND purpose = 'new' AND status = 'pending'`,
       [academyId],
