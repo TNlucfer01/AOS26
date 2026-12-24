@@ -15,6 +15,7 @@ import { ActionButton } from '../../components/ActionButton.jsx';
 import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
@@ -51,7 +52,7 @@ export function CompetitionDetailPage() {
   const [toast, setToast] = useState(null);
 
   const compRes = useApi(`/api/owner/competitions/${id}`);
-  const namesRes = useApi('/api/owner/academies/names');
+  const { academies, options: academyOptions } = useAcademyNames();
 
   const comp = compRes.data?.competition;
   const isPostExam = Boolean(comp?.afterExam);
@@ -82,7 +83,6 @@ export function CompetitionDetailPage() {
     return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;
   if (!comp) return <Loading what="the competition" />;
 
-  const academies = namesRes.data?.academies ?? [];
   // What may be done now is the server's answer, so nothing here offers what it would refuse.
   const { actions } = comp;
 
@@ -330,10 +330,7 @@ export function CompetitionDetailPage() {
               prefix="Academy"
               value={academyId}
               onChange={(e) => setAcademyId(e.target.value)}
-              options={[
-                { value: '', label: 'All academies' },
-                ...academies.map((a) => ({ value: String(a.id), label: a.name })),
-              ]}
+              options={academyOptions}
             />
             <Select
               prefix="Level"
@@ -411,10 +408,7 @@ export function CompetitionDetailPage() {
                 prefix="Academy"
                 value={academyId}
                 onChange={(e) => setAcademyId(e.target.value)}
-                options={[
-                  { value: '', label: 'All academies' },
-                  ...academies.map((a) => ({ value: String(a.id), label: a.name })),
-                ]}
+                options={academyOptions}
               />
               <Button type="submit" variant="secondary">
                 Apply

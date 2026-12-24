@@ -9,7 +9,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { api, download } from '../../api/client.js';
-import { useApi } from '../../lib/useApi.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
 import { StudentsTable } from './components/StudentsTable.jsx';
@@ -18,27 +18,15 @@ import { DeleteStudentDialog, StudentApprovedDialog } from './components/Student
 import { STUDENT_STATUS_CHOICES } from '../../lib/statusChoices.js';
 
 export function StudentsPage() {
-  const {
-    data,
-    error,
-    reload,
-    search,
-    setSearch,
-    values,
-    filters,
-    setFilter,
-    setPage,
-    setPageSize,
-    sort,
-    setSort,
-  } = useListQuery('/api/owner/students', { filters: ['academyId', 'level', 'status'] });
+  const { data, error, reload, values, filters, setFilter, table } = useListQuery('/api/owner/students', {
+    filters: ['academyId', 'level', 'status'],
+  });
   const { academyId, level, status } = values;
   const [dialog, setDialog] = useState(null); // { kind, student }
   const [toast, setToast] = useState(null);
-  const names = useApi('/api/owner/academies/names');
 
   const close = () => setDialog(null);
-  const academies = names.data?.academies ?? [];
+  const { academies, options: academyOptions } = useAcademyNames();
   // Students can only be added to an academy whose plan is running.
   // The server says which academies can take a new Student right now.
   const canAddTo = academies.filter((a) => a.actions.addStudent.ok);
@@ -84,10 +72,7 @@ export function StudentsPage() {
             prefix="Academy"
             value={academyId}
             onChange={(e) => setFilter('academyId', e.target.value)}
-            options={[
-              { value: '', label: 'All academies' },
-              ...academies.map((a) => ({ value: String(a.id), label: a.name })),
-            ]}
+            options={academyOptions}
           />
           <Select
             prefix="Level"
@@ -107,17 +92,7 @@ export function StudentsPage() {
         {data && (
           <StudentsTable
             students={data.students}
-            sort={sort}
-            onSortChange={setSort}
-            server={{
-              page: data.page,
-              pageSize: data.pageSize,
-              total: data.total,
-              onPageChange: setPage,
-              onPageSizeChange: setPageSize,
-              search,
-              onSearchChange: setSearch,
-            }}
+            {...table}
             onLogin={(s) => setDialog({ kind: 'login', student: s })}
             onEdit={(s) => setDialog({ kind: 'edit', student: s })}
             onDelete={(s) => setDialog({ kind: 'delete', student: s })}

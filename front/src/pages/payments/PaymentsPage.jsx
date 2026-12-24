@@ -13,6 +13,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatPaise } from '../../lib/money.js';
 import { PaymentsTable } from './components/PaymentsTable.jsx';
@@ -46,21 +47,16 @@ export function PaymentsPage() {
     data,
     error,
     reload: reloadList,
-    search,
-    setSearch,
     values,
     filters,
     setFilter,
-    setPage,
-    setPageSize,
-    sort,
-    setSort,
+    table,
   } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
   const { academyId, status, method, purpose } = values;
   const [range, setRange] = useState('30d');
   const [dialog, setDialog] = useState(null); // { kind, payment }
   const [toast, setToast] = useState(null);
-  const names = useApi('/api/owner/academies/names');
+  const { academies, options: academyOptions } = useAcademyNames();
 
   const revQuery = new URLSearchParams({ range });
   if (academyId) revQuery.set('academyId', academyId);
@@ -77,11 +73,6 @@ export function PaymentsPage() {
     if (message) setToast(message);
     reload();
   }
-
-  const academyOptions = [
-    { value: '', label: 'All academies' },
-    ...(names.data?.academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
-  ];
 
   async function exportCsv() {
     try {
@@ -171,17 +162,7 @@ export function PaymentsPage() {
         {data && (
           <PaymentsTable
             payments={data.payments}
-            sort={sort}
-            onSortChange={setSort}
-            server={{
-              page: data.page,
-              pageSize: data.pageSize,
-              total: data.total,
-              onPageChange: setPage,
-              onPageSizeChange: setPageSize,
-              search,
-              onSearchChange: setSearch,
-            }}
+            {...table}
             onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
             onLink={(p) => setDialog({ kind: 'link', payment: p })}
             onCancel={(p) => setDialog({ kind: 'cancel', payment: p })}
@@ -212,7 +193,7 @@ export function PaymentsPage() {
       )}
       {dialog?.kind === 'record' && (
         <RecordPaymentDialog
-          academies={names.data?.academies ?? []}
+          academies={academies}
           onClose={() => setDialog(null)}
           onDone={() => done('Payment recorded.')}
         />
