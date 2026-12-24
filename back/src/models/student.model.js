@@ -10,6 +10,7 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { moveLevels } from './levelMove.model.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
