@@ -1,7 +1,9 @@
 // AOS26: M10 Competitions routes (Owner, Academy, and Student).
 
 import { Router } from 'express';
-import * as comp from '../controllers/competition.controller.js';
+import * as academy from '../controllers/academyCompetitions.controller.js';
+import * as owner from '../controllers/competition.controller.js';
+import * as student from '../controllers/studentCompetitions.controller.js';
 import { tickCompetitions } from '../services/competition.lifecycle.js';
 
 // Competitions move on by time (registration closes, exams open, results
@@ -19,36 +21,39 @@ async function upToDate(req, res, next) {
 
 export const ownerCompetitionsRouter = Router();
 ownerCompetitionsRouter.use('/competitions', upToDate);
-ownerCompetitionsRouter.get('/competitions', comp.listCompetitions);
-ownerCompetitionsRouter.post('/competitions', comp.createCompetition);
-ownerCompetitionsRouter.get('/competitions/:id', comp.getCompetition);
-ownerCompetitionsRouter.put('/competitions/:id', comp.updateCompetition);
-ownerCompetitionsRouter.delete('/competitions/:id', comp.deleteCompetition);
-ownerCompetitionsRouter.post('/competitions/:id/open', comp.openCompetition);
-ownerCompetitionsRouter.get('/competitions/:id/registrations', comp.listRegistrations);
-ownerCompetitionsRouter.post('/competitions/:id/registrations', comp.registerStudentsOwner);
-ownerCompetitionsRouter.post('/competitions/:id/registrations/mark-paid', comp.markRegistrationsPaid);
-ownerCompetitionsRouter.delete('/competitions/:id/registrations/:regId', comp.withdrawRegistrationOwner);
-ownerCompetitionsRouter.get('/competitions/:id/registrations/:regId/paper', comp.getRegistrationPaper);
-ownerCompetitionsRouter.get('/competitions/:id/results', comp.listResultsOwner);
-ownerCompetitionsRouter.put('/competitions/:id/release', comp.releaseResults);
-ownerCompetitionsRouter.post('/competitions/:id/certificates', comp.printCertificates);
+ownerCompetitionsRouter.get('/competitions', owner.listCompetitions);
+ownerCompetitionsRouter.post('/competitions', owner.createCompetition);
+ownerCompetitionsRouter.get('/competitions/:id', owner.getCompetition);
+ownerCompetitionsRouter.put('/competitions/:id', owner.updateCompetition);
+ownerCompetitionsRouter.delete('/competitions/:id', owner.deleteCompetition);
+ownerCompetitionsRouter.post('/competitions/:id/open', owner.openCompetition);
+ownerCompetitionsRouter.get('/competitions/:id/registrations', owner.listRegistrations);
+ownerCompetitionsRouter.post('/competitions/:id/registrations', owner.registerStudentsOwner);
+ownerCompetitionsRouter.post('/competitions/:id/registrations/mark-paid', owner.markRegistrationsPaid);
+ownerCompetitionsRouter.delete('/competitions/:id/registrations/:regId', owner.withdrawRegistrationOwner);
+ownerCompetitionsRouter.get('/competitions/:id/registrations/:regId/paper', owner.getRegistrationPaper);
+ownerCompetitionsRouter.get('/competitions/:id/results', owner.listResultsOwner);
+ownerCompetitionsRouter.put('/competitions/:id/release', owner.releaseResults);
+ownerCompetitionsRouter.post('/competitions/:id/certificates', owner.printCertificates);
 
 export const academyCompetitionsRouter = Router();
 academyCompetitionsRouter.use('/competitions', upToDate);
-academyCompetitionsRouter.get('/competitions', comp.listAcademyCompetitions);
-academyCompetitionsRouter.get('/competitions/:id/registrations', comp.academyRegistrations);
-academyCompetitionsRouter.get('/competitions/:id/students', comp.academyStudentsToRegister);
-academyCompetitionsRouter.post('/competitions/:id/registrations', comp.academyRegisterStudents);
-academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', comp.academyMoveSlot);
-academyCompetitionsRouter.delete('/competitions/:id/registrations/:regId', comp.academyWithdrawRegistration);
-academyCompetitionsRouter.post('/competitions/:id/pay', comp.academyPayRegistrations);
-academyCompetitionsRouter.get('/competitions/:id/results', comp.academyResults);
+academyCompetitionsRouter.get('/competitions', academy.listAcademyCompetitions);
+academyCompetitionsRouter.get('/competitions/:id/registrations', academy.academyRegistrations);
+academyCompetitionsRouter.get('/competitions/:id/students', academy.academyStudentsToRegister);
+academyCompetitionsRouter.post('/competitions/:id/registrations', academy.academyRegisterStudents);
+academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', academy.academyMoveSlot);
+academyCompetitionsRouter.delete(
+  '/competitions/:id/registrations/:regId',
+  academy.academyWithdrawRegistration,
+);
+academyCompetitionsRouter.post('/competitions/:id/pay', academy.academyPayRegistrations);
+academyCompetitionsRouter.get('/competitions/:id/results', academy.academyResults);
 
 export const studentCompetitionsRouter = Router();
 studentCompetitionsRouter.use('/competitions', upToDate);
-studentCompetitionsRouter.get('/competitions', comp.listStudentCompetitions);
-studentCompetitionsRouter.post('/competitions/:id/start', comp.startStudentAttempt);
-studentCompetitionsRouter.post('/competitions/:id/answer', comp.saveStudentAnswer);
-studentCompetitionsRouter.post('/competitions/:id/submit', comp.submitStudentAttempt);
-studentCompetitionsRouter.get('/competitions/:id/result', comp.studentResults);
+studentCompetitionsRouter.get('/competitions', student.listStudentCompetitions);
+studentCompetitionsRouter.post('/competitions/:id/start', student.startStudentAttempt);
+studentCompetitionsRouter.post('/competitions/:id/answer', student.saveStudentAnswer);
+studentCompetitionsRouter.post('/competitions/:id/submit', student.submitStudentAttempt);
+studentCompetitionsRouter.get('/competitions/:id/result', student.studentResults);

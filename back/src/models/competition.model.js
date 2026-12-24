@@ -39,6 +39,34 @@ const COMP_LIST_SQL = `
          ) AS short_paper_count
     FROM competitions c`;
 
+// A competition as academy $1 sees it: the seats used by everyone, and this
+// academy's own entries, never other academies' details.
+const FOR_ACADEMY_SQL = `
+  SELECT c.*,
+         (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
+         (SELECT count(*)::int FROM registrations r
+           WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
+         (SELECT count(*)::int FROM registrations r
+           WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count,
+         (SELECT count(*)::int FROM registrations r
+            JOIN competition_attempts ca ON ca.registration_id = r.id
+           WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_sat_count,
+         best.student_name AS my_best_name, best.rank_in_level AS my_best_rank,
+         best.level AS my_best_level
+    FROM competitions c
+    -- This academy's best rank, only once results are out (the card's "Best:" line).
+    LEFT JOIN LATERAL (
+         SELECT s.name AS student_name, ca.rank_in_level, r.level
+           FROM registrations r
+           JOIN students s ON s.id = r.student_id
+           JOIN competition_attempts ca ON ca.registration_id = r.id
+          WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid
+            AND ca.rank_in_level IS NOT NULL
+          ORDER BY ca.rank_in_level ASC, ca.score DESC NULLS LAST,
+                   ca.time_taken_seconds ASC NULLS LAST, lower(s.name)
+          LIMIT 1
+    ) best ON c.status = 'results_released'`;
+
 function makeCode() {
   return `CMP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
@@ -69,36 +97,11 @@ export const competitionStore = {
 
   /**
    * The Academy app's Competitions tab (app #13): competitions open for
-   * registration, and any later one this academy has entries in. Counts are
-   * the seats used by everyone and this academy's own entries, never other
-   * academies' details.
+   * registration, and any later one this academy has entries in.
    */
   async listForAcademy(academyId) {
     const { rows } = await query(
-      `SELECT c.*,
-              (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
-              (SELECT count(*)::int FROM registrations r
-                WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
-              (SELECT count(*)::int FROM registrations r
-                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count,
-              (SELECT count(*)::int FROM registrations r
-                 JOIN competition_attempts ca ON ca.registration_id = r.id
-                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_sat_count,
-              best.student_name AS my_best_name, best.rank_in_level AS my_best_rank,
-              best.level AS my_best_level
-         FROM competitions c
-         -- This academy's best rank, only once results are out (the card's "Best:" line).
-         LEFT JOIN LATERAL (
-              SELECT s.name AS student_name, ca.rank_in_level, r.level
-                FROM registrations r
-                JOIN students s ON s.id = r.student_id
-                JOIN competition_attempts ca ON ca.registration_id = r.id
-               WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid
-                 AND ca.rank_in_level IS NOT NULL
-               ORDER BY ca.rank_in_level ASC, ca.score DESC NULLS LAST,
-                        ca.time_taken_seconds ASC NULLS LAST, lower(s.name)
-               LIMIT 1
-         ) best ON c.status = 'results_released'
+      `${FOR_ACADEMY_SQL}
         WHERE c.status = 'registration_open'
            OR (c.status <> 'draft'
                AND EXISTS (SELECT 1 FROM registrations r WHERE r.competition_id = c.id AND r.academy_id = $1))
@@ -106,6 +109,12 @@ export const competitionStore = {
       [academyId],
     );
     return rows;
+  },
+
+  /** One competition as this academy sees it, or undefined for a draft. */
+  async findForAcademy(id, academyId) {
+    return (await query(`${FOR_ACADEMY_SQL} WHERE c.id = $2 AND c.status <> 'draft'`, [academyId, id]))
+      .rows[0];
   },
 
   async findById(id) {

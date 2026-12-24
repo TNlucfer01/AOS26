@@ -182,6 +182,14 @@ export function isAbsent(attemptId) {
 }
 
 /**
+ * What a result is marked out of: the questions on the student's own Paper.
+ * That is the question count, unless the bank ran short at the draw (D-79).
+ */
+export function markedOutOf(row, comp) {
+  return Number(row.paper_length) || Number(comp.question_count);
+}
+
+/**
  * Ranks marked attempts within a single level across all slots (#16, D-67):
  * higher score first -> lower timeTakenSeconds first -> shared rank on ties.
  * Absent students (no score / not submitted) get rankInLevel: null.

@@ -7,7 +7,6 @@
 //   POST /api/owner/messages/:id/resend           send a failed message again
 //   POST /api/public/reminders/run                for an outside timer, needs the x-cron-secret header
 
-import { timingSafeEqual } from 'node:crypto';
 import { AppError } from '../utils/httpError.js';
 import { idParam, requiredText } from '../utils/validate.js';
 import { config } from '../config/env.js';
@@ -44,20 +43,6 @@ export async function runRemindersNow(req, res) {
   const summary = await runRemindersSafely();
   if (summary.busy) throw new AppError(409, 'BUSY', 'A check is already running. Try again in a minute.');
   if (summary.error) throw new AppError(500, 'CHECK_FAILED', 'The check failed. Try again later.');
-  res.json({ summary });
-}
-
-/** For an outside timer. Switched off (404) until CRON_SECRET is set. */
-export async function runRemindersFromCron(req, res) {
-  const secret = config.reminders.cronSecret;
-  if (!secret) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  const given = Buffer.from(String(req.get('x-cron-secret') ?? ''));
-  const wanted = Buffer.from(secret);
-  // timingSafeEqual: compare without leaking how many letters matched.
-  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
-    throw new AppError(401, 'NOT_ALLOWED', 'Wrong or missing secret.');
-  }
-  const summary = await runRemindersSafely();
   res.json({ summary });
 }
 

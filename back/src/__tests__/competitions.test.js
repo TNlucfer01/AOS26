@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { academyResults, listResultsOwner, studentResults } from '../controllers/competition.controller.js';
+import { academyResults } from '../controllers/academyCompetitions.controller.js';
+import { listResultsOwner } from '../controllers/competition.controller.js';
+import { studentResults } from '../controllers/studentCompetitions.controller.js';
 import { competitionStore } from '../models/competition.model.js';
 import {
   computeAttemptDeadline,
@@ -208,7 +210,7 @@ test('listResultsOwner forwards search, level, minMarks, and academyId and retur
 test('results_released visibility gate: Academy and Student see empty/null at marked, Academy sees results at results_released (#42)', async () => {
   const origFindById = competitionStore.findById;
   const origListResults = competitionStore.listResults;
-  const origListForAcademy = competitionStore.listForAcademy;
+  const origFindForAcademy = competitionStore.findForAcademy;
   let status = 'marked';
   try {
     competitionStore.findById = async (id) => ({
@@ -222,7 +224,7 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
       fee_per_student_paise: 0,
       seats: 10,
     });
-    competitionStore.listForAcademy = async () => [];
+    competitionStore.findForAcademy = competitionStore.findById;
     competitionStore.listResults = async (_id, filters) => {
       assert.equal(filters.academyId, 5);
       return [
@@ -259,6 +261,6 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
   } finally {
     competitionStore.findById = origFindById;
     competitionStore.listResults = origListResults;
-    competitionStore.listForAcademy = origListForAcademy;
+    competitionStore.findForAcademy = origFindForAcademy;
   }
 });

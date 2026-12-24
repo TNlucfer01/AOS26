@@ -1,45 +1,33 @@
-// AOS26: M10 Competitions controller (Owner, Academy, Student, and Cron).
+// AOS26: M10 Competitions for the Owner website. The Academy app's are in
+// academyCompetitions.controller.js, the Student app's in
+// studentCompetitions.controller.js.
 
-import crypto from 'node:crypto';
-import { inTransaction } from '../config/db.js';
-import { config } from '../config/env.js';
-import { academyOf, studentOf } from '../middlewares/auth.js';
 import { AppError } from '../utils/httpError.js';
 import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
 import { academyParam, choiceParam, levelParam, pickedIds, searchParam } from '../utils/listParams.js';
 import { paidInput } from '../utils/paymentInput.js';
-import { LEVELS, levelName } from '../services/question.rules.js';
-import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
-import { competitionStore, lockCompetition } from '../models/competition.model.js';
-import { academyStore } from '../models/academy.model.js';
+import { competitionStore } from '../models/competition.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
-import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
-import { openWithPaymentLink, settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
-  formatSlot,
+  assertCompetitionCan,
+  competitionActions,
+  competitionStatusLine,
+  isAfterExam,
+} from '../services/competition.standing.js';
+import {
   isAbsent,
+  markedOutOf,
   registrationEntries,
   slotsFromCompetition,
   validateCompetitionInput,
 } from '../services/competition.rules.js';
-import {
-  assertCompetitionCan,
-  competitionActions,
-  competitionCan,
-  competitionStatusLine,
-  isAfterExam,
-} from '../services/competition.standing.js';
-import { openRegistration, setRelease, tickCompetitionsSafely } from '../services/competition.lifecycle.js';
+import { openRegistration, setRelease } from '../services/competition.lifecycle.js';
 import { sendCompetitionExamDetails } from '../services/competition.messages.js';
-import { razorpayReady } from '../services/razorpay.service.js';
-import {
-  saveAnswer,
-  startAttempt,
-  studentCompetitions,
-  studentResult,
-  submitAttempt,
-} from '../services/competition.attempt.js';
+import { registerEntries } from '../services/competition.register.js';
+import { levelName } from '../services/question.rules.js';
+import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
+import { competitionOr404 } from './competitionOr404.js';
 
 const COMP_STATUSES = ['draft', 'registration_open', 'exam_live', 'marked', 'results_released'];
 
@@ -115,22 +103,6 @@ function validateOrThrow(body) {
   return value;
 }
 
-/**
- * What a result is marked out of: the questions on the student's own Paper.
- * That is the question count, unless the bank ran short at the draw (D-79).
- */
-function outOf(row, comp) {
-  return Number(row.paper_length) || Number(comp.question_count);
-}
-
-async function competitionOr404(id) {
-  const c = await competitionStore.findById(id);
-  if (!c) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  return c;
-}
-
-// ---- Owner routes (#8, #9, #10, #11, #13, #16, #17, #18) ------------------
-
 export async function listCompetitions(req, res) {
   const rows = await competitionStore.list({
     search: searchParam(req.query),
@@ -205,23 +177,10 @@ export async function listRegistrations(req, res) {
   });
 }
 
-/** At fee 0 a registration is paid at once, so its family gets the exam details now. */
-async function tellFreeEntries(comp, created) {
-  if (comp.fee_per_student_paise !== 0) return;
-  const createdIds = new Set(created.map((c) => Number(c.id)));
-  for (const r of await competitionStore.listRegistrations(Number(comp.id))) {
-    if (createdIds.has(Number(r.id))) await sendCompetitionExamDetails(comp, r).catch(() => {});
-  }
-}
-
 export async function registerStudentsOwner(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const created = await competitionStore.registerStudents(
-    id,
-    registrationEntries(comp, req.body?.registrations),
-  );
-  await tellFreeEntries(comp, created);
+  const created = await registerEntries(comp, registrationEntries(comp, req.body?.registrations));
   res.status(201).json({ count: created.length });
 }
 
@@ -295,7 +254,7 @@ export async function listResultsOwner(req, res) {
       attemptId: r.attempt_id ? Number(r.attempt_id) : null,
       absent: isAbsent(r.attempt_id),
       score: r.score,
-      outOf: outOf(r, comp),
+      outOf: markedOutOf(r, comp),
       timeTakenSeconds: r.time_taken_seconds,
       rankInLevel: r.rank_in_level,
     })),
@@ -344,320 +303,9 @@ export async function printCertificates(req, res) {
       levelName: levelName(Number(m.level)),
       rankInLevel: m.rank_in_level,
       score: m.score,
-      outOf: outOf(m, comp),
+      outOf: markedOutOf(m, comp),
       competitionName: comp.name,
       date: day,
     })),
   });
-}
-
-// ---- Academy routes (#10, #11, #12, #17; Academy app #13) -----------------
-
-/**
- * One competition as the Academy app sees it (app #13): date, fee, seats
- * left and status, and this academy's own entries. No other academy's
- * counts or money.
- */
-function academyCompetitionOut(row) {
-  const start = dateToIstDayHour(row.exam_opens_at);
-  const end = dateToIstDayHour(row.exam_closes_at);
-  const seats = Number(row.seats);
-  const seatsUsed = Number(row.seats_used ?? 0);
-  const myCount = Number(row.my_count ?? 0);
-  const myPaidCount = Number(row.my_paid_count ?? 0);
-  const resultsOut = row.status === 'results_released';
-  return {
-    id: Number(row.id),
-    code: row.public_code,
-    name: row.name,
-    description: row.description,
-    examDay: start.day,
-    fromHour: start.hour,
-    toHour: end.hour,
-    examOpensAt: row.exam_opens_at,
-    slots: slotsFromCompetition(row),
-    timeLimitMinutes: Number(row.time_limit_minutes),
-    questionCount: Number(row.question_count ?? 100),
-    feePerStudentPaise: Number(row.fee_per_student_paise),
-    seats,
-    seatsLeft: Math.max(0, seats - seatsUsed),
-    status: row.status,
-    statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
-    canRegister: competitionCan(row, 'register').ok,
-    myCount,
-    myPaidCount,
-    myUnpaidCount: myCount - myPaidCount,
-    resultsReleasedAt: row.results_released_at,
-    // The card's extra line (redesign): when registration closes, when results
-    // come, or how this academy's students did.
-    registrationClosesAt: row.status === 'registration_open' ? row.exam_opens_at : null,
-    resultsDueAt: resultsOut ? null : row.results_release_at || null,
-    mySatCount: Number(row.my_sat_count ?? 0),
-    myBest:
-      row.my_best_name == null
-        ? null
-        : {
-            studentName: row.my_best_name,
-            rank: Number(row.my_best_rank),
-            level: Number(row.my_best_level),
-            levelName: levelName(Number(row.my_best_level)),
-          },
-  };
-}
-
-/** This academy's entry, with its slot written out (app #13). */
-function academyRegistrationOut(row) {
-  return {
-    id: Number(row.id),
-    studentId: Number(row.student_id),
-    studentName: row.student_name,
-    rollNo: row.roll_no,
-    level: Number(row.level),
-    levelName: levelName(Number(row.level)),
-    slot: Number(row.slot),
-    slotLabel: formatSlot(Number(row.slot)),
-    paid: Boolean(row.paid),
-    paidWords: row.paid ? 'Paid' : 'Not paid',
-    registeredAt: row.registered_at,
-  };
-}
-
-/** Competitions keep working with an expired plan (D-64): no standing check. */
-export async function listAcademyCompetitions(req, res) {
-  const rows = await competitionStore.listForAcademy(academyOf(req));
-  res.json({ competitions: rows.map(academyCompetitionOut) });
-}
-
-/** GET /api/academy/competitions/:id/registrations: only this academy's (app #13). */
-export async function academyRegistrations(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  let rows = await competitionStore.listRegistrations(id, { academyId });
-  const unpaidRegIds = rows.filter((r) => !r.paid && r.payment_id).map((r) => Number(r.id));
-  if (unpaidRegIds.length) {
-    let settled = false;
-    for (const waiting of await waitingFeePayments(academyId, unpaidRegIds)) {
-      if (await settleFromRazorpay(waiting)) settled = true;
-    }
-    if (settled) rows = await competitionStore.listRegistrations(id, { academyId });
-  }
-  const mine = (await competitionStore.listForAcademy(academyId)).find((c) => Number(c.id) === id);
-  res.json({
-    competition: academyCompetitionOut(mine ?? { ...comp, my_count: 0, my_paid_count: 0 }),
-    registrations: rows.map(academyRegistrationOut),
-    unpaidNote:
-      comp.status === 'registration_open' && rows.some((r) => !r.paid)
-        ? 'Unpaid entries are removed when the first slot opens.'
-        : null,
-  });
-}
-
-/**
- * GET /api/academy/competitions/:id/students (app #14): this academy's active
- * students with Pre-level to Level 8 chips; already registered ones are
- * marked so the app greys them out.
- */
-export async function academyStudentsToRegister(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  const level = levelParam(req.query);
-  const rows = await competitionStore.studentsForCompetition(academyId, id);
-  res.json({
-    students: rows
-      .filter((s) => level === undefined || Number(s.level) === level)
-      .map((s) => ({
-        id: Number(s.id),
-        name: s.name,
-        rollNo: s.roll_no,
-        level: Number(s.level),
-        levelName: levelName(Number(s.level)),
-        registered: s.registration_id != null,
-      })),
-    levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
-    competition: academyCompetitionOut({ ...comp, my_count: 0, my_paid_count: 0 }),
-  });
-}
-
-/**
- * Register students (app #14). All entries and their slots are saved in one
- * transaction, with the seat check under a lock. At fee 0 they're paid at
- * once; otherwise they wait for Pay or Pay later. Works with an expired plan
- * (D-64).
- */
-export async function academyRegisterStudents(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  const entries = registrationEntries(comp, req.body?.registrations);
-  const studentIds = entries.map((e) => e.studentId);
-  if (!(await competitionStore.allStudentsOf(academyId, studentIds))) {
-    throw new AppError(403, 'FORBIDDEN', 'You can only register your own students.');
-  }
-  const created = await competitionStore.registerStudents(id, entries);
-  await tellFreeEntries(comp, created);
-  const free = Number(comp.fee_per_student_paise) === 0;
-  res.status(201).json({
-    registrations: created.map((r) => ({ id: Number(r.id), paid: r.paid })),
-    count: created.length,
-    free,
-    // What Pay would cost now, for these entries (fee x count).
-    totalPaise: free ? 0 : created.length * Number(comp.fee_per_student_paise),
-    unpaidNote: free ? null : 'Unpaid entries are removed when the first slot opens.',
-  });
-}
-
-export async function academyMoveSlot(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const regId = idParam(req.params.regId, 'registration');
-  const slot = Number(req.body?.slot);
-  const { comp, toTell } = await competitionStore.moveSlot(id, regId, slot, academyId);
-  if (toTell) await sendCompetitionExamDetails(comp, toTell, { changed: true }).catch(() => {});
-  res.json({ ok: true, slot });
-}
-
-export async function academyWithdrawRegistration(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const regId = idParam(req.params.regId, 'registration');
-  await cancelRazorpayLinks(await competitionStore.withdrawRegistration(id, regId, academyId));
-  res.status(204).end();
-}
-
-export async function academyPayRegistrations(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  assertCompetitionCan(comp, 'pay');
-  if (!razorpayReady()) {
-    throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  }
-  const regIds = pickedIds(req.body?.registrationIds, { message: 'Pick at least one unpaid registration.' });
-
-  // Paying again replaces the older waiting payment for these students. If
-  // its link was already paid on Razorpay, settle that one instead, so the
-  // academy isn't charged twice.
-  let settled = false;
-  for (const old of await waitingFeePayments(academyId, regIds)) {
-    if (await settleFromRazorpay(old)) settled = true;
-  }
-  if (settled) {
-    throw new AppError(
-      409,
-      'ALREADY_PAID',
-      'These students were already paid for on Razorpay. Refresh to see it.',
-    );
-  }
-
-  const academy = await academyStore.findById(academyId);
-  const { payment, link } = await openWithPaymentLink({
-    open: async () => {
-      const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
-        // Asked again with the row locked: it may have closed while Razorpay answered.
-        const locked = await lockCompetition(client, id);
-        assertCompetitionCan(locked, 'pay');
-        return openCompetitionFee(client, { academyId, comp: locked, regIds });
-      });
-      await cancelRazorpayLinks(oldLinkIds);
-      return { id: paymentId, amount_paise: amountPaise };
-    },
-    academy,
-    what: `${comp.name} (${regIds.length} students)`,
-  });
-  res.json({ paymentId: Number(payment.id), url: link.url, amountPaise: payment.amount_paise });
-}
-
-export async function academyResults(req, res) {
-  const academyId = academyOf(req);
-  const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
-  if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  const mine = (await competitionStore.listForAcademy(academyId)).find((c) => Number(c.id) === id);
-  const competition = academyCompetitionOut(mine ?? { ...comp, my_count: 0, my_paid_count: 0 });
-  if (comp.status !== 'results_released') {
-    res.json({
-      competition,
-      summary: { totalEntries: 0, satCount: 0, absentCount: 0, topRank: null },
-      results: [],
-    });
-    return;
-  }
-  const rows = await competitionStore.listResults(id, { academyId });
-  const results = rows.map((r) => ({
-    registrationId: Number(r.registration_id),
-    studentId: Number(r.student_id),
-    studentName: r.student_name,
-    rollNo: r.roll_no,
-    level: Number(r.level),
-    levelName: levelName(Number(r.level)),
-    slot: Number(r.slot),
-    slotLabel: formatSlot(Number(r.slot)),
-    score: r.score,
-    outOf: outOf(r, comp),
-    timeTakenSeconds: r.time_taken_seconds,
-    rankInLevel: r.rank_in_level,
-    absent: isAbsent(r.attempt_id),
-  }));
-  const satCount = results.filter((r) => !r.absent).length;
-  const ranks = results.map((r) => r.rankInLevel).filter((r) => r != null);
-  res.json({
-    competition,
-    summary: {
-      totalEntries: results.length,
-      satCount,
-      absentCount: results.length - satCount,
-      topRank: ranks.length ? Math.min(...ranks) : null,
-    },
-    results,
-  });
-}
-
-// ---- Student routes (#15, #17) --------------------------------------------
-
-/** GET /competitions -> { competitions }, the latest Slot first (student app #23). */
-export async function listStudentCompetitions(req, res) {
-  res.json({ competitions: await studentCompetitions({ studentId: studentOf(req) }) });
-}
-
-export async function startStudentAttempt(req, res) {
-  const { now } = req; // the time this request brought the Competition up to date
-  const competitionId = idParam(req.params.id, 'competition');
-  res.json(await startAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
-}
-
-export async function saveStudentAnswer(req, res) {
-  const { now } = req; // the time this request brought the Competition up to date
-  const competitionId = idParam(req.params.id, 'competition');
-  res.json(await saveAnswer({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
-}
-
-export async function submitStudentAttempt(req, res) {
-  const { now } = req; // the time this request brought the Competition up to date
-  const competitionId = idParam(req.params.id, 'competition');
-  res.json(await submitAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
-}
-
-export async function studentResults(req, res) {
-  const competition = await competitionOr404(idParam(req.params.id, 'competition'));
-  res.json({ result: await studentResult({ competition, studentId: studentOf(req) }) });
-}
-
-// ---- Cron endpoint (#14) --------------------------------------------------
-
-export async function runCompetitionsFromCron(req, res) {
-  const secret = config.reminders.cronSecret;
-  if (!secret) throw new AppError(404, 'NOT_FOUND', 'No such endpoint.');
-  const given = req.get('x-cron-secret') ?? '';
-  const a = Buffer.from(given);
-  const b = Buffer.from(secret);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    throw new AppError(401, 'UNAUTHORIZED', 'Invalid cron secret.');
-  }
-  const result = await tickCompetitionsSafely();
-  if (result.busy) throw new AppError(409, 'BUSY', 'Competition clock is already running.');
-  res.json({ ok: true });
 }
