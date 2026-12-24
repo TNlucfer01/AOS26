@@ -178,17 +178,13 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   const others = packages?.filter((p) => p.id !== academy.packageId) ?? [];
   // The server's Quote for this change (amounts, credits, do the students fit).
   const {
-    data: quote,
+    quote: shown,
     error: quoteError,
-    loading,
     reload,
-  } = useApi(
-    packageId ? `/api/owner/academies/${academy.id}/change-package/quote?packageId=${packageId}` : null,
-  );
+  } = useQuote(packageId ? { purchase: 'change_package', academyId: academy.id, packageId } : null);
+  const to = others.find((p) => String(p.id) === packageId);
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
-  // Not while it loads again after the price changed.
-  const shown = loading ? null : quote;
   // The students must fit now for a change at the next renewal too.
   const blocked = shown && !shown.studentsFit;
 
@@ -249,7 +245,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
       {blocked && (
         <Alert
           tone="warning"
-          title={`${academy.name} has ${academy.studentsUsed} students, more than ${shown.to.name} allows.`}
+          title={`${academy.name} has ${academy.studentsUsed} students, more than ${to.name} allows.`}
         >
           Pick a bigger package, or archive students first.
         </Alert>
@@ -258,7 +254,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
         <>
           <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
             <dt>Days left on the plan</dt>
-            <dd className="text-right text-primary tabular-nums">{shown.daysLeft}</dd>
+            <dd className="text-right text-primary tabular-nums">{shown.days}</dd>
             <dt>To pay now</dt>
             <dd className="text-right text-primary">
               <GstPriceBreakdown
@@ -269,11 +265,11 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
             </dd>
             <dt>Credits</dt>
             <dd className="text-right text-primary tabular-nums">
-              {shown.creditsChange >= 0 ? '+' : ''}
-              {formatCount(shown.creditsChange)}
+              {shown.credits >= 0 ? '+' : ''}
+              {formatCount(shown.credits)}
             </dd>
             <dt>Students allowed</dt>
-            <dd className="text-right text-primary tabular-nums">{formatCount(shown.to.studentLimit)}</dd>
+            <dd className="text-right text-primary tabular-nums">{formatCount(shown.studentLimit)}</dd>
           </dl>
           {shown.amountPaise > 0 ? (
             <MarkPaidNow

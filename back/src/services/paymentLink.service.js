@@ -2,7 +2,7 @@
 // for paying one waiting Payment in full. Abacus Online, not Razorpay,
 // emails the link to the academy as soon as it is made, and the owner can
 // send it again. The Payment counts as paid when Razorpay's webhook says so
-// (plan.controller.js razorpayWebhook), or when we ask Razorpay and it says
+// (payment.controller.js razorpayWebhook), or when we ask Razorpay and it says
 // the link is paid (settleFromRazorpay), in case a webhook never came.
 
 import { razorpay, razorpayReady } from './razorpay.service.js';

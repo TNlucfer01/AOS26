@@ -30,7 +30,7 @@ import { studentMessagesRouter } from './studentMessages.routes.js';
 import { studentPhoneRouter } from './studentPhone.routes.js';
 import { studentTestsRouter } from './studentTests.routes.js';
 import { overviewRouter, questionsRouter } from './questions.routes.js';
-import { razorpayCallback, razorpayWebhook } from '../controllers/plan.controller.js';
+import { razorpayCallback, razorpayWebhook } from '../controllers/payment.controller.js';
 import { settingsRouter } from './settings.routes.js';
 import { runRemindersFromCron } from '../controllers/settings.controller.js';
 import {

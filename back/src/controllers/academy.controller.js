@@ -45,7 +45,8 @@ import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
-import { paymentOut } from './plan.controller.js';
+import { paymentOut } from '../services/payment.view.js';
+import { academyOr404 } from './academyOr404.js';
 import { paymentWords } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
@@ -279,8 +280,7 @@ export async function updateAcademy(req, res) {
 
 export async function recordFirstPayment(req, res) {
   const id = idParam(req.params.id, 'academy');
-  const existing = await academyStore.findById(id);
-  if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  const existing = await academyOr404(id);
   assertCan(existing, 'recordFirstPayment');
   const plan = await planInput(req.body, req.user.id);
   const channels = startChannels(req.body);
@@ -304,8 +304,7 @@ export async function recordFirstPayment(req, res) {
  */
 export async function sendFirstPaymentLink(req, res) {
   const id = idParam(req.params.id, 'academy');
-  const existing = await academyStore.findById(id);
-  if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  const existing = await academyOr404(id);
   assertCan(existing, 'recordFirstPayment');
   assertRazorpayReady();
   const plan = pricedPlan(await planChoice(req.body));
@@ -345,12 +344,6 @@ export function assessmentOut(row) {
     // Who made it is stored (created_by) but not sent: it is kept for a
     // future Reports tab (11 Dec call).
   };
-}
-
-async function academyOr404(id) {
-  const academy = await academyStore.findById(id);
-  if (!academy) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
-  return academy;
 }
 
 export async function listAssessments(req, res) {

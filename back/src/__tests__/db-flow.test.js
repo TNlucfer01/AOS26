@@ -150,11 +150,8 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
   });
 
   await t.test('change package now (pays the difference)', async () => {
-    const q = await get(`/academies/${A}/change-package/quote?packageId=${P}`);
-    assert.equal(q.status, 200, JSON.stringify(q.body));
-    assert.ok(q.body.amountPaise > 0);
     const shown = await price({ purchase: 'change_package', academyId: A, packageId: P });
-    assert.equal(shown, q.body.amountPaise);
+    assert.ok(shown > 0);
     const c = await post(`/academies/${A}/change-package`, {
       packageId: P,
       when: 'now',
