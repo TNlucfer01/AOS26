@@ -20,7 +20,7 @@ import { AppError } from '../utils/httpError.js';
 import { recordCreditChange } from './creditHistory.model.js';
 
 /** The academy's credits now: { credits_total, credits_used, credits_held }. */
-async function creditsOf(client, academyId) {
+export async function creditsOf(client, academyId) {
   const { rows } = await client.query(
     `SELECT a.credits_total, a.credits_used, ${creditsHeldSql('a')} AS credits_held
        FROM academies a WHERE a.id = $1`,
@@ -131,11 +131,6 @@ export async function setCreditsLeft(client, { academyId, creditsLeft, ownerId, 
     ownerId,
     note,
   });
-}
-
-/** The credits left if the total went back to `total`. Below 0: some are spoken for already. */
-export async function creditsLeftAtTotal(client, academyId, total) {
-  return total - creditsSpokenFor(await creditsOf(client, academyId));
 }
 
 /**

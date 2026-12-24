@@ -43,6 +43,8 @@ import {
 } from '../services/paymentLink.service.js';
 import { creditReasonWords, paymentWords } from '../services/words.js';
 import { assertCan } from '../services/academy.standing.js';
+import { creditsSpokenFor } from '../services/credits.js';
+import { canUndoOverride } from '../services/limitUndo.js';
 import {
   PURCHASES,
   assertUsablePackage,
@@ -643,19 +645,16 @@ export function creditFilters(q = {}) {
 
 export async function getLimits(req, res) {
   const id = idParam(req.params.id, 'academy');
-  await academyOr404(id);
+  const academy = await academyOr404(id);
   const filters = creditFilters(req.query);
   const [history, overrides] = await Promise.all([
     creditHistoryStore.listForAcademy(id, filters),
     planStore.listOverrides(id),
   ]);
-  // Which changes can still be undone: the latest change of each field,
-  // not an undo itself, not undone yet.
-  const latestByField = {};
-  for (const o of overrides) latestByField[o.field] ??= Number(o.id);
+  const spokenFor = creditsSpokenFor(academy);
   const undoable = new Set(
     overrides
-      .filter((o) => !o.undone_at && !o.undoes_override_id && latestByField[o.field] === Number(o.id))
+      .filter((o) => canUndoOverride(o, { overrides, creditsSpokenFor: spokenFor }).ok)
       .map((o) => Number(o.id)),
   );
   res.json({

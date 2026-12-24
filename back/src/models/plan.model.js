@@ -22,7 +22,9 @@ import {
   studentsDontFit,
   studentsUsed,
 } from './academyPlan.model.js';
-import { creditsLeftAtTotal, setCreditsLeft } from './credits.model.js';
+import { creditsOf, setCreditsLeft } from './credits.model.js';
+import { creditsSpokenFor } from '../services/credits.js';
+import { assertCanUndo } from '../services/limitUndo.js';
 import { onPaid, openPayment } from './payment.model.js';
 
 onPaid('renew', renewPlan);
@@ -84,6 +86,68 @@ const PAYMENT_SORT = {
   status: textColumn('pm.status'),
   reference: textColumn('coalesce(pm.razorpay_payment_id, pm.reference, pm.note)'),
 };
+
+/**
+ * Changes an academy's limits, inside the caller's transaction, with the
+ * academy locked. c = { studentLimit?, creditsLeft?, planEndsAt?, reason, ownerId, undoes? }
+ * Each changed field gets its own row in limit_overrides; a credit change also
+ * gets a credit history row. Returns the fields that changed.
+ */
+async function applyLimits(client, academy, c) {
+  const academyId = academy.id;
+  const changed = [];
+  const log = async (field, oldValue, newValue) => {
+    const { rows } = await client.query(
+      `INSERT INTO limit_overrides (academy_id, owner_id, field, old_value, new_value, reason, undoes_override_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [academyId, c.ownerId, field, oldValue, newValue, c.reason, c.undoes ?? null],
+    );
+    changed.push(field);
+    return rows[0].id;
+  };
+
+  if (c.studentLimit !== undefined && c.studentLimit !== academy.student_limit) {
+    await client.query(`UPDATE academies SET student_limit = $2 WHERE id = $1`, [academyId, c.studentLimit]);
+    await log('student_limit', String(academy.student_limit), String(c.studentLimit));
+  }
+
+  if (c.creditsLeft !== undefined) {
+    await setCreditsLeft(client, {
+      academyId,
+      creditsLeft: c.creditsLeft,
+      ownerId: c.ownerId,
+      note: c.reason,
+      logged: (from, to) => log('credits_total', String(from), String(to)),
+    });
+  }
+
+  if (c.planEndsAt !== undefined) {
+    // planEndsAt is a full timestamp (undo) or a day (form): end of that day in India.
+    const { rows } = await client.query(
+      c.planEndsAt.length === 10
+        ? `SELECT ((($1::date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - interval '1 second' AS t`
+        : `SELECT $1::timestamptz AS t`,
+      [c.planEndsAt],
+    );
+    const newEnd = rows[0].t;
+    if (!academy.plan_ends_at || newEnd.getTime() !== new Date(academy.plan_ends_at).getTime()) {
+      await client.query(
+        `UPDATE academies
+            SET plan_ends_at = $2,
+                status = CASE WHEN status = 'expired' AND $2 > now() THEN 'active' ELSE status END
+          WHERE id = $1`,
+        [academyId, newEnd],
+      );
+      await client.query(
+        `UPDATE subscriptions SET ends_at = greatest($2, starts_at + interval '1 minute')
+          WHERE id = (SELECT id FROM subscriptions WHERE academy_id = $1 ORDER BY starts_at DESC, id DESC LIMIT 1)`,
+        [academyId, newEnd],
+      );
+      await log('plan_ends_at', academy.plan_ends_at?.toISOString() ?? null, newEnd.toISOString());
+    }
+  }
+  return changed;
+}
 
 export const planStore = {
   daysLeft: (academyId) => inTransaction((client) => daysLeft(client, academyId)),
@@ -282,110 +346,32 @@ export const planStore = {
     await query(`UPDATE academies SET next_package_id = $2 WHERE id = $1`, [academyId, packageId]);
   },
 
-  /**
-   * The owner changes limits by hand, with a reason (D-1).
-   * c = { studentLimit?, creditsLeft?, planEndsOn?, reason, ownerId, undoes? }
-   * Each changed field gets its own row in limit_overrides; a credit
-   * change also gets a credit history row.
-   */
+  /** The owner changes limits by hand, with a reason (D-1). c: see applyLimits. */
   async changeLimits(academyId, c) {
-    return inTransaction(async (client) => {
-      const academy = await lockAcademy(client, academyId);
-      const changed = [];
-      const log = async (field, oldValue, newValue) => {
-        const { rows } = await client.query(
-          `INSERT INTO limit_overrides (academy_id, owner_id, field, old_value, new_value, reason, undoes_override_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [academyId, c.ownerId, field, oldValue, newValue, c.reason, c.undoes ?? null],
-        );
-        changed.push(field);
-        return rows[0].id;
-      };
-
-      if (c.studentLimit !== undefined && c.studentLimit !== academy.student_limit) {
-        await client.query(`UPDATE academies SET student_limit = $2 WHERE id = $1`, [
-          academyId,
-          c.studentLimit,
-        ]);
-        await log('student_limit', String(academy.student_limit), String(c.studentLimit));
-      }
-
-      if (c.creditsLeft !== undefined) {
-        await setCreditsLeft(client, {
-          academyId,
-          creditsLeft: c.creditsLeft,
-          ownerId: c.ownerId,
-          note: c.reason,
-          logged: (from, to) => log('credits_total', String(from), String(to)),
-        });
-      }
-
-      if (c.planEndsAt !== undefined) {
-        // planEndsAt is a full timestamp (undo) or a day (form): end of that day in India.
-        const { rows } = await client.query(
-          c.planEndsAt.length === 10
-            ? `SELECT ((($1::date) + 1)::timestamp AT TIME ZONE 'Asia/Kolkata') - interval '1 second' AS t`
-            : `SELECT $1::timestamptz AS t`,
-          [c.planEndsAt],
-        );
-        const newEnd = rows[0].t;
-        if (!academy.plan_ends_at || newEnd.getTime() !== new Date(academy.plan_ends_at).getTime()) {
-          await client.query(
-            `UPDATE academies
-                SET plan_ends_at = $2,
-                    status = CASE WHEN status = 'expired' AND $2 > now() THEN 'active' ELSE status END
-              WHERE id = $1`,
-            [academyId, newEnd],
-          );
-          await client.query(
-            `UPDATE subscriptions SET ends_at = greatest($2, starts_at + interval '1 minute')
-              WHERE id = (SELECT id FROM subscriptions WHERE academy_id = $1 ORDER BY starts_at DESC, id DESC LIMIT 1)`,
-            [academyId, newEnd],
-          );
-          await log('plan_ends_at', academy.plan_ends_at?.toISOString() ?? null, newEnd.toISOString());
-        }
-      }
-      return changed;
-    });
+    return inTransaction(async (client) => applyLimits(client, await lockAcademy(client, academyId), c));
   },
 
-  /** Undo one limit change: put the old value back, as a new change. */
+  /**
+   * Undo one limit change: put the old value back, as a new change. The academy
+   * is locked first, so of two quick clicks the second one sees it is undone.
+   */
   async undoOverride(academyId, overrideId, ownerId) {
-    const { rows } = await query(`SELECT * FROM limit_overrides WHERE id = $1 AND academy_id = $2`, [
-      overrideId,
-      academyId,
-    ]);
-    const o = rows[0];
-    if (!o) throw new AppError(404, 'NOT_FOUND', 'No such change.');
-    if (o.undone_at) throw new AppError(409, 'ALREADY_UNDONE', 'This change was already undone.');
-    if (o.undoes_override_id) throw new AppError(409, 'IS_UNDO', 'This change is itself an undo.');
-    const later = await query(
-      `SELECT 1 FROM limit_overrides WHERE academy_id = $1 AND field = $2 AND id > $3 LIMIT 1`,
-      [academyId, o.field, overrideId],
-    );
-    if (later.rowCount) {
-      throw new AppError(409, 'NOT_LATEST', 'Only the latest change to this limit can be undone.');
-    }
-    const reason = `Undo: ${o.reason}`.slice(0, 300);
-    const change = { reason, ownerId, undoes: o.id };
-    if (o.field === 'student_limit') change.studentLimit = Number(o.old_value);
-    if (o.field === 'credits_total') {
-      // Back to the old total.
-      const left = await creditsLeftAtTotal({ query }, academyId, Number(o.old_value));
-      if (left < 0) {
-        throw new AppError(
-          409,
-          'CREDITS_USED',
-          'Some of these credits are already used, so it can’t be undone.',
-        );
-      }
-      change.creditsLeft = left;
-    }
-    if (o.field === 'plan_ends_at') {
-      if (!o.old_value) throw new AppError(409, 'NO_OLD_VALUE', 'There was no end date before this change.');
-      change.planEndsAt = o.old_value;
-    }
-    await this.changeLimits(academyId, change);
-    await query(`UPDATE limit_overrides SET undone_at = now() WHERE id = $1`, [overrideId]);
+    await inTransaction(async (client) => {
+      const academy = await lockAcademy(client, academyId);
+      const overrides = (
+        await client.query(`SELECT * FROM limit_overrides WHERE academy_id = $1`, [academyId])
+      ).rows;
+      const o = overrides.find((row) => Number(row.id) === Number(overrideId));
+      if (!o) throw new AppError(404, 'NOT_FOUND', 'No such change.');
+      const spokenFor = creditsSpokenFor(await creditsOf(client, academyId));
+      assertCanUndo(o, { overrides, creditsSpokenFor: spokenFor });
+
+      const change = { reason: `Undo: ${o.reason}`.slice(0, 300), ownerId, undoes: o.id };
+      if (o.field === 'student_limit') change.studentLimit = Number(o.old_value);
+      if (o.field === 'credits_total') change.creditsLeft = Number(o.old_value) - spokenFor;
+      if (o.field === 'plan_ends_at') change.planEndsAt = o.old_value;
+      await applyLimits(client, academy, change);
+      await client.query(`UPDATE limit_overrides SET undone_at = now() WHERE id = $1`, [o.id]);
+    });
   },
 };

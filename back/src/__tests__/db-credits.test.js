@@ -153,6 +153,20 @@ test('a Limit override and its undo leave held credits alone', { skip }, async (
   );
 });
 
+test('two quick clicks on Undo put a limit back once', { skip }, async () => {
+  const { planStore } = await import('../models/plan.model.js');
+  const { academyId } = await academyWithHeldCredits();
+  await planStore.changeLimits(academyId, { creditsLeft: 300, reason: 'Goodwill', ownerId });
+  const { id } = await one(`SELECT id FROM limit_overrides WHERE academy_id = $1`, [academyId]);
+  const clicks = await Promise.allSettled([
+    planStore.undoOverride(academyId, id, ownerId),
+    planStore.undoOverride(academyId, id, ownerId),
+  ]);
+  assert.deepEqual(clicks.map((c) => c.reason?.code ?? 'undone').sort(), ['ALREADY_UNDONE', 'undone']);
+  assert.equal((await left(academyId)).creditsLeft, 140);
+  assert.equal((await history(academyId)).length, 2);
+});
+
 test('a close: 6 started and are charged, 4 come back', { skip }, async () => {
   const { academyAssessmentStore } = await import('../models/academyAssessment.model.js');
   const { academyId, assessmentId } = await academyWithHeldCredits();
