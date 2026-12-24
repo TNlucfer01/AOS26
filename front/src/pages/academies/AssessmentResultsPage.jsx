@@ -2,13 +2,12 @@
 // name, marks and time taken (owner's spec, 11 Dec call).
 // Each student's answers and time per question are already stored; the
 // screen to show them is planned for version 2, so rows don't open yet.
-import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
-import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
-import { api } from '../../api/client.js';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
@@ -17,18 +16,7 @@ import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
 export function AssessmentResultsPage() {
   const { id, assessmentId } = useParams();
   const location = useLocation();
-  const [data, setData] = useState(null);
-  const [problem, setProblem] = useState(null);
-
-  useEffect(() => {
-    let current = true;
-    api(`/api/owner/academies/${id}/assessments/${assessmentId}`)
-      .then((d) => current && setData(d))
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [id, assessmentId]);
+  const { data, error, reload } = useApi(`/api/owner/academies/${id}/assessments/${assessmentId}`);
 
   // Back goes where the owner came from (the academy's tab or the Assessments
   // page); opened directly, it goes to the academy's Assessments tab.
@@ -43,20 +31,16 @@ export function AssessmentResultsPage() {
     </Link>
   );
 
-  if (problem) {
+  if (error) {
     return (
       <>
         {back}
-        <Alert tone="danger" title={problem} />
+        <LoadFailed what="the results" error={error} onRetry={reload} />
       </>
     );
   }
   if (!data) {
-    return (
-      <p className="text-sm text-secondary" role="status">
-        Loading results…
-      </p>
-    );
+    return <Loading what="results" />;
   }
 
   const { assessment: a, students } = data;

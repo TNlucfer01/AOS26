@@ -64,7 +64,7 @@ export function PaymentsPage() {
 
   const revQuery = new URLSearchParams({ range });
   if (academyId) revQuery.set('academyId', academyId);
-  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`);
+  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`, { keepOld: true });
 
   // Refresh reloads both the table and the revenue chart/summary cards.
   const reload = () => {

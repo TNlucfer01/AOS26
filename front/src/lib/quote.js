@@ -15,7 +15,8 @@ import { useApi } from './useApi.js';
 export function useQuote(params) {
   const path = params ? `/api/owner/quote?${new URLSearchParams(params)}` : null;
   const { data, error, loading, reload } = useApi(path);
-  return { quote: path && !loading ? (data?.quote ?? null) : null, error, reload };
+  // Not while it loads again: after PRICE_CHANGED the old price must not be sent.
+  return { quote: loading ? null : (data?.quote ?? null), error, reload };
 }
 
 /** True when a save was refused because the price changed after it was shown. */

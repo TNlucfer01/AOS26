@@ -36,7 +36,9 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     filters.set('sort', sort.key);
     filters.set('dir', sort.dir);
   }
-  const list = useApi(paged ? `${path}?${filters}&page=${page}&pageSize=${pageSize}` : `${path}?${filters}`);
+  const list = useApi(paged ? `${path}?${filters}&page=${page}&pageSize=${pageSize}` : `${path}?${filters}`, {
+    keepOld: true,
+  });
 
   function setFilter(key, value) {
     const next = new URLSearchParams(params);

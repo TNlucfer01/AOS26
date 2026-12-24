@@ -176,7 +176,7 @@ export function QuestionLevelPage() {
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
   const valid = LEVELS.includes(level);
-  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
+  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null, { keepOld: true });
 
   if (!valid) return <Alert tone="danger" title="No such level." />;
 

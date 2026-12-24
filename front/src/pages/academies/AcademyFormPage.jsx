@@ -6,7 +6,7 @@
 // owner marks it as paid later from the Academies table.
 // Edit academy changes the contact details only. Limits change with a
 // reason on the academy's page (next module), so every change is logged.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
@@ -14,10 +14,12 @@ import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { Radio } from '../../components/ui/Radio.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { PlanFields } from './components/PlanFields.jsx';
 import { emptyPlan, isReady } from './plan.js';
 import { academyErrorField, academyToBody, EMPTY_ACADEMY } from './academyForm.js';
+import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { LoginCreated } from './components/LoginCreated.jsx';
 import { LogoPicker } from '../../components/LogoPicker.jsx';
@@ -55,27 +57,15 @@ export function AcademyFormPage() {
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
     mapField: form ? academyErrorField(form) : undefined,
   });
-  const [packages, setPackages] = useState(null);
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
   const [sendBy, setSendBy] = useState(['email']);
   const [created, setCreated] = useState(null); // { academy, login } after a paid add
 
-  // Load what the form needs: the academy (Edit) or the packages (Add).
-  useEffect(() => {
-    let current = true;
-    const load = isNew
-      ? api('/api/owner/packages').then((d) => {
-          if (!current) return;
-          setPackages(d.packages);
-          setPlan(emptyPlan(d.packages));
-        })
-      : api(`/api/owner/academies/${id}`).then((d) => current && setForm(fromAcademy(d.academy)));
-    load.catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [id, isNew, setProblem]);
+  // What the form needs: the academy (Edit) or the packages (Add).
+  const { data, error, reload } = useApi(isNew ? '/api/owner/packages' : `/api/owner/academies/${id}`);
+  const packages = isNew ? data?.packages : null;
+  useFillOnce(data, () => (isNew ? setPlan(emptyPlan(data.packages)) : setForm(fromAcademy(data.academy))));
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
@@ -126,16 +116,14 @@ export function AcademyFormPage() {
     );
   }
 
-  if (!form || (isNew && !packages)) {
+  if (!data) {
     return (
       <>
         <PageHeader title={title} />
-        {problem ? (
-          <Alert tone="danger" title={problem} />
+        {error ? (
+          <LoadFailed what={isNew ? 'the packages' : 'the academy'} error={error} onRetry={reload} />
         ) : (
-          <p className="text-sm text-secondary" role="status">
-            Loading…
-          </p>
+          <Loading what="the form" />
         )}
       </>
     );

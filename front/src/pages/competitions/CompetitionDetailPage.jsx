@@ -82,8 +82,14 @@ export function CompetitionDetailPage() {
 
   const regsRes = useApi(
     comp && !isPostExam ? `/api/owner/competitions/${id}/registrations?${regParams}` : null,
+    { keepOld: true },
   );
-  const resultsRes = useApi(comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null);
+  const resultsRes = useApi(
+    comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null,
+    {
+      keepOld: true,
+    },
+  );
 
   if (compRes.error)
     return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;

@@ -1,5 +1,5 @@
 // AOS26: Dialogs for S-17 CompetitionDetailPage (Mark Paid, Register Student, Release Results, View Paper).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -9,6 +9,7 @@ import { Radio } from '../../components/ui/Radio.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { PaidFields } from '../../components/PaidFields.jsx';
 import { api } from '../../api/client.js';
+import { useApi } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid } from '../../lib/paid.js';
 import { fromBoxes, toDayBox, todayInIndia, toTimeBox } from '../../lib/dates.js';
@@ -63,21 +64,17 @@ export function MarkRegistrationsPaidDialog({ competition, registrationIds, onCl
 
 export function RegisterStudentDialog({ competition, academies, onClose, onSaved }) {
   const [academyId, setAcademyId] = useState(academies[0] ? String(academies[0].id) : '');
-  const [students, setStudents] = useState([]);
-  const [studentId, setStudentId] = useState('');
+  const [picked, setPicked] = useState('');
   const [slot, setSlot] = useState(competition.slots[0] ? String(competition.slots[0].hour) : '');
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!academyId) return;
-    api(`/api/owner/students?academyId=${academyId}&status=active`)
-      .then((d) => {
-        setStudents(d.students);
-        setStudentId(d.students[0] ? String(d.students[0].id) : '');
-      })
-      .catch((err) => setProblem(err.message));
-  }, [academyId]);
+  const { data, error, loading } = useApi(
+    academyId ? `/api/owner/students?academyId=${academyId}&status=active` : null,
+  );
+  const students = data?.students ?? [];
+  // The one picked, or the first of this academy.
+  const studentId = students.some((s) => String(s.id) === picked) ? picked : String(students[0]?.id ?? '');
 
   async function save(e) {
     e.preventDefault();
@@ -112,7 +109,7 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
       }
     >
       <form id="comp-register-student" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
+        {(problem || error) && <Alert tone="danger" title={problem || error} />}
         <Select
           label="Academy"
           value={academyId}
@@ -122,11 +119,11 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         <Select
           label="Student"
           value={studentId}
-          onChange={(e) => setStudentId(e.target.value)}
+          onChange={(e) => setPicked(e.target.value)}
           options={
             students.length
               ? students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` }))
-              : [{ value: '', label: 'No active students in this academy' }]
+              : [{ value: '', label: loading ? 'Loading…' : 'No active students in this academy' }]
           }
         />
         <Select
@@ -261,14 +258,9 @@ export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
 }
 
 export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    api(`/api/owner/competitions/${competitionId}/registrations/${registrationId}/paper`)
-      .then(setData)
-      .catch((err) => setError(err.message));
-  }, [competitionId, registrationId]);
+  const { data, error } = useApi(
+    `/api/owner/competitions/${competitionId}/registrations/${registrationId}/paper`,
+  );
 
   const outOf = data?.questions.length ?? 0;
   const score = data?.registration.score;

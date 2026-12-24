@@ -2,7 +2,7 @@
 // by hand (cash, UPI, bank transfer, cheque): pick the academy, then what it
 // paid for (a waiting renewal / package change / add-on, or a new add-on),
 // then how it was paid. Saving marks it paid and adds what it bought.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -11,50 +11,46 @@ import { Select } from '../../../components/ui/Select.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
+import { useApi } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { isPriceChanged, useQuote } from '../../../lib/quote.js';
 import { formatPaise } from '../../../lib/money.js';
 
+/** [{ value, label, basePaise?, gstPaise?, totalPaise? }] */
+function choicesFrom({ payments }, { addons }) {
+  return [
+    { value: '', label: 'Choose…' },
+    ...payments
+      .filter((x) => x.status === 'pending')
+      .map((x) => ({
+        value: `payment:${x.id}`,
+        label: `Waiting: ${x.description} · ${formatPaise(x.amountPaise)}`,
+        basePaise: x.baseAmountPaise,
+        gstPaise: x.gstPaise,
+        totalPaise: x.amountPaise,
+      })),
+    ...addons
+      .filter((a) => a.isOffered)
+      .map((a) => ({
+        value: `addon:${a.id}`,
+        label: `New add-on: ${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
+      })),
+  ];
+}
+
 export function RecordPaymentDialog({ academies, onClose, onDone }) {
-  const { errors, setErrors, problem, setProblem, saving, submit } = useFormSubmit({
+  const { errors, setErrors, problem, saving, submit } = useFormSubmit({
     mapField: (field) => (field === 'expectedAmountPaise' ? null : field),
   });
   const [academyId, setAcademyId] = useState('');
-  const [choices, setChoices] = useState(null); // [{ value, label, basePaise?, gstPaise?, totalPaise? }]
   const [forWhat, setForWhat] = useState('');
   const [paid, setPaid] = useState(emptyPaid);
 
   // What this academy could be paying for: its waiting payments, or an add-on.
-  useEffect(() => {
-    if (!academyId) return undefined;
-    let current = true;
-    Promise.all([api(`/api/owner/academies/${academyId}/payments`), api('/api/owner/packages')])
-      .then(([p, k]) => {
-        if (!current) return;
-        setChoices([
-          { value: '', label: 'Choose…' },
-          ...p.payments
-            .filter((x) => x.status === 'pending')
-            .map((x) => ({
-              value: `payment:${x.id}`,
-              label: `Waiting: ${x.description} · ${formatPaise(x.amountPaise)}`,
-              basePaise: x.baseAmountPaise,
-              gstPaise: x.gstPaise,
-              totalPaise: x.amountPaise,
-            })),
-          ...k.addons
-            .filter((a) => a.isOffered)
-            .map((a) => ({
-              value: `addon:${a.id}`,
-              label: `New add-on: ${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
-            })),
-        ]);
-      })
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [academyId, setProblem]);
+  const payments = useApi(academyId ? `/api/owner/academies/${academyId}/payments` : null);
+  const packages = useApi('/api/owner/packages');
+  const loadError = payments.error || packages.error;
+  const choices = payments.data && packages.data && choicesFrom(payments.data, packages.data);
 
   // A new add-on is priced by the server's Quote; a waiting payment already has its amounts.
   const [kind, pickedId] = forWhat.split(':');
@@ -115,14 +111,15 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
       }
     >
       <form id="record-payment" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || quoteError) && <Alert tone="danger" title={problem || quoteError} />}
+        {(problem || loadError || quoteError) && (
+          <Alert tone="danger" title={problem || loadError || quoteError} />
+        )}
         <Select
           label="Academy"
           value={academyId}
           onChange={(e) => {
             setAcademyId(e.target.value);
             setForWhat('');
-            setChoices(null);
           }}
           error={errors.academyId}
           options={[
@@ -132,7 +129,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
               .map((a) => ({ value: String(a.id), label: a.name })),
           ]}
         />
-        {academyId && !choices && <p role="status">Loading…</p>}
+        {academyId && !choices && !loadError && <p role="status">Loading…</p>}
         {choices && (
           <Select
             label="Pays for"

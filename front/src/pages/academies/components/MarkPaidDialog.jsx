@@ -3,12 +3,13 @@
 // the login (shown once), or sends a payment link (ADR AOS26-0002): the link
 // is emailed to the academy, and when Razorpay says it is paid the plan
 // starts and the login is emailed to the academy.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Radio } from '../../../components/ui/Radio.jsx';
 import { api } from '../../../api/client.js';
+import { useApi, useFillOnce } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { PlanFields } from './PlanFields.jsx';
 import { emptyPlan, isReady, planToBody, planToLinkBody } from '../plan.js';
@@ -19,25 +20,14 @@ const FORM_ID = 'mark-paid-form';
 
 export function MarkPaidDialog({ academy, onClose, onPaid }) {
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
-  const [packages, setPackages] = useState(null);
   const [plan, setPlan] = useState(null);
   const [how, setHow] = useState('paid'); // paid | link
   const [created, setCreated] = useState(null);
   const [linked, setLinked] = useState(null);
 
-  useEffect(() => {
-    let current = true;
-    api('/api/owner/packages')
-      .then((d) => {
-        if (!current) return;
-        setPackages(d.packages);
-        setPlan(emptyPlan(d.packages));
-      })
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [setProblem]);
+  const { data, error } = useApi('/api/owner/packages');
+  const packages = data?.packages;
+  useFillOnce(data, () => setPlan(emptyPlan(packages)));
 
   async function save(e) {
     e.preventDefault();
@@ -98,8 +88,8 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
         <LoginCreated academy={created.academy} login={created.login} />
       ) : (
         <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
-          {problem && <Alert tone="danger" title={problem} />}
-          {!packages && !problem && <p role="status">Loading packages…</p>}
+          {(problem || error) && <Alert tone="danger" title={problem || error} />}
+          {!packages && !error && <p role="status">Loading packages…</p>}
           {packages && !ready && (
             <Alert tone="warning" title="No package has a price yet.">
               Set the prices on the Packages page first.

@@ -7,7 +7,7 @@
 // Assessment credits: a package gives credits per month; a plan of N months
 // gets N times that at the start, as one pool. Each student who takes an
 // assessment uses 1 credit. Unused credits end with the plan.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { GstPriceBreakdown } from '../../components/GstPriceBreakdown.jsx';
 import { Table } from '../../components/ui/Table.jsx';
@@ -16,7 +16,9 @@ import { Badge } from '../../components/ui/Badge.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { useApi } from '../../lib/useApi.js';
 import { formatCount } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
 import { AddonDialog } from './components/AddonDialog.jsx';
@@ -33,8 +35,7 @@ function addonGives(a) {
 }
 
 export function PackagesPage() {
-  const [data, setData] = useState(null); // { packages, addons }
-  const [loadError, setLoadError] = useState(null);
+  const { data, error, reload } = useApi('/api/owner/packages'); // { packages, addons }
   const [editingPackage, setEditingPackage] = useState(null);
   const [editingAddon, setEditingAddon] = useState(null); // an add-on, or 'new'
   const [toast, setToast] = useState(null);
@@ -43,28 +44,8 @@ export function PackagesPage() {
   // The package the owner pressed Retire on, waiting for them to confirm.
   const [retiring, setRetiring] = useState(null);
 
-  // Load the packages when the page opens, and again after "Try again".
-  // `attempt` changing is what starts a new load.
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let current = true; // ignore a late answer if the page has closed
-    api('/api/owner/packages')
-      .then((result) => current && (setData(result), setLoadError(null)))
-      .catch((err) => current && setLoadError(err.message));
-    return () => {
-      current = false;
-    };
-  }, [attempt]);
-  const retry = () => {
-    setLoadError(null);
-    setAttempt((n) => n + 1);
-  };
-
   function packageSaved({ package: saved, academiesKeepingOldPrice }, isNew) {
-    setData((d) => ({
-      ...d,
-      packages: isNew ? [...d.packages, saved] : d.packages.map((p) => (p.id === saved.id ? saved : p)),
-    }));
+    reload();
     setEditingPackage(null);
     setToast(
       isNew
@@ -82,7 +63,7 @@ export function PackagesPage() {
         method: 'POST',
         body: {},
       });
-      setData((d) => ({ ...d, packages: d.packages.map((x) => (x.id === saved.id ? saved : x)) }));
+      reload();
       setToast(
         retire
           ? `${saved.name} retired. Academies on it keep it until they renew.`
@@ -97,8 +78,7 @@ export function PackagesPage() {
     const { kind, item } = deleting;
     try {
       await api(`/api/owner/${kind === 'package' ? 'packages' : 'addons'}/${item.id}`, { method: 'DELETE' });
-      const list = kind === 'package' ? 'packages' : 'addons';
-      setData((d) => ({ ...d, [list]: d[list].filter((x) => x.id !== item.id) }));
+      reload();
       setToast(`${item.name} deleted.`);
     } catch (err) {
       setToast(err.message);
@@ -107,34 +87,20 @@ export function PackagesPage() {
   }
 
   function addonSaved(saved, isNew) {
-    setData((d) => ({
-      ...d,
-      addons: isNew ? [...d.addons, saved] : d.addons.map((a) => (a.id === saved.id ? saved : a)),
-    }));
+    reload();
     setEditingAddon(null);
     setToast(isNew ? `${saved.name} added.` : `${saved.name} saved.`);
   }
 
-  if (loadError) {
-    return (
-      <>
-        <PageHeader title="Packages" />
-        <Alert tone="danger" title="Couldn't load the packages.">
-          <p>{loadError}</p>
-          <Button variant="tertiary" icon="refresh" onClick={retry} className="mt-2 -ml-4">
-            Try again
-          </Button>
-        </Alert>
-      </>
-    );
-  }
   if (!data) {
     return (
       <>
         <PageHeader title="Packages" />
-        <p className="text-sm text-secondary" role="status">
-          Loading packages…
-        </p>
+        {error ? (
+          <LoadFailed what="the packages" error={error} onRetry={reload} />
+        ) : (
+          <Loading what="packages" />
+        )}
       </>
     );
   }

@@ -1,5 +1,5 @@
 // AOS26: S-16 Create / edit competition (M10).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
@@ -9,6 +9,7 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { formatDate, todayInIndia } from '../../lib/dates.js';
 import { inputToPaise, paiseToInput } from '../../lib/money.js';
@@ -30,6 +31,20 @@ function emptyForm() {
   };
 }
 
+function fromCompetition(c) {
+  return {
+    name: c.name,
+    description: c.description ?? '',
+    questionCount: String(c.questionCount),
+    examDay: c.examDay,
+    fromHour: String(c.fromHour),
+    toHour: String(c.toHour),
+    timeLimitMinutes: String(c.timeLimitMinutes),
+    seats: String(c.seats),
+    feeRupees: paiseToInput(c.feePerStudentPaise),
+  };
+}
+
 export function CompetitionFormPage() {
   // `submit` below is this page's own save, so the hook's is named `send`.
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit: send } = useFormSubmit();
@@ -38,44 +53,12 @@ export function CompetitionFormPage() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState(emptyForm);
-  const [comp, setComp] = useState(null);
-  const [loading, setLoading] = useState(isEdit);
-  const [loadError, setLoadError] = useState(null);
+  const { data, error: loadError, reload } = useApi(isEdit ? `/api/owner/competitions/${id}` : null);
+  const comp = data?.competition ?? null;
+  useFillOnce(data, () => setForm(fromCompetition(comp)));
 
-  useEffect(() => {
-    if (!isEdit) return;
-    let active = true;
-    api(`/api/owner/competitions/${id}`)
-      .then((d) => {
-        if (!active) return;
-        const c = d.competition;
-        setComp(c);
-        setForm({
-          name: c.name,
-          description: c.description ?? '',
-          questionCount: String(c.questionCount),
-          examDay: c.examDay,
-          fromHour: String(c.fromHour),
-          toHour: String(c.toHour),
-          timeLimitMinutes: String(c.timeLimitMinutes),
-          seats: String(c.seats),
-          feeRupees: paiseToInput(c.feePerStudentPaise),
-        });
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (active) {
-          setLoadError(err);
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [id, isEdit]);
-
-  if (loading) return <Loading what="the competition" />;
-  if (loadError) return <LoadFailed what="the competition" error={loadError} />;
+  if (loadError) return <LoadFailed what="the competition" error={loadError} onRetry={reload} />;
+  if (isEdit && !comp) return <Loading what="the competition" />;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const fromH = Number(form.fromHour);

@@ -1,7 +1,7 @@
 // AOS26: the academy page's dialogs (Figma D-22 Renew plan, D-23 Change
 // package, D-1 Change limits, add-on, Pause login). Each one calls the API
 // and hands the result back with onDone(); the page then reloads.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
@@ -26,25 +26,12 @@ const MONTH_OPTIONS = [1, 3, 6, 12].map((m) => ({
 
 /** Packages that can be picked now (the server says which) and offered add-ons. */
 function usePackages() {
-  const [state, setState] = useState({ packages: null, addons: null, error: null });
-  useEffect(() => {
-    let current = true;
-    api('/api/owner/packages')
-      .then(
-        (d) =>
-          current &&
-          setState({
-            packages: d.packages.filter((p) => p.usable),
-            addons: d.addons.filter((a) => a.isOffered),
-            error: null,
-          }),
-      )
-      .catch((err) => current && setState((s) => ({ ...s, error: err.message })));
-    return () => {
-      current = false;
-    };
-  }, []);
-  return state;
+  const { data, error } = useApi('/api/owner/packages');
+  return {
+    packages: data && data.packages.filter((p) => p.usable),
+    addons: data && data.addons.filter((a) => a.isOffered),
+    error,
+  };
 }
 
 /** The dialog frame every form here shares: Cancel + main button. */
@@ -232,7 +219,8 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   );
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
-  const shown = quote && !loading && String(quote.to.id) === packageId ? quote : null;
+  // Not while it loads again after the price changed.
+  const shown = loading ? null : quote;
   const blocked = when === 'now' && shown && !shown.studentsFit;
 
   function save(e) {

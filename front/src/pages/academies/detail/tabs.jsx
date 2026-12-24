@@ -95,6 +95,7 @@ export function LimitsTab({ academy, onAction, version }) {
   const badRange = Boolean(from && to && from > to);
   const { data, error, loading, reload } = useApi(
     badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
+    { keepOld: true },
   );
   const [undoing, setUndoing] = useState(null);
   // The change the owner pressed Undo on, waiting for them to confirm.

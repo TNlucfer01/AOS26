@@ -1,11 +1,12 @@
 // AOS26: D-4 Add academy & D-13 Academy added (Figma: 27:3053 & 86:6030).
 // Matches the 520px Figma modal layout while keeping all existing backend
 // fields (POST /api/owner/academies) wired up with no DB changes.
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../../api/client.js';
 import { LogoPicker } from '../../../components/LogoPicker.jsx';
 import { SendByField } from '../../../components/SendByField.jsx';
+import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
@@ -14,6 +15,7 @@ import { Radio } from '../../../components/ui/Radio.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { emptyPlan, isReady } from '../plan.js';
 import { academyErrorField, academyToBody, EMPTY_ACADEMY } from '../academyForm.js';
+import { useApi, useFillOnce } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LoginCreated } from './LoginCreated.jsx';
 import { PlanFields } from './PlanFields.jsx';
@@ -26,26 +28,14 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
     mapField: academyErrorField(form),
   });
-  const [packages, setPackages] = useState(null);
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
   const [sendBy, setSendBy] = useState(['email', 'whatsapp']);
   const [created, setCreated] = useState(null); // { academy, login } after paid add
 
-  useEffect(() => {
-    if (!open) return;
-    let current = true;
-    api('/api/owner/packages')
-      .then((d) => {
-        if (!current) return;
-        setPackages(d.packages);
-        setPlan(emptyPlan(d.packages));
-      })
-      .catch((err) => current && setProblem(err.message));
-    return () => {
-      current = false;
-    };
-  }, [open, setProblem]);
+  const { data, error, reload } = useApi(open ? '/api/owner/packages' : null);
+  const packages = data?.packages;
+  useFillOnce(data, () => setPlan(emptyPlan(packages)));
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
@@ -126,12 +116,10 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
       }
     >
       {!packages ? (
-        problem ? (
-          <Alert tone="danger" title={problem} />
+        error ? (
+          <LoadFailed what="the packages" error={error} onRetry={reload} />
         ) : (
-          <p className="text-sm text-secondary" role="status">
-            Loading…
-          </p>
+          <Loading what="the packages" />
         )
       ) : (
         <form id={formId} onSubmit={save} noValidate className="flex flex-col gap-4">
