@@ -7,12 +7,8 @@
 // Then the timer tells the families that results are out (student app #26).
 
 import { inTransaction, query } from '../config/db.js';
-import {
-  dateToIstDayHour,
-  formatExamDetailsMessage,
-  formatResultsMessage,
-  rankLevelAttempts,
-} from './competition.rules.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
+import { formatExamDetailsMessage, formatResultsMessage, rankLevelAttempts } from './competition.rules.js';
 import { sendFamilyMessage } from './familyMessage.service.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 
@@ -74,7 +70,8 @@ async function closeRegistrationFor(compId, now) {
     );
     await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
 
-    // 2. Lock each paid student's current level at close time (D-60).
+    // 2. Lock each paid student's current level at close time (D-60). Until now
+    //    readers follow the student's own Level (REGISTRATION_LEVEL_SQL).
     await client.query(
       `UPDATE registrations r
           SET level = s.level

@@ -11,7 +11,7 @@ import { PaidFields } from '../../components/PaidFields.jsx';
 import { api } from '../../api/client.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid } from '../../lib/paid.js';
-import { todayInIndia } from '../../lib/dates.js';
+import { fromBoxes, toDayBox, todayInIndia, toTimeBox } from '../../lib/dates.js';
 import { formatPaise } from '../../lib/money.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
 
@@ -143,18 +143,10 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
 export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   const [when, setWhen] = useState(competition.resultsReleaseAt ? 'later' : 'now');
   const [day, setDay] = useState(() =>
-    competition.resultsReleaseAt
-      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000)
-          .toISOString()
-          .slice(0, 10)
-      : todayInIndia(),
+    competition.resultsReleaseAt ? toDayBox(competition.resultsReleaseAt) : todayInIndia(),
   );
   const [time, setTime] = useState(() =>
-    competition.resultsReleaseAt
-      ? new Date(new Date(competition.resultsReleaseAt).getTime() + 5.5 * 3600 * 1000)
-          .toISOString()
-          .slice(11, 16)
-      : '18:00',
+    competition.resultsReleaseAt ? toTimeBox(competition.resultsReleaseAt) : '18:00',
   );
   const [problem, setProblem] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -162,7 +154,7 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault();
     setProblem(null);
-    const at = when === 'now' ? 'now' : new Date(`${day}T${time}:00+05:30`).toISOString();
+    const at = when === 'now' ? 'now' : fromBoxes(day, time);
     setSaving(true);
     try {
       await api(`/api/owner/competitions/${competition.id}/release`, { method: 'PUT', body: { at } });

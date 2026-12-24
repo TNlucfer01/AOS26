@@ -12,6 +12,7 @@
 
 import { HANDED_IN } from './assessment.attempt.js';
 import { rankLevelAttempts } from './competition.rules.js';
+import { dayTimeWords } from '../utils/indiaTime.js';
 import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
 import { QUESTION_TYPE_WORDS, wordsFor } from './words.js';
 
@@ -174,16 +175,6 @@ export function creditsShort(needed, have) {
   };
 }
 
-/** "18 Dec, 8:00 pm" in India time, for messages to parents. */
-export function istDayTime(value) {
-  const d = new Date(new Date(value).getTime() + 5.5 * 3600e3);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const h = d.getUTCHours();
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  const min = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hour12}:${min} ${h < 12 ? 'am' : 'pm'}`;
-}
-
 /** The message each parent gets at Send. They read it in the Student app, which has its own button to the test. */
 export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes }) {
   return {
@@ -191,7 +182,7 @@ export function assessmentSentMessage({ studentName, academyName, assessmentName
     text:
       `Hello,\n\n` +
       `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minutes).\n` +
-      `Please take it before ${istDayTime(endsAt)}.\n\n` +
+      `Please take it before ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };
 }
@@ -202,7 +193,7 @@ export function assessmentReminderMessage({ studentName, academyName, assessment
     subject: `Reminder: ${assessmentName} for ${studentName}`,
     text:
       `Hello,\n\n` +
-      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${istDayTime(endsAt)}.\n\n` +
+      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };
 }

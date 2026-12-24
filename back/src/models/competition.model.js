@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
@@ -13,7 +14,7 @@ import {
   assertRegistrationOpen,
   assertSlot,
   assertSlotsKept,
-  dateToIstDayHour,
+  REGISTRATION_LEVEL_SQL,
   registrationIsOpen,
 } from '../services/competition.rules.js';
 
@@ -240,15 +241,18 @@ export const competitionStore = {
     };
     if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ? OR a.name ILIKE ?)', likeParam(f.search));
     if (f.academyId) add('r.academy_id = ?', f.academyId);
-    if (f.level !== undefined) add('r.level = ?', f.level);
+    if (f.level !== undefined) add(`${REGISTRATION_LEVEL_SQL} = ?`, f.level);
     if (f.slot !== undefined) add('r.slot = ?', f.slot);
     if (f.paid === true) where.push('r.paid = true');
     if (f.paid === false) where.push('r.paid = false');
     const { rows } = await query(
-      `SELECT r.*, s.name AS student_name, s.roll_no, s.email AS student_email,
+      // The Level comes after r.*, so it replaces the saved one.
+      `SELECT r.*, ${REGISTRATION_LEVEL_SQL} AS level,
+              s.name AS student_name, s.roll_no, s.email AS student_email,
               s.whatsapp AS student_whatsapp, s.parent_phone, a.name AS academy_name,
               ca.status AS attempt_status, ca.score, ca.time_taken_seconds, ca.rank_in_level
          FROM registrations r
+         JOIN competitions c ON c.id = r.competition_id
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
@@ -457,9 +461,11 @@ export const competitionStore = {
   async getRegistrationPaper(competitionId, regId) {
     const reg = (
       await query(
-        `SELECT r.*, s.name AS student_name, s.roll_no, a.name AS academy_name,
-                ca.id AS attempt_id, ca.status AS attempt_status, ca.score, ca.time_taken_seconds
+        `SELECT r.*, ${REGISTRATION_LEVEL_SQL} AS level, s.name AS student_name, s.roll_no,
+                a.name AS academy_name, ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
+                ca.time_taken_seconds
            FROM registrations r
+           JOIN competitions c ON c.id = r.competition_id
            JOIN students s ON s.id = r.student_id
            JOIN academies a ON a.id = r.academy_id
            LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
@@ -491,21 +497,22 @@ export const competitionStore = {
       where.push(sql.replaceAll('?', `$${params.length}`));
     };
     if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ?)', likeParam(f.search));
-    if (f.level !== undefined) add('r.level = ?', f.level);
+    if (f.level !== undefined) add(`${REGISTRATION_LEVEL_SQL} = ?`, f.level);
     if (f.academyId) add('r.academy_id = ?', f.academyId);
     if (f.minMarks !== undefined) add('ca.score >= ?', f.minMarks);
     const { rows } = await query(
-      `SELECT r.id AS registration_id, r.student_id, r.academy_id, r.level, r.slot,
+      `SELECT r.id AS registration_id, r.student_id, r.academy_id, ${REGISTRATION_LEVEL_SQL} AS level, r.slot,
               s.name AS student_name, s.roll_no, a.name AS academy_name,
               ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
               ca.time_taken_seconds, ca.rank_in_level,
               (SELECT count(*)::int FROM competition_papers p WHERE p.registration_id = r.id) AS paper_length
          FROM registrations r
+         JOIN competitions c ON c.id = r.competition_id
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
         WHERE ${where.join(' AND ')}
-        ORDER BY r.level ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
+        ORDER BY ${REGISTRATION_LEVEL_SQL} ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
                  ca.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
       params,
     );
