@@ -37,9 +37,10 @@ export function paidToBody(paid) {
   ];
 }
 
-/** "Razorpay", "By hand · UPI", ... */
+/** "Razorpay", "By hand · UPI", ... or "—": nobody paid it (a payment is saved as manual until it gets a link). */
 export function methodText(p) {
   if (p.method === 'razorpay') return 'Razorpay';
+  if (p.status !== 'paid') return '—';
   return p.paidBy ? `By hand · ${PAID_BY_WORDS[p.paidBy]}` : 'By hand';
 }
 

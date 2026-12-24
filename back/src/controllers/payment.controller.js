@@ -124,7 +124,8 @@ export async function exportPayments(req, res) {
       ['Base (Rs)', (r) => (r.base_amount_paise != null ? (r.base_amount_paise / 100).toFixed(2) : '')],
       ['GST 18% (Rs)', (r) => (r.gst_paise != null ? (r.gst_paise / 100).toFixed(2) : '')],
       ['Amount (Rs)', (r) => (r.amount_paise / 100).toFixed(2)],
-      ['Method', (r) => r.method],
+      // Saved as manual until it gets a link, so unpaid it says nothing.
+      ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : r.method)],
       ['Paid by', (r) => r.paid_by],
       ['Status', (r) => r.status],
       ['Reference', (r) => r.razorpay_payment_id ?? r.reference],

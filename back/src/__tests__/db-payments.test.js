@@ -25,6 +25,7 @@ let linkNo = 0;
 let linksRefused = false; // Razorpay is down for new links
 let whileMakingLink = null; // async (paymentId) => {}: what happens while Razorpay makes a link
 const cancelled = [];
+const references = []; // the reference_id of every link asked for
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
@@ -58,6 +59,7 @@ async function setup() {
     if (linksRefused) {
       return { ok: false, status: 500, json: async () => ({ error: { description: 'down' } }) };
     }
+    references.push(JSON.parse(opts.body).reference_id);
     await whileMakingLink?.(Number(JSON.parse(opts.body).notes.aos26_payment_id));
     linkNo += 1;
     return {
@@ -280,6 +282,53 @@ test('payment settlement on a real database', { skip }, async (t) => {
     assert.match(after.note, /^Needs a look/);
     const stillUnpaid = await query(`SELECT paid FROM registrations WHERE id = $1`, [regIds[1]]);
     assert.equal(stillUnpaid.rows[0].paid, false);
+  });
+
+  await t.test('a new competition fee never leaves an old link that counts as paid', async () => {
+    const A = await makeAcademy(15);
+    const api = academyApi(A);
+    const C = await openCompetition();
+    const regIds = await register(api, C, await makeStudents(A, 1));
+    const pay = async () =>
+      paymentRow((await api.post(`/competitions/${C}/pay`, { registrationIds: regIds })).body.paymentId);
+    const { competition: c } = (await owner.get(`/competitions/${C}`)).body;
+    const { competitionStore } = await import('../models/competition.model.js');
+    const changeFee = (feePerStudentPaise) =>
+      competitionStore.update(C, {
+        name: c.name,
+        description: c.description,
+        questionCount: c.questionCount,
+        examOpensAt: c.examOpensAt,
+        examClosesAt: c.examClosesAt,
+        timeLimitMinutes: c.timeLimitMinutes,
+        seats: c.seats,
+        feePerStudentPaise,
+      });
+
+    const first = await pay();
+    await assert.rejects(changeFee(20000), { status: 409, code: 'FEE_LOCKED' });
+    const shown = (await owner.get(`/competitions/${C}`)).body.competition.actions.changeFee;
+    assert.equal(shown.reason, "Fee can't change while a payment is waiting.");
+    await changeFee(11800); // the same fee: other details can still be saved
+
+    // A failed try leaves the link open on Razorpay.
+    await query(`UPDATE payments SET status = 'failed' WHERE id = $1`, [first.id]);
+    await changeFee(20000);
+    assert.equal((await payWebhook(first.razorpay_link_id, 11800)).body.result, 'needs_look');
+    const { rows } = await query(`SELECT paid FROM registrations WHERE id = $1`, [regIds[0]]);
+    assert.equal(rows[0].paid, false);
+    assert.equal((await pay()).amount_paise, 20000, 'the next link asks for the new fee');
+  });
+
+  await t.test('the same payment id never gives Razorpay the same reference twice', async () => {
+    const { razorpay } = await import('../services/razorpay.service.js');
+    const p = { paymentId: 31, amountPaise: 100, description: 'x', academy: { phone: '9' } };
+    await razorpay.createLink(p);
+    await razorpay.createLink(p);
+    const [one, two] = references.slice(-2);
+    assert.match(one, /^aos26-payment-31-/);
+    assert.notEqual(one, two);
+    assert.ok(one.length <= 40, 'Razorpay allows 40 characters');
   });
 
   await t.test('an add-on paid online after the plan ended is kept but adds nothing', async () => {

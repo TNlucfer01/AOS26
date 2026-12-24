@@ -17,7 +17,7 @@
 //
 // Keys come from environment variables only (config/env.js).
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -85,7 +85,9 @@ export const razorpay = {
       currency: 'INR',
       accept_partial: false,
       description: p.description.slice(0, 2048),
-      reference_id: `aos26-payment-${p.paymentId}`,
+      // Razorpay takes each reference_id once per account, and two databases on
+      // one account reach the same payment id, so a random part is added.
+      reference_id: `aos26-payment-${p.paymentId}-${randomBytes(4).toString('hex')}`,
       customer: { name: p.academy.name, email: p.academy.email, contact: `+91${p.academy.phone}` },
       // We email the link ourselves (and the owner can copy it), so Razorpay doesn't.
       notify: { sms: false, email: false },

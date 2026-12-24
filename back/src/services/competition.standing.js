@@ -32,9 +32,13 @@ const RULES = {
   edit,
   changeFee: (c) => {
     if (!edit(c).ok) return edit(c);
-    return Number(c.paid_count ?? 0) === 0
+    if (Number(c.paid_count ?? 0) > 0) {
+      return no('FEE_LOCKED', "Fee can't change after payments.", 'feePerStudentPaise');
+    }
+    // A link already sent still takes the old fee.
+    return Number(c.waiting_count ?? 0) === 0
       ? YES
-      : no('FEE_LOCKED', "Fee can't change after payments.", 'feePerStudentPaise');
+      : no('FEE_LOCKED', "Fee can't change while a payment is waiting.", 'feePerStudentPaise');
   },
   deleteDraft: (c) => (isDraft(c) ? YES : no('NOT_DRAFT', 'Only draft competitions can be deleted.')),
   openRegistration: (c, now) => {
@@ -59,7 +63,7 @@ const RULES = {
 
 /**
  * May this be done with this competition now? `competition` is its row; the
- * fee rule also needs paid_count.
+ * fee rule also needs paid_count and waiting_count (entries on a waiting payment).
  * @returns {{ ok: true } | { ok: false, code: string, reason: string, field: string | null }}
  */
 export function competitionCan(competition, action, now = new Date()) {

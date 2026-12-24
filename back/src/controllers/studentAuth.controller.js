@@ -9,8 +9,8 @@
 // academy sends a new login (SD-7).
 //
 // A wrong roll number and a wrong password get the same words, so nobody can
-// find out which roll numbers exist. An Archived student, or one whose academy
-// is paused (unless they have a paid exam today), is told so only after the right password; a phone that is already
+// find out which roll numbers exist. An Archived student, one
+// still waiting for approval, or one whose academy is paused (unless they have a paid exam today), is told so only after the right password; a phone that is already
 // logged in hears the same (services/student.access.js).
 
 import { AppError } from '../utils/httpError.js';
