@@ -95,13 +95,17 @@ export async function testWorld(tag) {
         }),
       ),
 
-    /** An active Level 2 student who can sign in with their roll number. */
+    /** An active Level 2 student, every box of the form filled in, who can sign in with their roll number. */
     student: async (academyId, columns = {}) => {
       const roll = next();
       return Number(
         await insert('students', {
           academy_id: academyId,
-          name: `Student ${roll}`,
+          name: 'Anu Kumar',
+          father_name: 'Kumar',
+          mother_name: 'Devi',
+          parent_phone: phone(),
+          whatsapp: phone(),
           level: 2,
           roll_no: roll,
           login_username: roll,
