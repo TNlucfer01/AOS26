@@ -34,7 +34,7 @@ beforeEach(() => {
 
 // The same rules as the SQL in models/owner.model.js, on the pretend row.
 Object.assign(ownerStore, {
-  async findByEmail(email) {
+  async findByLogin(email) {
     return owner.email.toLowerCase() === email.toLowerCase() ? { ...owner } : undefined;
   },
   async findById(id) {
@@ -50,9 +50,11 @@ Object.assign(ownerStore, {
   },
   async recordLogin() {
     Object.assign(owner, { failed_logins: 0, locked_until: null, last_login_at: new Date() });
+    return true;
   },
-  async setPassword(id, hash) {
+  async setPassword(before, hash) {
     Object.assign(owner, { password_hash: hash, password_changed_at: new Date(), locked_until: null });
+    return owner.password_changed_at;
   },
   async updateDetails(id, details) {
     if (id !== owner.id) return undefined;

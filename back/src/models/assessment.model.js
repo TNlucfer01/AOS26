@@ -5,7 +5,7 @@
 import { query } from '../config/db.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 import { levelSatSql, paperLengthSql, sharedPaperLengthSql } from '../services/attempt.result.js';
-import { HANDED_IN_SQL } from '../services/academy.assessment.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
 // out_of: questions per paper, null when the levels' papers differ in length.

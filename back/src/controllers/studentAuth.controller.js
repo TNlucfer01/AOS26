@@ -17,8 +17,8 @@ import { AppError } from '../utils/httpError.js';
 import { requiredText } from '../utils/validate.js';
 import { signToken, studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
-import { isLocked, studentLockedError } from '../services/login.lock.js';
-import { checkPassword } from '../services/password.service.js';
+import { accountLogin } from '../services/account.login.js';
+import { studentLockedError } from '../services/login.lock.js';
 import { levelName } from '../services/question.rules.js';
 import { assertAccess, studentAccess } from '../services/student.access.js';
 
@@ -45,29 +45,15 @@ function wrongLogin() {
   );
 }
 
+// No reset: only the academy sends a new login (SD-7).
+const studentLogin = accountLogin({
+  store: studentLoginStore,
+  words: { wrongLogin, locked: studentLockedError },
+});
+
 export async function login(req, res) {
   const rollNumber = requiredText(req.body?.rollNumber, 'rollNumber', { label: 'Roll number' });
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!password) throw new AppError(400, 'REQUIRED', 'Enter your password.', 'password');
-
-  const student = await studentLoginStore.findByLogin(rollNumber);
-  // Locked: refuse without even checking the password.
-  if (isLocked(student)) throw studentLockedError(student.locked_until);
-
-  // checkPassword takes the same time for an unknown roll number.
-  if (!(await checkPassword(password, student?.password_hash))) {
-    if (student) {
-      const until = await studentLoginStore.recordWrongPassword(student.id);
-      if (until) throw studentLockedError(until);
-    }
-    throw wrongLogin();
-  }
-  // Checking a password is slow. Guesses sent all at once may have locked the
-  // login meanwhile, or the academy may have sent a new one: ask again.
-  if (!(await studentLoginStore.recordLogin(student))) {
-    const now = await studentLoginStore.findById(student.id);
-    throw isLocked(now) ? studentLockedError(now.locked_until) : wrongLogin();
-  }
+  const student = await studentLogin.logIn(rollNumber, req.body?.password);
   const facts = await studentLoginStore.accessFacts(student.id, new Date());
   if (!facts) throw wrongLogin(); // deleted a moment ago
   assertAccess(studentAccess({ ...facts, inside: [] }));

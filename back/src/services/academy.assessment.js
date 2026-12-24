@@ -10,6 +10,7 @@
 //   exception: Attempt review (AD-22) shows the paper inside one attempt that
 //   has been handed in (attemptReview below).
 
+import { HANDED_IN } from './assessment.attempt.js';
 import { rankLevelAttempts } from './competition.rules.js';
 import { dayTimeWords } from '../utils/indiaTime.js';
 import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
@@ -365,7 +366,7 @@ export function attemptReview({ attempt: a, questions, levelAttempts }) {
   };
 }
 
-// ---- End time, Close early and auto-submit (app #19, AD-12) ----------------
+// ---- End time and Close early (app #19, AD-12) ------------------------------
 
 /**
  * When an assessment closes (at its end time or by Close early), what
@@ -377,33 +378,6 @@ export function closeCredits({ held, notStarted }) {
   const returned = Math.min(h, Math.max(0, Number(notStarted ?? 0)));
   return { returned, used: h - returned };
 }
-
-/**
- * When a started attempt is handed in automatically: start + the time limit.
- * The end time does not cut it short (AD-12): a student who started before
- * the end keeps their full minutes. ATTEMPT_DEADLINE_SQL is the same rule
- * for the clock's bulk auto-submit; keep the two in step.
- */
-export function attemptDeadline({ startedAt, minutes }) {
-  return new Date(new Date(startedAt).getTime() + Number(minutes) * 60_000);
-}
-
-/** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
-export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
-
-/** How long after the deadline an answer given in time may still arrive (SD-6). */
-export const LATE_ANSWERS_MINUTES = 10;
-export const LATE_ANSWERS_SQL = `make_interval(mins => ${LATE_ANSWERS_MINUTES})`;
-
-/**
- * The attempt statuses that count as handed in: the student pressed Submit
- * ('submitted') or the clock did ('auto_submitted'). Every "took it" count,
- * result and review asks this, so a new handed-in status is one edit here.
- */
-export const HANDED_IN = Object.freeze(['submitted', 'auto_submitted']);
-
-/** The same list as SQL, for `at.status IN ${HANDED_IN_SQL}`. */
-export const HANDED_IN_SQL = `(${HANDED_IN.map((s) => `'${s}'`).join(', ')})`;
 
 // ---- Add or remove students after Send (app #20, AD-14) --------------------
 

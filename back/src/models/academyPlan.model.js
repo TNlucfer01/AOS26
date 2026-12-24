@@ -1,20 +1,16 @@
 // AOS26: the Academy plan module. It is the ONLY code that changes an
-// academy's plan and credit pool: student_limit, credits_total,
-// credits_used, plan_ends_at, its subscriptions and the credit history.
-// Every credit change goes through changeCredits(), which writes the
-// credit history row in the same transaction, so the history can't be
-// forgotten (glossary: Assessment Credits, Limit override).
+// academy's plan: student_limit, plan_ends_at and its subscriptions. The
+// credits a plan gives, ends or changes go through credits.model.js, which
+// also writes the credit history (glossary: Assessment Credits).
 //
 // Rules kept here:
 // - A plan start (first plan or renewal) ends the old plan's credits (no
 //   rollover) and carries over the days left, so renewing early loses none.
-// - Credits already used, or held by a running assessment, are never taken back.
 // - Every function takes the caller's database client and runs inside its
 //   transaction; the caller locks the academy with lockAcademy() first.
 
-import { recordCreditChange } from './creditHistory.model.js';
+import { allowedChange, endPlanCredits, grantCredits } from './credits.model.js';
 import { lockAcademyFor, planActiveSql } from '../services/academy.standing.js';
-import { creditsHeldSql, creditsSpokenFor } from '../services/credits.js';
 import { quoteChange } from '../services/plan.quote.js';
 import { holdsSeatSql } from './student.model.js';
 
@@ -67,33 +63,6 @@ export async function findPackage(client, id) {
 }
 
 /**
- * Adds `change` credits (negative to take away) to the academy's pool and
- * writes the credit history row. entry is recordCreditChange's entry.
- */
-export async function changeCredits(client, entry) {
-  if (!entry.change) return;
-  await client.query(`UPDATE academies SET credits_total = credits_total + $2 WHERE id = $1`, [
-    entry.academyId,
-    entry.change,
-  ]);
-  await recordCreditChange(client, entry);
-}
-
-/**
- * Spends `count` credits on an assessment (app #19): the credits its
- * students used, turned from held into used when it closes. Writes the
- * credit history row.
- */
-export async function useCredits(client, { academyId, count, assessmentId }) {
-  if (!count) return;
-  await client.query(`UPDATE academies SET credits_used = credits_used + $2 WHERE id = $1`, [
-    academyId,
-    count,
-  ]);
-  await recordCreditChange(client, { academyId, change: -count, reason: 'assessment', assessmentId });
-}
-
-/**
  * Starts a plan on a package for some months: the first plan or a renewal.
  * Credits left from the old plan end with it (no rollover); days left on it
  * are added at the end. s = { academyId, pkg, months, paymentId,
@@ -102,16 +71,7 @@ export async function useCredits(client, { academyId, count, assessmentId }) {
  */
 export async function startPlan(client, s) {
   const academy = (await client.query(`SELECT * FROM academies WHERE id = $1`, [s.academyId])).rows[0];
-  const leftover = academy.credits_total - academy.credits_used;
-  if (leftover > 0) {
-    await changeCredits(client, {
-      academyId: academy.id,
-      change: -leftover,
-      reason: 'plan_ended',
-      paymentId: s.paymentId,
-      note: 'Credits left from the old plan end when it is renewed.',
-    });
-  }
+  await endPlanCredits(client, { academyId: academy.id, paymentId: s.paymentId });
   const days = await daysLeft(client, academy.id);
   await client.query(
     `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
@@ -119,7 +79,7 @@ export async function startPlan(client, s) {
   );
   const updated = await client.query(
     `UPDATE academies
-        SET status = 'active', student_limit = $2, credits_total = 0, credits_used = 0,
+        SET status = 'active', student_limit = $2,
             plan_ends_at = now() + make_interval(months => $3, days => $4),
             next_package_id = NULL,
             login_username = coalesce($5, login_username), password_hash = coalesce($6, password_hash),
@@ -152,7 +112,7 @@ export async function startPlan(client, s) {
       credits,
     ],
   );
-  await changeCredits(client, {
+  await grantCredits(client, {
     academyId: academy.id,
     change: credits,
     reason: 'plan_grant',
@@ -182,13 +142,7 @@ export async function changePackage(client, payment) {
   const days = await daysLeft(client, academy.id);
   const creditsDelta =
     payment.credits_delta ?? quoteChange({ fromPackage: from, toPackage: to, days }).credits;
-  // Never take away credits already used or held by a running assessment.
-  const { rows } = await client.query(
-    `SELECT a.credits_used, ${creditsHeldSql('a')} AS credits_held FROM academies a WHERE a.id = $1`,
-    [academy.id],
-  );
-  const newTotal = Math.max(creditsSpokenFor(rows[0]), academy.credits_total + creditsDelta);
-  const creditChange = newTotal - academy.credits_total;
+  const creditChange = await allowedChange(client, academy.id, creditsDelta);
   await client.query(`UPDATE academies SET student_limit = $2, next_package_id = NULL WHERE id = $1`, [
     academy.id,
     to.student_limit,
@@ -213,7 +167,7 @@ export async function changePackage(client, payment) {
       Math.max(0, creditChange),
     ],
   );
-  await changeCredits(client, {
+  await grantCredits(client, {
     academyId: academy.id,
     change: creditChange,
     reason: 'plan_grant',
@@ -242,7 +196,7 @@ export async function addOn(client, payment) {
       [current.subscription_id, addon.id, payment.amount_paise],
     );
   }
-  await changeCredits(client, {
+  await grantCredits(client, {
     academyId: academy.id,
     change: addon.extra_credits,
     reason: 'top_up',

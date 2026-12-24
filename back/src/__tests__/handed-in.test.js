@@ -2,7 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HANDED_IN, HANDED_IN_SQL, resultsByLevel } from '../services/academy.assessment.js';
+import { resultsByLevel } from '../services/academy.assessment.js';
+import { HANDED_IN, HANDED_IN_SQL } from '../services/assessment.attempt.js';
 
 test('handed in is Submit or the clock, as a list and as SQL', () => {
   assert.deepEqual([...HANDED_IN], ['submitted', 'auto_submitted']);

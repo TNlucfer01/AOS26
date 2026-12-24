@@ -9,9 +9,9 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
-import { HANDED_IN_SQL } from '../services/academy.assessment.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { moveLevels } from './levelMove.model.js';
 import { pickStudents } from './student.model.js';
 
 export const TOP_LEVEL = 8;
@@ -84,45 +84,39 @@ export const academyPromoteStore = {
   },
 
   /**
-   * Promote: each student moves up one level with the same reason, saved as
-   * a Promotion with its certificate. The plan must be running (changeLevel,
-   * D-26). A student at the top level stops the whole promote, so nobody is
-   * half-done. Returns the students who moved, with their old and new level.
+   * Promote: each student moves up one level with the same reason, with a
+   * certificate (LEVEL_MOVES says what else). A student at the top level stops
+   * the whole promote, so nobody is half-done. Returns the students who moved,
+   * with their old and new level.
    */
   async promote(academyId, studentIds, reason) {
-    return inTransaction(async (client) => {
-      await lockAcademyFor(client, academyId, { action: 'changeLevel', lock: 'share' });
-      const rows = await pickStudents(client, {
+    return inTransaction((client) =>
+      moveLevels(client, 'promote', {
         academyId,
-        studentIds,
-        invalid: new AppError(404, 'NOT_FOUND', 'No such student.'),
-      });
-      const atTop = rows.filter((s) => Number(s.level) >= TOP_LEVEL);
-      if (atTop.length) {
-        throw new AppError(
-          409,
-          'TOP_LEVEL',
-          `${atTop.map((s) => s.name).join(', ')} ${atTop.length === 1 ? 'is' : 'are'} already at Level ${TOP_LEVEL}, the top level.`,
-          'studentIds',
-          { studentIds: atTop.map((s) => Number(s.id)) },
-        );
-      }
-      const moved = [];
-      for (const s of rows) {
-        const from = Number(s.level);
-        const promotion = await client.query(
-          `INSERT INTO promotions (student_id, academy_id, from_level, to_level, note)
-           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-          [s.id, academyId, from, from + 1, reason],
-        );
-        await client.query(`INSERT INTO certificates (promotion_id) VALUES ($1)`, [promotion.rows[0].id]);
-        moved.push({ id: Number(s.id), name: s.name, fromLevel: from, toLevel: from + 1 });
-      }
-      await client.query(
-        `UPDATE students SET level = level + 1, updated_at = now() WHERE academy_id = $1 AND id = ANY($2::bigint[])`,
-        [academyId, studentIds],
-      );
-      return moved;
-    });
+        pick: async () => {
+          const rows = await pickStudents(client, {
+            academyId,
+            studentIds,
+            invalid: new AppError(404, 'NOT_FOUND', 'No such student.'),
+          });
+          assertNotAtTop(rows);
+          return rows;
+        },
+        toLevel: (s) => Number(s.level) + 1,
+        reason,
+      }),
+    );
   },
 };
+
+function assertNotAtTop(students) {
+  const atTop = students.filter((s) => Number(s.level) >= TOP_LEVEL);
+  if (!atTop.length) return;
+  throw new AppError(
+    409,
+    'TOP_LEVEL',
+    `${atTop.map((s) => s.name).join(', ')} ${atTop.length === 1 ? 'is' : 'are'} already at Level ${TOP_LEVEL}, the top level.`,
+    'studentIds',
+    { studentIds: atTop.map((s) => Number(s.id)) },
+  );
+}
