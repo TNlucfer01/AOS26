@@ -5,14 +5,13 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { closeCredits, creditsShort } from '../services/academy.assessment.js';
 import { autoSubmitExpired, HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
-import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
+import { creditsHeldSql } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
-import { useCredits } from './academyPlan.model.js';
+import { assertCreditsLeft, giveBackHeld, holdCredits, settleHeld } from './credits.model.js';
 import { pickStudents } from './student.model.js';
 
 /** A picked id that isn't an active student of this academy (a draft, add after Send). */
@@ -179,7 +178,6 @@ export const academyAssessmentStore = {
     return inTransaction(async (client) => {
       const academy = await lockAcademyFor(client, academyId, {
         action: 'sendAssessment',
-        columns: ['a.credits_total', 'a.credits_used'],
       });
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'draft')
@@ -199,7 +197,7 @@ export const academyAssessmentStore = {
       ).rows;
       if (!students.length) throw new AppError(400, 'INVALID', 'Pick at least one student.', 'studentIds');
 
-      await assertCreditsFor(client, academyId, academy, students.length);
+      await assertCreditsLeft(client, academyId, students.length);
 
       // A student may have changed level since the draft: every level needs counts.
       const counts = t.counts_by_level ?? {};
@@ -242,11 +240,12 @@ export const academyAssessmentStore = {
       }
 
       await insertAttempts(client, { assessmentId: id, academyId, students });
+      await holdCredits(client, { academyId, assessmentId: id, count: students.length });
       const sent = (
         await client.query(
-          `UPDATE assessments SET status = 'sent', sent_at = $3, levels = $4, credits_held = $5
+          `UPDATE assessments SET status = 'sent', sent_at = $3, levels = $4
             WHERE id = $1 AND academy_id = $2 RETURNING *`,
-          [id, academyId, now, levels, students.length],
+          [id, academyId, now, levels],
         )
       ).rows[0];
       return { assessment: sent, academyName: academy.name, students };
@@ -257,7 +256,7 @@ export const academyAssessmentStore = {
    * Close (app #19): at the end time, or by Close early. In one transaction:
    * lock the academy (its credits) and the assessment, refuse unless it is
    * running, give back the credits of students who never started and spend
-   * the rest (closeCredits), then mark it closed. A student who started
+   * the rest (settleHeld), then mark it closed. A student who started
    * keeps their full minutes and is auto-submitted by the clock afterwards.
    * Returns { creditsReturned }.
    */
@@ -273,10 +272,14 @@ export const academyAssessmentStore = {
           [id, academyId],
         )
       ).rows[0].n;
-      const { returned, used } = closeCredits({ held: t.credits_held, notStarted });
-      await useCredits(client, { academyId, count: used, assessmentId: Number(id) });
+      const returned = await settleHeld(client, {
+        academyId,
+        assessmentId: Number(id),
+        held: t.credits_held,
+        notStarted,
+      });
       await client.query(
-        `UPDATE assessments SET status = 'closed', closed_at = $3, credits_held = 0
+        `UPDATE assessments SET status = 'closed', closed_at = $3
           WHERE id = $1 AND academy_id = $2`,
         [id, academyId, now],
       );
@@ -311,7 +314,6 @@ export const academyAssessmentStore = {
     return inTransaction(async (client) => {
       const academy = await lockAcademyFor(client, academyId, {
         action: 'sendAssessment',
-        columns: ['a.credits_total', 'a.credits_used'],
       });
       const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'sent') throw notRunning(t.status);
@@ -365,7 +367,7 @@ export const academyAssessmentStore = {
         );
       }
 
-      await assertCreditsFor(client, academyId, academy, students.length);
+      await assertCreditsLeft(client, academyId, students.length);
 
       await insertAttempts(client, { assessmentId: id, academyId, students });
       // Kept in step with the attempts, so the assessment page lists them.
@@ -375,12 +377,9 @@ export const academyAssessmentStore = {
          ON CONFLICT DO NOTHING`,
         [id, students.map((s) => s.id), academyId],
       );
+      await holdCredits(client, { academyId, assessmentId: id, count: students.length });
       const updated = (
-        await client.query(
-          `UPDATE assessments SET credits_held = credits_held + $3
-            WHERE id = $1 AND academy_id = $2 RETURNING *`,
-          [id, academyId, students.length],
-        )
+        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
       ).rows[0];
       return { assessment: updated, academyName: academy.name, students };
     });
@@ -411,8 +410,13 @@ export const academyAssessmentStore = {
           'This student has started, so they can no longer be removed.',
         );
       }
-      await dropNotStartedAttempt(client, { attemptId: at.id, assessmentId: id, academyId, studentId });
-      return { creditsReturned: 1 };
+      const creditsReturned = await dropNotStartedAttempt(client, {
+        attemptId: at.id,
+        assessmentId: id,
+        academyId,
+        studentId,
+      });
+      return { creditsReturned };
     });
   },
 
@@ -531,28 +535,6 @@ export const academyAssessmentStore = {
 };
 
 /**
- * Refuses (409 CREDITS_SHORT, with how many are missing) when the academy's
- * credits left (total - used - held by running assessments) are fewer than
- * `needed`. Used by Send and Add students (app #17, #20); call it inside the
- * transaction after locking the academy row, so two calls count one by one.
- */
-async function assertCreditsFor(client, academyId, academy, needed) {
-  const held = (
-    await client.query(`SELECT ${creditsHeldSql('a')} AS n FROM academies a WHERE a.id = $1`, [academyId])
-  ).rows[0].n;
-  const have = creditsLeftOf({ ...academy, credits_held: held });
-  const short = creditsShort(needed, have);
-  if (short) {
-    throw new AppError(409, 'CREDITS_SHORT', short.message, null, {
-      needed: short.needed,
-      have: short.have,
-      missing: short.missing,
-      offers: ['remove_students', 'buy_addon'],
-    });
-  }
-}
-
-/**
  * The one NOT_RUNNING refusal (409) for a step that needs a running
  * assessment: "Send it first" for a draft, `closedWords` for a closed one.
  */
@@ -589,7 +571,8 @@ async function insertAttempts(client, { assessmentId, academyId, students }) {
  * Takes a student who hasn't started out of a running assessment: their
  * attempt and their place go, and the credit held for them comes back
  * (remove after Send, app #20; archive, #93). The caller has locked the
- * academy and checked the attempt is still 'assigned'.
+ * academy and checked the attempt is still 'assigned'. Returns how many
+ * credits came back.
  */
 export async function dropNotStartedAttempt(client, { attemptId, assessmentId, academyId, studentId }) {
   await client.query(`DELETE FROM attempts WHERE id = $1`, [attemptId]);
@@ -597,8 +580,5 @@ export async function dropNotStartedAttempt(client, { attemptId, assessmentId, a
     `DELETE FROM assessment_students WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3`,
     [assessmentId, academyId, studentId],
   );
-  await client.query(
-    `UPDATE assessments SET credits_held = greatest(credits_held - 1, 0) WHERE id = $1 AND academy_id = $2`,
-    [assessmentId, academyId],
-  );
+  return giveBackHeld(client, { academyId, assessmentId });
 }
