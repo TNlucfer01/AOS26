@@ -41,7 +41,6 @@ import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/
 import { sendCsv } from '../utils/csv.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
-import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
 import { paymentOut } from './plan.controller.js';
 import { paymentWords } from '../services/words.js';
@@ -50,7 +49,7 @@ import {
   cancelLinkOrRefuse,
   emailOut,
   emailPaymentLink,
-  makePaymentLink,
+  openWithPaymentLink,
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
 import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
@@ -307,20 +306,14 @@ export async function sendFirstPaymentLink(req, res) {
   if (plan.amountPaise < 100) {
     throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.', 'amountPaise');
   }
-  const paymentId = await academyStore.openFirstPayment(id, plan);
-  const payment = await planStore.findPayment(paymentId);
-  const what = paymentWords(payment);
-  let link;
-  try {
-    link = await makePaymentLink(payment, existing, what);
-  } catch (err) {
-    // No link, so nothing can be paid: don't leave a payment waiting.
-    await paymentStore.linkNotMade(paymentId);
-    throw err;
-  }
-  const email = await emailPaymentLink(existing, payment, { url: link.url, what });
+  const { payment, link } = await openWithPaymentLink({
+    open: async () => planStore.findPayment(await academyStore.openFirstPayment(id, plan)),
+    academy: existing,
+    what: paymentWords,
+  });
+  const email = await emailPaymentLink(existing, payment, { url: link.url, what: paymentWords(payment) });
   res.status(201).json({
-    payment: paymentOut(await planStore.findPayment(paymentId)),
+    payment: paymentOut(await planStore.findPayment(payment.id)),
     email: emailOut(email),
   });
 }

@@ -32,7 +32,7 @@ import {
   renewPurchase,
 } from '../services/plan.purchase.js';
 import { razorpayReady } from '../services/razorpay.service.js';
-import { makePaymentLink } from '../services/paymentLink.service.js';
+import { openWithPaymentLink } from '../services/paymentLink.service.js';
 import { PLAN_MONTHS } from '../utils/paymentInput.js';
 import { creditReasonWords, paymentWords } from '../services/words.js';
 
@@ -171,17 +171,13 @@ export async function renewQuote(req, res) {
 }
 
 /** A payment link the app opens, then the Waiting / Paid screen follows the payment. */
-async function payLinkFor(paymentId, academy) {
-  const payment = await academyPlanViewStore.findPayment(paymentId);
-  let link;
-  try {
-    link = await makePaymentLink(payment, academy, paymentWords(payment));
-  } catch (err) {
-    // No link, so nothing can be paid: don't leave a payment waiting.
-    await academyPlanViewStore.linkNotMade(paymentId);
-    throw err;
-  }
-  return { paymentId: Number(paymentId), url: link.url, amountPaise: Number(payment.amount_paise) };
+async function openPayLink(academy, p) {
+  const { payment, link } = await openWithPaymentLink({
+    open: async () => academyPlanViewStore.findPayment(await academyPlanViewStore.openPayment(p)),
+    academy,
+    what: paymentWords,
+  });
+  return { paymentId: Number(payment.id), url: link.url, amountPaise: Number(payment.amount_paise) };
 }
 
 /**
@@ -190,7 +186,7 @@ async function payLinkFor(paymentId, academy) {
  */
 async function openPlanPayment(academy, p, samePurchase) {
   try {
-    return await payLinkFor(await academyPlanViewStore.openPayment(p), academy);
+    return await openPayLink(academy, p);
   } catch (err) {
     if (!(err instanceof AppError) || err.code !== 'PENDING_EXISTS') throw err;
     const waiting = await academyPlanViewStore.pendingPlanPayment(Number(academy.id));
@@ -351,6 +347,5 @@ export async function buyAddon(req, res) {
     });
     return;
   }
-  const paymentId = await academyPlanViewStore.openPayment({ ...purchase, ownerId: null });
-  res.status(201).json(await payLinkFor(paymentId, academy));
+  res.status(201).json(await openPayLink(academy, { ...purchase, ownerId: null }));
 }

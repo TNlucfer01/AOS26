@@ -8,7 +8,6 @@ import { academyStore } from './academy.model.js';
 import { academyHomeStore } from './academyHome.model.js';
 import { creditHistoryStore } from './creditHistory.model.js';
 import { packageStore } from './package.model.js';
-import { paymentStore } from './payment.model.js';
 import { planStore } from './plan.model.js';
 
 const PAYMENT_ROWS = 100;
@@ -38,9 +37,6 @@ export const academyPlanViewStore = {
 
   /** A payment with its package and add-on names. */
   findPayment: (paymentId) => planStore.findPayment(paymentId),
-
-  /** No Razorpay link could be made: the payment fails at once. */
-  linkNotMade: (paymentId) => paymentStore.linkNotMade(paymentId),
 
   /**
    * The academy's plan payment still waiting (renew or package change), with

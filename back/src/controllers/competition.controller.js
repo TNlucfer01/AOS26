@@ -11,9 +11,9 @@ import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionStore, lockCompetition } from '../models/competition.model.js';
 import { academyStore } from '../models/academy.model.js';
-import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
+import { cancelRazorpayLinks } from '../models/payment.model.js';
 import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
-import { settleFromRazorpay } from '../services/paymentLink.service.js';
+import { openWithPaymentLink, settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
   assertRegistrationOpen,
   dateToIstDayHour,
@@ -29,7 +29,7 @@ import {
   tickCompetitions,
   tickCompetitionsSafely,
 } from '../services/competition.clock.js';
-import { razorpay, razorpayReady } from '../services/razorpay.service.js';
+import { razorpayReady } from '../services/razorpay.service.js';
 import {
   saveAnswer,
   startAttempt,
@@ -561,21 +561,21 @@ export async function academyPayRegistrations(req, res) {
   }
 
   const academy = await academyStore.findById(academyId);
-  const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
-    // Asked again with the row locked: it may have closed while Razorpay answered.
-    const locked = await lockCompetition(client, id);
-    assertRegistrationOpen(locked, 'pay');
-    return openCompetitionFee(client, { academyId, comp: locked, regIds });
+  const { payment, link } = await openWithPaymentLink({
+    open: async () => {
+      const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
+        // Asked again with the row locked: it may have closed while Razorpay answered.
+        const locked = await lockCompetition(client, id);
+        assertRegistrationOpen(locked, 'pay');
+        return openCompetitionFee(client, { academyId, comp: locked, regIds });
+      });
+      await cancelRazorpayLinks(oldLinkIds);
+      return { id: paymentId, amount_paise: amountPaise };
+    },
+    academy,
+    what: `${comp.name} (${regIds.length} students)`,
   });
-  await cancelRazorpayLinks(oldLinkIds);
-  const link = await razorpay.createLink({
-    paymentId,
-    amountPaise,
-    description: `${comp.name} (${regIds.length} students)`,
-    academy: { name: academy.name, email: academy.email, phone: academy.phone },
-  });
-  await paymentStore.saveRazorpayLink(paymentId, link);
-  res.json({ paymentId: Number(paymentId), url: link.url, amountPaise });
+  res.json({ paymentId: Number(payment.id), url: link.url, amountPaise: payment.amount_paise });
 }
 
 export async function academyResults(req, res) {
