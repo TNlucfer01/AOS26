@@ -72,7 +72,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 
 **Worktree setup** (from a new git worktree on Windows): `npm run setup:worktree` links `node_modules` from the main repo instead of re-running `npm install`.
 
-**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run test:db`, `npm run build`. `npm test` skips the `db-*.test.js` files and still passes; `npm run test:db` runs them, on an in-memory database unless `DATABASE_URL` is set.
+**Checks** (run from `AOS26/`; CI runs the same in `.github/workflows/AOS26-checks.yml`): `npm run lint`, `npm run format:check`, `npm run check:docs`, `npm run check:modules`, `npm test`, `npm run test:db`, `npm run test:browser` (builds the website, then opens every owner page in Chrome). `npm test` skips the `db-*.test.js` files and still passes; `npm run test:db` runs them, on an in-memory database unless `DATABASE_URL` is set.
 
 **Coding standards (for code review):** `AOS26-CODING-STANDARDS.md`.
 

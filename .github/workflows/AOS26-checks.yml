@@ -55,4 +55,5 @@ jobs:
           AOS26_DB_TEST: '1'
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aos26dev
           DATABASE_SSL: 'false'
-      - run: npm run build
+      # Builds the website, then opens every owner page in Chrome (already on GitHub's machines).
+      - run: npm run test:browser

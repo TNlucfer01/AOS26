@@ -41,6 +41,7 @@ const DEMO_TABLES = [
   'answers',
   'attempts',
   'assessment_questions',
+  'assessment_students',
   'assessments',
   'promotions',
   'credit_history',

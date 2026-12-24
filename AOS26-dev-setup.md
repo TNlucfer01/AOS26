@@ -81,8 +81,8 @@ API and Database as Connected. http://localhost:5173/components shows every
 Figma component.
 
 Other commands: `npm test` (API + frontend unit tests), `npm run test:front` (frontend model/helper unit tests), `npm run lint` (finds code mistakes with zero warnings allowed), `npm run format` / `npm run format:check` (Prettier), `npm run setup:worktree` (links `node_modules` into a git worktree on Windows), and `npm run build` (builds the website).
-GitHub runs lint, formatting, docs/module checks, API + Postgres DB tests, frontend unit tests, and build on every push (`.github/workflows/AOS26-checks.yml`).
-Playwright is not installed in project dependencies; browser UI smoke checks are manual unless Playwright is installed separately.
+GitHub runs lint, formatting, docs/module checks, API + Postgres DB tests, frontend unit tests, build, and the browser test on every push (`.github/workflows/AOS26-checks.yml`).
+`npm run test:browser` builds the website, then logs in and opens every owner page once in your installed Chrome, on an in-memory demo database (never Supabase). It needs no extra package. It checks that pages load, not that buttons work: click through those by hand.
 
 ### Real-database tests
 
