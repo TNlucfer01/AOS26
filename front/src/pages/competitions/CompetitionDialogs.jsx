@@ -202,7 +202,10 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
           />
         </div>
       )}
-      <Alert tone="warning" title={`Release results for ${competition.satCount} students?`}>
+      <Alert
+        tone="warning"
+        title={`Release results for ${competition.satCount} ${competition.satCount === 1 ? 'student' : 'students'}?`}
+      >
         Academies and students will see marks and ranks from then. This can&apos;t be undone.
       </Alert>
     </FormDialog>
@@ -220,8 +223,9 @@ export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
       onClose={onClose}
     >
       <p>
-        Academies will be able to register students for {competition.name} ({competition.seats} seats across{' '}
-        {competition.slots.length} slots).
+        Academies will be able to register students for {competition.name} ({competition.seats} seat
+        {competition.seats === 1 ? '' : 's'} across {competition.slots.length} slot
+        {competition.slots.length === 1 ? '' : 's'}).
       </p>
     </ConfirmDialog>
   );

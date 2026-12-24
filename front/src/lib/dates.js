@@ -53,6 +53,11 @@ export function todayInIndia() {
   return toDayBox(Date.now());
 }
 
+/** Tomorrow in India, the same way. */
+export function tomorrowInIndia() {
+  return toDayBox(Date.now() + 24 * 60 * 60 * 1000);
+}
+
 const dayMonth = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',

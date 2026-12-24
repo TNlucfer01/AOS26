@@ -271,7 +271,8 @@ export function CompetitionDetailPage() {
           </div>
           <p className="text-sm text-secondary">
             Exam {formatDate(comp.examOpensAt)} {pad(comp.fromHour)}:00–{pad(comp.toHour)}:00 ·{' '}
-            {comp.slots.length} slots · {comp.timeLimitMinutes} min · {comp.questionCount} Qs ·{' '}
+            {comp.slots.length} slot{comp.slots.length === 1 ? '' : 's'} · {comp.timeLimitMinutes} min ·{' '}
+            {comp.questionCount} Qs ·{' '}
             {comp.feePerStudentPaise === 0 ? 'Free' : formatPaise(comp.feePerStudentPaise)}
           </p>
         </div>

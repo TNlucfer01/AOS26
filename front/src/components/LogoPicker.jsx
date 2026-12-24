@@ -13,12 +13,15 @@ export function LogoPicker({ value, onChange, error }) {
   const id = useId();
   const [problem, setProblem] = useState(null);
 
-  function pick(e) {
+  async function pick(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     if (!TYPES.includes(file.type)) return setProblem('Choose a PNG, JPG or WebP picture.');
     if (file.size > MAX) return setProblem('The logo must be 200 KB or smaller.');
+    // The type comes from the file's name, so a renamed file can still be no picture.
+    if (!(await createImageBitmap(file).catch(() => null)))
+      return setProblem("This picture can't be opened. Choose another one.");
     setProblem(null);
     const reader = new FileReader();
     reader.onload = () => onChange(reader.result);

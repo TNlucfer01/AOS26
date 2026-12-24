@@ -162,7 +162,9 @@ function Bars({ data }) {
 
 export function RevenueChart({ range, onRangeChange, data, error, reload }) {
   return (
+    // min-w-0: without it the drawn chart holds the card open and it never shrinks.
     <Card
+      className="min-w-0"
       title="Revenue"
       actions={
         <div className="flex flex-wrap items-center gap-1">

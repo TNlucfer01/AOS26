@@ -28,6 +28,13 @@ export function usePaymentActions({ reload, onChanged, say }) {
     onChanged?.();
   };
   const payment = open?.payment;
+  // Opening the details asks Razorpay, so a waiting payment can turn out paid.
+  const closeDetails = (status) => {
+    close();
+    if (!status || status === payment.status) return;
+    reload();
+    onChanged?.();
+  };
 
   return {
     start: (kind, of) => setOpen({ kind, payment: of }),
@@ -41,7 +48,7 @@ export function usePaymentActions({ reload, onChanged, say }) {
         )}
         {/* The link stays on screen to copy, so only the list behind it loads again. */}
         {open?.kind === 'link' && <RazorpayLinkDialog payment={payment} onClose={close} onDone={reload} />}
-        {open?.kind === 'details' && <PaymentDetailDialog paymentId={payment.id} onClose={close} />}
+        {open?.kind === 'details' && <PaymentDetailDialog paymentId={payment.id} onClose={closeDetails} />}
       </>
     ),
   };
