@@ -50,19 +50,23 @@ async function setup() {
   app = createApp();
 }
 
-/** An academy and one active student, made straight in the database. */
+/**
+ * An academy and one active student, made straight in the database. Their
+ * passwords are old: the database has the real time, so after half past 12 a
+ * new one would be later than a token made by setClock's clock, and refused.
+ */
 async function makeStudent() {
   const academy = (
     await query(
-      `INSERT INTO academies (name, owner_name, phone, email, status)
-       VALUES ($1, 'Ravi', $2, $3, 'active') RETURNING id`,
+      `INSERT INTO academies (name, owner_name, phone, email, status, password_changed_at)
+       VALUES ($1, 'Ravi', $2, $3, 'active', '2026-01-01') RETURNING id`,
       [`Comp Academy ${stamp}`, `8${String(stamp).padStart(9, '2')}`, `comp${stamp}@test.local`],
     )
   ).rows[0].id;
   const student = (
     await query(
-      `INSERT INTO students (academy_id, name, level, roll_no, status)
-       VALUES ($1, 'Meena', 1, $2, 'active') RETURNING id`,
+      `INSERT INTO students (academy_id, name, level, roll_no, status, password_changed_at)
+       VALUES ($1, 'Meena', 1, $2, 'active', '2026-01-01') RETURNING id`,
       [academy, `CMPT${stamp}`],
     )
   ).rows[0];
