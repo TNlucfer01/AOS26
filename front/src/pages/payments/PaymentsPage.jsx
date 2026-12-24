@@ -165,7 +165,10 @@ export function PaymentsPage() {
       {recording && (
         <RecordPaymentDialog
           academies={academies}
-          onClose={() => setRecording(false)}
+          onClose={() => {
+            setRecording(false);
+            reload(); // refused, a waiting payment can turn out paid on Razorpay
+          }}
           onDone={() => {
             setRecording(false);
             setToast('Payment recorded.');

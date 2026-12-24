@@ -34,7 +34,7 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
-    await submit(async () => {
+    const { error: refused } = await submit(async () => {
       const path = byLink ? 'first-payment-link' : 'first-payment';
       const result = await api(`/api/owner/academies/${academy.id}/${path}`, { method: 'POST', body });
       if (byLink) {
@@ -45,6 +45,7 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
         onPaid(result.academy);
       }
     });
+    if (refused?.code === 'NOT_PENDING') onPaid(academy); // it was just paid by its payment link
     setSaving(false);
   }
 

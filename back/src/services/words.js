@@ -105,11 +105,16 @@ const CREDIT_REASON_WORDS = {
   assessment: 'Assessment',
 };
 
-/** Why the credits changed. An assessment row names its assessment (#140). */
+/**
+ * Why the credits changed. An assessment row names its assessment (#140). A
+ * package change is saved as plan_grant too, so its payment tells them apart.
+ */
 export function creditReasonWords(row) {
-  return row.reason === 'assessment' && row.assessment_name
-    ? `Assessment: ${row.assessment_name}`
-    : CREDIT_REASON_WORDS[row.reason];
+  if (row.reason === 'assessment' && row.assessment_name) return `Assessment: ${row.assessment_name}`;
+  if (row.reason === 'plan_grant' && ['upgrade', 'downgrade'].includes(row.payment_purpose)) {
+    return 'Package changed';
+  }
+  return CREDIT_REASON_WORDS[row.reason];
 }
 
 /** The words for a code, or the code itself if it has none yet. */

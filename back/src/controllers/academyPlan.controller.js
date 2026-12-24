@@ -176,6 +176,27 @@ export async function renewQuote(req, res) {
   });
 }
 
+// shortcut: one server process only (Render runs one); with more, take turns in the database.
+const openingFor = new Map(); // academy id -> the payment it is opening now
+
+/**
+ * Opens one payment at a time for each academy, so pressing Pay twice at once
+ * finds the first payment with its link, not one still being made.
+ */
+async function inTurn(academyId, open) {
+  const before = openingFor.get(academyId);
+  const mine = (async () => {
+    await before?.catch(() => {});
+    return open();
+  })();
+  openingFor.set(academyId, mine);
+  try {
+    return await mine;
+  } finally {
+    if (openingFor.get(academyId) === mine) openingFor.delete(academyId);
+  }
+}
+
 /** A payment link the app opens, then the Waiting / Paid screen follows the payment. */
 async function openPayLink(academy, p) {
   const { payment, link } = await openWithPaymentLink({
@@ -224,14 +245,16 @@ export async function renew(req, res) {
     expectedAmountPaise: b.expectedAmountPaise,
   });
   if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await openPlanPayment(
-    academy,
-    { ...purchase, ownerId: null },
-    (w) =>
-      w.purpose === 'renew' &&
-      Number(w.months) === purchase.months &&
-      Number(w.package_id) === Number(pkg.id) &&
-      Number(w.amount_paise) === purchase.amountPaise,
+  const link = await inTurn(academyId, () =>
+    openPlanPayment(
+      academy,
+      { ...purchase, ownerId: null },
+      (w) =>
+        w.purpose === 'renew' &&
+        Number(w.months) === purchase.months &&
+        Number(w.package_id) === Number(pkg.id) &&
+        Number(w.amount_paise) === purchase.amountPaise,
+    ),
   );
   res.status(201).json(link);
 }
@@ -304,13 +327,15 @@ export async function changePackageNow(req, res) {
     return;
   }
   if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await openPlanPayment(
-    academy,
-    { ...purchase, ownerId: null },
-    (w) =>
-      ['upgrade', 'downgrade'].includes(w.purpose) &&
-      Number(w.package_id) === Number(to.id) &&
-      Number(w.amount_paise) === purchase.amountPaise,
+  const link = await inTurn(academyId, () =>
+    openPlanPayment(
+      academy,
+      { ...purchase, ownerId: null },
+      (w) =>
+        ['upgrade', 'downgrade'].includes(w.purpose) &&
+        Number(w.package_id) === Number(to.id) &&
+        Number(w.amount_paise) === purchase.amountPaise,
+    ),
   );
   res.status(201).json({ ...link, applied: false });
 }
@@ -344,14 +369,16 @@ export async function buyAddon(req, res) {
   const purchase = addonPurchase({ academyId, addon, expectedAmountPaise: b.expectedAmountPaise });
   if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
   // Pressing Pay twice for the same add-on gets the same link.
-  const waiting = await paymentStore.waitingAddon(academyId, addon.id);
-  if (waiting?.razorpay_link_url && Number(waiting.amount_paise) === purchase.amountPaise) {
-    res.status(201).json({
-      paymentId: Number(waiting.id),
-      url: waiting.razorpay_link_url,
-      amountPaise: Number(waiting.amount_paise),
-    });
-    return;
-  }
-  res.status(201).json(await openPayLink(academy, { ...purchase, ownerId: null }));
+  const link = await inTurn(academyId, async () => {
+    const waiting = await paymentStore.waitingAddon(academyId, addon.id);
+    if (waiting?.razorpay_link_url && Number(waiting.amount_paise) === purchase.amountPaise) {
+      return {
+        paymentId: Number(waiting.id),
+        url: waiting.razorpay_link_url,
+        amountPaise: Number(waiting.amount_paise),
+      };
+    }
+    return openPayLink(academy, { ...purchase, ownerId: null });
+  });
+  res.status(201).json(link);
 }

@@ -7,11 +7,27 @@ import { skip, testWorld } from './helpers/world.js';
 
 let world;
 let owner;
+const links = { made: 0, paid: false }; // what the fake Razorpay did, and whether it has the money
 
 before(async () => {
   if (skip) return;
   world = await testWorld('INT');
   owner = await world.owner();
+  const { config } = await import('../config/env.js');
+  const { razorpay } = await import('../services/razorpay.service.js');
+  Object.assign(config.razorpay, { keyId: 'rzp_test_x', keySecret: 'secret' });
+  razorpay.fetch = async (url, { method }) => {
+    await new Promise((done) => setTimeout(done, 50)); // so a second press comes while the link is being made
+    if (method === 'GET') {
+      const payments = [{ payment_id: `pay_${Date.now()}`, status: 'captured' }];
+      const status = links.paid ? 'paid' : 'created';
+      return { ok: true, json: async () => ({ status, amount_paid: 11800, payments }) };
+    }
+    if (url.endsWith('/cancel')) return { ok: false, status: 400, json: async () => ({}) };
+    links.made += 1;
+    const id = `plink_INT${Date.now()}_${links.made}`;
+    return { ok: true, json: async () => ({ id, short_url: `https://rzp.io/i/${id}` }) };
+  };
 });
 after(() => world?.close());
 
@@ -106,27 +122,35 @@ test('an id or text the database cannot hold is refused, not a server error', { 
   assert.equal(unreadable.status, 400);
 });
 
-// It costs nothing, so no owner records it: the database used to refuse that.
-test('the Academy app can move to a smaller package at once', { skip }, async () => {
-  const pack = async (name, price, limit) => {
-    const { rows } = await world.query(
-      `INSERT INTO packages (name, price_per_month_paise, student_limit, credits_per_month, sort_order)
-       SELECT $1, $2, $3, 1000, coalesce(max(sort_order), 0) + 1 FROM packages RETURNING id`,
-      [`${name} ${Date.now()}`, price, limit],
-    );
-    return rows[0].id;
-  };
-  const [big, small] = [await pack('INT Big', 200000, 100), await pack('INT Small', 100000, 50)];
+/** A package of ₹10 a month for each student place, with 10 credits for each. */
+async function pack(name, limit) {
+  const { rows } = await world.query(
+    `INSERT INTO packages (name, price_per_month_paise, student_limit, credits_per_month, sort_order)
+     SELECT $1, $2, $3, $4, coalesce(max(sort_order), 0) + 1 FROM packages RETURNING id`,
+    [`${name} ${Date.now()}`, limit * 1000, limit, limit * 10],
+  );
+  return rows[0].id;
+}
+
+/** An academy whose plan started now on this package. */
+async function academyOn(packageId) {
   const academyId = await world.academy();
   await world.insert('subscriptions', {
     academy_id: academyId,
-    package_id: big,
+    package_id: packageId,
     months: 1,
-    price_per_month_paise: 200000,
-    total_paise: 200000,
+    price_per_month_paise: 10000,
+    total_paise: 10000,
     starts_at: new Date(),
     ends_at: new Date(Date.now() + 30 * 864e5),
   });
+  return academyId;
+}
+
+// It costs nothing, so no owner records it: the database used to refuse that.
+test('the Academy app can move to a smaller package at once', { skip }, async () => {
+  const [big, small] = [await pack('INT Big', 100), await pack('INT Small', 50)];
+  const academyId = await academyOn(big);
   const academy = world.asAcademy(academyId);
   const moved = await academy.post('/plan/change-package', {
     packageId: Number(small),
@@ -136,6 +160,11 @@ test('the Academy app can move to a smaller package at once', { skip }, async ()
   assert.equal(moved.body.applied, true);
   const { rows } = await world.query('SELECT student_limit FROM academies WHERE id = $1', [academyId]);
   assert.equal(rows[0].student_limit, 50);
+  const { creditHistory } = (await academy.get('/plan')).body;
+  assert.deepEqual(
+    creditHistory.map((h) => h.reasonText),
+    ['Package changed'],
+  );
 
   // Real money marked paid by hand still needs the owner who did it.
   const byNobody = { academy_id: academyId, purpose: 'addon', amount_paise: 100, method: 'manual' };
@@ -143,4 +172,66 @@ test('the Academy app can move to a smaller package at once', { skip }, async ()
     world.insert('payments', { ...byNobody, status: 'paid', paid_at: new Date() }),
     /payments_manual_paid_check/,
   );
+});
+
+test('the same Promote sent twice moves a student up one level', { skip }, async () => {
+  const academyId = await world.academy();
+  const academy = world.asAcademy(academyId);
+  const anu = await world.student(academyId);
+  const promote = () => academy.post('/promote', { studentIds: [anu], reason: 'Term 1' });
+  const level = async () =>
+    (await world.query('SELECT level FROM students WHERE id = $1', [anu])).rows[0].level;
+
+  const twice = await Promise.all([promote(), promote()]);
+  assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(await level(), 3);
+  const again = await promote();
+  assert.equal(again.body.error.code, 'JUST_PROMOTED');
+  assert.match(again.body.error.message, /^Anu Kumar was promoted a moment ago/);
+
+  // Undo puts the level back, so Promote may be used again.
+  const undo = { studentIds: [anu], toLevel: 2, reason: 'Undo' };
+  assert.equal((await academy.post('/students/level', undo)).status, 200);
+  assert.equal((await promote()).status, 200);
+  assert.equal(await level(), 3);
+});
+
+test('Pay pressed three times at once: one payment, one link', { skip }, async () => {
+  const academyId = await academyOn(await pack('INT Pay', 10));
+  const addonId = await world.insert('addons', {
+    name: `INT add-on ${Date.now()}`,
+    price_paise: 10000,
+    extra_credits: 100,
+    is_offered: true,
+  });
+  const presses = {
+    '/plan/addons': { addonId: Number(addonId), expectedAmountPaise: 11800 },
+    '/plan/renew': { months: 1, expectedAmountPaise: 11800 },
+  };
+  for (const [path, body] of Object.entries(presses)) {
+    const before = links.made;
+    const press = () => world.asAcademy(academyId).post(path, body);
+    const [first, ...rest] = await Promise.all([press(), press(), press()]);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    for (const r of rest) assert.deepEqual(r.body, first.body, path);
+    assert.equal(links.made - before, 1, path);
+  }
+});
+
+test('a payment Razorpay already has the money for is marked paid, not cancelled', { skip }, async () => {
+  const academyId = await academyOn(await pack('INT Paid', 10));
+  const bought = await world
+    .asAcademy(academyId)
+    .post('/plan/renew', { months: 1, expectedAmountPaise: 11800 });
+  const { paymentId } = bought.body;
+  links.paid = true;
+  try {
+    const res = await world.asOwner(owner).post(`/payments/${paymentId}/cancel`);
+    assert.equal(res.status, 409);
+    assert.match(res.body.error.message, /marked as paid now/);
+  } finally {
+    links.paid = false;
+  }
+  const { rows } = await world.query('SELECT status FROM payments WHERE id = $1', [paymentId]);
+  assert.equal(rows[0].status, 'paid');
 });

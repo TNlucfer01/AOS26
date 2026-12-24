@@ -1,7 +1,7 @@
 // AOS26: "Cancel payment" for a waiting payment (ADR AOS26-0002). The API
 // cancels its Razorpay link first, so it can't be paid online after this.
-// If Razorpay refuses (the link may have been paid a moment ago), nothing
-// changes and the owner is told to check Razorpay.
+// If the academy paid it a moment ago, the API marks it paid instead and the
+// dialog says so.
 import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { formatPaise } from '../../../lib/money.js';
 import { api } from '../../../api/client.js';

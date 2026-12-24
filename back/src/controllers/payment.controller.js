@@ -183,7 +183,7 @@ export async function getPayment(req, res) {
 /** If a Razorpay link was made for it, cancel the link first, so it can't also be paid online. */
 async function cancelLinkFirst(payment) {
   if (!payment.razorpay_link_id) return;
-  await cancelLinkOrRefuse(payment.razorpay_link_id);
+  await cancelLinkOrRefuse(payment);
   await paymentStore.clearRazorpayLink(payment.id);
 }
 
@@ -279,8 +279,8 @@ export async function sendLinkAgain(req, res) {
 
 /**
  * "Cancel payment" on a waiting payment. Its Razorpay link is cancelled
- * first, so it can't be paid online after this; if Razorpay refuses, nothing
- * changes. Competition fees keep their own rules (registrations close).
+ * first, so it can't be paid online after this; if Razorpay already has the
+ * money, the payment is marked paid instead. Competition fees keep their own rules (registrations close).
  */
 export async function cancelPayment(req, res) {
   const payment = await waitingPayment(req);
@@ -291,7 +291,7 @@ export async function cancelPayment(req, res) {
       'A competition fee is cancelled with its registrations, on the competition page.',
     );
   }
-  await cancelLinkOrRefuse(payment.razorpay_link_id);
+  await cancelLinkOrRefuse(payment);
   if (!(await paymentStore.cancelByOwner(payment.id))) {
     throw new AppError(409, 'NOT_PENDING', 'This payment was paid a moment ago. Refresh to see it.');
   }

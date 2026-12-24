@@ -28,6 +28,12 @@ export function usePaymentActions({ reload, onChanged, say }) {
     onChanged?.();
   };
   const payment = open?.payment;
+  // Without a "done", the server may still have found the payment paid on Razorpay.
+  const closeAndReload = () => {
+    close();
+    reload();
+    onChanged?.();
+  };
   // Opening the details asks Razorpay, so a waiting payment can turn out paid.
   const closeDetails = (status) => {
     close();
@@ -41,10 +47,10 @@ export function usePaymentActions({ reload, onChanged, say }) {
     dialogs: (
       <>
         {open?.kind === 'markPaid' && (
-          <MarkPaymentPaidDialog payment={payment} onClose={close} onDone={settled} />
+          <MarkPaymentPaidDialog payment={payment} onClose={closeAndReload} onDone={settled} />
         )}
         {open?.kind === 'cancel' && (
-          <CancelPaymentDialog payment={payment} onClose={close} onDone={settled} />
+          <CancelPaymentDialog payment={payment} onClose={closeAndReload} onDone={settled} />
         )}
         {/* The link stays on screen to copy, so only the list behind it loads again. */}
         {open?.kind === 'link' && <RazorpayLinkDialog payment={payment} onClose={close} onDone={reload} />}

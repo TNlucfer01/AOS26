@@ -44,11 +44,15 @@ Found by running the website, the API, both apps and Razorpay (test mode) togeth
 - [x] **19. "1 students", "1 slots", "1 questions"** and the like, on the website, in messages and in both apps.
 - [x] **20. A file that is no picture could be saved as an academy's logo** if its name ended in .png.
 
-## Known, not fixed (low risk)
-- [ ] **21. Two "Promote" requests at the same moment move a student up two levels.** The app's button blocks a double press, so it needs two phones.
-- [ ] **22. Three "Buy add-on" requests at the same moment make three waiting payments.** Same: the button blocks it.
-- [ ] **23. "Cancel payment" right after Razorpay got the money** is refused, and only says to refresh. The money is not lost: opening the details records it.
-- [ ] **24. Credit history says "Plan started" for a package change too.**
+## Low risk, fixed on 25 Dec
+- [x] **21. Two "Promote" requests at the same moment move a student up two levels.** The app's button blocks a double press, so it needs two phones, or a second try after a slow answer.
+  Fix: the server refuses to promote a student again within 2 minutes, and says so. Undo, then Promote still works.
+- [x] **22. Three "Buy add-on" requests at the same moment make three waiting payments.** Same: the button blocks it. A second "Renew" was refused while the first link was being made.
+  Fix: the server opens one payment at a time for each academy, so every press gets the same link.
+- [x] **23. "Cancel payment" right after Razorpay got the money** is refused, and only says to refresh.
+  Fix: the server asks Razorpay, marks the payment paid and says so. "Mark as paid" does the same.
+- [x] **24. Credit history says "Plan started" for a package change too.**
+  Fix: it says "Package changed", for old rows too.
 
 ## Not tested
 Real emails and WhatsApp, phone alerts, both apps on a real phone (they ran in Chrome), Razorpay's own message to our server (it can't reach a local PC), and the live site.

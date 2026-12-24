@@ -57,6 +57,7 @@ async function call(path, body, method = 'POST') {
     res = await razorpay.fetch(`${API}${path}`, {
       method,
       headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20_000), // the apps give up after 60 seconds
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
   } catch {
