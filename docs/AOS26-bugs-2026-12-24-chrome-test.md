@@ -26,15 +26,9 @@ Found by clicking through the owner website on a local copy with demo data. 1 an
 Found by running the website, the API, both apps and Razorpay (test mode) together on a local copy of the database.
 
 ## Serious
-- [ ] **10. In the Academy app, a move to a smaller package always fails** with "Something went wrong on our side". **Needs a migration, so Aathi decides.**
-  - Why: the move costs nothing and is saved as a paid payment of ₹0. The database rule `payments_manual_paid_check` wants an owner on every paid "manual" payment, and here the academy did it itself.
-  - Proposed `back/migrations/027_free_change_without_owner.sql` (works on the local copy):
-    ```sql
-    ALTER TABLE payments DROP CONSTRAINT payments_manual_paid_check;
-    ALTER TABLE payments ADD CONSTRAINT payments_manual_paid_check
-      CHECK (method <> 'manual' OR status <> 'paid'
-             OR (paid_at IS NOT NULL AND (recorded_by_owner_id IS NOT NULL OR amount_paise = 0)));
-    ```
+- [x] **10. In the Academy app, a move to a smaller package always failed** with "Something went wrong on our side".
+  - Why: the move costs nothing and is saved as a paid payment of ₹0. The database rule `payments_manual_paid_check` wanted an owner on every paid "manual" payment, and here the academy did it itself.
+  - Fixed by `back/migrations/027_free_change_without_owner.sql`. It runs on the live database when it is merged to `main`.
 - [x] **11. The last student place could be given twice** when two students were added at the same moment. Where: `assertSeat` in `back/src/models/student.model.js`.
 - [x] **12. Names in Tamil, Hindi and other Indian letters were refused**, because vowel signs were not counted as letters. Where: `student.controller.js` and `StudentDialog.jsx`.
 

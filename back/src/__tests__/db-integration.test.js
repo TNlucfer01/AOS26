@@ -105,3 +105,42 @@ test('an id or text the database cannot hold is refused, not a server error', { 
   const unreadable = await world.asOwner(owner).get('/quote?purchase=first_plan&months=1&packageId=1e30');
   assert.equal(unreadable.status, 400);
 });
+
+// It costs nothing, so no owner records it: the database used to refuse that.
+test('the Academy app can move to a smaller package at once', { skip }, async () => {
+  const pack = async (name, price, limit) => {
+    const { rows } = await world.query(
+      `INSERT INTO packages (name, price_per_month_paise, student_limit, credits_per_month, sort_order)
+       SELECT $1, $2, $3, 1000, coalesce(max(sort_order), 0) + 1 FROM packages RETURNING id`,
+      [`${name} ${Date.now()}`, price, limit],
+    );
+    return rows[0].id;
+  };
+  const [big, small] = [await pack('INT Big', 200000, 100), await pack('INT Small', 100000, 50)];
+  const academyId = await world.academy();
+  await world.insert('subscriptions', {
+    academy_id: academyId,
+    package_id: big,
+    months: 1,
+    price_per_month_paise: 200000,
+    total_paise: 200000,
+    starts_at: new Date(),
+    ends_at: new Date(Date.now() + 30 * 864e5),
+  });
+  const academy = world.asAcademy(academyId);
+  const moved = await academy.post('/plan/change-package', {
+    packageId: Number(small),
+    expectedAmountPaise: 0,
+  });
+  assert.equal(moved.status, 201, JSON.stringify(moved.body));
+  assert.equal(moved.body.applied, true);
+  const { rows } = await world.query('SELECT student_limit FROM academies WHERE id = $1', [academyId]);
+  assert.equal(rows[0].student_limit, 50);
+
+  // Real money marked paid by hand still needs the owner who did it.
+  const byNobody = { academy_id: academyId, purpose: 'addon', amount_paise: 100, method: 'manual' };
+  await assert.rejects(
+    world.insert('payments', { ...byNobody, status: 'paid', paid_at: new Date() }),
+    /payments_manual_paid_check/,
+  );
+});
