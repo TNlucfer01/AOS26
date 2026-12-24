@@ -14,7 +14,7 @@ import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { useDebounced } from '../../lib/useDebounced.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
-import { emptyPaid } from '../../lib/paid.js';
+import { emptyPaid, paidToBody } from '../../lib/paid.js';
 import { fromBoxes, toDayBox, todayInIndia, toTimeBox } from '../../lib/dates.js';
 import { formatPaise } from '../../lib/money.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
@@ -27,13 +27,16 @@ function formatQuestion(type, numbers = []) {
 
 export function MarkRegistrationsPaidDialog({ competition, registrationIds, onClose, onSaved }) {
   const [paid, setPaid] = useState(emptyPaid);
-  const { errors, problem, saving, submit } = useFormSubmit();
+  const { errors, setErrors, problem, saving, submit } = useFormSubmit();
 
   async function save() {
+    const [paidBody, found] = paidToBody(paid);
+    setErrors(found);
+    if (Object.keys(found).length) return;
     await submit(async () => {
       await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
         method: 'POST',
-        body: { registrationIds, ...paid },
+        body: { registrationIds, ...paidBody },
       });
       onSaved(registrationIds.length);
     });

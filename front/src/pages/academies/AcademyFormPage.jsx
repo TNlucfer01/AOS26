@@ -1,29 +1,19 @@
-// AOS26: Add academy and Edit academy (M04). There is no public sign-up
-// (11 Dec call): the owner adds every academy here.
-//
-// Add academy also records the first payment, which the owner marks as paid
-// by hand. "Not paid yet" adds the academy without a plan or login; the
-// owner marks it as paid later from the Academies table.
-// Edit academy changes the contact details only. Limits change with a
-// reason on the academy's page (next module), so every change is logged.
+// AOS26: Edit academy (M04): the contact details only. Limits change with a reason
+// on the academy's page, so every change is logged. Adding an academy is
+// AddAcademyDialog.jsx, on the Academies page.
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Checkbox } from '../../components/ui/Checkbox.jsx';
-import { Radio } from '../../components/ui/Radio.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
-import { PlanFields } from './components/PlanFields.jsx';
-import { emptyPlan, isReady } from './plan.js';
-import { academyErrorField, academyToBody, EMPTY_ACADEMY } from './academyForm.js';
+import { academyErrorField, academyToBody } from './academyForm.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
-import { LoginCreated } from './components/LoginCreated.jsx';
 import { LogoPicker } from '../../components/LogoPicker.jsx';
-import { SendByField } from '../../components/SendByField.jsx';
 
 function fromAcademy(a) {
   return {
@@ -49,79 +39,35 @@ function Section({ title, children }) {
 }
 
 export function AcademyFormPage() {
-  const { id } = useParams(); // set on Edit, missing on Add
-  const isNew = !id;
+  const { id } = useParams();
   const navigate = useNavigate();
 
-  const [form, setForm] = useState(isNew ? EMPTY_ACADEMY : null);
-  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
+  const [form, setForm] = useState(null);
+  const { errors, setErrors, problem, setProblem, saving, submit } = useFormSubmit({
     mapField: form ? academyErrorField(form) : undefined,
   });
-  const [paidNow, setPaidNow] = useState(true);
-  const [plan, setPlan] = useState(null);
-  const [sendBy, setSendBy] = useState(['email']);
-  const [created, setCreated] = useState(null); // { academy, login } after a paid add
-
-  // What the form needs: the academy (Edit) or the packages (Add).
-  const { data, error, reload } = useApi(isNew ? '/api/owner/packages' : `/api/owner/academies/${id}`);
-  const packages = isNew ? data?.packages : null;
-  useFillOnce(data, () => (isNew ? setPlan(emptyPlan(data.packages)) : setForm(fromAcademy(data.academy))));
+  const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
+  useFillOnce(data, () => setForm(fromAcademy(data.academy)));
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   async function save(e) {
     e.preventDefault();
-    const [body, found] = academyToBody(form, { withPlan: isNew && paidNow, packages, plan, sendBy });
+    const [body, found] = academyToBody(form, { withPlan: false });
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
 
-    const { ok, value: result } = await submit(() =>
-      isNew
-        ? api('/api/owner/academies', { method: 'POST', body })
-        : api(`/api/owner/academies/${id}`, { method: 'PUT', body }),
-    );
-    if (!ok) return;
-    if (result.login) {
-      setCreated(result); // show the login once
-      setSaving(false);
-    } else {
-      navigate('/academies', { state: { saved: `${result.academy.name} ${isNew ? 'added' : 'saved'}.` } });
-    }
+    const { ok, value } = await submit(() => api(`/api/owner/academies/${id}`, { method: 'PUT', body }));
+    if (ok) navigate('/academies', { state: { saved: `${value.academy.name} saved.` } });
   }
 
-  const title = isNew ? 'Add academy' : 'Edit academy';
-
-  if (created) {
+  if (!form) {
     return (
       <>
-        <PageHeader title="Academy added" />
-        <div className="flex max-w-2xl flex-col gap-6">
-          <LoginCreated academy={created.academy} login={created.login} />
-          <div className="flex gap-3">
-            <Button onClick={() => navigate('/academies')}>Back to academies</Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCreated(null);
-                setForm(EMPTY_ACADEMY);
-                setPlan(emptyPlan(packages));
-              }}
-            >
-              Add another
-            </Button>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  if (!data) {
-    return (
-      <>
-        <PageHeader title={title} />
+        <PageHeader title="Edit academy" />
         {error ? (
-          <LoadFailed what={isNew ? 'the packages' : 'the academy'} error={error} onRetry={reload} />
+          <LoadFailed what="the academy" error={error} onRetry={reload} />
         ) : (
           <Loading what="the form" />
         )}
@@ -129,17 +75,11 @@ export function AcademyFormPage() {
     );
   }
 
-  const noPackageReady = isNew && !packages.some(isReady);
-
   return (
     <>
       <PageHeader
-        title={title}
-        subtitle={
-          isNew
-            ? 'Add the academy, then mark its first payment as paid to start its plan and login.'
-            : `Contact details for ${form.name}. Limits change from the academy's page, with a reason.`
-        }
+        title="Edit academy"
+        subtitle={`Contact details for ${form.name}. Limits change from the academy's page, with a reason.`}
       />
       <form onSubmit={save} noValidate className="flex max-w-3xl flex-col gap-6">
         {problem && <Alert tone="danger" title={problem} />}
@@ -179,7 +119,6 @@ export function AcademyFormPage() {
               value={form.email}
               onChange={set('email')}
               error={errors.email}
-              hint={isNew ? 'This becomes the academy’s login.' : undefined}
               autoComplete="off"
             />
             <TextField
@@ -222,52 +161,12 @@ export function AcademyFormPage() {
           />
         </Section>
 
-        {isNew && (
-          <Section title="First payment">
-            <fieldset className="flex flex-wrap gap-6">
-              <legend className="sr-only">Has the academy paid?</legend>
-              <Radio
-                name="paid"
-                label="Paid: mark as paid now"
-                checked={paidNow && !noPackageReady}
-                onChange={() => setPaidNow(true)}
-                disabled={noPackageReady}
-              />
-              <Radio
-                name="paid"
-                label="Not paid yet"
-                checked={!paidNow || noPackageReady}
-                onChange={() => setPaidNow(false)}
-              />
-            </fieldset>
-            {noPackageReady ? (
-              <Alert tone="warning" title="No package has a price yet.">
-                Set the prices on{' '}
-                <Link to="/packages" className="font-semibold text-brand underline">
-                  Packages
-                </Link>{' '}
-                first. You can still add the academy now and mark it as paid later.
-              </Alert>
-            ) : paidNow ? (
-              <>
-                <PlanFields plan={plan} setPlan={setPlan} packages={packages} errors={errors} />
-                <SendByField value={sendBy} onChange={setSendBy} />
-              </>
-            ) : (
-              <p className="text-sm text-secondary">
-                The academy is added without a plan or login. Mark it as paid from the Academies table when
-                the money comes in.
-              </p>
-            )}
-          </Section>
-        )}
-
         <div className="flex justify-end gap-3">
           <Button variant="secondary" onClick={() => navigate('/academies')}>
             Cancel
           </Button>
           <Button type="submit" busy={saving}>
-            {isNew ? 'Add academy' : 'Save changes'}
+            Save changes
           </Button>
         </div>
       </form>
