@@ -1,0 +1,2006 @@
+{
+  "students: add, not approved": {
+    "status": 201,
+    "body": {
+      "student": {
+        "id": 5,
+        "name": "Kavin",
+        "level": 1,
+        "levelName": "Level 1",
+        "status": "waiting_approval",
+        "statusWords": "Waiting approval",
+        "rollNo": "AB10005"
+      }
+    }
+  },
+  "students: approve": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 5,
+        "name": "Kavin",
+        "level": 1,
+        "levelName": "Level 1",
+        "status": "active",
+        "statusWords": "Active",
+        "rollNo": "AB10005"
+      },
+      "login": {
+        "username": "AB10005",
+        "password": "qEFhQZ5sjmqz",
+        "sent": [
+          {
+            "channel": "email",
+            "to": "kavin-aex43667544@test.local",
+            "status": "sent",
+            "error": null,
+            "words": "Email sent to kavin-aex43667544@test.local."
+          }
+        ]
+      }
+    }
+  },
+  "students: list": {
+    "status": 200,
+    "body": {
+      "students": [
+        {
+          "id": 1,
+          "name": "Anu Kumar",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "active",
+          "statusWords": "Active",
+          "rollNo": "AEX43667544-3"
+        },
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "active",
+          "statusWords": "Active",
+          "rollNo": "AEX43667544-4"
+        },
+        {
+          "id": 3,
+          "name": "Anu Kumar",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "active",
+          "statusWords": "Active",
+          "rollNo": "AEX43667544-5"
+        },
+        {
+          "id": 4,
+          "name": "Anu Kumar",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "active",
+          "statusWords": "Active",
+          "rollNo": "AEX43667544-6"
+        },
+        {
+          "id": 5,
+          "name": "Kavin",
+          "level": 1,
+          "levelName": "Level 1",
+          "status": "active",
+          "statusWords": "Active",
+          "rollNo": "AB10005"
+        }
+      ],
+      "total": 5,
+      "allCount": 5,
+      "statusChoices": [
+        {
+          "value": "waiting_approval",
+          "words": "Waiting approval",
+          "count": 0
+        },
+        {
+          "value": "active",
+          "words": "Active",
+          "count": 5
+        },
+        {
+          "value": "archived",
+          "words": "Archived",
+          "count": 0
+        }
+      ],
+      "levelChoices": [
+        {
+          "value": 0,
+          "words": "Pre-level",
+          "count": 0
+        },
+        {
+          "value": 1,
+          "words": "Level 1",
+          "count": 1
+        },
+        {
+          "value": 2,
+          "words": "Level 2",
+          "count": 4
+        },
+        {
+          "value": 3,
+          "words": "Level 3",
+          "count": 0
+        },
+        {
+          "value": 4,
+          "words": "Level 4",
+          "count": 0
+        },
+        {
+          "value": 5,
+          "words": "Level 5",
+          "count": 0
+        },
+        {
+          "value": 6,
+          "words": "Level 6",
+          "count": 0
+        },
+        {
+          "value": 7,
+          "words": "Level 7",
+          "count": 0
+        },
+        {
+          "value": 8,
+          "words": "Level 8",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "students: change details": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 5,
+        "name": "Kavin R",
+        "level": 1,
+        "levelName": "Level 1",
+        "status": "active",
+        "statusWords": "Active",
+        "rollNo": "AB10005",
+        "fatherName": "Kumar",
+        "motherName": "Lata",
+        "parentPhone": "9876500001",
+        "whatsapp": "9876500001",
+        "email": "kavin-aex43667544@test.local",
+        "username": "AB10005",
+        "hasLogin": true,
+        "addedAt": "2026-12-24T19:39:12.826Z",
+        "archivedAt": null
+      }
+    }
+  },
+  "students: send the login again": {
+    "status": 200,
+    "body": {
+      "login": {
+        "username": "AB10005",
+        "password": "muD6kjJJNZ8V",
+        "sent": [
+          {
+            "channel": "email",
+            "to": "kavin-aex43667544@test.local",
+            "status": "sent",
+            "error": null,
+            "words": "Email sent to kavin-aex43667544@test.local."
+          }
+        ]
+      }
+    }
+  },
+  "students: archive": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 5,
+        "name": "Kavin R",
+        "level": 1,
+        "levelName": "Level 1",
+        "status": "archived",
+        "statusWords": "Archived",
+        "rollNo": "AB10005",
+        "fatherName": "Kumar",
+        "motherName": "Lata",
+        "parentPhone": "9876500001",
+        "whatsapp": "9876500001",
+        "email": "kavin-aex43667544@test.local",
+        "username": "AB10005",
+        "hasLogin": true,
+        "addedAt": "2026-12-24T19:39:12.826Z",
+        "archivedAt": "2026-12-24T19:39:13.605Z"
+      }
+    }
+  },
+  "students: unarchive": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 5,
+        "name": "Kavin R",
+        "level": 1,
+        "levelName": "Level 1",
+        "status": "active",
+        "statusWords": "Active",
+        "rollNo": "AB10005",
+        "fatherName": "Kumar",
+        "motherName": "Lata",
+        "parentPhone": "9876500001",
+        "whatsapp": "9876500001",
+        "email": "kavin-aex43667544@test.local",
+        "username": "AB10005",
+        "hasLogin": true,
+        "addedAt": "2026-12-24T19:39:12.826Z",
+        "archivedAt": null
+      }
+    }
+  },
+  "students: change level": {
+    "status": 200,
+    "body": {
+      "changed": 1,
+      "toLevel": 3,
+      "toLevelName": "Level 3"
+    }
+  },
+  "login: wrong password": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "WRONG_LOGIN",
+        "message": "Wrong email or password.",
+        "field": null
+      }
+    }
+  },
+  "login: locked": {
+    "status": 423,
+    "body": {
+      "error": {
+        "code": "ACCOUNT_LOCKED",
+        "message": "Too many tries. Try again in 15 minutes.",
+        "field": null,
+        "lockedUntil": "2026-12-24T19:51:48.776Z",
+        "retryAfterSeconds": 600
+      }
+    }
+  },
+  "login: paused": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "LOGIN_PAUSED",
+        "message": "Markitech has paused this login.",
+        "field": null,
+        "reason": "Fees are due",
+        "markitechWhatsapp": null
+      }
+    }
+  },
+  "login": {
+    "status": 200,
+    "body": {
+      "token": "a-login-token",
+      "academy": {
+        "id": 1,
+        "name": "Sri Abacus Academy",
+        "email": "examples-aex43667544@test.local",
+        "standing": "active",
+        "standingWords": "Active",
+        "planEndsAt": "2027-01-23T19:39:12.762Z"
+      }
+    }
+  },
+  "login: forgot password": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "me": {
+    "status": 200,
+    "body": {
+      "academy": {
+        "id": 1,
+        "name": "Sri Abacus Academy",
+        "email": "examples-aex43667544@test.local",
+        "standing": "active",
+        "standingWords": "Active",
+        "planEndsAt": "2027-01-23T19:39:12.762Z"
+      }
+    }
+  },
+  "profile": {
+    "status": 200,
+    "body": {
+      "profile": {
+        "id": 1,
+        "name": "Sri Abacus Academy",
+        "ownerName": "Ravi",
+        "phone": "9864303460",
+        "whatsapp": "9876543210",
+        "email": "examples-aex43667544@test.local",
+        "address": "1 Main Road",
+        "loginEmail": "examples-aex43667544@test.local"
+      },
+      "markitechWhatsapp": null
+    }
+  },
+  "profile: logo": {
+    "status": 200,
+    "body": {
+      "logoUrl": "data:image/png;base64,iVBORw0KGgo="
+    }
+  },
+  "home": {
+    "status": 200,
+    "body": {
+      "home": {
+        "academyName": "Sri Abacus Academy",
+        "standing": "active",
+        "studentsUsed": 5,
+        "studentLimit": 100,
+        "creditsLeft": 100,
+        "creditsTotal": 100,
+        "planEndsAt": "2027-01-23T19:39:12.762Z",
+        "daysLeft": 30,
+        "planWarning": null,
+        "expiredMessage": null
+      }
+    }
+  },
+  "assessments: form": {
+    "status": 200,
+    "body": {
+      "defaults": {
+        "timeLimitMinutes": 10,
+        "maxTimeLimitMinutes": 120
+      },
+      "creditsLeft": 100,
+      "students": [
+        {
+          "id": 1,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-3",
+          "level": 2,
+          "levelName": "Level 2"
+        },
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "level": 2,
+          "levelName": "Level 2"
+        },
+        {
+          "id": 3,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-5",
+          "level": 2,
+          "levelName": "Level 2"
+        },
+        {
+          "id": 4,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-6",
+          "level": 2,
+          "levelName": "Level 2"
+        },
+        {
+          "id": 5,
+          "name": "Kavin R",
+          "rollNo": "AB10005",
+          "level": 3,
+          "levelName": "Level 3"
+        }
+      ],
+      "levels": [
+        {
+          "level": 0,
+          "levelName": "Pre-level",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 1,
+          "levelName": "Level 1",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 2,
+          "levelName": "Level 2",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 3,
+          "levelName": "Level 3",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 4,
+          "levelName": "Level 4",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 5,
+          "levelName": "Level 5",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 6,
+          "levelName": "Level 6",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 7,
+          "levelName": "Level 7",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        {
+          "level": 8,
+          "levelName": "Level 8",
+          "types": ["addSub"],
+          "usualMix": {
+            "addSub": 100,
+            "multiply": 0,
+            "divide": 0
+          }
+        }
+      ],
+      "levelChoices": [
+        {
+          "value": 0,
+          "words": "Pre-level"
+        },
+        {
+          "value": 1,
+          "words": "Level 1"
+        },
+        {
+          "value": 2,
+          "words": "Level 2"
+        },
+        {
+          "value": 3,
+          "words": "Level 3"
+        },
+        {
+          "value": 4,
+          "words": "Level 4"
+        },
+        {
+          "value": 5,
+          "words": "Level 5"
+        },
+        {
+          "value": 6,
+          "words": "Level 6"
+        },
+        {
+          "value": 7,
+          "words": "Level 7"
+        },
+        {
+          "value": 8,
+          "words": "Level 8"
+        }
+      ]
+    }
+  },
+  "assessments: save a draft": {
+    "status": 201,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "draft",
+        "statusWords": "Draft",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 3,
+        "tookCount": 0,
+        "sentAt": null,
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z",
+        "countsByLevel": {
+          "2": {
+            "addSub": 1,
+            "multiply": 0,
+            "divide": 0
+          }
+        }
+      }
+    }
+  },
+  "assessments: change a draft": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "draft",
+        "statusWords": "Draft",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 3,
+        "tookCount": 0,
+        "sentAt": null,
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z",
+        "countsByLevel": {
+          "2": {
+            "addSub": 1,
+            "multiply": 0,
+            "divide": 0
+          }
+        }
+      }
+    }
+  },
+  "assessments: send, short of credits": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "CREDITS_SHORT",
+        "message": "You need 3 credits and have 1. Remove 2 students or buy an add-on.",
+        "field": null,
+        "needed": 3,
+        "have": 1,
+        "missing": 2,
+        "offers": ["remove_students", "buy_addon"]
+      }
+    }
+  },
+  "assessments: send": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 3,
+        "tookCount": 0,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z"
+      },
+      "creditsHeld": 3,
+      "messages": {
+        "sent": 3,
+        "failed": 0
+      }
+    }
+  },
+  "assessments: add students": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 4,
+        "tookCount": 0,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z"
+      },
+      "added": 1,
+      "messages": {
+        "sent": 1,
+        "failed": 0
+      }
+    }
+  },
+  "assessments: remove a student": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 3,
+        "tookCount": 0,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z"
+      },
+      "creditsReturned": 1
+    }
+  },
+  "assessments: one": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-26T19:39:14.400Z",
+        "studentCount": 3,
+        "tookCount": 1,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z",
+        "countsByLevel": {
+          "2": {
+            "addSub": 1,
+            "multiply": 0,
+            "divide": 0
+          }
+        },
+        "students": [
+          {
+            "id": 1,
+            "name": "Anu Kumar",
+            "level": 2,
+            "levelName": "Level 2"
+          },
+          {
+            "id": 2,
+            "name": "Anu Kumar",
+            "level": 2,
+            "levelName": "Level 2"
+          },
+          {
+            "id": 3,
+            "name": "Anu Kumar",
+            "level": 2,
+            "levelName": "Level 2"
+          }
+        ]
+      }
+    }
+  },
+  "assessments: remind": {
+    "status": 200,
+    "body": {
+      "reminded": 2,
+      "messages": {
+        "sent": 2,
+        "failed": 0
+      }
+    }
+  },
+  "assessments: move the end time": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-27T19:39:14.626Z",
+        "studentCount": 3,
+        "tookCount": 1,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": null,
+        "createdAt": "2026-12-24T19:39:14.420Z"
+      }
+    }
+  },
+  "assessments: list": {
+    "status": 200,
+    "body": {
+      "assessments": [
+        {
+          "id": 1,
+          "code": "AST-03775E",
+          "name": "Weekly 14",
+          "status": "sent",
+          "statusWords": "Running",
+          "levels": [2],
+          "levelNames": ["Level 2"],
+          "timeLimitMinutes": 10,
+          "endsAt": "2026-12-27T19:39:14.626Z",
+          "studentCount": 3,
+          "tookCount": 1,
+          "sentAt": "2026-12-24T19:39:14.461Z",
+          "closedAt": null,
+          "createdAt": "2026-12-24T19:39:14.420Z"
+        }
+      ],
+      "statusChoices": [
+        {
+          "value": "sent",
+          "words": "Running",
+          "count": 1
+        },
+        {
+          "value": "draft",
+          "words": "Drafts",
+          "count": 0
+        },
+        {
+          "value": "closed",
+          "words": "Closed",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "assessments: results": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "name": "Weekly 14",
+        "status": "sent",
+        "statusWords": "Running",
+        "endsAt": "2026-12-27T19:39:14.626Z",
+        "closedAt": null,
+        "timeLimitMinutes": 10
+      },
+      "took": 1,
+      "assigned": 3,
+      "average": 1,
+      "averageWords": "1/1",
+      "best": 1,
+      "bestWords": "1/1",
+      "averageTimeSeconds": 0,
+      "levels": [
+        {
+          "level": 2,
+          "levelName": "Level 2",
+          "outOf": 1,
+          "rows": [
+            {
+              "rank": 1,
+              "rankWords": "Rank 1 in Level 2",
+              "attemptId": 1,
+              "studentId": 1,
+              "name": "Anu Kumar",
+              "rollNo": "AEX43667544-3",
+              "score": 1,
+              "outOf": 1,
+              "archived": false,
+              "marksWords": "1/1",
+              "timeTakenSeconds": 0
+            }
+          ]
+        }
+      ],
+      "notTaken": [
+        {
+          "studentId": 2,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "levelName": "Level 2",
+          "started": true
+        },
+        {
+          "studentId": 3,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-5",
+          "levelName": "Level 2",
+          "started": false
+        }
+      ]
+    }
+  },
+  "assessments: an attempt": {
+    "status": 200,
+    "body": {
+      "attempt": {
+        "id": 1,
+        "assessmentId": 1,
+        "assessmentName": "Weekly 14",
+        "studentId": 1,
+        "studentName": "Anu Kumar",
+        "level": 2,
+        "levelName": "Level 2",
+        "autoSubmitted": false,
+        "score": 1,
+        "outOf": 1,
+        "accuracyPercent": 100,
+        "timeTakenSeconds": 0,
+        "rank": 1,
+        "rankWords": "Rank 1 in Level 2"
+      },
+      "byType": [
+        {
+          "type": "add_sub",
+          "typeWords": "Add/sub",
+          "right": 1,
+          "total": 1
+        }
+      ],
+      "questions": [
+        {
+          "position": 1,
+          "type": "add_sub",
+          "numbers": [1, 2],
+          "rightAnswer": 3,
+          "answerGiven": 3,
+          "result": "right",
+          "timeTakenMs": null
+        }
+      ]
+    }
+  },
+  "assessments: close": {
+    "status": 200,
+    "body": {
+      "assessment": {
+        "id": 1,
+        "code": "AST-03775E",
+        "name": "Weekly 14",
+        "status": "closed",
+        "statusWords": "Closed",
+        "levels": [2],
+        "levelNames": ["Level 2"],
+        "timeLimitMinutes": 10,
+        "endsAt": "2026-12-27T19:39:14.626Z",
+        "studentCount": 3,
+        "tookCount": 1,
+        "sentAt": "2026-12-24T19:39:14.461Z",
+        "closedAt": "2026-12-24T19:39:14.680Z",
+        "createdAt": "2026-12-24T19:39:14.420Z"
+      },
+      "creditsReturned": 1
+    }
+  },
+  "promote: list": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": 1,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-3",
+          "level": 2,
+          "levelName": "Level 2",
+          "averageAccuracy": 100,
+          "averageScore": 1,
+          "averageOutOf": 1,
+          "tests": 1,
+          "canPromote": true
+        },
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "level": 2,
+          "levelName": "Level 2",
+          "averageAccuracy": null,
+          "averageScore": null,
+          "averageOutOf": null,
+          "tests": 0,
+          "canPromote": true
+        },
+        {
+          "id": 3,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-5",
+          "level": 2,
+          "levelName": "Level 2",
+          "averageAccuracy": null,
+          "averageScore": null,
+          "averageOutOf": null,
+          "tests": 0,
+          "canPromote": true
+        },
+        {
+          "id": 4,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-6",
+          "level": 2,
+          "levelName": "Level 2",
+          "averageAccuracy": null,
+          "averageScore": null,
+          "averageOutOf": null,
+          "tests": 0,
+          "canPromote": true
+        },
+        {
+          "id": 5,
+          "name": "Kavin R",
+          "rollNo": "AB10005",
+          "level": 3,
+          "levelName": "Level 3",
+          "averageAccuracy": null,
+          "averageScore": null,
+          "averageOutOf": null,
+          "tests": 0,
+          "canPromote": true
+        }
+      ],
+      "tests": [
+        {
+          "id": 1,
+          "name": "Weekly 14",
+          "levels": [2],
+          "sentAt": "2026-12-24T19:39:14.461Z"
+        }
+      ]
+    }
+  },
+  "competitions: register, seats full": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "SEATS_FULL",
+        "message": "Only 1 seat left. Untick some students to register the rest.",
+        "field": null,
+        "seatsLeft": 1
+      }
+    }
+  },
+  "competitions: register": {
+    "status": 201,
+    "body": {
+      "registrations": [
+        {
+          "id": 1,
+          "paid": false
+        },
+        {
+          "id": 2,
+          "paid": false
+        },
+        {
+          "id": 3,
+          "paid": false
+        }
+      ],
+      "count": 3,
+      "free": false,
+      "totalPaise": 35400,
+      "unpaidNote": "Unpaid entries are removed when the first slot opens."
+    }
+  },
+  "competitions: students to register": {
+    "status": 200,
+    "body": {
+      "students": [
+        {
+          "id": 1,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-3",
+          "level": 2,
+          "levelName": "Level 2",
+          "registered": true
+        },
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "level": 2,
+          "levelName": "Level 2",
+          "registered": true
+        },
+        {
+          "id": 3,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-5",
+          "level": 2,
+          "levelName": "Level 2",
+          "registered": true
+        },
+        {
+          "id": 4,
+          "name": "Anu Kumar",
+          "rollNo": "AEX43667544-6",
+          "level": 2,
+          "levelName": "Level 2",
+          "registered": false
+        },
+        {
+          "id": 5,
+          "name": "Kavin R",
+          "rollNo": "AB10005",
+          "level": 3,
+          "levelName": "Level 3",
+          "registered": false
+        }
+      ],
+      "levelChoices": [
+        {
+          "value": 0,
+          "words": "Pre-level"
+        },
+        {
+          "value": 1,
+          "words": "Level 1"
+        },
+        {
+          "value": 2,
+          "words": "Level 2"
+        },
+        {
+          "value": 3,
+          "words": "Level 3"
+        },
+        {
+          "value": 4,
+          "words": "Level 4"
+        },
+        {
+          "value": 5,
+          "words": "Level 5"
+        },
+        {
+          "value": 6,
+          "words": "Level 6"
+        },
+        {
+          "value": 7,
+          "words": "Level 7"
+        },
+        {
+          "value": 8,
+          "words": "Level 8"
+        }
+      ],
+      "competition": {
+        "id": 2,
+        "code": "CMP-A254BA",
+        "name": "State Open",
+        "description": null,
+        "examDay": "2026-12-28",
+        "fromHour": 10,
+        "toHour": 12,
+        "examOpensAt": "2026-12-28T04:30:00.000Z",
+        "slots": [
+          {
+            "hour": 10,
+            "label": "10:00–11:00"
+          },
+          {
+            "hour": 11,
+            "label": "11:00–12:00"
+          }
+        ],
+        "timeLimitMinutes": 30,
+        "questionCount": 1,
+        "feePerStudentPaise": 11800,
+        "seats": 50,
+        "seatsLeft": 47,
+        "status": "registration_open",
+        "statusWords": "Registration",
+        "canRegister": true,
+        "myCount": 3,
+        "myPaidCount": 0,
+        "myUnpaidCount": 3,
+        "resultsReleasedAt": null,
+        "registrationClosesAt": "2026-12-28T04:30:00.000Z",
+        "resultsDueAt": null,
+        "mySatCount": 0,
+        "myBest": null
+      }
+    }
+  },
+  "competitions: entries": {
+    "status": 200,
+    "body": {
+      "competition": {
+        "id": 2,
+        "code": "CMP-A254BA",
+        "name": "State Open",
+        "description": null,
+        "examDay": "2026-12-28",
+        "fromHour": 10,
+        "toHour": 12,
+        "examOpensAt": "2026-12-28T04:30:00.000Z",
+        "slots": [
+          {
+            "hour": 10,
+            "label": "10:00–11:00"
+          },
+          {
+            "hour": 11,
+            "label": "11:00–12:00"
+          }
+        ],
+        "timeLimitMinutes": 30,
+        "questionCount": 1,
+        "feePerStudentPaise": 11800,
+        "seats": 50,
+        "seatsLeft": 47,
+        "status": "registration_open",
+        "statusWords": "Registration",
+        "canRegister": true,
+        "myCount": 3,
+        "myPaidCount": 0,
+        "myUnpaidCount": 3,
+        "resultsReleasedAt": null,
+        "registrationClosesAt": "2026-12-28T04:30:00.000Z",
+        "resultsDueAt": null,
+        "mySatCount": 0,
+        "myBest": null
+      },
+      "registrations": [
+        {
+          "id": 3,
+          "studentId": 3,
+          "studentName": "Anu Kumar",
+          "rollNo": "AEX43667544-5",
+          "level": 2,
+          "levelName": "Level 2",
+          "slot": 10,
+          "slotLabel": "10:00–11:00",
+          "paid": false,
+          "paidWords": "Not paid",
+          "registeredAt": "2026-12-24T19:39:14.791Z"
+        },
+        {
+          "id": 2,
+          "studentId": 2,
+          "studentName": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "level": 2,
+          "levelName": "Level 2",
+          "slot": 10,
+          "slotLabel": "10:00–11:00",
+          "paid": false,
+          "paidWords": "Not paid",
+          "registeredAt": "2026-12-24T19:39:14.791Z"
+        },
+        {
+          "id": 1,
+          "studentId": 1,
+          "studentName": "Anu Kumar",
+          "rollNo": "AEX43667544-3",
+          "level": 2,
+          "levelName": "Level 2",
+          "slot": 10,
+          "slotLabel": "10:00–11:00",
+          "paid": false,
+          "paidWords": "Not paid",
+          "registeredAt": "2026-12-24T19:39:14.791Z"
+        }
+      ],
+      "unpaidNote": "Unpaid entries are removed when the first slot opens."
+    }
+  },
+  "competitions: move the slot": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "slot": 11
+    }
+  },
+  "competitions: withdraw": {
+    "status": 204,
+    "body": {}
+  },
+  "competitions: pay": {
+    "status": 200,
+    "body": {
+      "paymentId": 1,
+      "url": "https://rzp.io/i/plink_AEX_1",
+      "amountPaise": 23600
+    }
+  },
+  "payments: waiting": {
+    "status": 200,
+    "body": {
+      "payment": {
+        "id": 1,
+        "purpose": "competition_fee",
+        "amountPaise": 23600,
+        "competitionId": 2,
+        "state": "waiting",
+        "stateWords": "Waiting for payment",
+        "done": false,
+        "paidAt": null
+      }
+    }
+  },
+  "home: activity": {
+    "status": 200,
+    "body": {
+      "activity": {
+        "needsYou": {
+          "waitingApproval": [
+            {
+              "id": 6,
+              "name": "Latha",
+              "level": 1,
+              "levelName": "Level 1"
+            }
+          ],
+          "unpaidEntries": [
+            {
+              "competitionId": 2,
+              "competitionName": "State Open",
+              "entries": 2,
+              "amountPaise": 23600
+            }
+          ]
+        },
+        "lastTest": {
+          "id": 1,
+          "name": "Weekly 14",
+          "sentAt": "2026-12-24T19:41:49.530Z",
+          "levels": [
+            {
+              "level": 2,
+              "levelName": "Level 2",
+              "took": 1,
+              "averageAccuracy": 100
+            }
+          ]
+        },
+        "topStudents": [
+          {
+            "level": 2,
+            "levelName": "Level 2",
+            "studentId": 1,
+            "name": "Anu Kumar",
+            "averageAccuracy": 100,
+            "tests": 1
+          }
+        ],
+        "recentAssessments": [
+          {
+            "id": 1,
+            "name": "Weekly 14",
+            "status": "closed",
+            "statusWords": "Closed",
+            "running": false,
+            "assigned": 3,
+            "took": 1,
+            "averageScore": 1
+          }
+        ]
+      }
+    }
+  },
+  "competitions: list": {
+    "status": 200,
+    "body": {
+      "competitions": [
+        {
+          "id": 1,
+          "code": "CMP-1A0F21",
+          "name": "Cup AEX43667544-8",
+          "description": null,
+          "examDay": "2026-12-28",
+          "fromHour": 10,
+          "toHour": 12,
+          "examOpensAt": "2026-12-28T04:30:00.000Z",
+          "slots": [
+            {
+              "hour": 10,
+              "label": "10:00–11:00"
+            },
+            {
+              "hour": 11,
+              "label": "11:00–12:00"
+            }
+          ],
+          "timeLimitMinutes": 30,
+          "questionCount": 1,
+          "feePerStudentPaise": 11800,
+          "seats": 1,
+          "seatsLeft": 1,
+          "status": "registration_open",
+          "statusWords": "Registration",
+          "canRegister": true,
+          "myCount": 0,
+          "myPaidCount": 0,
+          "myUnpaidCount": 0,
+          "resultsReleasedAt": null,
+          "registrationClosesAt": "2026-12-28T04:30:00.000Z",
+          "resultsDueAt": null,
+          "mySatCount": 0,
+          "myBest": null
+        },
+        {
+          "id": 2,
+          "code": "CMP-A254BA",
+          "name": "State Open",
+          "description": null,
+          "examDay": "2026-12-28",
+          "fromHour": 10,
+          "toHour": 12,
+          "examOpensAt": "2026-12-28T04:30:00.000Z",
+          "slots": [
+            {
+              "hour": 10,
+              "label": "10:00–11:00"
+            },
+            {
+              "hour": 11,
+              "label": "11:00–12:00"
+            }
+          ],
+          "timeLimitMinutes": 30,
+          "questionCount": 1,
+          "feePerStudentPaise": 11800,
+          "seats": 50,
+          "seatsLeft": 48,
+          "status": "results_released",
+          "statusWords": "Results out",
+          "canRegister": false,
+          "myCount": 2,
+          "myPaidCount": 2,
+          "myUnpaidCount": 0,
+          "resultsReleasedAt": "2026-12-24T19:39:14.882Z",
+          "registrationClosesAt": null,
+          "resultsDueAt": null,
+          "mySatCount": 1,
+          "myBest": {
+            "studentName": "Anu Kumar",
+            "rank": 1,
+            "level": 2,
+            "levelName": "Level 2"
+          }
+        }
+      ]
+    }
+  },
+  "competitions: results": {
+    "status": 200,
+    "body": {
+      "competition": {
+        "id": 2,
+        "code": "CMP-A254BA",
+        "name": "State Open",
+        "description": null,
+        "examDay": "2026-12-28",
+        "fromHour": 10,
+        "toHour": 12,
+        "examOpensAt": "2026-12-28T04:30:00.000Z",
+        "slots": [
+          {
+            "hour": 10,
+            "label": "10:00–11:00"
+          },
+          {
+            "hour": 11,
+            "label": "11:00–12:00"
+          }
+        ],
+        "timeLimitMinutes": 30,
+        "questionCount": 1,
+        "feePerStudentPaise": 11800,
+        "seats": 50,
+        "seatsLeft": 48,
+        "status": "results_released",
+        "statusWords": "Results out",
+        "canRegister": false,
+        "myCount": 2,
+        "myPaidCount": 2,
+        "myUnpaidCount": 0,
+        "resultsReleasedAt": "2026-12-24T19:39:14.882Z",
+        "registrationClosesAt": null,
+        "resultsDueAt": null,
+        "mySatCount": 1,
+        "myBest": {
+          "studentName": "Anu Kumar",
+          "rank": 1,
+          "level": 2,
+          "levelName": "Level 2"
+        }
+      },
+      "summary": {
+        "totalEntries": 2,
+        "satCount": 1,
+        "absentCount": 1,
+        "topRank": 1
+      },
+      "results": [
+        {
+          "registrationId": 1,
+          "studentId": 1,
+          "studentName": "Anu Kumar",
+          "rollNo": "AEX43667544-3",
+          "level": 2,
+          "levelName": "Level 2",
+          "slot": 11,
+          "slotLabel": "11:00–12:00",
+          "score": 1,
+          "outOf": 1,
+          "timeTakenSeconds": 1120,
+          "rankInLevel": 1,
+          "absent": false
+        },
+        {
+          "registrationId": 2,
+          "studentId": 2,
+          "studentName": "Anu Kumar",
+          "rollNo": "AEX43667544-4",
+          "level": 2,
+          "levelName": "Level 2",
+          "slot": 10,
+          "slotLabel": "10:00–11:00",
+          "score": null,
+          "outOf": 1,
+          "timeTakenSeconds": null,
+          "rankInLevel": null,
+          "absent": true
+        }
+      ]
+    }
+  },
+  "plan": {
+    "status": 200,
+    "body": {
+      "plan": {
+        "packageId": 1,
+        "packageName": "Starter AEX43667544",
+        "standing": "active",
+        "planEndsAt": "2027-01-23T19:39:12.762Z",
+        "daysLeft": 30,
+        "studentsUsed": 5,
+        "studentLimit": 100,
+        "creditsTotal": 100,
+        "creditsUsed": 2,
+        "creditsHeld": 0,
+        "creditsLeft": 98,
+        "planWarning": null,
+        "expiredMessage": null
+      },
+      "creditHistory": [
+        {
+          "id": 1,
+          "change": -2,
+          "reasonText": "Assessment: Weekly 14",
+          "assessmentId": 1,
+          "balanceAfter": 98,
+          "createdAt": "2026-12-24T19:39:14.680Z"
+        }
+      ],
+      "payments": [
+        {
+          "id": 1,
+          "purpose": "competition_fee",
+          "description": "Competition fee · State Open",
+          "amountPaise": 23600,
+          "status": "pending",
+          "statusWords": "Waiting for payment",
+          "createdAt": "2026-12-24T19:39:14.855Z",
+          "paidAt": null
+        }
+      ]
+    }
+  },
+  "plan: renew quote": {
+    "status": 200,
+    "body": {
+      "packageId": 1,
+      "packageName": "Starter AEX43667544",
+      "options": [
+        {
+          "months": 1,
+          "baseAmountPaise": 50000,
+          "gstPaise": 9000,
+          "amountPaise": 59000,
+          "credits": 50,
+          "studentLimit": 100,
+          "startsAt": "2026-12-24T19:39:14.931Z",
+          "endsAt": "2027-02-23T19:39:14.931Z"
+        },
+        {
+          "months": 3,
+          "baseAmountPaise": 150000,
+          "gstPaise": 27000,
+          "amountPaise": 177000,
+          "credits": 150,
+          "studentLimit": 100,
+          "startsAt": "2026-12-24T19:39:14.931Z",
+          "endsAt": "2027-04-23T19:39:14.931Z"
+        },
+        {
+          "months": 6,
+          "baseAmountPaise": 300000,
+          "gstPaise": 54000,
+          "amountPaise": 354000,
+          "credits": 300,
+          "studentLimit": 100,
+          "startsAt": "2026-12-24T19:39:14.931Z",
+          "endsAt": "2027-07-24T19:39:14.931Z"
+        },
+        {
+          "months": 12,
+          "baseAmountPaise": 600000,
+          "gstPaise": 108000,
+          "amountPaise": 708000,
+          "credits": 600,
+          "studentLimit": 100,
+          "startsAt": "2026-12-24T19:39:14.931Z",
+          "endsAt": "2028-01-23T19:39:14.931Z"
+        }
+      ],
+      "daysLeft": 30,
+      "creditsLeft": 98,
+      "creditsWarning": "Your 98 credits left will end when the new plan starts."
+    }
+  },
+  "plan: renew, the price changed": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "PRICE_CHANGED",
+        "message": "The price changed, check it again.",
+        "field": "expectedAmountPaise"
+      }
+    }
+  },
+  "plan: packages": {
+    "status": 200,
+    "body": {
+      "planEndsAt": "2027-01-23T19:39:12.762Z",
+      "daysLeft": 30,
+      "studentsUsed": 5,
+      "packages": [
+        {
+          "id": 1,
+          "name": "Starter AEX43667544",
+          "studentLimit": 100,
+          "creditsPerMonth": 50,
+          "pricePerMonthPaise": 50000,
+          "current": true,
+          "quote": {
+            "baseAmountPaise": 0,
+            "gstPaise": 0,
+            "amountPaise": 0,
+            "creditsChange": 0,
+            "studentsFit": true
+          },
+          "overLimitWarning": null
+        },
+        {
+          "id": 2,
+          "name": "Standard AEX43667544",
+          "studentLimit": 100,
+          "creditsPerMonth": 500,
+          "pricePerMonthPaise": 100000,
+          "current": false,
+          "quote": {
+            "baseAmountPaise": 50000,
+            "gstPaise": 9000,
+            "amountPaise": 59000,
+            "creditsChange": 450,
+            "studentsFit": true
+          },
+          "overLimitWarning": null
+        }
+      ]
+    }
+  },
+  "plan: change package": {
+    "status": 201,
+    "body": {
+      "paymentId": 2,
+      "url": "https://rzp.io/i/plink_AEX_2",
+      "amountPaise": 59000,
+      "applied": false
+    }
+  },
+  "plan: renew, another payment waiting": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "PENDING_EXISTS",
+        "message": "You already have a renewal or package change waiting for payment. Pay that one, or ask Markitech to cancel it.",
+        "field": null
+      }
+    }
+  },
+  "plan: renew": {
+    "status": 201,
+    "body": {
+      "paymentId": 4,
+      "url": "https://rzp.io/i/plink_AEX_3",
+      "amountPaise": 59000
+    }
+  },
+  "plan: add-ons": {
+    "status": 200,
+    "body": {
+      "addons": [
+        {
+          "id": 1,
+          "name": "+500 credits AEX43667544",
+          "extraStudents": 0,
+          "extraCredits": 500,
+          "baseAmountPaise": 50000,
+          "gstPaise": 9000,
+          "amountPaise": 59000
+        }
+      ]
+    }
+  },
+  "plan: buy an add-on": {
+    "status": 201,
+    "body": {
+      "paymentId": 5,
+      "url": "https://rzp.io/i/plink_AEX_4",
+      "amountPaise": 59000
+    }
+  },
+  "promote": {
+    "status": 200,
+    "body": {
+      "promoted": [
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "fromLevel": 2,
+          "toLevel": 3,
+          "fromLevelName": "Level 2",
+          "toLevelName": "Level 3"
+        }
+      ]
+    }
+  },
+  "students: one": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "level": 3,
+        "levelName": "Level 3",
+        "status": "active",
+        "statusWords": "Active",
+        "rollNo": "AEX13130698-3",
+        "fatherName": "Kumar",
+        "motherName": "Devi",
+        "parentPhone": "9038908408",
+        "whatsapp": "9811339848",
+        "email": "aex13130698-3@test.local",
+        "username": "AEX13130698-3",
+        "hasLogin": false,
+        "addedAt": "2026-12-24T19:41:47.649Z",
+        "archivedAt": null
+      },
+      "results": [
+        {
+          "attemptId": 1,
+          "assessmentId": 1,
+          "name": "Weekly 14",
+          "takenAt": "2026-12-24T19:41:49.638Z",
+          "level": 2,
+          "levelName": "Level 2",
+          "score": 1,
+          "outOf": 1,
+          "accuracyPercent": 100,
+          "timeTakenSeconds": 0,
+          "autoSubmitted": false
+        }
+      ],
+      "certificates": [
+        {
+          "id": 1,
+          "title": "Promoted to Level 3",
+          "levelName": "Level 3",
+          "rankInLevel": null,
+          "fileUrl": null,
+          "createdAt": "2026-12-24T19:41:50.095Z"
+        }
+      ],
+      "canDelete": {
+        "ok": false,
+        "code": "STUDENT_HAS_HISTORY",
+        "reason": "Cannot delete this student because they have assessment attempts and competition registrations."
+      },
+      "canArchive": {
+        "ok": true
+      },
+      "canUnarchive": {
+        "ok": false,
+        "code": "NOT_ARCHIVED",
+        "reason": "This student is not archived."
+      },
+      "levelHistory": [
+        {
+          "fromLevelName": "Level 2",
+          "toLevelName": "Level 3",
+          "note": "Term 1",
+          "changedAt": "2026-12-24T19:41:50.095Z"
+        }
+      ]
+    }
+  },
+  "messages: sent": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": 9,
+          "studentId": 1,
+          "studentName": "Anu Kumar",
+          "trigger": "promotion",
+          "triggerWords": "Level change",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Moved up to Level 3",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:50.099Z",
+          "sentAt": "2026-12-24T19:41:50.100Z",
+          "about": "Level 3",
+          "text": "Anu Kumar has moved up to Level 3.",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 8,
+          "studentId": 3,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_reminder",
+          "triggerWords": "Assessment reminder",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Reminder: Weekly 14 for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.689Z",
+          "sentAt": "2026-12-24T19:41:49.691Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It closes at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 7,
+          "studentId": 2,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_reminder",
+          "triggerWords": "Assessment reminder",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Reminder: Weekly 14 for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.688Z",
+          "sentAt": "2026-12-24T19:41:49.690Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It closes at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 6,
+          "studentId": 4,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_sent",
+          "triggerWords": "Assessment sent",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Weekly 14: a test for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.566Z",
+          "sentAt": "2026-12-24T19:41:49.567Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nSri Abacus Academy has sent Anu Kumar a test: Weekly 14 (10 minutes).\nPlease take it before 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 5,
+          "studentId": 3,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_sent",
+          "triggerWords": "Assessment sent",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Weekly 14: a test for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.544Z",
+          "sentAt": "2026-12-24T19:41:49.547Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nSri Abacus Academy has sent Anu Kumar a test: Weekly 14 (10 minutes).\nPlease take it before 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 4,
+          "studentId": 2,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_sent",
+          "triggerWords": "Assessment sent",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Weekly 14: a test for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.543Z",
+          "sentAt": "2026-12-24T19:41:49.546Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nSri Abacus Academy has sent Anu Kumar a test: Weekly 14 (10 minutes).\nPlease take it before 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 3,
+          "studentId": 1,
+          "studentName": "Anu Kumar",
+          "trigger": "assessment_sent",
+          "triggerWords": "Assessment sent",
+          "channel": "in_app",
+          "channelWords": "In-app",
+          "recipient": "Student app",
+          "subject": "Weekly 14: a test for Anu Kumar",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:49.541Z",
+          "sentAt": "2026-12-24T19:41:49.545Z",
+          "about": "Weekly 14",
+          "text": "Hello,\n\nSri Abacus Academy has sent Anu Kumar a test: Weekly 14 (10 minutes).\nPlease take it before 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "seenAt": null,
+          "seenWords": "Not seen"
+        },
+        {
+          "id": 2,
+          "studentId": 5,
+          "studentName": "Kavin R",
+          "trigger": "login_details",
+          "triggerWords": "Login details",
+          "channel": "email",
+          "channelWords": "Email",
+          "recipient": "kavin-aex13130698@test.local",
+          "subject": "Your Abacus Online login",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:48.392Z",
+          "sentAt": "2026-12-24T19:41:48.393Z",
+          "about": null,
+          "text": null,
+          "seenAt": null,
+          "seenWords": null
+        },
+        {
+          "id": 1,
+          "studentId": 5,
+          "studentName": "Kavin R",
+          "trigger": "login_details",
+          "triggerWords": "Login details",
+          "channel": "email",
+          "channelWords": "Email",
+          "recipient": "kavin-aex13130698@test.local",
+          "subject": "Your Abacus Online login",
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:48.042Z",
+          "sentAt": "2026-12-24T19:41:48.044Z",
+          "about": null,
+          "text": null,
+          "seenAt": null,
+          "seenWords": null
+        }
+      ]
+    }
+  },
+  "students: add, no place left": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "STUDENT_LIMIT",
+        "message": "You have used all your student places. Buy an add-on or change your package to add more.",
+        "field": null,
+        "offers": ["buy_addon", "change_package"]
+      }
+    }
+  },
+  "promote: moved since": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "LEVEL_CHANGED",
+        "message": "Anu Kumar is now in Level 2. Check the list and promote again.",
+        "field": null,
+        "studentIds": [1]
+      }
+    }
+  },
+  "plan ended: promote": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "NOT_ACTIVE",
+        "message": "Your plan has ended, so you can't promote students. Renew your plan to keep going.",
+        "field": null,
+        "offers": ["renew"]
+      }
+    }
+  },
+  "students: delete, has history": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "STUDENT_HAS_HISTORY",
+        "message": "Cannot delete this student because they have assessment attempts and competition registrations.",
+        "field": null
+      }
+    }
+  },
+  "login: change password": {
+    "status": 200,
+    "body": {
+      "token": "a-login-token"
+    }
+  }
+}
