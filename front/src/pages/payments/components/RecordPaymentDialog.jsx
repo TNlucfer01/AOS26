@@ -3,10 +3,8 @@
 // paid for (a waiting renewal / package change / add-on, or a new add-on),
 // then how it was paid. Saving marks it paid and adds what it bought.
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
-import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { emptyPaid, paidToBody } from '../../../lib/paid.js';
@@ -69,8 +67,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
         }
       : waiting;
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     const [paidBody, found] = paidToBody(paid);
     if (!academyId) found.academyId = 'Choose an academy.';
     if (!forWhat) found.for = 'Choose what it pays for.';
@@ -90,67 +87,51 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title="Record payment"
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="record-payment"
-            busy={saving}
-            disabled={kind === 'addon' && !addonQuote}
-          >
-            Record payment
-          </Button>
-        </>
-      }
+      label="Record payment"
+      saving={saving}
+      disabled={kind === 'addon' && !addonQuote}
+      problem={problem || loadError || quoteError}
+      onSubmit={save}
     >
-      <form id="record-payment" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || loadError || quoteError) && (
-          <Alert tone="danger" title={problem || loadError || quoteError} />
-        )}
+      <Select
+        label="Academy"
+        value={academyId}
+        onChange={(e) => {
+          setAcademyId(e.target.value);
+          setForWhat('');
+        }}
+        error={errors.academyId}
+        options={[
+          { value: '', label: 'Choose…' },
+          ...academies
+            .filter((a) => !a.actions.recordFirstPayment.ok) // that one is on its own page
+            .map((a) => ({ value: String(a.id), label: a.name })),
+        ]}
+      />
+      {academyId && !choices && !loadError && <p role="status">Loading…</p>}
+      {choices && (
         <Select
-          label="Academy"
-          value={academyId}
-          onChange={(e) => {
-            setAcademyId(e.target.value);
-            setForWhat('');
-          }}
-          error={errors.academyId}
-          options={[
-            { value: '', label: 'Choose…' },
-            ...academies
-              .filter((a) => !a.actions.recordFirstPayment.ok) // that one is on its own page
-              .map((a) => ({ value: String(a.id), label: a.name })),
-          ]}
+          label="Pays for"
+          value={forWhat}
+          onChange={(e) => setForWhat(e.target.value)}
+          error={errors.for}
+          options={choices}
         />
-        {academyId && !choices && !loadError && <p role="status">Loading…</p>}
-        {choices && (
-          <Select
-            label="Pays for"
-            value={forWhat}
-            onChange={(e) => setForWhat(e.target.value)}
-            error={errors.for}
-            options={choices}
-          />
-        )}
-        {shownPrice && shownPrice.totalPaise !== null && shownPrice.totalPaise !== undefined && (
-          <GstPriceBreakdown
-            totalPaise={shownPrice.totalPaise}
-            basePaise={shownPrice.basePaise}
-            gstPaise={shownPrice.gstPaise}
-          />
-        )}
-        <p className="text-xs text-secondary">
-          To renew or change package, start it on the academy’s page first. It then shows here as Waiting.
-        </p>
-        <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
-      </form>
-    </Dialog>
+      )}
+      {shownPrice && shownPrice.totalPaise !== null && shownPrice.totalPaise !== undefined && (
+        <GstPriceBreakdown
+          totalPaise={shownPrice.totalPaise}
+          basePaise={shownPrice.basePaise}
+          gstPaise={shownPrice.gstPaise}
+        />
+      )}
+      <p className="text-xs text-secondary">
+        To renew or change package, start it on the academy’s page first. It then shows here as Waiting.
+      </p>
+      <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
+    </FormDialog>
   );
 }

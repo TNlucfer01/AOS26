@@ -2,8 +2,7 @@
 // package, D-1 Change limits, add-on, Pause login). Each one calls the API
 // and hands the result back with onDone(); the page then reloads.
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
@@ -32,35 +31,6 @@ function usePackages() {
     addons: data && data.addons.filter((a) => a.isOffered),
     error,
   };
-}
-
-/** The dialog frame every form here shares: Cancel + main button. */
-function FormDialog({ title, formId, busy, label, onClose, children, disabled, danger }) {
-  return (
-    <Dialog
-      open
-      title={title}
-      onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            busy={busy}
-            disabled={disabled}
-            variant={danger ? 'danger-solid' : 'primary'}
-          >
-            {label}
-          </Button>
-        </>
-      }
-    >
-      {children}
-    </Dialog>
-  );
 }
 
 /**
@@ -110,8 +80,7 @@ export function RenewDialog({ academy, onClose, onDone }) {
   } = useQuote(pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null);
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     const body = {
       packageId: Number(packageId),
       months: Number(months),
@@ -129,72 +98,70 @@ export function RenewDialog({ academy, onClose, onDone }) {
   return (
     <FormDialog
       title={`Renew ${academy.name}`}
-      formId="renew"
-      busy={saving}
+      saving={saving}
       label="Renew plan"
       onClose={onClose}
       disabled={!pkg || !quote}
+      problem={problem || error || quoteError}
+      onSubmit={save}
     >
-      <form id="renew" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error || quoteError) && <Alert tone="danger" title={problem || error || quoteError} />}
-        {packages && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Package"
-              value={packageId}
-              onChange={(e) => setPackageId(e.target.value)}
-              error={errors.packageId}
-              options={[
-                { value: '', label: 'Choose…' },
-                ...packages.map((p) => ({ value: String(p.id), label: p.name })),
-              ]}
+      {packages && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select
+            label="Package"
+            value={packageId}
+            onChange={(e) => setPackageId(e.target.value)}
+            error={errors.packageId}
+            options={[
+              { value: '', label: 'Choose…' },
+              ...packages.map((p) => ({ value: String(p.id), label: p.name })),
+            ]}
+          />
+          <Select
+            label="Plan length"
+            value={months}
+            onChange={(e) => setMonths(e.target.value)}
+            options={MONTH_OPTIONS}
+            error={errors.months}
+          />
+        </div>
+      )}
+      {pkg && quote && (
+        <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
+          <dt>Starts</dt>
+          <dd className="text-right text-primary">Today</dd>
+          <dt>Ends</dt>
+          <dd className="text-right text-primary">
+            {formatDate(quote.endsAt)}
+            {quote.daysLeft > 0 && (
+              <span className="block text-xs text-secondary">
+                includes {quote.daysLeft} {quote.daysLeft === 1 ? 'day' : 'days'} left now
+              </span>
+            )}
+          </dd>
+          <dt className="font-semibold">Total amount</dt>
+          <dd className="text-right text-primary">
+            <GstPriceBreakdown
+              totalPaise={quote.amountPaise}
+              basePaise={quote.baseAmountPaise}
+              gstPaise={quote.gstPaise}
             />
-            <Select
-              label="Plan length"
-              value={months}
-              onChange={(e) => setMonths(e.target.value)}
-              options={MONTH_OPTIONS}
-              error={errors.months}
-            />
-          </div>
-        )}
-        {pkg && quote && (
-          <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
-            <dt>Starts</dt>
-            <dd className="text-right text-primary">Today</dd>
-            <dt>Ends</dt>
-            <dd className="text-right text-primary">
-              {formatDate(quote.endsAt)}
-              {quote.daysLeft > 0 && (
-                <span className="block text-xs text-secondary">
-                  includes {quote.daysLeft} {quote.daysLeft === 1 ? 'day' : 'days'} left now
-                </span>
-              )}
-            </dd>
-            <dt className="font-semibold">Total amount</dt>
-            <dd className="text-right text-primary">
-              <GstPriceBreakdown
-                totalPaise={quote.amountPaise}
-                basePaise={quote.baseAmountPaise}
-                gstPaise={quote.gstPaise}
-              />
-            </dd>
-            <dt>Credits</dt>
-            <dd className="text-right text-primary tabular-nums">{formatCount(quote.credits)}</dd>
-          </dl>
-        )}
-        <p className="text-xs text-secondary">
-          Credits are added when the plan starts. Credits left from the current plan end.
-        </p>
-        <MarkPaidNow
-          checked={payNow}
-          onChange={setPayNow}
-          paid={paid}
-          setPaid={setPaid}
-          errors={errors}
-          waitingText="It shows as Waiting on the Payments page until it is marked paid or paid through Razorpay."
-        />
-      </form>
+          </dd>
+          <dt>Credits</dt>
+          <dd className="text-right text-primary tabular-nums">{formatCount(quote.credits)}</dd>
+        </dl>
+      )}
+      <p className="text-xs text-secondary">
+        Credits are added when the plan starts. Credits left from the current plan end.
+      </p>
+      <MarkPaidNow
+        checked={payNow}
+        onChange={setPayNow}
+        paid={paid}
+        setPaid={setPaid}
+        errors={errors}
+        waitingText="It shows as Waiting on the Payments page until it is marked paid or paid through Razorpay."
+      />
     </FormDialog>
   );
 }
@@ -224,8 +191,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   const shown = loading ? null : quote;
   const blocked = when === 'now' && shown && !shown.studentsFit;
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     const body = { packageId: Number(packageId), when };
     if (when === 'now') body.expectedAmountPaise = shown.amountPaise;
     if (when === 'now' && shown?.amountPaise > 0 && payNow) {
@@ -240,97 +206,95 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   return (
     <FormDialog
       title="Change package"
-      formId="change-package"
-      busy={saving}
+      saving={saving}
       label="Change package"
       onClose={onClose}
       disabled={!packageId || blocked || (when === 'now' && !shown)}
+      problem={problem || error}
+      onSubmit={save}
     >
-      <form id="change-package" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error) && <Alert tone="danger" title={problem || error} />}
-        <p>
-          Now: <span className="font-semibold text-primary">{academy.packageName}</span>
-        </p>
-        {packages && (
-          <Select
-            label="Change to"
-            value={packageId}
-            onChange={(e) => setPackageId(e.target.value)}
-            error={errors.packageId || quoteError}
-            options={[
-              { value: '', label: 'Choose…' },
-              ...others.map((p) => ({ value: String(p.id), label: p.name })),
-            ]}
-          />
-        )}
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium text-primary">When</legend>
-          <Radio
-            name="when"
-            label="Straight away"
-            checked={when === 'now'}
-            onChange={() => setWhen('now')}
-            disabled={!now.ok}
-          />
-          {!now.ok && <p className="text-xs text-secondary">{now.reason}</p>}
-          <Radio
-            name="when"
-            label="At next renewal"
-            checked={when === 'next_renewal'}
-            onChange={() => setWhen('next_renewal')}
-          />
-        </fieldset>
-        {shown && when === 'now' && (
-          <>
-            <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
-              <dt>Days left on the plan</dt>
-              <dd className="text-right text-primary tabular-nums">{shown.daysLeft}</dd>
-              <dt>To pay now</dt>
-              <dd className="text-right text-primary">
-                <GstPriceBreakdown
-                  totalPaise={shown.amountPaise}
-                  basePaise={shown.baseAmountPaise}
-                  gstPaise={shown.gstPaise}
-                />
-              </dd>
-              <dt>Credits</dt>
-              <dd className="text-right text-primary tabular-nums">
-                {shown.creditsChange >= 0 ? '+' : ''}
-                {formatCount(shown.creditsChange)}
-              </dd>
-              <dt>Students allowed</dt>
-              <dd className="text-right text-primary tabular-nums">{formatCount(shown.to.studentLimit)}</dd>
-            </dl>
-            {blocked && (
-              <Alert
-                tone="warning"
-                title={`${academy.name} has ${academy.studentsUsed} students, more than ${shown.to.name} allows.`}
-              >
-                Pick “At next renewal”, or remove students first.
-              </Alert>
-            )}
-            {shown.amountPaise > 0 ? (
-              <MarkPaidNow
-                checked={payNow}
-                onChange={setPayNow}
-                paid={paid}
-                setPaid={setPaid}
-                errors={errors}
-                waitingText="The change happens when this payment is marked paid or paid through Razorpay."
+      <p>
+        Now: <span className="font-semibold text-primary">{academy.packageName}</span>
+      </p>
+      {packages && (
+        <Select
+          label="Change to"
+          value={packageId}
+          onChange={(e) => setPackageId(e.target.value)}
+          error={errors.packageId || quoteError}
+          options={[
+            { value: '', label: 'Choose…' },
+            ...others.map((p) => ({ value: String(p.id), label: p.name })),
+          ]}
+        />
+      )}
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-primary">When</legend>
+        <Radio
+          name="when"
+          label="Straight away"
+          checked={when === 'now'}
+          onChange={() => setWhen('now')}
+          disabled={!now.ok}
+        />
+        {!now.ok && <p className="text-xs text-secondary">{now.reason}</p>}
+        <Radio
+          name="when"
+          label="At next renewal"
+          checked={when === 'next_renewal'}
+          onChange={() => setWhen('next_renewal')}
+        />
+      </fieldset>
+      {shown && when === 'now' && (
+        <>
+          <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
+            <dt>Days left on the plan</dt>
+            <dd className="text-right text-primary tabular-nums">{shown.daysLeft}</dd>
+            <dt>To pay now</dt>
+            <dd className="text-right text-primary">
+              <GstPriceBreakdown
+                totalPaise={shown.amountPaise}
+                basePaise={shown.baseAmountPaise}
+                gstPaise={shown.gstPaise}
               />
-            ) : (
-              <p className="text-sm text-secondary">
-                Nothing to pay: the change happens at once. There is no refund.
-              </p>
-            )}
-          </>
-        )}
-        {when === 'next_renewal' && (
-          <p className="text-sm text-secondary">
-            The next renewal starts on this package. Nothing changes now.
-          </p>
-        )}
-      </form>
+            </dd>
+            <dt>Credits</dt>
+            <dd className="text-right text-primary tabular-nums">
+              {shown.creditsChange >= 0 ? '+' : ''}
+              {formatCount(shown.creditsChange)}
+            </dd>
+            <dt>Students allowed</dt>
+            <dd className="text-right text-primary tabular-nums">{formatCount(shown.to.studentLimit)}</dd>
+          </dl>
+          {blocked && (
+            <Alert
+              tone="warning"
+              title={`${academy.name} has ${academy.studentsUsed} students, more than ${shown.to.name} allows.`}
+            >
+              Pick “At next renewal”, or remove students first.
+            </Alert>
+          )}
+          {shown.amountPaise > 0 ? (
+            <MarkPaidNow
+              checked={payNow}
+              onChange={setPayNow}
+              paid={paid}
+              setPaid={setPaid}
+              errors={errors}
+              waitingText="The change happens when this payment is marked paid or paid through Razorpay."
+            />
+          ) : (
+            <p className="text-sm text-secondary">
+              Nothing to pay: the change happens at once. There is no refund.
+            </p>
+          )}
+        </>
+      )}
+      {when === 'next_renewal' && (
+        <p className="text-sm text-secondary">
+          The next renewal starts on this package. Nothing changes now.
+        </p>
+      )}
     </FormDialog>
   );
 }
@@ -350,8 +314,7 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
   } = useQuote(addon ? { purchase: 'addon', academyId: academy.id, addonId: addon.id } : null);
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     const body = { addonId: Number(addonId), expectedAmountPaise: quote.amountPaise };
     if (payNow) {
       const [paidBody, found] = paidToBody(paid);
@@ -365,60 +328,58 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
   return (
     <FormDialog
       title="Add an add-on"
-      formId="addon"
-      busy={saving}
+      saving={saving}
       label="Add add-on"
       onClose={onClose}
       disabled={!addon || !quote}
+      problem={problem || error || quoteError}
+      onSubmit={save}
     >
-      <form id="addon" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error || quoteError) && <Alert tone="danger" title={problem || error || quoteError} />}
-        {addons && addons.length === 0 && (
-          <Alert tone="warning" title="No add-ons are offered yet.">
-            Add one on the Packages page first.
-          </Alert>
-        )}
-        {addons && addons.length > 0 && (
-          <Select
-            label="Add-on"
-            value={addonId}
-            onChange={(e) => setAddonId(e.target.value)}
-            error={errors.addonId}
-            options={[
-              { value: '', label: 'Choose…' },
-              ...addons.map((a) => ({
-                value: String(a.id),
-                label: `${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
-              })),
-            ]}
-          />
-        )}
-        {addon && (
-          <div className="flex flex-col gap-1 text-sm text-secondary">
-            <p>
-              Adds {addon.extraCredits ? `${formatCount(addon.extraCredits)} credits` : ''}
-              {addon.extraCredits && addon.extraStudents ? ' and ' : ''}
-              {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
-              ends.
-            </p>
-            {quote && (
-              <GstPriceBreakdown
-                totalPaise={quote.amountPaise}
-                basePaise={quote.baseAmountPaise}
-                gstPaise={quote.gstPaise}
-              />
-            )}
-          </div>
-        )}
-        <MarkPaidNow
-          checked={payNow}
-          onChange={setPayNow}
-          paid={paid}
-          setPaid={setPaid}
-          errors={errors}
-          waitingText="It is added when the payment is marked paid or paid through Razorpay."
+      {addons && addons.length === 0 && (
+        <Alert tone="warning" title="No add-ons are offered yet.">
+          Add one on the Packages page first.
+        </Alert>
+      )}
+      {addons && addons.length > 0 && (
+        <Select
+          label="Add-on"
+          value={addonId}
+          onChange={(e) => setAddonId(e.target.value)}
+          error={errors.addonId}
+          options={[
+            { value: '', label: 'Choose…' },
+            ...addons.map((a) => ({
+              value: String(a.id),
+              label: `${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
+            })),
+          ]}
         />
-      </form>
+      )}
+      {addon && (
+        <div className="flex flex-col gap-1 text-sm text-secondary">
+          <p>
+            Adds {addon.extraCredits ? `${formatCount(addon.extraCredits)} credits` : ''}
+            {addon.extraCredits && addon.extraStudents ? ' and ' : ''}
+            {addon.extraStudents ? `${formatCount(addon.extraStudents)} student places` : ''} until the plan
+            ends.
+          </p>
+          {quote && (
+            <GstPriceBreakdown
+              totalPaise={quote.amountPaise}
+              basePaise={quote.baseAmountPaise}
+              gstPaise={quote.gstPaise}
+            />
+          )}
+        </div>
+      )}
+      <MarkPaidNow
+        checked={payNow}
+        onChange={setPayNow}
+        paid={paid}
+        setPaid={setPaid}
+        errors={errors}
+        waitingText="It is added when the payment is marked paid or paid through Razorpay."
+      />
     </FormDialog>
   );
 }
@@ -437,8 +398,7 @@ export function ChangeLimitsDialog({ academy, onClose, onDone }) {
   const { errors, setErrors, problem, saving, run } = useSave(onDone);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     const found = {};
     const body = { reason: form.reason };
     const students = inputToWhole(form.studentLimit);
@@ -459,50 +419,54 @@ export function ChangeLimitsDialog({ academy, onClose, onDone }) {
   }
 
   return (
-    <FormDialog title="Change limits" formId="limits" busy={saving} label="Save limits" onClose={onClose}>
-      <form id="limits" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Students"
-            inputMode="numeric"
-            value={form.studentLimit}
-            onChange={set('studentLimit')}
-            error={errors.studentLimit}
-            hint={`${academy.studentsUsed} used`}
-          />
-          <TextField
-            label="Credits left"
-            inputMode="numeric"
-            value={form.creditsLeft}
-            onChange={set('creditsLeft')}
-            error={errors.creditsLeft}
-            hint={
-              academy.creditsHeld > 0
-                ? `${formatCount(academy.creditsUsed)} used, ${formatCount(academy.creditsHeld)} held`
-                : `${formatCount(academy.creditsUsed)} used`
-            }
-          />
-          <TextField
-            label="End date"
-            type="date"
-            value={form.planEndsOn}
-            onChange={set('planEndsOn')}
-            error={errors.planEndsOn}
-          />
-        </div>
+    <FormDialog
+      title="Change limits"
+      saving={saving}
+      label="Save limits"
+      onClose={onClose}
+      problem={problem}
+      onSubmit={save}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
         <TextField
-          label="Reason"
-          value={form.reason}
-          onChange={set('reason')}
-          error={errors.reason}
-          maxLength={300}
-          placeholder="e.g. Goodwill for a server outage"
+          label="Students"
+          inputMode="numeric"
+          value={form.studentLimit}
+          onChange={set('studentLimit')}
+          error={errors.studentLimit}
+          hint={`${academy.studentsUsed} used`}
         />
-        <p className="text-xs text-secondary">
-          Every change is kept in the history, and the latest one can be undone.
-        </p>
-      </form>
+        <TextField
+          label="Credits left"
+          inputMode="numeric"
+          value={form.creditsLeft}
+          onChange={set('creditsLeft')}
+          error={errors.creditsLeft}
+          hint={
+            academy.creditsHeld > 0
+              ? `${formatCount(academy.creditsUsed)} used, ${formatCount(academy.creditsHeld)} held`
+              : `${formatCount(academy.creditsUsed)} used`
+          }
+        />
+        <TextField
+          label="End date"
+          type="date"
+          value={form.planEndsOn}
+          onChange={set('planEndsOn')}
+          error={errors.planEndsOn}
+        />
+      </div>
+      <TextField
+        label="Reason"
+        value={form.reason}
+        onChange={set('reason')}
+        error={errors.reason}
+        maxLength={300}
+        placeholder="e.g. Goodwill for a server outage"
+      />
+      <p className="text-xs text-secondary">
+        Every change is kept in the history, and the latest one can be undone.
+      </p>
     </FormDialog>
   );
 }
@@ -514,8 +478,7 @@ export function PauseDialog({ academy, onClose, onDone }) {
   const { errors, setErrors, problem, saving, run } = useSave(onDone);
   const pausing = !academy.loginPausedAt;
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     if (pausing && !reason.trim()) {
       setErrors({ reason: 'Say why the login is paused.' });
       return;
@@ -531,32 +494,30 @@ export function PauseDialog({ academy, onClose, onDone }) {
   return (
     <FormDialog
       title={pausing ? `Pause ${academy.name}'s login?` : `Let ${academy.name} log in again?`}
-      formId="pause"
-      busy={saving}
+      saving={saving}
       label={pausing ? 'Pause login' : 'Unpause login'}
       danger={pausing}
       onClose={onClose}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id="pause" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        {pausing ? (
-          <>
-            <p>
-              The academy and its students can’t log in until you unpause. The plan keeps running and nothing
-              is deleted.
-            </p>
-            <TextField
-              label="Reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              error={errors.reason}
-              maxLength={300}
-            />
-          </>
-        ) : (
-          <p>Paused because: {academy.loginPausedReason}</p>
-        )}
-      </form>
+      {pausing ? (
+        <>
+          <p>
+            The academy and its students can’t log in until you unpause. The plan keeps running and nothing is
+            deleted.
+          </p>
+          <TextField
+            label="Reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            error={errors.reason}
+            maxLength={300}
+          />
+        </>
+      ) : (
+        <p>Paused because: {academy.loginPausedReason}</p>
+      )}
     </FormDialog>
   );
 }
@@ -567,8 +528,7 @@ export function ArchiveDialog({ academy, onClose, onDone }) {
   const { problem, saving, run } = useSave(onDone);
   const archiving = !academy.archivedAt;
 
-  function save(e) {
-    e.preventDefault();
+  function save() {
     run(() =>
       api(`/api/owner/academies/${academy.id}/${archiving ? 'archive' : 'unarchive'}`, { method: 'POST' }),
     );
@@ -577,19 +537,17 @@ export function ArchiveDialog({ academy, onClose, onDone }) {
   return (
     <FormDialog
       title={archiving ? `Archive ${academy.name}?` : `Unarchive ${academy.name}?`}
-      formId="archive"
-      busy={saving}
+      saving={saving}
       label={archiving ? 'Archive' : 'Unarchive'}
       onClose={onClose}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id="archive" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <p>
-          {archiving
-            ? 'It moves to the bottom of the Academies list with an Archived badge. Its logins, students and plan keep working, and nothing is deleted.'
-            : 'It goes back to its place in the Academies list.'}
-        </p>
-      </form>
+      <p>
+        {archiving
+          ? 'It moves to the bottom of the Academies list with an Archived badge. Its logins, students and plan keep working, and nothing is deleted.'
+          : 'It goes back to its place in the Academies list.'}
+      </p>
     </FormDialog>
   );
 }

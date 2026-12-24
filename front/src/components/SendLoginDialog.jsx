@@ -5,57 +5,43 @@
 import { useState } from 'react';
 import { Dialog } from './ui/Dialog.jsx';
 import { Button } from './ui/Button.jsx';
-import { Alert } from './ui/Alert.jsx';
+import { FormDialog } from './FormDialog.jsx';
 import { api } from '../api/client.js';
+import { useFormSubmit } from '../lib/useFormSubmit.js';
 import { SendByField } from './SendByField.jsx';
 import { LoginShown } from './LoginShown.jsx';
 
 export function SendLoginDialog({ name, path, onClose }) {
   const [sendBy, setSendBy] = useState(['email']);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState(null);
+  const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
   const [login, setLogin] = useState(null);
 
-  async function make() {
-    setSaving(true);
-    setProblem(null);
-    try {
-      setLogin((await api(path, { method: 'POST', body: { sendBy } })).login);
-    } catch (err) {
-      setProblem(err.message);
-    }
-    setSaving(false);
-  }
+  const make = () =>
+    submit(async () => setLogin((await api(path, { method: 'POST', body: { sendBy } })).login));
 
-  return (
-    <Dialog
-      open
-      title={login ? `New login for ${name}` : `Send a new login to ${name}?`}
-      onClose={onClose}
-      actions={
-        login ? (
-          <Button onClick={onClose}>Done</Button>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={make} busy={saving}>
-              Make new password
-            </Button>
-          </>
-        )
-      }
-    >
-      {login ? (
+  if (login) {
+    return (
+      <Dialog
+        open
+        title={`New login for ${name}`}
+        onClose={onClose}
+        actions={<Button onClick={onClose}>Done</Button>}
+      >
         <LoginShown login={login} />
-      ) : (
-        <div className="flex flex-col gap-4">
-          {problem && <Alert tone="danger" title={problem} />}
-          <p>A new password is made and the old one stops working at once.</p>
-          <SendByField value={sendBy} onChange={setSendBy} />
-        </div>
-      )}
-    </Dialog>
+      </Dialog>
+    );
+  }
+  return (
+    <FormDialog
+      title={`Send a new login to ${name}?`}
+      label="Make new password"
+      saving={saving}
+      problem={problem}
+      onSubmit={make}
+      onClose={onClose}
+    >
+      <p>A new password is made and the old one stops working at once.</p>
+      <SendByField value={sendBy} onChange={setSendBy} />
+    </FormDialog>
   );
 }

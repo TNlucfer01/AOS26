@@ -1,5 +1,6 @@
 // AOS26: Dialogs for S-17 CompetitionDetailPage (Mark Paid, Register Student, Release Results, View Paper).
 import { useState } from 'react';
+import { ConfirmDialog, FormDialog } from '../../components/FormDialog.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -24,10 +25,9 @@ function formatQuestion(type, numbers = []) {
 
 export function MarkRegistrationsPaidDialog({ competition, registrationIds, onClose, onSaved }) {
   const [paid, setPaid] = useState(emptyPaid);
-  const { errors, problem, saving, setSaving, submit } = useFormSubmit();
+  const { errors, problem, saving, submit } = useFormSubmit();
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     await submit(async () => {
       await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
         method: 'POST',
@@ -35,30 +35,19 @@ export function MarkRegistrationsPaidDialog({ competition, registrationIds, onCl
       });
       onSaved(registrationIds.length);
     });
-    setSaving(false);
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title={`Mark ${registrationIds.length} registration${registrationIds.length === 1 ? '' : 's'} paid`}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="comp-mark-paid" busy={saving}>
-            Mark paid ({formatPaise(competition.feePerStudentPaise * registrationIds.length)})
-          </Button>
-        </>
-      }
+      label={`Mark paid (${formatPaise(competition.feePerStudentPaise * registrationIds.length)})`}
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id="comp-mark-paid" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
-      </form>
-    </Dialog>
+      <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
+    </FormDialog>
   );
 }
 
@@ -66,8 +55,7 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
   const [academyId, setAcademyId] = useState(academies[0] ? String(academies[0].id) : '');
   const [picked, setPicked] = useState('');
   const [slot, setSlot] = useState(competition.slots[0] ? String(competition.slots[0].hour) : '');
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
 
   const { data, error, loading } = useApi(
     academyId ? `/api/owner/students?academyId=${academyId}&status=active` : null,
@@ -76,64 +64,48 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
   // The one picked, or the first of this academy.
   const studentId = students.some((s) => String(s.id) === picked) ? picked : String(students[0]?.id ?? '');
 
-  async function save(e) {
-    e.preventDefault();
-    setProblem(null);
-    setSaving(true);
-    try {
+  const save = () =>
+    submit(async () => {
       await api(`/api/owner/competitions/${competition.id}/registrations`, {
         method: 'POST',
         body: { registrations: [{ studentId: Number(studentId), slot: Number(slot) }] },
       });
       onSaved();
-    } catch (err) {
-      setProblem(err.message);
-    }
-    setSaving(false);
-  }
+    });
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title="Register student"
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="comp-register-student" busy={saving} disabled={!studentId}>
-            Register
-          </Button>
-        </>
-      }
+      label="Register"
+      saving={saving}
+      disabled={!studentId}
+      problem={problem || error}
+      onSubmit={save}
     >
-      <form id="comp-register-student" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {(problem || error) && <Alert tone="danger" title={problem || error} />}
-        <Select
-          label="Academy"
-          value={academyId}
-          onChange={(e) => setAcademyId(e.target.value)}
-          options={academies.map((a) => ({ value: String(a.id), label: a.name }))}
-        />
-        <Select
-          label="Student"
-          value={studentId}
-          onChange={(e) => setPicked(e.target.value)}
-          options={
-            students.length
-              ? students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` }))
-              : [{ value: '', label: loading ? 'Loading…' : 'No active students in this academy' }]
-          }
-        />
-        <Select
-          label="Exam slot"
-          value={slot}
-          onChange={(e) => setSlot(e.target.value)}
-          options={competition.slots.map((s) => ({ value: String(s.hour), label: s.label }))}
-        />
-      </form>
-    </Dialog>
+      <Select
+        label="Academy"
+        value={academyId}
+        onChange={(e) => setAcademyId(e.target.value)}
+        options={academies.map((a) => ({ value: String(a.id), label: a.name }))}
+      />
+      <Select
+        label="Student"
+        value={studentId}
+        onChange={(e) => setPicked(e.target.value)}
+        options={
+          students.length
+            ? students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` }))
+            : [{ value: '', label: loading ? 'Loading…' : 'No active students in this academy' }]
+        }
+      />
+      <Select
+        label="Exam slot"
+        value={slot}
+        onChange={(e) => setSlot(e.target.value)}
+        options={competition.slots.map((s) => ({ value: String(s.hour), label: s.label }))}
+      />
+    </FormDialog>
   );
 }
 
@@ -145,115 +117,67 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   const [time, setTime] = useState(() =>
     competition.resultsReleaseAt ? toTimeBox(competition.resultsReleaseAt) : '18:00',
   );
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
 
-  async function save(e) {
-    e.preventDefault();
-    setProblem(null);
-    const at = when === 'now' ? 'now' : fromBoxes(day, time);
-    setSaving(true);
-    try {
+  const save = () =>
+    submit(async () => {
+      const at = when === 'now' ? 'now' : fromBoxes(day, time);
       await api(`/api/owner/competitions/${competition.id}/release`, { method: 'PUT', body: { at } });
       onSaved(when === 'now');
-    } catch (err) {
-      setProblem(err.message);
-    }
-    setSaving(false);
-  }
+    });
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title={`Release results · ${competition.name}`}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="comp-release-form" busy={saving}>
-            Save
-          </Button>
-        </>
-      }
+      label="Save"
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id="comp-release-form" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <div className="flex flex-col gap-2">
-          <Radio name="release-when" label="Now" checked={when === 'now'} onChange={() => setWhen('now')} />
-          <Radio
-            name="release-when"
-            label="At a set time"
-            checked={when === 'later'}
-            onChange={() => setWhen('later')}
+      <div className="flex flex-col gap-2">
+        <Radio name="release-when" label="Now" checked={when === 'now'} onChange={() => setWhen('now')} />
+        <Radio
+          name="release-when"
+          label="At a set time"
+          checked={when === 'later'}
+          onChange={() => setWhen('later')}
+        />
+      </div>
+      {when === 'later' && (
+        <div className="grid grid-cols-2 gap-3">
+          <TextField
+            label="Date"
+            type="date"
+            min={todayInIndia()}
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
           />
+          <TextField label="Time (IST)" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
         </div>
-        {when === 'later' && (
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              label="Date"
-              type="date"
-              min={todayInIndia()}
-              value={day}
-              onChange={(e) => setDay(e.target.value)}
-            />
-            <TextField
-              label="Time (IST)"
-              type="time"
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-            />
-          </div>
-        )}
-        <Alert tone="warning" title={`Release results for ${competition.satCount} students?`}>
-          Academies and students will see marks and ranks from then. This can&apos;t be undone.
-        </Alert>
-      </form>
-    </Dialog>
+      )}
+      <Alert tone="warning" title={`Release results for ${competition.satCount} students?`}>
+        Academies and students will see marks and ranks from then. This can&apos;t be undone.
+      </Alert>
+    </FormDialog>
   );
 }
 
 export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
-  const [problem, setProblem] = useState(null);
-  const [saving, setSaving] = useState(false);
-
-  async function confirm() {
-    setProblem(null);
-    setSaving(true);
-    try {
-      await api(`/api/owner/competitions/${competition.id}/open`, { method: 'POST' });
-      onOpened();
-    } catch (err) {
-      setProblem(err.message);
-      setSaving(false);
-    }
-  }
-
   return (
-    <Dialog
-      open
+    <ConfirmDialog
       title={`Open registration · ${competition.name}`}
+      label="Open registration"
+      busyLabel="Opening…"
+      send={() => api(`/api/owner/competitions/${competition.id}/open`, { method: 'POST' })}
+      onDone={onOpened}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button busy={saving} busyLabel="Opening…" onClick={confirm}>
-            Open registration
-          </Button>
-        </>
-      }
     >
-      <div className="flex flex-col gap-3">
-        {problem && <Alert tone="danger" title={problem} />}
-        <p>
-          Academies will be able to register students for {competition.name} ({competition.seats} seats across{' '}
-          {competition.slots.length} slots).
-        </p>
-      </div>
-    </Dialog>
+      <p>
+        Academies will be able to register students for {competition.name} ({competition.seats} seats across{' '}
+        {competition.slots.length} slots).
+      </p>
+    </ConfirmDialog>
   );
 }
 

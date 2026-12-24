@@ -1,11 +1,12 @@
 // AOS26: D-4 Add academy & D-13 Academy added (Figma: 27:3053 & 86:6030).
 // Matches the 520px Figma modal layout while keeping all existing backend
 // fields (POST /api/owner/academies) wired up with no DB changes.
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../../api/client.js';
 import { LogoPicker } from '../../../components/LogoPicker.jsx';
 import { SendByField } from '../../../components/SendByField.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -21,7 +22,6 @@ import { LoginCreated } from './LoginCreated.jsx';
 import { PlanFields } from './PlanFields.jsx';
 
 export function AddAcademyDialog({ open, onClose, onAdded }) {
-  const formId = useId();
   const navigate = useNavigate();
 
   const [form, setForm] = useState(EMPTY_ACADEMY);
@@ -49,8 +49,7 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
     onClose();
   }
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     const [body, found] = academyToBody(form, { withPlan: paidNow, packages, plan, sendBy });
     setErrors(found);
     setProblem(null);
@@ -99,21 +98,16 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
   const noPackageReady = packages && !packages.some(isReady);
 
   return (
-    <Dialog
+    <FormDialog
       open={open}
       size="lg"
       title="Add academy"
+      label="Add academy"
+      saving={saving}
+      disabled={!packages}
+      problem={problem}
+      onSubmit={save}
       onClose={close}
-      actions={
-        <>
-          <Button variant="secondary" onClick={close}>
-            Cancel
-          </Button>
-          <Button type="submit" form={formId} busy={saving} disabled={!packages}>
-            Add academy
-          </Button>
-        </>
-      }
     >
       {!packages ? (
         error ? (
@@ -122,9 +116,7 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
           <Loading what="the packages" />
         )
       ) : (
-        <form id={formId} onSubmit={save} noValidate className="flex flex-col gap-4">
-          {problem && <Alert tone="danger" title={problem} />}
-
+        <>
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
               label="Academy name"
@@ -238,8 +230,8 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
               money comes in.
             </p>
           )}
-        </form>
+        </>
       )}
-    </Dialog>
+    </FormDialog>
   );
 }

@@ -12,6 +12,7 @@ import { Icon } from '../../components/ui/Icon.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { ActionButton } from '../../components/ActionButton.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
@@ -91,18 +92,6 @@ export function CompetitionDetailPage() {
     else regsRes.reload();
   }
 
-  async function withdrawReg(reg) {
-    if (!window.confirm(`Withdraw unpaid registration for ${reg.studentName}?`)) return;
-    try {
-      await api(`/api/owner/competitions/${id}/registrations/${reg.id}`, { method: 'DELETE' });
-      setSelected((prev) => prev.filter((x) => x !== reg.id));
-      refreshAll();
-      setToast(`${reg.studentName} withdrawn.`);
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
-
   const toggleSelect = (regId) => {
     setSelected((prev) => (prev.includes(regId) ? prev.filter((x) => x !== regId) : [...prev, regId]));
   };
@@ -180,7 +169,7 @@ export function CompetitionDetailPage() {
             </Button>
           )}
           {!r.paid && actions.withdraw.ok && (
-            <Button variant="tertiary" onClick={() => withdrawReg(r)}>
+            <Button variant="tertiary" onClick={() => setDialog({ kind: 'withdraw', reg: r })}>
               Withdraw
             </Button>
           )}
@@ -497,6 +486,28 @@ export function CompetitionDetailPage() {
             setToast(now ? 'Results released.' : 'Release time saved.');
           }}
         />
+      )}
+      {dialog?.kind === 'withdraw' && (
+        <ConfirmDialog
+          title={`Withdraw ${dialog.reg.studentName}?`}
+          label="Withdraw"
+          busyLabel="Withdrawing…"
+          danger
+          send={() =>
+            api(`/api/owner/competitions/${id}/registrations/${dialog.reg.id}`, { method: 'DELETE' })
+          }
+          onDone={() => {
+            setSelected((prev) => prev.filter((x) => x !== dialog.reg.id));
+            setDialog(null);
+            refreshAll();
+            setToast(`${dialog.reg.studentName} withdrawn.`);
+          }}
+          onClose={() => setDialog(null)}
+        >
+          <p>
+            Their unpaid registration is removed. They can be registered again while registration is open.
+          </p>
+        </ConfirmDialog>
       )}
       {dialog?.kind === 'paper' && (
         <StudentPaperDialog

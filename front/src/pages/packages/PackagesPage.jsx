@@ -15,7 +15,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
-import { Dialog } from '../../components/ui/Dialog.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
@@ -56,34 +56,17 @@ export function PackagesPage() {
     );
   }
 
-  async function setRetired(p, retire) {
-    setRetiring(null);
+  async function offerAgain(p) {
     try {
-      const { package: saved } = await api(`/api/owner/packages/${p.id}/${retire ? 'retire' : 'unretire'}`, {
+      const { package: saved } = await api(`/api/owner/packages/${p.id}/unretire`, {
         method: 'POST',
         body: {},
       });
       reload();
-      setToast(
-        retire
-          ? `${saved.name} retired. Academies on it keep it until they renew.`
-          : `${saved.name} is offered again.`,
-      );
+      setToast(`${saved.name} is offered again.`);
     } catch (err) {
       setToast(err.message);
     }
-  }
-
-  async function confirmDelete() {
-    const { kind, item } = deleting;
-    try {
-      await api(`/api/owner/${kind === 'package' ? 'packages' : 'addons'}/${item.id}`, { method: 'DELETE' });
-      reload();
-      setToast(`${item.name} deleted.`);
-    } catch (err) {
-      setToast(err.message);
-    }
-    setDeleting(null);
   }
 
   function addonSaved(saved, isNew) {
@@ -167,7 +150,7 @@ export function PackagesPage() {
           >
             Edit
           </Button>
-          <Button variant="tertiary" onClick={() => (p.retiredAt ? setRetired(p, false) : setRetiring(p))}>
+          <Button variant="tertiary" onClick={() => (p.retiredAt ? offerAgain(p) : setRetiring(p))}>
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
           <Button
@@ -315,43 +298,49 @@ export function PackagesPage() {
           onSaved={addonSaved}
         />
       )}
-      <Dialog
-        open={Boolean(deleting)}
-        title={`Delete ${deleting?.item.name ?? ''}?`}
-        onClose={() => setDeleting(null)}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)}>
-              Cancel
-            </Button>
-            <Button variant="danger-solid" icon="trash" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-secondary">
-          This can't be undone. If an academy has already bought it, it can't be deleted:
-          {deleting?.kind === 'package' ? ' retire it instead.' : ' hide it instead.'}
-        </p>
-      </Dialog>
-      <Dialog
-        open={Boolean(retiring)}
-        title={`Retire ${retiring?.name ?? ''}?`}
-        onClose={() => setRetiring(null)}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setRetiring(null)}>
-              Cancel
-            </Button>
-            <Button onClick={() => setRetired(retiring, true)}>Retire</Button>
-          </>
-        }
-      >
-        <p className="text-sm text-secondary">
-          New academies can't pick it. Academies on it keep it until they renew. You can offer it again later.
-        </p>
-      </Dialog>
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.item.name}?`}
+          label="Delete"
+          busyLabel="Deleting…"
+          danger
+          send={() =>
+            api(`/api/owner/${deleting.kind === 'package' ? 'packages' : 'addons'}/${deleting.item.id}`, {
+              method: 'DELETE',
+            })
+          }
+          onDone={() => {
+            setDeleting(null);
+            setToast(`${deleting.item.name} deleted.`);
+            reload();
+          }}
+          onClose={() => setDeleting(null)}
+        >
+          <p>
+            This can't be undone. If an academy has already bought it, it can't be deleted:
+            {deleting.kind === 'package' ? ' retire it instead.' : ' hide it instead.'}
+          </p>
+        </ConfirmDialog>
+      )}
+      {retiring && (
+        <ConfirmDialog
+          title={`Retire ${retiring.name}?`}
+          label="Retire"
+          busyLabel="Retiring…"
+          send={() => api(`/api/owner/packages/${retiring.id}/retire`, { method: 'POST', body: {} })}
+          onDone={() => {
+            setRetiring(null);
+            setToast(`${retiring.name} retired. Academies on it keep it until they renew.`);
+            reload();
+          }}
+          onClose={() => setRetiring(null)}
+        >
+          <p>
+            New academies can't pick it. Academies on it keep it until they renew. You can offer it again
+            later.
+          </p>
+        </ConfirmDialog>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}
     </>
   );

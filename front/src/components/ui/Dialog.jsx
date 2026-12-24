@@ -1,6 +1,8 @@
 // AOS26: dialog (Figma: Dialog/Header 5:86 and Dialog/Footer 5:91).
 // Header: title + close (×). Footer: Cancel (secondary) then the main action
 // (primary, or Danger solid for deletes), right-aligned.
+// To send something to the server, use FormDialog or ConfirmDialog
+// (components/FormDialog.jsx), which are made from this one.
 // Why the browser's own <dialog>: it already traps keyboard focus and closes
 // on Esc, which is hard to get right by hand.
 //   <Dialog open={open} title="Delete question?" onClose={close}
@@ -14,7 +16,8 @@ const widths = {
   lg: 'w-[min(520px,calc(100%-32px))] rounded-xl',
 };
 
-export function Dialog({ open, title, onClose, children, actions, size = 'md' }) {
+/** `locked`: it can't be closed now (not with × or Esc), because something is being saved. */
+export function Dialog({ open, title, onClose, children, actions, size = 'md', locked = false }) {
   const ref = useRef(null);
   const titleId = useId();
 
@@ -28,7 +31,9 @@ export function Dialog({ open, title, onClose, children, actions, size = 'md' })
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // Esc: the browser asks first with "cancel", and may close it anyway the second time.
+      onCancel={(e) => locked && e.preventDefault()}
+      onClose={() => (locked && open ? ref.current.showModal() : onClose())}
       aria-labelledby={titleId}
       className={`m-auto max-h-[calc(100vh-48px)] bg-surface p-0 text-primary shadow-dialog backdrop:bg-overlay open:flex open:flex-col ${widths[size] ?? widths.md}`}
     >
@@ -39,8 +44,9 @@ export function Dialog({ open, title, onClose, children, actions, size = 'md' })
         <button
           type="button"
           onClick={onClose}
+          disabled={locked}
           aria-label="Close"
-          className="rounded-sm p-1 text-icon hover:bg-subtle"
+          className="rounded-sm p-1 text-icon hover:bg-subtle disabled:opacity-45"
         >
           <Icon name="x" />
         </button>

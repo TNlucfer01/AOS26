@@ -2,17 +2,13 @@
 // credits. Add-ons are never deleted once they exist (D-34): untick
 // "Offered" to hide one from new purchases.
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
-import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { gstFromBase, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
-
-const FORM_ID = 'addon-form';
 
 export function AddonDialog({ addon, onClose, onSaved }) {
   const { errors, setErrors, problem, saving, submit } = useFormSubmit();
@@ -38,8 +34,7 @@ export function AddonDialog({ addon, onClose, onSaved }) {
       "Enter the one-time base price before 18% GST. This add-on ends with the academy's current plan."
     );
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     const body = {
       name: form.name.trim(),
       pricePaise: inputToPaise(form.price),
@@ -67,59 +62,49 @@ export function AddonDialog({ addon, onClose, onSaved }) {
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title={isNew ? 'Add add-on' : `Edit ${addon.name}`}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form={FORM_ID} busy={saving}>
-            {isNew ? 'Add add-on' : 'Save add-on'}
-          </Button>
-        </>
-      }
+      label={isNew ? 'Add add-on' : 'Save add-on'}
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <TextField
-          label="Name"
-          value={form.name}
-          onChange={set('name')}
-          error={errors.name}
-          maxLength={40}
-          placeholder="500 extra credits"
-        />
-        <TextField
-          label="Base price (₹)"
-          inputMode="decimal"
-          value={form.price}
-          onChange={set('price')}
-          error={errors.pricePaise}
-          hint={priceHint}
-        />
-        <TextField
-          label="Extra assessment credits"
-          inputMode="numeric"
-          value={form.credits}
-          onChange={set('credits')}
-          error={errors.extraCredits}
-        />
-        <TextField
-          label="Extra students"
-          inputMode="numeric"
-          value={form.students}
-          onChange={set('students')}
-          error={errors.extraStudents}
-        />
-        <Checkbox
-          label="Offered to academies"
-          checked={form.offered}
-          onChange={(e) => setForm({ ...form, offered: e.target.checked })}
-        />
-      </form>
-    </Dialog>
+      <TextField
+        label="Name"
+        value={form.name}
+        onChange={set('name')}
+        error={errors.name}
+        maxLength={40}
+        placeholder="500 extra credits"
+      />
+      <TextField
+        label="Base price (₹)"
+        inputMode="decimal"
+        value={form.price}
+        onChange={set('price')}
+        error={errors.pricePaise}
+        hint={priceHint}
+      />
+      <TextField
+        label="Extra assessment credits"
+        inputMode="numeric"
+        value={form.credits}
+        onChange={set('credits')}
+        error={errors.extraCredits}
+      />
+      <TextField
+        label="Extra students"
+        inputMode="numeric"
+        value={form.students}
+        onChange={set('students')}
+        error={errors.extraStudents}
+      />
+      <Checkbox
+        label="Offered to academies"
+        checked={form.offered}
+        onChange={(e) => setForm({ ...form, offered: e.target.checked })}
+      />
+    </FormDialog>
   );
 }

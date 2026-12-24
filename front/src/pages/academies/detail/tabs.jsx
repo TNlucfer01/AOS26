@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { ProgressBar } from '../../../components/ui/ProgressBar.jsx';
 import { Toast } from '../../../components/ui/Toast.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { ActionButton } from '../../../components/ActionButton.jsx';
+import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
@@ -98,7 +98,6 @@ export function LimitsTab({ academy, onAction, version }) {
     badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
     { keepOld: true },
   );
-  const [undoing, setUndoing] = useState(null);
   // The change the owner pressed Undo on, waiting for them to confirm.
   const [confirmUndo, setConfirmUndo] = useState(null); // { id, what }
   const [toast, setToast] = useState(null);
@@ -115,23 +114,6 @@ export function LimitsTab({ academy, onAction, version }) {
         </Button>
       </Alert>
     );
-  }
-
-  async function undo(changeId) {
-    setConfirmUndo(null);
-    setUndoing(changeId);
-    try {
-      await api(`/api/owner/academies/${academy.id}/limits/${changeId}/undo`, {
-        method: 'POST',
-        body: {},
-      });
-      setToast('Change undone.');
-      onAction('reload');
-    } catch (err) {
-      setToast(err.message);
-    } finally {
-      setUndoing(null);
-    }
   }
 
   const filtered = Boolean(reason || from || to);
@@ -188,11 +170,7 @@ export function LimitsTab({ academy, onAction, version }) {
       align: 'right',
       render: (h) =>
         h.canUndo ? (
-          <Button
-            variant="tertiary"
-            busy={undoing === h.changeId}
-            onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}
-          >
+          <Button variant="tertiary" onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}>
             Undo
           </Button>
         ) : null,
@@ -244,7 +222,6 @@ export function LimitsTab({ academy, onAction, version }) {
         c.canUndo ? (
           <Button
             variant="tertiary"
-            busy={undoing === c.id}
             onClick={() =>
               setConfirmUndo({
                 id: c.id,
@@ -378,23 +355,27 @@ export function LimitsTab({ academy, onAction, version }) {
           <Table caption="Limit changes by hand" columns={changeColumns} rows={data.changes} />
         </Panel>
       )}
-      <Dialog
-        open={Boolean(confirmUndo)}
-        title="Undo this change?"
-        onClose={() => setConfirmUndo(null)}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmUndo(null)}>
-              Cancel
-            </Button>
-            <Button onClick={() => undo(confirmUndo.id)}>Undo change</Button>
-          </>
-        }
-      >
-        <p className="text-sm text-secondary">
-          {confirmUndo?.what}. The undo is saved as a new change in the history.
-        </p>
-      </Dialog>
+      {confirmUndo && (
+        <ConfirmDialog
+          title="Undo this change?"
+          label="Undo change"
+          busyLabel="Undoing…"
+          send={() =>
+            api(`/api/owner/academies/${academy.id}/limits/${confirmUndo.id}/undo`, {
+              method: 'POST',
+              body: {},
+            })
+          }
+          onDone={() => {
+            setConfirmUndo(null);
+            setToast('Change undone.');
+            onAction('reload');
+          }}
+          onClose={() => setConfirmUndo(null)}
+        >
+          <p>{confirmUndo.what}. The undo is saved as a new change in the history.</p>
+        </ConfirmDialog>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );

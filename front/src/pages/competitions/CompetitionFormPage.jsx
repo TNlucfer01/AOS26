@@ -7,6 +7,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
@@ -53,6 +54,7 @@ export function CompetitionFormPage() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState(emptyForm);
+  const [deleting, setDeleting] = useState(false); // asked to delete the draft
   const { data, error: loadError, reload } = useApi(isEdit ? `/api/owner/competitions/${id}` : null);
   const comp = data?.competition ?? null;
   useFillOnce(data, () => setForm(fromCompetition(comp)));
@@ -99,18 +101,6 @@ export function CompetitionFormPage() {
       navigate(`/competitions/${compId}`);
     });
     setSaving(false);
-  }
-
-  async function removeDraft() {
-    if (!window.confirm(`Delete draft "${comp.name}"?`)) return;
-    setSaving(true);
-    try {
-      await api(`/api/owner/competitions/${id}`, { method: 'DELETE' });
-      navigate('/competitions');
-    } catch (err) {
-      setProblem(err.message);
-      setSaving(false);
-    }
   }
 
   return (
@@ -225,7 +215,7 @@ export function CompetitionFormPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>
               {isEdit && isDraft && (
-                <Button type="button" variant="danger" onClick={removeDraft} disabled={saving}>
+                <Button type="button" variant="danger" onClick={() => setDeleting(true)} disabled={saving}>
                   Delete draft
                 </Button>
               )}
@@ -243,6 +233,20 @@ export function CompetitionFormPage() {
           </div>
         </form>
       </Card>
+
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${comp.name}?`}
+          label="Delete draft"
+          busyLabel="Deleting…"
+          danger
+          send={() => api(`/api/owner/competitions/${id}`, { method: 'DELETE' })}
+          onDone={() => navigate('/competitions')}
+          onClose={() => setDeleting(false)}
+        >
+          <p>The draft is removed for good. Nobody is registered yet.</p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
