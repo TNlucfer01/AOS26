@@ -28,13 +28,13 @@ import { paymentStore } from '../models/payment.model.js';
 import { razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
-  emailOut,
   emailPaymentLink,
   makePaymentLink,
   settleFromRazorpay,
 } from '../services/paymentLink.service.js';
 import { paymentOut, receiptNumber } from '../services/payment.view.js';
 import { sellAddon } from '../services/plan.sale.js';
+import { messageResultOut } from '../services/messageResult.js';
 import { paymentWords } from '../services/words.js';
 import { academyOr404 } from './academyOr404.js';
 
@@ -259,7 +259,7 @@ export async function makeRazorpayLink(req, res) {
   const what = paymentWords(payment);
   const link = await makePaymentLink(payment, academy, what);
   const email = await emailPaymentLink(academy, payment, { url: link.url, what });
-  res.json({ payment: paymentOut(await planStore.findPayment(payment.id)), email: emailOut(email) });
+  res.json({ payment: paymentOut(await planStore.findPayment(payment.id)), email: messageResultOut(email) });
 }
 
 /** "Send again": emails a waiting payment's link to the academy once more. */
@@ -273,7 +273,7 @@ export async function sendLinkAgain(req, res) {
     url: payment.razorpay_link_url,
     what: paymentWords(payment),
   });
-  res.json({ payment: paymentOut(payment), email: emailOut(email) });
+  res.json({ payment: paymentOut(payment), email: messageResultOut(email) });
 }
 
 /**

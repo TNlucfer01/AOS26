@@ -13,6 +13,7 @@ import { config } from '../config/env.js';
 import { reminderStore, reminderOut, AUTO_TRIGGERS } from '../models/reminder.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { sendMessage, resendMessage, channelReady, CHANNELS } from '../services/messaging.service.js';
+import { messageResultOut } from '../services/messageResult.js';
 import { runRemindersSafely } from '../services/reminder.service.js';
 
 function channelsStatus() {
@@ -73,7 +74,7 @@ export async function sendAcademyMessage(req, res) {
     );
   }
   res.json({
-    sent: sent.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+    sent: sent.map(messageResultOut),
   });
 }
 
@@ -82,6 +83,6 @@ export async function resend(req, res) {
     recipient: req.body?.recipient,
   });
   res.json({
-    sent: { channel: result.channel, to: result.to, status: result.status, error: result.error ?? null },
+    sent: messageResultOut(result),
   });
 }

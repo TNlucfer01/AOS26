@@ -158,7 +158,13 @@ test('payment links on a real database', { skip }, async (t) => {
     const made = await owner.post(`/payments/${paymentId}/razorpay-link`);
     assert.equal(made.status, 200, JSON.stringify(made.body));
     assert.match(made.body.payment.razorpayLinkUrl, /^https:\/\/rzp\.io\/i\//);
-    assert.deepEqual(made.body.email, { status: 'sent', to: mail, error: null });
+    assert.deepEqual(made.body.email, {
+      channel: 'email',
+      to: mail,
+      status: 'sent',
+      error: null,
+      words: `Email sent to ${mail}.`,
+    });
     assert.equal(emailsTo(mail).length, 1);
     assert.ok(emailsTo(mail)[0].text.includes(made.body.payment.razorpayLinkUrl));
     assert.ok(emailsTo(mail)[0].text.includes('₹1,180'));

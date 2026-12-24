@@ -10,16 +10,6 @@ import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 
 const MAX_TEXT = 2000;
-const NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
-
-/** One line for the toast, e.g. "Email sent. WhatsApp not sent: …". */
-function summary(sent) {
-  return sent
-    .map((s) =>
-      s.status === 'sent' ? `${NAMES[s.channel]} sent.` : `${NAMES[s.channel]} not sent: ${s.error}`,
-    )
-    .join(' ');
-}
 
 export function SendMessageDialog({ open, academyId, onClose, onDone }) {
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
@@ -57,7 +47,7 @@ export function SendMessageDialog({ open, academyId, onClose, onDone }) {
         body: { channels, subject: email ? subject : undefined, text },
       });
       reset();
-      onDone(summary(sent));
+      onDone(sent.map((s) => s.words).join(' '));
     });
   }
 

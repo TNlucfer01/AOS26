@@ -12,6 +12,7 @@ import { academyParam, choiceParam, pageParams, searchParam } from '../utils/lis
 import { dashboardStore } from '../models/dashboard.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { academyStore } from '../models/academy.model.js';
+import { messageResultOut } from '../services/messageResult.js';
 import { sendMessage } from '../services/messaging.service.js';
 import { config } from '../config/env.js';
 import { sortParam } from '../utils/sort.js';
@@ -71,7 +72,7 @@ export async function remindAcademy(req, res) {
     },
   });
   res.json({
-    sent: { channel: result.channel, to: result.to, status: result.status, error: result.error ?? null },
+    sent: messageResultOut(result),
   });
 }
 

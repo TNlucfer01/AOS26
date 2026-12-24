@@ -56,11 +56,7 @@ export function DashboardPage() {
         method: 'POST',
         body: {},
       });
-      setToast(
-        sent.status === 'sent'
-          ? `Reminder sent to ${row.academyName} on WhatsApp.`
-          : `Not sent: ${sent.error ?? 'WhatsApp is not connected yet.'} It is in ${row.academyName}'s message history.`,
-      );
+      setToast(`${row.academyName}: ${sent.words}`);
     } catch (err) {
       setToast(err.message);
     } finally {

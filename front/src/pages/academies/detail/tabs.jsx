@@ -554,10 +554,6 @@ export function MessagesTab({ academyId }) {
   const [editingMessage, setEditingMessage] = useState(null);
   const [toast, setToast] = useState(null);
 
-  function showSentToast(sent) {
-    setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
-  }
-
   async function resend(m) {
     if (m.channel === 'email') {
       setEditingMessage(m);
@@ -566,7 +562,7 @@ export function MessagesTab({ academyId }) {
     setResending(m.id);
     try {
       const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
-      showSentToast(sent);
+      setToast(sent.words);
     } catch (err) {
       setToast(err.message);
     }
@@ -601,7 +597,7 @@ export function MessagesTab({ academyId }) {
           onClose={() => setEditingMessage(null)}
           onDone={(sent) => {
             setEditingMessage(null);
-            showSentToast(sent);
+            setToast(sent.words);
             reload();
           }}
         />

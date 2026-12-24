@@ -47,11 +47,11 @@ import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
 import { paymentOut } from '../services/payment.view.js';
 import { academyOr404 } from './academyOr404.js';
+import { messageResultOut } from '../services/messageResult.js';
 import { paymentWords } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
-  emailOut,
   emailPaymentLink,
   openWithPaymentLink,
 } from '../services/paymentLink.service.js';
@@ -172,7 +172,7 @@ function loginOut(login, results) {
     username: login.username,
     password: login.password,
     emailed: results.some((r) => r.channel === 'email' && r.status === 'sent'),
-    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+    sent: results.map(messageResultOut),
   };
 }
 
@@ -319,7 +319,7 @@ export async function sendFirstPaymentLink(req, res) {
   const email = await emailPaymentLink(existing, payment, { url: link.url, what: paymentWords(payment) });
   res.status(201).json({
     payment: paymentOut(await planStore.findPayment(payment.id)),
-    email: emailOut(email),
+    email: messageResultOut(email),
   });
 }
 

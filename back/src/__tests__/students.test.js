@@ -135,7 +135,13 @@ test('approving a waiting_approval student activates them, generates and emails 
   assert.equal(typeof approved.body.login.password, 'string');
   assert.equal(approved.body.login.password.length, 12);
   assert.deepEqual(approved.body.login.sent, [
-    { channel: 'email', to: 'asha@example.com', status: 'sent', error: null },
+    {
+      channel: 'email',
+      to: 'asha@example.com',
+      status: 'sent',
+      error: null,
+      words: 'Email sent to asha@example.com.',
+    },
   ]);
 
   assert.equal(setLoginCalls.length, 1);

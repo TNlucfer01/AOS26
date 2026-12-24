@@ -98,11 +98,6 @@ export async function emailPaymentLink(academy, payment, { url, what }) {
   });
 }
 
-/** What the website shows about the link email. */
-export function emailOut(result) {
-  return { status: result.status, to: result.to ?? null, error: result.error ?? null };
-}
-
 /**
  * Cancels a payment's Razorpay link before the payment is marked paid by
  * hand or cancelled, so it can't also be paid online. If Razorpay refuses,
