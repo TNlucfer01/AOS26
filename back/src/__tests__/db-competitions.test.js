@@ -202,7 +202,7 @@ test('competition rules on a real database', { skip }, async (t) => {
   });
 
   await t.test('owner results search by name/rollNo and results_released visibility gate (#42)', async () => {
-    const { tickCompetitions } = await import('../services/competition.clock.js');
+    const { tickCompetitions } = await import('../services/competition.lifecycle.js');
     await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
 
     // At status = 'marked', Owner sees results and can filter by name, rollNo, level, minMarks, academyId.
@@ -392,7 +392,7 @@ test('competition rules on a real database', { skip }, async (t) => {
       assert.equal((await owner.get(`/competitions/${B}`)).body.competition.shortPapers, 1);
       assert.equal((await student.post(`/competitions/${B}/submit`, { phoneKey: 'phone-a' })).status, 200);
 
-      const { tickCompetitions } = await import('../services/competition.clock.js');
+      const { tickCompetitions } = await import('../services/competition.lifecycle.js');
       await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
       const results = await owner.get(`/competitions/${B}/results`);
       assert.equal(results.status, 200, JSON.stringify(results.body));

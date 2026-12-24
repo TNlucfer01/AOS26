@@ -23,7 +23,7 @@ async function rejects(promise, code) {
 test('competition attempt: slot window, deadline, auto-submit and Absent', { skip }, async (t) => {
   world = await testWorld('ATT');
   const { query } = world;
-  const { tickCompetitions } = await import('../services/competition.clock.js');
+  const { tickCompetitions } = await import('../services/competition.lifecycle.js');
   const attempt = await import('../services/competition.attempt.js');
 
   // Owner, academy and two paid students, one competition with a 1-question paper.

@@ -21,7 +21,7 @@ test('a Registration follows the student, then keeps the Level it was locked at'
   const { createApp } = await import('../app.js');
   const { signToken } = await import('../middlewares/auth.js');
   const { sessionLookups } = await import('../services/session.service.js');
-  const { tickCompetitions } = await import('../services/competition.clock.js');
+  const { tickCompetitions } = await import('../services/competition.lifecycle.js');
   const one = async (sql, params) => (await query(sql, params)).rows[0].id;
 
   const ownerId = await one(

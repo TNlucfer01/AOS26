@@ -12,7 +12,7 @@ const stamp = (Date.now() % 1_000_000) + 311;
 let app;
 let query;
 let pool;
-let clock;
+let results;
 let signToken;
 let academyId;
 let ownerId;
@@ -25,7 +25,7 @@ before(async () => {
   if (skip) return;
   ({ query, pool } = await import('../config/db.js'));
   ({ signToken } = await import('../middlewares/auth.js'));
-  clock = await import('../services/competition.clock.js');
+  results = await import('../services/competition.messages.js');
   const { createApp } = await import('../app.js');
   app = createApp();
   // An owner's id is a UUID, so not through one().
@@ -91,7 +91,7 @@ const release = () =>
     .send({ at: 'now' });
 
 test('nothing before the release; after it marks, time, rank and one message', { skip }, async () => {
-  await clock.sendResultMessages();
+  await results.sendResultMessages();
   const before = await competition('Anu');
   assert.equal(before.state, 'handed_in');
   assert.equal(before.result, null);
@@ -101,9 +101,9 @@ test('nothing before the release; after it marks, time, rank and one message', {
   const released = await release();
   assert.equal(released.status, 200, JSON.stringify(released.body));
   // The clock comes by every minute, and may come by twice at once.
-  await Promise.all([clock.sendResultMessages(), clock.sendResultMessages()]);
+  await Promise.all([results.sendResultMessages(), results.sendResultMessages()]);
   assert.equal((await release()).status, 409, 'released once');
-  await clock.sendResultMessages();
+  await results.sendResultMessages();
 
   const out = await competition('Anu');
   assert.equal(out.state, 'results_out');
@@ -142,6 +142,6 @@ test('results released long before this message existed stay quiet', { skip }, a
   await query(`UPDATE competitions SET results_released_at = now() - interval '2 days' WHERE id = $1`, [
     exam,
   ]);
-  await clock.sendResultMessages();
+  await results.sendResultMessages();
   assert.deepEqual(await messages('Anu'), []);
 });

@@ -11,7 +11,7 @@ import { query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { cancelPendingPayments, onPaid, openPayment } from './payment.model.js';
 import { competitionCan } from '../services/competition.standing.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 
 const REG_WITH_STUDENT = `
   SELECT r.*, s.name AS student_name, s.email AS student_email,

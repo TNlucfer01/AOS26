@@ -2,15 +2,18 @@
 
 import { Router } from 'express';
 import * as comp from '../controllers/competition.controller.js';
-import { tickCompetitions } from '../services/competition.clock.js';
+import { tickCompetitions } from '../services/competition.lifecycle.js';
 
 // Competitions move on by time (registration closes, exams open, results
-// are due). Each request first brings them up to date, once, here. Route
-// tests swap `clock.tick` for a no-op, since it needs Postgres.
+// are due). Each request first brings them up to date, once, here: every route
+// below is behind it, so no handler has to remember. req.now is that moment, so
+// a request is judged by the same time all through. Route tests swap
+// `clock.tick` for a no-op, since it needs Postgres.
 export const clock = { tick: tickCompetitions };
 
 async function upToDate(req, res, next) {
-  await clock.tick();
+  req.now = new Date();
+  await clock.tick(req.now);
   next();
 }
 
@@ -43,8 +46,9 @@ academyCompetitionsRouter.post('/competitions/:id/pay', comp.academyPayRegistrat
 academyCompetitionsRouter.get('/competitions/:id/results', comp.academyResults);
 
 export const studentCompetitionsRouter = Router();
-studentCompetitionsRouter.get('/competitions', upToDate, comp.listStudentCompetitions);
+studentCompetitionsRouter.use('/competitions', upToDate);
+studentCompetitionsRouter.get('/competitions', comp.listStudentCompetitions);
 studentCompetitionsRouter.post('/competitions/:id/start', comp.startStudentAttempt);
 studentCompetitionsRouter.post('/competitions/:id/answer', comp.saveStudentAnswer);
 studentCompetitionsRouter.post('/competitions/:id/submit', comp.submitStudentAttempt);
-studentCompetitionsRouter.get('/competitions/:id/result', upToDate, comp.studentResults);
+studentCompetitionsRouter.get('/competitions/:id/result', comp.studentResults);

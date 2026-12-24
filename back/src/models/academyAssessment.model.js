@@ -11,7 +11,8 @@ import { creditsHeldSql } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
-import { assertCreditsLeft, giveBackHeld, holdCredits, settleHeld } from './credits.model.js';
+import { assertCreditsLeft, holdCredits, settleHeld } from './credits.model.js';
+import { dropNotStartedAttempt } from './assessmentPlace.model.js';
 import { pickStudents } from './student.model.js';
 
 /** A picked id that isn't an active student of this academy (a draft, add after Send). */
@@ -565,20 +566,4 @@ async function insertAttempts(client, { assessmentId, academyId, students }) {
        FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
     [assessmentId, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
   );
-}
-
-/**
- * Takes a student who hasn't started out of a running assessment: their
- * attempt and their place go, and the credit held for them comes back
- * (remove after Send, app #20; archive, #93). The caller has locked the
- * academy and checked the attempt is still 'assigned'. Returns how many
- * credits came back.
- */
-export async function dropNotStartedAttempt(client, { attemptId, assessmentId, academyId, studentId }) {
-  await client.query(`DELETE FROM attempts WHERE id = $1`, [attemptId]);
-  await client.query(
-    `DELETE FROM assessment_students WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3`,
-    [assessmentId, academyId, studentId],
-  );
-  return giveBackHeld(client, { academyId, assessmentId });
 }

@@ -17,6 +17,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { splitGstFromTotal } from '../utils/gst.js';
+import { razorpay } from '../services/razorpay.service.js';
 
 /** The note that marks a paid payment the owner should look at. */
 export const NEEDS_LOOK = 'Needs a look';
@@ -387,18 +388,17 @@ export async function cancelPendingPayments(client, paymentIds, reason) {
  * lost.
  */
 export async function cancelRazorpayLinks(linkIds) {
-  const { razorpay } = await import('../services/razorpay.service.js');
   for (const id of linkIds) {
     try {
       await razorpay.cancelLink(id);
     } catch (err) {
       console.error(`Razorpay link ${id} not cancelled: ${err.message}`);
-      await recordIfPaid(razorpay, id);
+      await recordIfPaid(id);
     }
   }
 }
 
-async function recordIfPaid(razorpay, linkId) {
+async function recordIfPaid(linkId) {
   try {
     const link = await razorpay.fetchLink(linkId);
     if (link?.status !== 'paid') return;

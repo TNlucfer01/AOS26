@@ -141,7 +141,7 @@ export const competitionStore = {
    */
   async update(id, c) {
     const toTell = await inTransaction(async (client) => {
-      // Bank lock first, then the row: the same order as openRegistration (D-79).
+      // Bank lock first, then the row: the same order as openRegistration (competition.lifecycle.js, D-79).
       await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
       const existing = rows[0];
@@ -194,24 +194,6 @@ export const competitionStore = {
   async removeDraft(id) {
     const { rowCount } = await query(`DELETE FROM competitions WHERE id = $1 AND status = 'draft'`, [id]);
     return rowCount > 0;
-  },
-
-  /**
-   * Draft -> registration open, only if the exam is still ahead and every
-   * level has enough questions (D-59). The check and the change happen under
-   * the bank lock, so a count change or a question delete can't slip between.
-   */
-  async openRegistration(id, now = new Date()) {
-    await inTransaction(async (client) => {
-      await questionBank.lock(client);
-      const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
-      const comp = rows[0];
-      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-      assertCompetitionCan(comp, 'openRegistration', now);
-      await questionBank.assertEnough(client, comp.question_count);
-      await client.query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
-    });
-    return this.findById(id);
   },
 
   async listRegistrations(competitionId, f = {}) {
@@ -489,23 +471,6 @@ export const competitionStore = {
       filter.params,
     );
     return rows;
-  },
-
-  async setRelease(competitionId, at) {
-    const comp = await this.findById(competitionId);
-    if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-    assertCompetitionCan(comp, 'releaseResults');
-    if (at === 'now') {
-      await query(
-        `UPDATE competitions
-            SET status = 'results_released', results_release_at = now(), results_released_at = now()
-          WHERE id = $1`,
-        [competitionId],
-      );
-    } else {
-      await query(`UPDATE competitions SET results_release_at = $2 WHERE id = $1`, [competitionId, at]);
-    }
-    return this.findById(competitionId);
   },
 
   async ensureCertificates(competitionId, attemptIds) {

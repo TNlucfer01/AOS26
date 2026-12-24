@@ -12,6 +12,8 @@ import { listFilter } from '../utils/listFilter.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { dropNotStartedAttempt } from './assessmentPlace.model.js';
+import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { moveLevels } from './levelMove.model.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
@@ -385,8 +387,6 @@ export const studentStore = {
    * linkIds are the Razorpay links to cancel once the transaction is done.
    */
   async archive(id, decide) {
-    const { releaseRegistrationPayments } = await import('./competitionPayment.model.js');
-    const { dropNotStartedAttempt } = await import('./academyAssessment.model.js');
     const done = await inTransaction(async (client) => {
       const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
       if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');

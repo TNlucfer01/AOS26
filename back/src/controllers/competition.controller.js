@@ -30,11 +30,8 @@ import {
   competitionStatusLine,
   isAfterExam,
 } from '../services/competition.standing.js';
-import {
-  sendCompetitionExamDetails,
-  tickCompetitions,
-  tickCompetitionsSafely,
-} from '../services/competition.clock.js';
+import { openRegistration, setRelease, tickCompetitionsSafely } from '../services/competition.lifecycle.js';
+import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { razorpayReady } from '../services/razorpay.service.js';
 import {
   saveAnswer,
@@ -179,7 +176,7 @@ export async function deleteCompetition(req, res) {
 export async function openCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   // Status, date and bank are checked together under the bank lock (D-59, D-79).
-  const updated = await competitionStore.openRegistration(id);
+  const updated = await openRegistration(id);
   res.json({ competition: competitionOut(updated) });
 }
 
@@ -314,7 +311,7 @@ export async function releaseResults(req, res) {
       throw new AppError(400, 'INVALID_DATE', 'Choose "now" or a future date and time.', 'at');
     }
   }
-  const comp = await competitionStore.setRelease(id, at);
+  const comp = await setRelease(id, at);
   res.json({ competition: competitionOut(comp) });
 }
 
@@ -627,22 +624,19 @@ export async function listStudentCompetitions(req, res) {
 }
 
 export async function startStudentAttempt(req, res) {
-  const now = new Date();
-  await tickCompetitions(now);
+  const { now } = req; // the time this request brought the Competition up to date
   const competitionId = idParam(req.params.id, 'competition');
   res.json(await startAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function saveStudentAnswer(req, res) {
-  const now = new Date();
-  await tickCompetitions(now);
+  const { now } = req; // the time this request brought the Competition up to date
   const competitionId = idParam(req.params.id, 'competition');
   res.json(await saveAnswer({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function submitStudentAttempt(req, res) {
-  const now = new Date();
-  await tickCompetitions(now);
+  const { now } = req; // the time this request brought the Competition up to date
   const competitionId = idParam(req.params.id, 'competition');
   res.json(await submitAttempt({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
