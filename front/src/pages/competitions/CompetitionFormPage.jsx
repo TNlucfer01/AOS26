@@ -54,6 +54,8 @@ export function CompetitionFormPage() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState(emptyForm);
+  // A new competition that was saved, but couldn't be opened: saved again, not twice.
+  const [draftId, setDraftId] = useState(null);
   const [deleting, setDeleting] = useState(false); // asked to delete the draft
   const { data, error: loadError, reload } = useApi(isEdit ? `/api/owner/competitions/${id}` : null);
   const comp = data?.competition ?? null;
@@ -91,10 +93,12 @@ export function CompetitionFormPage() {
       feePerStudentPaise: feePaise,
     };
     await send(async () => {
-      const saved = isEdit
-        ? await api(`/api/owner/competitions/${id}`, { method: 'PUT', body })
+      const savedId = id ?? draftId;
+      const saved = savedId
+        ? await api(`/api/owner/competitions/${savedId}`, { method: 'PUT', body })
         : await api('/api/owner/competitions', { method: 'POST', body });
       const compId = saved.competition.id;
+      setDraftId(compId);
       if (openNow && saved.competition.actions.deleteDraft.ok) {
         await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
       }
@@ -127,6 +131,9 @@ export function CompetitionFormPage() {
           className="flex flex-col gap-4"
         >
           {problem && <Alert tone="danger" title={problem} />}
+          {draftId && !saving && (
+            <Alert tone="info" title="It is saved as a draft. Registration isn’t open yet." />
+          )}
           <TextField
             label="Name"
             value={form.name}

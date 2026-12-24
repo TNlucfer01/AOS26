@@ -189,7 +189,8 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
 
   // Not while it loads again after the price changed.
   const shown = loading ? null : quote;
-  const blocked = when === 'now' && shown && !shown.studentsFit;
+  // The students must fit now for a change at the next renewal too.
+  const blocked = shown && !shown.studentsFit;
 
   function save() {
     const body = { packageId: Number(packageId), when };
@@ -245,6 +246,14 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
           onChange={() => setWhen('next_renewal')}
         />
       </fieldset>
+      {blocked && (
+        <Alert
+          tone="warning"
+          title={`${academy.name} has ${academy.studentsUsed} students, more than ${shown.to.name} allows.`}
+        >
+          Pick a bigger package, or archive students first.
+        </Alert>
+      )}
       {shown && when === 'now' && (
         <>
           <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
@@ -266,14 +275,6 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
             <dt>Students allowed</dt>
             <dd className="text-right text-primary tabular-nums">{formatCount(shown.to.studentLimit)}</dd>
           </dl>
-          {blocked && (
-            <Alert
-              tone="warning"
-              title={`${academy.name} has ${academy.studentsUsed} students, more than ${shown.to.name} allows.`}
-            >
-              Pick “At next renewal”, or remove students first.
-            </Alert>
-          )}
           {shown.amountPaise > 0 ? (
             <MarkPaidNow
               checked={payNow}

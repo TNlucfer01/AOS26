@@ -8,7 +8,7 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
-import { checkPhone } from '../../../lib/validate.js';
+import { checkPhone, phoneBox } from '../../../lib/validate.js';
 
 const EMPTY = {
   academyId: '',
@@ -54,9 +54,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
     student ? fromStudent(student) : { ...EMPTY, academyId: academyId ? String(academyId) : '' },
   );
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  // Phone boxes keep digits only, and never more than 10.
-  const setPhone = (key) => (e) =>
-    setForm({ ...form, [key]: e.target.value.replace(/\D/g, '').slice(0, 10) });
+  const setPhone = (key) => (e) => setForm({ ...form, [key]: phoneBox(e.target.value) });
 
   async function save() {
     const found = {};
@@ -154,7 +152,6 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
           inputMode="tel"
           value={form.parentPhone}
           onChange={setPhone('parentPhone')}
-          maxLength={10}
           error={errors.parentPhone}
           hint="10-digit mobile"
         />
@@ -163,7 +160,6 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
           inputMode="tel"
           value={form.whatsapp}
           onChange={setPhone('whatsapp')}
-          maxLength={10}
           hint="10-digit mobile"
           error={errors.whatsapp}
         />

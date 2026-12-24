@@ -6,11 +6,13 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
+import { SearchField } from '../../components/ui/SearchField.jsx';
 import { Radio } from '../../components/ui/Radio.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { PaidFields } from '../../components/PaidFields.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
+import { useDebounced } from '../../lib/useDebounced.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid } from '../../lib/paid.js';
 import { fromBoxes, toDayBox, todayInIndia, toTimeBox } from '../../lib/dates.js';
@@ -57,9 +59,12 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
   const [slot, setSlot] = useState(competition.slots[0] ? String(competition.slots[0].hour) : '');
   const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
 
-  const { data, error, loading } = useApi(
-    academyId ? `/api/owner/students?academyId=${academyId}&status=active` : null,
-  );
+  const [search, setSearch] = useState('');
+  const find = useDebounced(search.trim(), 300);
+
+  const query = new URLSearchParams({ academyId, status: 'active', pageSize: '100' });
+  if (find) query.set('search', find);
+  const { data, error, loading } = useApi(academyId ? `/api/owner/students?${query}` : null);
   const students = data?.students ?? [];
   // The one picked, or the first of this academy.
   const studentId = students.some((s) => String(s.id) === picked) ? picked : String(students[0]?.id ?? '');
@@ -89,6 +94,15 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         onChange={(e) => setAcademyId(e.target.value)}
         options={academies.map((a) => ({ value: String(a.id), label: a.name }))}
       />
+      <SearchField
+        label="Find a student"
+        placeholder="Name, roll number or phone"
+        className="w-full"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        // Enter here must not register the student shown below.
+        onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+      />
       <Select
         label="Student"
         value={studentId}
@@ -96,7 +110,21 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         options={
           students.length
             ? students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` }))
-            : [{ value: '', label: loading ? 'Loading…' : 'No active students in this academy' }]
+            : [
+                {
+                  value: '',
+                  label: loading
+                    ? 'Loading…'
+                    : find
+                      ? 'No active student found'
+                      : 'No active students in this academy',
+                },
+              ]
+        }
+        hint={
+          data && data.total > students.length
+            ? `The first ${students.length} of ${data.total}. Search to find the others.`
+            : undefined
         }
       />
       <Select
@@ -119,12 +147,20 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   );
   const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
 
-  const save = () =>
+  const [errors, setErrors] = useState({});
+
+  function save() {
+    const found = {};
+    if (when === 'later' && !day) found.day = 'Enter the date.';
+    if (when === 'later' && !time) found.time = 'Enter the time.';
+    setErrors(found);
+    if (Object.keys(found).length) return;
     submit(async () => {
       const at = when === 'now' ? 'now' : fromBoxes(day, time);
       await api(`/api/owner/competitions/${competition.id}/release`, { method: 'PUT', body: { at } });
       onSaved(when === 'now');
     });
+  }
 
   return (
     <FormDialog
@@ -152,8 +188,15 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
             min={todayInIndia()}
             value={day}
             onChange={(e) => setDay(e.target.value)}
+            error={errors.day}
           />
-          <TextField label="Time (IST)" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          <TextField
+            label="Time (IST)"
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            error={errors.time}
+          />
         </div>
       )}
       <Alert tone="warning" title={`Release results for ${competition.satCount} students?`}>

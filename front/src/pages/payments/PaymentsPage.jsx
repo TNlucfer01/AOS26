@@ -83,6 +83,14 @@ export function PaymentsPage() {
     ...(names.data?.academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
   ];
 
+  async function exportCsv() {
+    try {
+      await download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv');
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -93,11 +101,7 @@ export function PaymentsPage() {
             <Button variant="secondary" icon="refresh" onClick={reload}>
               Refresh
             </Button>
-            <Button
-              variant="secondary"
-              icon="download"
-              onClick={() => download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv')}
-            >
+            <Button variant="secondary" icon="download" onClick={exportCsv}>
               Export CSV
             </Button>
             <Button icon="plus" onClick={() => setDialog({ kind: 'record' })}>

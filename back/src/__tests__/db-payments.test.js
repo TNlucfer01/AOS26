@@ -345,7 +345,7 @@ test('payment settlement on a real database', { skip }, async (t) => {
     });
     assert.equal(r.status, 409, JSON.stringify(r.body));
     assert.equal(r.body.error.code, 'STUDENTS_DONT_FIT');
-    assert.match(r.body.error.message, /At next renewal/);
+    assert.match(r.body.error.message, /archive students first/);
     const waiting = await query(`SELECT count(*)::int AS n FROM payments WHERE academy_id = $1`, [A]);
     assert.equal(waiting.rows[0].n, 0);
   });

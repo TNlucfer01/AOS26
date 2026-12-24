@@ -34,7 +34,7 @@ const WORDS = {
     dontFit: (academy, to, used) =>
       `${academy.name} has ${used} students and ${to.name} allows ${to.student_limit}.`,
     dontFitNow: (academy, to, used) =>
-      `${WORDS.owner.dontFit(academy, to, used)} Pick "At next renewal" instead.`,
+      `${WORDS.owner.dontFit(academy, to, used)} Pick a bigger package, or archive students first.`,
   },
   academy: {
     notStarted: "You don't have a plan yet. Contact Markitech.",

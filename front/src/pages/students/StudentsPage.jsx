@@ -54,6 +54,14 @@ export function StudentsPage() {
     }
   }
 
+  async function exportCsv() {
+    try {
+      await download(`/api/owner/students/export.csv?${filters}`, 'aos26-students.csv');
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -61,11 +69,7 @@ export function StudentsPage() {
         subtitle="Every student in every academy"
         actions={
           <>
-            <Button
-              variant="secondary"
-              icon="download"
-              onClick={() => download(`/api/owner/students/export.csv?${filters}`, 'aos26-students.csv')}
-            >
+            <Button variant="secondary" icon="download" onClick={exportCsv}>
               Export CSV
             </Button>
             <Button icon="plus" onClick={() => setDialog({ kind: 'add' })}>
