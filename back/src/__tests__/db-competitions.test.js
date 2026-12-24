@@ -183,7 +183,8 @@ test('competition rules on a real database', { skip }, async (t) => {
 
     const live = (await owner.get(`/competitions/${C}`)).body.competition;
     assert.equal(live.status, 'exam_live');
-    assert.equal(live.liveSlotHour, now.hour);
+    const slot = `${String(now.hour).padStart(2, '0')}:00`;
+    assert.equal(live.statusLine, `Exam live · slot ${slot} · 1 still inside`);
     assert.equal(live.insideCount, 1);
 
     assert.equal((await student.post(`/competitions/${C}/submit`, { phoneKey: 'phone-a' })).status, 200);

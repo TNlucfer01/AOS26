@@ -16,14 +16,19 @@ import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
 import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
-  assertRegistrationOpen,
   formatSlot,
   isAbsent,
   registrationEntries,
-  registrationIsOpen,
   slotsFromCompetition,
   validateCompetitionInput,
 } from '../services/competition.rules.js';
+import {
+  assertCompetitionCan,
+  competitionActions,
+  competitionCan,
+  competitionStatusLine,
+  isAfterExam,
+} from '../services/competition.standing.js';
 import {
   sendCompetitionExamDetails,
   tickCompetitions,
@@ -46,13 +51,6 @@ function competitionOut(row) {
   const seatsUsed = Number(row.seats_used ?? 0);
   const paidCount = Number(row.paid_count ?? 0);
   const satCount = Number(row.sat_count ?? 0);
-  const slots = slotsFromCompetition(row);
-  // S-17 "Exam live · slot 10:00": the slot whose hour is running right now (IST).
-  const nowIst = dateToIstDayHour(new Date());
-  const liveSlotHour =
-    row.status === 'exam_live' && nowIst.day === start.day && slots.some((s) => s.hour === nowIst.hour)
-      ? nowIst.hour
-      : null;
   return {
     id: Number(row.id),
     code: row.public_code,
@@ -64,8 +62,7 @@ function competitionOut(row) {
     toHour: end.hour,
     examOpensAt: row.exam_opens_at,
     examClosesAt: row.exam_closes_at,
-    slots,
-    liveSlotHour,
+    slots: slotsFromCompetition(row),
     insideCount: Number(row.inside_count ?? 0),
     shortPapers: Number(row.short_paper_count ?? 0),
     timeLimitMinutes: Number(row.time_limit_minutes),
@@ -81,6 +78,11 @@ function competitionOut(row) {
     resultsReleasedAt: row.results_released_at,
     status: row.status,
     statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
+    // The longer line for its own page, what may be done now, and which half of
+    // the page to show: the website never works these out itself (D-70, D-74).
+    statusLine: competitionStatusLine(row),
+    actions: competitionActions(row),
+    afterExam: isAfterExam(row),
     createdAt: row.created_at,
   };
 }
@@ -164,10 +166,10 @@ export async function updateCompetition(req, res) {
 
 export async function deleteCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
-  await competitionOr404(id);
-  const deleted = await competitionStore.removeDraft(id);
-  if (!deleted) {
-    throw new AppError(409, 'NOT_DRAFT', 'Only draft competitions can be deleted.');
+  assertCompetitionCan(await competitionOr404(id), 'deleteDraft');
+  // Deletes only a draft, so one opened just now is kept: then this refuses it.
+  if (!(await competitionStore.removeDraft(id))) {
+    assertCompetitionCan(await competitionOr404(id), 'deleteDraft');
   }
   res.status(204).end();
 }
@@ -387,7 +389,7 @@ function academyCompetitionOut(row) {
     seatsLeft: Math.max(0, seats - seatsUsed),
     status: row.status,
     statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
-    canRegister: registrationIsOpen(row),
+    canRegister: competitionCan(row, 'register').ok,
     myCount,
     myPaidCount,
     myUnpaidCount: myCount - myPaidCount,
@@ -536,7 +538,7 @@ export async function academyPayRegistrations(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  assertRegistrationOpen(comp, 'pay');
+  assertCompetitionCan(comp, 'pay');
   if (!razorpayReady()) {
     throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
   }
@@ -564,7 +566,7 @@ export async function academyPayRegistrations(req, res) {
   const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
     // Asked again with the row locked: it may have closed while Razorpay answered.
     const locked = await lockCompetition(client, id);
-    assertRegistrationOpen(locked, 'pay');
+    assertCompetitionCan(locked, 'pay');
     return openCompetitionFee(client, { academyId, comp: locked, regIds });
   });
   await cancelRazorpayLinks(oldLinkIds);

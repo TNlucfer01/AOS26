@@ -28,18 +28,8 @@ export function slotsFromCompetition(comp) {
 
 // ---- Registration (glossary): one entry in one Slot ---------------------------
 //
-// The rules for the Owner and the Academy alike. The stores ask them with the
-// competition row locked, so the clock can't close registration half way.
-
-const CLOSED_WORDS = {
-  move: "Registration has closed, so the slot can't be changed now.",
-  withdraw: "Registration has closed, so entries can't be withdrawn now.",
-  pay: 'Registration has closed, so entries can no longer be paid for.',
-};
-
-export function registrationIsOpen(comp) {
-  return comp.status === 'registration_open';
-}
+// Whether a registration may be made, moved, withdrawn or paid for now is in
+// services/competition.standing.js.
 
 /**
  * SQL for a Registration's Level (D-60): the student's Level now while
@@ -48,11 +38,6 @@ export function registrationIsOpen(comp) {
  * alone. Needs `r` (registrations), `s` (students) and `c` (competitions).
  */
 export const REGISTRATION_LEVEL_SQL = `(CASE WHEN c.status IN ('draft', 'registration_open') THEN s.level ELSE r.level END)`;
-
-/** Refuses a move, withdraw or pay once registration has closed (D-62, D-66). */
-export function assertRegistrationOpen(comp, action) {
-  if (!registrationIsOpen(comp)) throw new AppError(409, 'CLOSED', CLOSED_WORDS[action]);
-}
 
 /** The Slot asked for, refused when the competition has no such Slot. */
 export function assertSlot(comp, slot) {

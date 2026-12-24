@@ -59,12 +59,15 @@ export function CompetitionFormPage() {
 
   if (loadError) return <LoadFailed what="the competition" error={loadError} onRetry={reload} />;
   if (isEdit && !comp) return <Loading what="the competition" />;
+  if (comp && !comp.actions.edit.ok) return <Alert tone="warning" title={comp.actions.edit.reason} />;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const fromH = Number(form.fromHour);
   const toH = Number(form.toHour);
   const slotCount = Number.isInteger(fromH) && Number.isInteger(toH) && toH > fromH ? toH - fromH : 0;
-  const feeLocked = Boolean(comp && comp.paidCount > 0);
+  // A new competition has no answers from the server yet: everything is open.
+  const isDraft = !comp || comp.actions.deleteDraft.ok;
+  const fee = comp ? comp.actions.changeFee : { ok: true };
 
   async function submit(openNow) {
     setErrors({});
@@ -90,7 +93,7 @@ export function CompetitionFormPage() {
         ? await api(`/api/owner/competitions/${id}`, { method: 'PUT', body })
         : await api('/api/owner/competitions', { method: 'POST', body });
       const compId = saved.competition.id;
-      if (openNow && saved.competition.status === 'draft') {
+      if (openNow && saved.competition.actions.deleteDraft.ok) {
         await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
       }
       navigate(`/competitions/${compId}`);
@@ -206,9 +209,9 @@ export function CompetitionFormPage() {
               inputMode="decimal"
               value={form.feeRupees}
               onChange={set('feeRupees')}
-              disabled={feeLocked}
+              disabled={!fee.ok}
               error={errors.feePerStudentPaise}
-              hint={feeLocked ? "Fee can't change after payments." : 'Enter 0 for a free competition.'}
+              hint={fee.ok ? 'Enter 0 for a free competition.' : fee.reason}
             />
           </div>
 
@@ -221,7 +224,7 @@ export function CompetitionFormPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>
-              {isEdit && comp?.status === 'draft' && (
+              {isEdit && isDraft && (
                 <Button type="button" variant="danger" onClick={removeDraft} disabled={saving}>
                   Delete draft
                 </Button>
@@ -229,9 +232,9 @@ export function CompetitionFormPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" variant="secondary" busy={saving}>
-                {isEdit && comp?.status !== 'draft' ? 'Save changes' : 'Save draft'}
+                {isDraft ? 'Save draft' : 'Save changes'}
               </Button>
-              {(!isEdit || comp?.status === 'draft') && (
+              {isDraft && (
                 <Button type="button" busy={saving} onClick={() => submit(true)}>
                   Open registration
                 </Button>

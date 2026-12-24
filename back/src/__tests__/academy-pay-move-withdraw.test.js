@@ -12,7 +12,8 @@ import { competitionStore } from '../models/competition.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { clock } from '../routes/competitions.routes.js';
 import { academyPaymentState } from '../services/academy.payment.js';
-import { assertRegistrationOpen, assertSlot } from '../services/competition.rules.js';
+import { assertSlot } from '../services/competition.rules.js';
+import { assertCompetitionCan } from '../services/competition.standing.js';
 import { sessionLookups } from '../services/session.service.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -62,7 +63,7 @@ beforeEach(() => {
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
 competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
   const comp = competitions.find((c) => c.id === competitionId);
-  assertRegistrationOpen(comp, 'move');
+  assertCompetitionCan(comp, 'move');
   assertSlot(comp, slot);
   const r = registrations.find(
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
@@ -72,7 +73,7 @@ competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
   return { comp, toTell: null };
 };
 competitionStore.withdrawRegistration = async (competitionId, regId, academyId) => {
-  assertRegistrationOpen(
+  assertCompetitionCan(
     competitions.find((c) => c.id === competitionId),
     'withdraw',
   );
