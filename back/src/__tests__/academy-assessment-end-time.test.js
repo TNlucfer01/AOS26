@@ -8,7 +8,8 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { attemptDeadline, closeCredits } from '../services/academy.assessment.js';
+import { closeCredits } from '../services/academy.assessment.js';
+import { attemptDeadline } from '../services/assessment.attempt.js';
 import { sessionLookups } from '../services/session.service.js';
 
 let rows;

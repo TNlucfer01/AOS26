@@ -4,30 +4,24 @@
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import { skip, testWorld } from './helpers/world.js';
 
-const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
-const stamp = (Date.now() % 1_000_000) + 61;
-
-let app;
+let world;
 let query;
-let pool;
-let signToken;
 let academyId;
 let anu;
 let ravi;
 
-const one = async (sql, params) => Number((await query(sql, params)).rows[0].id);
-
 /** A test the academy has sent, with [questions] on the Level 2 paper. */
 async function sendTest(name, { questions = 2, minutes = 10, endsIn = '1 hour' } = {}) {
-  const id = await one(
+  const { rows } = await query(
     `INSERT INTO assessments (academy_id, public_code, name, levels, time_limit_minutes, question_counts, status,
                               sent_at, ends_at)
      VALUES ($1, $2, $3, '{2}', $4, '{"add_sub": 2}', 'sent', now() - interval '1 day', now() + $5::interval)
      RETURNING id`,
-    [academyId, `ST${stamp}${name}`, name, minutes, endsIn],
+    [academyId, `ST${academyId}${name}`, name, minutes, endsIn],
   );
+  const id = Number(rows[0].id);
   for (let position = 1; position <= questions; position += 1) {
     await query(
       `INSERT INTO assessment_questions (assessment_id, level, position, type, numbers, answer)
@@ -38,42 +32,27 @@ async function sendTest(name, { questions = 2, minutes = 10, endsIn = '1 hour' }
   return id;
 }
 
-const give = (assessmentId, studentId, status = 'assigned', startedAgo = null) =>
-  one(
+const give = async (assessmentId, studentId, status = 'assigned', startedAgo = null) => {
+  const { rows } = await query(
     `INSERT INTO attempts (assessment_id, student_id, academy_id, level, status, started_at)
      VALUES ($1, $2, $3, 2, $4, now() - $5::interval) RETURNING id`,
     [assessmentId, studentId, academyId, status, startedAgo],
   );
+  return Number(rows[0].id);
+};
 
 before(async () => {
   if (skip) return;
-  ({ query, pool } = await import('../config/db.js'));
-  const { createApp } = await import('../app.js');
-  ({ signToken } = await import('../middlewares/auth.js'));
-  app = createApp();
-  academyId = await one(
-    `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at)
-     VALUES ('Sri Abacus Academy', 'Sri', $1, $2, 'active', now() + interval '30 days') RETURNING id`,
-    [`5${String(stamp).padStart(9, '4')}`, `studenttests${stamp}@test.local`],
-  );
-  const add = (name, roll) =>
-    one(
-      `INSERT INTO students (academy_id, name, level, roll_no, status) VALUES ($1, $2, 2, $3, 'active') RETURNING id`,
-      [academyId, name, roll],
-    );
-  anu = await add('Anu Kumar', `ST${stamp}1`);
-  ravi = await add('Ravi Kumar', `ST${stamp}2`);
+  world = await testWorld('STT');
+  ({ query } = world);
+  academyId = await world.academy({ name: 'Sri Abacus Academy' });
+  anu = await world.student(academyId, { name: 'Anu Kumar' });
+  ravi = await world.student(academyId, { name: 'Ravi Kumar' });
 });
 
-after(async () => pool?.end());
+after(async () => world?.close());
 
-const tests = (studentId) =>
-  request(app)
-    .get('/api/student/tests')
-    .set(
-      'Authorization',
-      `Bearer ${signToken({ sub: String(studentId), role: 'student', academyId, studentId }, null)}`,
-    );
+const tests = (studentId) => world.asStudent(academyId, studentId).get('/tests');
 
 test('a new student has no tests yet', { skip }, async () => {
   const res = await tests(anu);
@@ -186,10 +165,7 @@ test('a student never sees another student’s tests', { skip }, async () => {
 });
 
 test('a running test is first, with the time left and the next question', { skip }, async () => {
-  const meena = await one(
-    `INSERT INTO students (academy_id, name, level, roll_no, status) VALUES ($1, 'Meena', 2, $2, 'active') RETURNING id`,
-    [academyId, `ST${stamp}3`],
-  );
+  const meena = await world.student(academyId, { name: 'Meena' });
   await give(await sendTest('Ends first', { endsIn: '1 minute' }), meena);
   const running = await sendTest('Running', { questions: 3, minutes: 30 });
   const attempt = await give(running, meena, 'started', '5 minutes');

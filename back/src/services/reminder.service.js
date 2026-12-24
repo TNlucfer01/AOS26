@@ -18,26 +18,13 @@
 // button on the Settings page.
 
 import { config } from '../config/env.js';
+import { dayWords, indiaDay } from '../utils/indiaTime.js';
 import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage, resendMessage, channelReady } from './messaging.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function dateText(date) {
-  return new Date(date).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-}
-
-/** The plan end date as 2026-12-31 (India time): one reminder of each kind per plan. */
-function planKey(planEndsAt) {
-  return new Date(planEndsAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-}
 
 /** Which plan reminder is due now, or null. Only the latest step is sent. */
 export function planTriggerDue(planEndsAt, now = new Date()) {
@@ -59,7 +46,7 @@ export function usageTriggerDue(used, limit) {
 
 /** The words for one reminder: { subject, text, template } for email and WhatsApp. */
 export function reminderMessage(trigger, academy, detail = {}) {
-  const ends = dateText(academy.plan_ends_at);
+  const ends = dayWords(academy.plan_ends_at);
   const hello = `Hello ${academy.owner_name},\n\n`;
   const sign = '\n\nMarkitech';
   if (trigger.startsWith('usage_')) {
@@ -138,7 +125,8 @@ export async function runReminders(now = new Date()) {
   }
 
   for (const academy of await reminderStore.listForCheck()) {
-    const key = planKey(academy.plan_ends_at);
+    // The plan's last day: one reminder of each kind per plan.
+    const key = indiaDay(academy.plan_ends_at);
     const planTrigger = planTriggerDue(academy.plan_ends_at, now);
     if (planTrigger) await send(academy, planTrigger, key);
     if (planTrigger === 'expired') continue; // no usage alerts on an ended plan

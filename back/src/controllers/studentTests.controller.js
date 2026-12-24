@@ -29,6 +29,12 @@ import { studentAttemptStore } from '../models/studentAttempt.model.js';
 import { limitedWords } from '../services/student.access.js';
 import { isAnswer, levelName } from '../services/question.rules.js';
 import { questionResult } from '../services/academy.assessment.js';
+import {
+  attemptMarks,
+  handInAttempt,
+  saveAnswer as saveAttemptAnswer,
+  startAttempt,
+} from '../services/assessment.attempt.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
 
@@ -104,12 +110,13 @@ export async function listTests(req, res) {
 
 export async function startTest(req, res) {
   const now = new Date();
-  const at = await studentAttemptStore.start(
-    studentOf(req),
-    idParam(req.params.id, 'test'),
-    { phoneKey: phoneKeyOf(req), takeOver: req.body.takeOver !== false },
+  const at = await startAttempt({
+    studentId: studentOf(req),
+    attemptId: idParam(req.params.id, 'test'),
+    phoneKey: phoneKeyOf(req),
+    takeOver: req.body.takeOver !== false,
     now,
-  );
+  });
   res.json({
     test: {
       id: Number(at.id),
@@ -118,14 +125,7 @@ export async function startTest(req, res) {
       deadline: at.deadline,
       secondsLeft: secondsLeft(at.deadline, now),
     },
-    questions: at.questions.map((q) => ({
-      id: Number(q.id),
-      position: Number(q.position),
-      type: q.type,
-      numbers: q.numbers.map(Number),
-      answerGiven: num(q.answer_given),
-      skipped: q.skipped,
-    })),
+    questions: at.questions,
   });
 }
 
@@ -134,33 +134,29 @@ export async function saveAnswer(req, res) {
   if (answer !== null && !isAnswer(answer)) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
   }
-  await studentAttemptStore.saveAnswer(
-    studentOf(req),
-    idParam(req.params.id, 'test'),
-    {
-      phoneKey: phoneKeyOf(req),
-      questionId: idParam(req.params.questionId, 'question'),
-      answer,
-      timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
-      secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
-    },
-    new Date(),
-  );
+  await saveAttemptAnswer({
+    studentId: studentOf(req),
+    attemptId: idParam(req.params.id, 'test'),
+    phoneKey: phoneKeyOf(req),
+    questionId: idParam(req.params.questionId, 'question'),
+    answer,
+    timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
+    secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
+    now: new Date(),
+  });
   res.json({ ok: true });
 }
 
 export async function handInTest(req, res) {
   const { secondsLeft } = req.body ?? {};
-  const at = await studentAttemptStore.handIn(
-    studentOf(req),
-    idParam(req.params.id, 'test'),
-    {
-      phoneKey: phoneKeyOf(req),
-      secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
-    },
-    new Date(),
-  );
-  res.json({ marks: marksOut(at) });
+  const own = { studentId: studentOf(req), attemptId: idParam(req.params.id, 'test') };
+  await handInAttempt({
+    ...own,
+    phoneKey: phoneKeyOf(req),
+    secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
+    now: new Date(),
+  });
+  res.json({ marks: marksOut(await attemptMarks(own)) });
 }
 
 function marksOut(at) {

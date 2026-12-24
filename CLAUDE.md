@@ -35,11 +35,21 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/{routes,controllers,models,services}` | Express API; tests in `back/src/__tests__/` |
 | `front/src/pages/<feature>/` | React website, one folder per feature |
 | `back/src/models/payment.model.js` | Every payment is opened and settled here; each purpose registers its `onPaid` settler (plan ones in `plan.model.js`, competition fee in `competitionPayment.model.js`) |
-| `back/src/models/academyPlan.model.js` | Plan start, renew, package change, add-ons and Assessment Credit changes |
+| `back/src/models/academyPlan.model.js` | Plan start, renew, package change and add-ons, once their payment is settled |
+| `back/src/models/credits.model.js` | The only code that changes Assessment Credits (D-85) |
+| `back/src/models/levelMove.model.js` | The only code that changes a student's Level, and what each kind of move does (D-86) |
+| `back/src/services/paymentLink.service.js` | Payment links: `openWithPaymentLink` opens a payment together with its link, so neither is left alone |
+| `back/src/controllers/{plan,payment,limits}.controller.js` | An academy's plan; payments after they are opened; limits changed by hand (`services/limitUndo.js` says if one can be undone) |
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
-| `front/src/lib/useFormSubmit.js`, `useListQuery.js` | Shared form submit and list-page (search, filters, page) hooks |
+| `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
+| `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses |
+| `front/src/pages/payments/components/usePaymentActions.jsx`, `front/src/pages/students/components/useStudentActions.jsx` | Every dialog and message for a payment or a student, for any page that lists them |
+| `front/src/lib/paid.js` | How something was paid (date, method, proof): the boxes' checks and the body for the API |
 | `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
 | `back/src/services/competition.attempt.js` | Competition attempt (D-71): start, answer, submit, auto-submit and a student's result, clock passed in. The deadline rule lives here in JS and SQL side by side |
+| `back/src/services/assessment.attempt.js`, `answering.js` | Assessment Attempt, and how an answer is saved in an Assessment or a Competition |
+| `back/src/services/competition.lifecycle.js`, `competition.standing.js` | Every status move of a Competition; what may be done with it now, and why not. `competition.register.js` and `competition.messages.js` sit beside them |
+| `back/src/services/account.login.js` | One login flow for the owner, academy and student: lock, wrong tries, reset, change password |
 | `back/src/services/student.lifecycle.js` | Student lifecycle (D-72): approve and delete, each with the reason the website shows. `canDelete` is the one delete rule |
 | `back/src/services/student.access.js` | What a Student login may do now (student app #13): Archived, Login paused, and finishing a running test. The login and every student request ask here |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
@@ -47,6 +57,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/plan.purchase.js` | The Plan purchase: whether a renewal, Package change now or Add-on may be bought, for the owner website and the Academy app alike. Returns the payment to open; `audience` picks the wording |
 | `back/src/services/attempt.result.js` | One Attempt's result (D-83), as SQL: level sat, own paper length, accuracy. Every page that shows a mark uses it |
 | `back/src/services/words.js` | The words for every code the API sends in a row (D-74). Pages show `statusWords`, `triggerWords`, `name`; the website keeps only badge colours |
+| `back/src/services/messageResult.js` | What happened to a message, with its words (D-87). Every route that sends one answers with it |
+| `back/src/utils/{listFilter,listParams,indiaTime}.js` | A list's WHERE; what a list was asked for; India days and hours |
 | `back/src/models/questionBank.model.js` | The question bank lock and checks (D-79). Opening registration, a count change, a question delete and a level move all take `questionBank.lock` first, then their own row |
 | `front/src/lib/sortRows.js`, `back/src/utils/sort.js` | Sorting (D-80): the website's one sort module, and the server's sort for lists with pages. Empty cells go last both ways on both |
 | `front/src/lib/statusChoices.js` | Status filter choices for Students and Competitions (D-80); a test checks them against `words.js` |

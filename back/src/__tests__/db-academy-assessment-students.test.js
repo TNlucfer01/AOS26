@@ -4,82 +4,27 @@
 // only for a student who hasn't started, and their credit comes back.
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
-import { test, after } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import { skip, testWorld } from './helpers/world.js';
 
-const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
-const stamp = (Date.now() % 1_000_000) + 11;
-
-let app;
+let world;
 let query;
-let pool;
-let signToken;
 let mail;
-let whatsapp;
 let inApp;
 
-async function setup() {
-  if (app) return;
-  ({ query, pool } = await import('../config/db.js'));
-  const { createApp } = await import('../app.js');
-  ({ signToken } = await import('../middlewares/auth.js'));
-  const { sessionLookups } = await import('../services/session.service.js');
-  const { memoryTransport, useTransports } = await import('../services/transport.js');
-  mail = memoryTransport();
-  whatsapp = memoryTransport();
-  inApp = memoryTransport(); // Send goes in-app only (#98)
-  useTransports({ email: mail, whatsapp, in_app: inApp });
-  sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
-  app = createApp();
-  for (const level of [2, 3]) {
-    await query(
-      `INSERT INTO questions (level, type, numbers, answer)
-       SELECT $1::smallint, 'add_sub', ARRAY[1, 2]::numeric[], 3
-        WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = $1 AND type = 'add_sub')`,
-      [level],
-    );
-  }
-}
+before(async () => {
+  if (skip) return;
+  world = await testWorld('ADD');
+  ({ query } = world);
+  mail = world.messages.email;
+  inApp = world.messages.in_app; // Send goes in-app only (#98)
+  await world.questions([2, 3]);
+});
 
-async function makeAcademy(n, credits) {
-  const { rows } = await query(
-    `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at, credits_total)
-     VALUES ($1, 'Ravi', $2, $3, 'active', now() + interval '30 days', $4) RETURNING id`,
-    [
-      `Add Academy ${stamp}-${n}`,
-      `5${String(stamp * 10 + n).padStart(9, '6')}`,
-      `add${stamp}${n}@test.local`,
-      credits,
-    ],
-  );
-  return Number(rows[0].id);
-}
-
-let kids = 0;
-async function makeStudents(academyId, count, level = 2) {
-  const ids = [];
-  for (let i = 0; i < count; i += 1) {
-    const { rows } = await query(
-      `INSERT INTO students (academy_id, name, level, roll_no, status, email)
-       VALUES ($1, $2, $3, $4, 'active', $5) RETURNING id`,
-      [academyId, `Add kid ${kids}`, level, `ADD${stamp}-${kids}`, `addkid${stamp}-${kids}@test.local`],
-    );
-    ids.push(Number(rows[0].id));
-    kids += 1;
-  }
-  return ids;
-}
-
-function api(academyId) {
-  const token = signToken({ sub: String(academyId), role: 'academy', academyId }, null);
-  const as = (req) => req.set('Authorization', `Bearer ${token}`);
-  return {
-    get: (path) => as(request(app).get(`/api/academy${path}`)),
-    post: (path, body = {}) => as(request(app).post(`/api/academy${path}`)).send(body),
-    delete: (path) => as(request(app).delete(`/api/academy${path}`)),
-  };
-}
+const makeAcademy = (credits) => world.academy({ credits_total: credits });
+const makeStudents = (academyId, count, level = 2) => world.students(academyId, count, { level });
+const api = (academyId) => world.asAcademy(academyId);
 
 /** A sent Level 2 assessment for `count` new students. */
 async function sent(academyId, count) {
@@ -93,7 +38,7 @@ async function sent(academyId, count) {
   });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   const id = made.body.assessment.id;
-  const res = await api(academyId).post(`/assessments/${id}/send`);
+  const res = await api(academyId).post(`/assessments/${id}/send`, {});
   assert.equal(res.status, 200, JSON.stringify(res.body));
   return { id, ids };
 }
@@ -103,11 +48,10 @@ async function creditsLeft(academyId) {
   return (await api(academyId).get('/assessments/new')).body.creditsLeft;
 }
 
-after(async () => pool?.end());
+after(async () => world?.close());
 
 test('adding after Send holds a credit per student and messages their parents', { skip }, async () => {
-  await setup();
-  const A = await makeAcademy(1, 10);
+  const A = await makeAcademy(10);
   const { id } = await sent(A, 2);
   assert.equal(await creditsLeft(A), 8);
   const added = await makeStudents(A, 3);
@@ -132,8 +76,7 @@ test('adding after Send holds a credit per student and messages their parents', 
 });
 
 test('adding is refused when credits are short, and nothing changes', { skip }, async () => {
-  await setup();
-  const A = await makeAcademy(2, 4);
+  const A = await makeAcademy(4);
   const { id } = await sent(A, 2);
   const added = await makeStudents(A, 3);
   const before = inApp.sent.length;
@@ -151,8 +94,7 @@ test(
   "removing works only for a student who hasn't started, and their credit comes back",
   { skip },
   async () => {
-    await setup();
-    const A = await makeAcademy(3, 10);
+    const A = await makeAcademy(10);
     const { id, ids } = await sent(A, 3);
     await query(
       `UPDATE attempts SET status = 'started', started_at = now() WHERE assessment_id = $1 AND student_id = $2`,
@@ -194,9 +136,8 @@ test(
   "tenant isolation: another academy's token can't see, add to or remove from this assessment",
   { skip },
   async () => {
-    await setup();
-    const A = await makeAcademy(4, 10);
-    const B = await makeAcademy(5, 10);
+    const A = await makeAcademy(10);
+    const B = await makeAcademy(10);
     const { id, ids } = await sent(A, 1);
     const theirs = await makeStudents(B, 1);
     const mine = await makeStudents(A, 1);
@@ -220,8 +161,7 @@ test(
   'adding is refused for a student already in it, a level without a paper, or once it has closed',
   { skip },
   async () => {
-    await setup();
-    const A = await makeAcademy(6, 10);
+    const A = await makeAcademy(10);
     const { id, ids } = await sent(A, 1);
 
     const again = await api(A).post(`/assessments/${id}/students`, { studentIds: ids });
@@ -242,7 +182,7 @@ test(
     assert.equal(await creditsLeft(A), 9);
     await query(`UPDATE assessments SET ends_at = now() + interval '1 day' WHERE id = $1`, [id]);
 
-    assert.equal((await api(A).post(`/assessments/${id}/close`)).status, 200);
+    assert.equal((await api(A).post(`/assessments/${id}/close`, {})).status, 200);
     const later = await makeStudents(A, 1);
     const closed = await api(A).post(`/assessments/${id}/students`, { studentIds: later });
     assert.equal(closed.status, 409, JSON.stringify(closed.body));

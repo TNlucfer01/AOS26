@@ -13,17 +13,12 @@ import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { api } from '../../../api/client.js';
 
 /** What the API said about the link email, as a line for the owner. */
-export function EmailResult({ email }) {
+function EmailResult({ email }) {
   if (!email) return null;
-  if (email.status === 'sent') return <Alert tone="success" title={`Emailed to ${email.to}.`} />;
-  if (email.status === 'skipped') {
-    return (
-      <Alert tone="warning" title="Not emailed: this academy has no email saved. Copy the link instead." />
-    );
-  }
+  if (email.status === 'sent') return <Alert tone="success" title={email.words} />;
   return (
-    <Alert tone="warning" title="The email didn’t go. Copy the link and send it another way.">
-      {email.error}
+    <Alert tone="warning" title={email.words}>
+      Copy the link and send it another way.
     </Alert>
   );
 }

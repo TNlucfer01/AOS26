@@ -1,5 +1,6 @@
-// AOS26: how a payment was paid by hand (Figma D-24, D-25), as data and
-// words. Kept apart from PaidFields.jsx so that file only exports a component.
+// AOS26: how a payment was paid by hand (Figma D-24, D-25): the starting values,
+// the checks, and the words. Every form with PaidFields.jsx uses these: a first
+// payment, a renewal, an add-on and a competition fee (card 29).
 import { todayInIndia } from './dates.js';
 
 export const PAID_BY_OPTIONS = [
@@ -19,7 +20,7 @@ export function emptyPaid() {
   return { paidOn: todayInIndia(), paidBy: '', reference: '', proofImage: '' };
 }
 
-/** Checks the boxes; returns [body, errors]. */
+/** Checks the boxes. Returns [body for the API, errors by field]. */
 export function paidToBody(paid) {
   const errors = {};
   if (!paid.paidOn) errors.paidOn = 'Enter the date it was paid.';

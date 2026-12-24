@@ -15,7 +15,9 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
     setImageError(null);
     if (!file) return;
     try {
-      setPaid({ ...paid, proofImage: await shrinkImage(file) });
+      const proofImage = await shrinkImage(file);
+      // Onto what is in the boxes now: the owner may have typed while it loaded.
+      setPaid((now) => ({ ...now, proofImage }));
     } catch (err) {
       setImageError(err.message);
     }

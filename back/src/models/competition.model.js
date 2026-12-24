@@ -5,17 +5,14 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
 import { pickStudents } from './student.model.js';
-import {
-  assertRegistrationOpen,
-  assertSlot,
-  assertSlotsKept,
-  dateToIstDayHour,
-  registrationIsOpen,
-} from '../services/competition.rules.js';
+import { assertSlot, assertSlotsKept, REGISTRATION_LEVEL_SQL } from '../services/competition.rules.js';
+import { assertCompetitionCan } from '../services/competition.standing.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -42,9 +39,33 @@ const COMP_LIST_SQL = `
          ) AS short_paper_count
     FROM competitions c`;
 
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
+// A competition as academy $1 sees it: the seats used by everyone, and this
+// academy's own entries, never other academies' details.
+const FOR_ACADEMY_SQL = `
+  SELECT c.*,
+         (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
+         (SELECT count(*)::int FROM registrations r
+           WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
+         (SELECT count(*)::int FROM registrations r
+           WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count,
+         (SELECT count(*)::int FROM registrations r
+            JOIN competition_attempts ca ON ca.registration_id = r.id
+           WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_sat_count,
+         best.student_name AS my_best_name, best.rank_in_level AS my_best_rank,
+         best.level AS my_best_level
+    FROM competitions c
+    -- This academy's best rank, only once results are out (the card's "Best:" line).
+    LEFT JOIN LATERAL (
+         SELECT s.name AS student_name, ca.rank_in_level, r.level
+           FROM registrations r
+           JOIN students s ON s.id = r.student_id
+           JOIN competition_attempts ca ON ca.registration_id = r.id
+          WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid
+            AND ca.rank_in_level IS NOT NULL
+          ORDER BY ca.rank_in_level ASC, ca.score DESC NULLS LAST,
+                   ca.time_taken_seconds ASC NULLS LAST, lower(s.name)
+          LIMIT 1
+    ) best ON c.status = 'results_released'`;
 
 function makeCode() {
   return `CMP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -63,52 +84,24 @@ export async function lockCompetition(client, id) {
 
 export const competitionStore = {
   async list({ search, status } = {}) {
-    const where = [];
-    const params = [];
-    if (search) {
-      params.push(likeParam(search));
-      where.push(`(c.name ILIKE $${params.length} OR c.public_code ILIKE $${params.length})`);
-    }
-    if (status) {
-      params.push(status);
-      where.push(`c.status = $${params.length}`);
-    }
-    const sql = `${COMP_LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.exam_opens_at DESC, c.id DESC`;
-    return (await query(sql, params)).rows;
+    const filter = listFilter();
+    filter.search(search, ['c.name', 'c.public_code']);
+    filter.is('c.status', status);
+    return (
+      await query(
+        `${COMP_LIST_SQL} ${filter.where()} ORDER BY c.exam_opens_at DESC, c.id DESC`,
+        filter.params,
+      )
+    ).rows;
   },
 
   /**
    * The Academy app's Competitions tab (app #13): competitions open for
-   * registration, and any later one this academy has entries in. Counts are
-   * the seats used by everyone and this academy's own entries, never other
-   * academies' details.
+   * registration, and any later one this academy has entries in.
    */
   async listForAcademy(academyId) {
     const { rows } = await query(
-      `SELECT c.*,
-              (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
-              (SELECT count(*)::int FROM registrations r
-                WHERE r.competition_id = c.id AND r.academy_id = $1) AS my_count,
-              (SELECT count(*)::int FROM registrations r
-                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_paid_count,
-              (SELECT count(*)::int FROM registrations r
-                 JOIN competition_attempts ca ON ca.registration_id = r.id
-                WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid) AS my_sat_count,
-              best.student_name AS my_best_name, best.rank_in_level AS my_best_rank,
-              best.level AS my_best_level
-         FROM competitions c
-         -- This academy's best rank, only once results are out (the card's "Best:" line).
-         LEFT JOIN LATERAL (
-              SELECT s.name AS student_name, ca.rank_in_level, r.level
-                FROM registrations r
-                JOIN students s ON s.id = r.student_id
-                JOIN competition_attempts ca ON ca.registration_id = r.id
-               WHERE r.competition_id = c.id AND r.academy_id = $1 AND r.paid
-                 AND ca.rank_in_level IS NOT NULL
-               ORDER BY ca.rank_in_level ASC, ca.score DESC NULLS LAST,
-                        ca.time_taken_seconds ASC NULLS LAST, lower(s.name)
-               LIMIT 1
-         ) best ON c.status = 'results_released'
+      `${FOR_ACADEMY_SQL}
         WHERE c.status = 'registration_open'
            OR (c.status <> 'draft'
                AND EXISTS (SELECT 1 FROM registrations r WHERE r.competition_id = c.id AND r.academy_id = $1))
@@ -116,6 +109,12 @@ export const competitionStore = {
       [academyId],
     );
     return rows;
+  },
+
+  /** One competition as this academy sees it, or undefined for a draft. */
+  async findForAcademy(id, academyId) {
+    return (await query(`${FOR_ACADEMY_SQL} WHERE c.id = $2 AND c.status <> 'draft'`, [academyId, id]))
+      .rows[0];
   },
 
   async findById(id) {
@@ -151,14 +150,12 @@ export const competitionStore = {
    */
   async update(id, c) {
     const toTell = await inTransaction(async (client) => {
-      // Bank lock first, then the row: the same order as openRegistration (D-79).
+      // Bank lock first, then the row: the same order as openRegistration (competition.lifecycle.js, D-79).
       await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
       const existing = rows[0];
       if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-      if (!['draft', 'registration_open'].includes(existing.status)) {
-        throw new AppError(409, 'LOCKED', 'This competition can no longer be edited.');
-      }
+      assertCompetitionCan(existing, 'edit');
       // Once registration is open the bank was already checked; re-check if the count goes up.
       if (existing.status === 'registration_open' && c.questionCount > existing.question_count) {
         await questionBank.assertEnough(client, c.questionCount);
@@ -169,8 +166,8 @@ export const competitionStore = {
         [id],
       );
       const paid = regs.filter((r) => r.paid);
-      if (paid.length > 0 && c.feePerStudentPaise !== existing.fee_per_student_paise) {
-        throw new AppError(409, 'FEE_LOCKED', "Fee can't change after payments.", 'feePerStudentPaise');
+      if (c.feePerStudentPaise !== existing.fee_per_student_paise) {
+        assertCompetitionCan({ ...existing, paid_count: paid.length }, 'changeFee');
       }
       assertSlotsKept(
         c,
@@ -208,53 +205,28 @@ export const competitionStore = {
     return rowCount > 0;
   },
 
-  /**
-   * Draft -> registration open, only if the exam is still ahead and every
-   * level has enough questions (D-59). The check and the change happen under
-   * the bank lock, so a count change or a question delete can't slip between.
-   */
-  async openRegistration(id, now = new Date()) {
-    await inTransaction(async (client) => {
-      await questionBank.lock(client);
-      const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
-      const comp = rows[0];
-      if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-      if (comp.status !== 'draft') {
-        throw new AppError(409, 'NOT_DRAFT', 'Registration is already open or finished.');
-      }
-      if (new Date(comp.exam_opens_at) <= now) {
-        throw new AppError(409, 'IN_PAST', 'Exam must open in the future before opening registration.');
-      }
-      await questionBank.assertEnough(client, comp.question_count);
-      await client.query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
-    });
-    return this.findById(id);
-  },
-
   async listRegistrations(competitionId, f = {}) {
-    const where = ['r.competition_id = $1'];
-    const params = [competitionId];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ? OR a.name ILIKE ?)', likeParam(f.search));
-    if (f.academyId) add('r.academy_id = ?', f.academyId);
-    if (f.level !== undefined) add('r.level = ?', f.level);
-    if (f.slot !== undefined) add('r.slot = ?', f.slot);
-    if (f.paid === true) where.push('r.paid = true');
-    if (f.paid === false) where.push('r.paid = false');
+    const filter = listFilter();
+    filter.is('r.competition_id', competitionId);
+    filter.search(f.search, ['s.name', 's.roll_no', 'a.name']);
+    filter.is('r.academy_id', f.academyId);
+    filter.is(REGISTRATION_LEVEL_SQL, f.level);
+    filter.is('r.slot', f.slot);
+    filter.is('r.paid', f.paid);
     const { rows } = await query(
-      `SELECT r.*, s.name AS student_name, s.roll_no, s.email AS student_email,
+      // The Level comes after r.*, so it replaces the saved one.
+      `SELECT r.*, ${REGISTRATION_LEVEL_SQL} AS level,
+              s.name AS student_name, s.roll_no, s.email AS student_email,
               s.whatsapp AS student_whatsapp, s.parent_phone, a.name AS academy_name,
               ca.status AS attempt_status, ca.score, ca.time_taken_seconds, ca.rank_in_level
          FROM registrations r
+         JOIN competitions c ON c.id = r.competition_id
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-        WHERE ${where.join(' AND ')}
+        ${filter.where()}
         ORDER BY r.registered_at DESC, r.id DESC`,
-      params,
+      filter.params,
     );
     return rows;
   },
@@ -262,9 +234,7 @@ export const competitionStore = {
   async registerStudents(competitionId, entries) {
     return inTransaction(async (client) => {
       const comp = await lockCompetition(client, competitionId);
-      if (!registrationIsOpen(comp)) {
-        throw new AppError(409, 'NOT_OPEN', 'Registration is not open for this competition.');
-      }
+      assertCompetitionCan(comp, 'register');
       const used = (
         await client.query(`SELECT count(*)::int AS n FROM registrations WHERE competition_id = $1`, [
           competitionId,
@@ -324,7 +294,7 @@ export const competitionStore = {
   async markRegistrationsPaid(competitionId, regIds, paid) {
     return inTransaction(async (client) => {
       const comp = await lockCompetition(client, competitionId);
-      assertRegistrationOpen(comp, 'pay');
+      assertCompetitionCan(comp, 'pay');
       const { rows: regs } = await client.query(
         `SELECT r.*, s.name AS student_name, s.email AS student_email,
                 s.whatsapp AS student_whatsapp, s.parent_phone, s.roll_no,
@@ -383,7 +353,7 @@ export const competitionStore = {
    */
   async withdrawRegistration(competitionId, regId, academyId = null) {
     return inTransaction(async (client) => {
-      assertRegistrationOpen(await lockCompetition(client, competitionId), 'withdraw');
+      assertCompetitionCan(await lockCompetition(client, competitionId), 'withdraw');
       const { rows } = await client.query(
         `SELECT id, paid FROM registrations
           WHERE id = $1 AND competition_id = $2 AND ($3::bigint IS NULL OR academy_id = $3)
@@ -412,7 +382,7 @@ export const competitionStore = {
   async moveSlot(competitionId, regId, slot, academyId) {
     return inTransaction(async (client) => {
       const comp = await lockCompetition(client, competitionId);
-      assertRegistrationOpen(comp, 'move');
+      assertCompetitionCan(comp, 'move');
       assertSlot(comp, slot);
       const reg = (
         await client.query(
@@ -457,9 +427,11 @@ export const competitionStore = {
   async getRegistrationPaper(competitionId, regId) {
     const reg = (
       await query(
-        `SELECT r.*, s.name AS student_name, s.roll_no, a.name AS academy_name,
-                ca.id AS attempt_id, ca.status AS attempt_status, ca.score, ca.time_taken_seconds
+        `SELECT r.*, ${REGISTRATION_LEVEL_SQL} AS level, s.name AS student_name, s.roll_no,
+                a.name AS academy_name, ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
+                ca.time_taken_seconds
            FROM registrations r
+           JOIN competitions c ON c.id = r.competition_id
            JOIN students s ON s.id = r.student_id
            JOIN academies a ON a.id = r.academy_id
            LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
@@ -484,54 +456,30 @@ export const competitionStore = {
   },
 
   async listResults(competitionId, f = {}) {
-    const where = ['r.competition_id = $1', 'r.paid = true'];
-    const params = [competitionId];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ?)', likeParam(f.search));
-    if (f.level !== undefined) add('r.level = ?', f.level);
-    if (f.academyId) add('r.academy_id = ?', f.academyId);
-    if (f.minMarks !== undefined) add('ca.score >= ?', f.minMarks);
+    const filter = listFilter();
+    filter.is('r.competition_id', competitionId);
+    filter.add('r.paid = true');
+    filter.search(f.search, ['s.name', 's.roll_no']);
+    filter.is(REGISTRATION_LEVEL_SQL, f.level);
+    filter.is('r.academy_id', f.academyId);
+    if (f.minMarks !== undefined) filter.add('ca.score >= ?', f.minMarks);
     const { rows } = await query(
-      `SELECT r.id AS registration_id, r.student_id, r.academy_id, r.level, r.slot,
+      `SELECT r.id AS registration_id, r.student_id, r.academy_id, ${REGISTRATION_LEVEL_SQL} AS level, r.slot,
               s.name AS student_name, s.roll_no, a.name AS academy_name,
               ca.id AS attempt_id, ca.status AS attempt_status, ca.score,
               ca.time_taken_seconds, ca.rank_in_level,
               (SELECT count(*)::int FROM competition_papers p WHERE p.registration_id = r.id) AS paper_length
          FROM registrations r
+         JOIN competitions c ON c.id = r.competition_id
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-        WHERE ${where.join(' AND ')}
-        ORDER BY r.level ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
+        ${filter.where()}
+        ORDER BY ${REGISTRATION_LEVEL_SQL} ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
                  ca.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
-      params,
+      filter.params,
     );
     return rows;
-  },
-
-  async setRelease(competitionId, at) {
-    const comp = await this.findById(competitionId);
-    if (!comp) throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-    if (!['marked', 'results_released'].includes(comp.status)) {
-      throw new AppError(409, 'NOT_MARKED', 'Results can only be released after the exam is marked.');
-    }
-    if (comp.results_released_at) {
-      throw new AppError(409, 'ALREADY_RELEASED', 'Results are already released.');
-    }
-    if (at === 'now') {
-      await query(
-        `UPDATE competitions
-            SET status = 'results_released', results_release_at = now(), results_released_at = now()
-          WHERE id = $1`,
-        [competitionId],
-      );
-    } else {
-      await query(`UPDATE competitions SET results_release_at = $2 WHERE id = $1`, [competitionId, at]);
-    }
-    return this.findById(competitionId);
   },
 
   async ensureCertificates(competitionId, attemptIds) {

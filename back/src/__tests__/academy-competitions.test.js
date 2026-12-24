@@ -73,6 +73,18 @@ function bestOf(c, mine) {
 }
 
 // The same rules as the SQL in models/competition.model.js.
+const asSeenBy = (academyId) => (c) => {
+  const all = registrations.filter((r) => r.competition_id === c.id);
+  const mine = all.filter((r) => r.academy_id === academyId);
+  return {
+    ...c,
+    seats_used: all.length,
+    my_count: mine.length,
+    my_paid_count: mine.filter((r) => r.paid).length,
+    my_sat_count: mine.filter((r) => r.paid && r.rank_in_level !== undefined).length,
+    ...bestOf(c, mine),
+  };
+};
 competitionStore.listForAcademy = async (academyId) =>
   competitions
     .filter(
@@ -81,18 +93,9 @@ competitionStore.listForAcademy = async (academyId) =>
         (c.status !== 'draft' &&
           registrations.some((r) => r.competition_id === c.id && r.academy_id === academyId)),
     )
-    .map((c) => {
-      const all = registrations.filter((r) => r.competition_id === c.id);
-      const mine = all.filter((r) => r.academy_id === academyId);
-      return {
-        ...c,
-        seats_used: all.length,
-        my_count: mine.length,
-        my_paid_count: mine.filter((r) => r.paid).length,
-        my_sat_count: mine.filter((r) => r.paid && r.rank_in_level !== undefined).length,
-        ...bestOf(c, mine),
-      };
-    });
+    .map(asSeenBy(academyId));
+competitionStore.findForAcademy = async (id, academyId) =>
+  competitions.filter((c) => c.id === id && c.status !== 'draft').map(asSeenBy(academyId))[0];
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
 competitionStore.listRegistrations = async (competitionId, f = {}) =>
   registrations.filter(

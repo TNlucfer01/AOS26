@@ -50,7 +50,7 @@ before(async () => {
   mock.timers.enable({ apis: ['Date'], now: at('10:00:00') });
   // The Paper is drawn when the first Slot opens, from every question of the
   // Level. GitHub's tests share one database, so make the drawn sums known.
-  const { tickCompetitions } = await import('../services/competition.clock.js');
+  const { tickCompetitions } = await import('../services/competition.lifecycle.js');
   await tickCompetitions(new Date());
   await query(
     `UPDATE competition_papers SET type = 'add_sub', numbers = '{4,5}', answer = 9 WHERE competition_id = $1`,

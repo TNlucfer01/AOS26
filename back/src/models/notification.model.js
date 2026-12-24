@@ -5,12 +5,8 @@
 // academy page's "Emails and history" tab and the student page read it.
 
 import { query } from '../config/db.js';
+import { listFilter } from '../utils/listFilter.js';
 import { CHANNEL_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
-
-/** A search word for ILIKE, with % and _ meaning themselves. */
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
 
 // The Academy app's Messages sent list shows the newest rows only.
 const FAMILY_LOG_ROWS = 200;
@@ -120,19 +116,12 @@ export const notificationStore = {
    * out by the controller from the same words the rows show.
    */
   async familyMessages(academyId, f = {}) {
-    const params = [academyId];
-    const where = ['n.academy_id = $1'];
-    if (f.studentId) {
-      params.push(f.studentId);
-      where.push(`n.student_id = $${params.length}`);
-    }
+    const filter = listFilter();
+    filter.is('n.academy_id', academyId);
+    filter.is('n.student_id', f.studentId);
     if (f.search) {
-      params.push(likeParam(f.search));
-      const like = `$${params.length}`;
-      params.push(f.triggers ?? []);
-      where.push(
-        `(s.name ILIKE ${like} OR n.about ILIKE ${like} OR n.trigger = ANY($${params.length}::text[]))`,
-      );
+      const triggers = filter.place(f.triggers ?? []);
+      filter.search(f.search, ['s.name', 'n.about'], `n.trigger = ANY(${triggers}::text[])`);
     }
     const { rows } = await query(
       `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
@@ -140,10 +129,10 @@ export const notificationStore = {
          FROM notification_logs n
          JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
          LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
-        WHERE ${where.join(' AND ')}
+        ${filter.where()}
         ORDER BY n.created_at DESC, n.id DESC
         LIMIT ${FAMILY_LOG_ROWS}`,
-      params,
+      filter.params,
     );
     return rows;
   },

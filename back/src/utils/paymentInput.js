@@ -3,14 +3,12 @@
 // Shared by the controllers so none of them imports another (no cycles).
 
 import { AppError } from './httpError.js';
+import { todayInIndia } from './indiaTime.js';
 import { isoDate, optionalText } from './validate.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12]; // D-36
 export const PAID_BY = ['cash', 'upi', 'bank_transfer', 'cheque', 'other'];
 
-export function todayInIndia() {
-  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
 /** How a payment marked by hand came in. */
 export function paidInput(b = {}) {
   const paidOn = isoDate(b.paidOn, 'paidOn', { label: 'Paid on' });

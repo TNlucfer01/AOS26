@@ -1,35 +1,28 @@
 // AOS26: Bulk printable certificates for a competition (D-55, #18).
 // Opens in its own tab without the sidebar; browser Print / Save as PDF produces one PDF.
-import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { LogoEmblem } from '../../components/Logo.jsx';
-import { api } from '../../api/client.js';
+import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 
 export function CertificatesPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const body = {};
-    const level = params.get('level');
-    const minMarks = params.get('minMarks');
-    const academyId = params.get('academyId');
-    if (level !== null && level !== '') body.level = Number(level);
-    if (minMarks !== null && minMarks !== '') body.minMarks = Number(minMarks);
-    if (academyId) body.academyId = Number(academyId);
-
-    api(`/api/owner/competitions/${id}/certificates`, { method: 'POST', body }).then(setData).catch(setError);
-  }, [id, params]);
+  const level = params.get('level');
+  const minMarks = params.get('minMarks');
+  const academyId = params.get('academyId');
+  const body = {};
+  if (level) body.level = Number(level);
+  if (minMarks) body.minMarks = Number(minMarks);
+  if (academyId) body.academyId = Number(academyId);
+  const { data, error, reload } = useApi(`/api/owner/competitions/${id}/certificates`, { body });
 
   if (error) {
     return (
       <main className="mx-auto max-w-2xl p-8">
-        <LoadFailed what="certificates" error={error} />
+        <LoadFailed what="certificates" error={error} onRetry={reload} />
       </main>
     );
   }

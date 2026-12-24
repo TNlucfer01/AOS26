@@ -12,7 +12,6 @@ import {
   attemptReview,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
-  HANDED_IN,
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
   resultsByLevel,
@@ -20,6 +19,7 @@ import {
   validateDraft,
   validateNewEnd,
 } from '../services/academy.assessment.js';
+import { HANDED_IN } from '../services/assessment.attempt.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { LEVELS, levelName } from '../services/question.rules.js';

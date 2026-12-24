@@ -4,7 +4,7 @@ import { createApp } from './app.js';
 import { config } from './config/env.js';
 import { pool } from './config/db.js';
 import { startReminderTimer } from './services/reminder.service.js';
-import { startCompetitionTimer } from './services/competition.clock.js';
+import { startCompetitionTimer } from './services/competition.lifecycle.js';
 import { startAssessmentTimer } from './services/assessment.clock.js';
 
 const app = createApp();

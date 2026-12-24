@@ -7,13 +7,13 @@
 //   POST /api/owner/messages/:id/resend           send a failed message again
 //   POST /api/public/reminders/run                for an outside timer, needs the x-cron-secret header
 
-import { timingSafeEqual } from 'node:crypto';
 import { AppError } from '../utils/httpError.js';
 import { idParam, requiredText } from '../utils/validate.js';
 import { config } from '../config/env.js';
 import { reminderStore, reminderOut, AUTO_TRIGGERS } from '../models/reminder.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { sendMessage, resendMessage, channelReady, CHANNELS } from '../services/messaging.service.js';
+import { messageResultOut } from '../services/messageResult.js';
 import { runRemindersSafely } from '../services/reminder.service.js';
 
 function channelsStatus() {
@@ -47,20 +47,6 @@ export async function runRemindersNow(req, res) {
   res.json({ summary });
 }
 
-/** For an outside timer. Switched off (404) until CRON_SECRET is set. */
-export async function runRemindersFromCron(req, res) {
-  const secret = config.reminders.cronSecret;
-  if (!secret) throw new AppError(404, 'NOT_FOUND', 'Not found.');
-  const given = Buffer.from(String(req.get('x-cron-secret') ?? ''));
-  const wanted = Buffer.from(secret);
-  // timingSafeEqual: compare without leaking how many letters matched.
-  if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
-    throw new AppError(401, 'NOT_ALLOWED', 'Wrong or missing secret.');
-  }
-  const summary = await runRemindersSafely();
-  res.json({ summary });
-}
-
 export async function sendAcademyMessage(req, res) {
   const id = idParam(req.params.id, 'academy');
   const academy = await academyStore.findById(id);
@@ -88,7 +74,7 @@ export async function sendAcademyMessage(req, res) {
     );
   }
   res.json({
-    sent: sent.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+    sent: sent.map(messageResultOut),
   });
 }
 
@@ -97,6 +83,6 @@ export async function resend(req, res) {
     recipient: req.body?.recipient,
   });
   res.json({
-    sent: { channel: result.channel, to: result.to, status: result.status, error: result.error ?? null },
+    sent: messageResultOut(result),
   });
 }

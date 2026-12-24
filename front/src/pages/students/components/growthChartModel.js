@@ -1,17 +1,7 @@
 // AOS26: pure data & interaction helpers for the Student portfolio GrowthChart.
-import { formatDate } from '../../../lib/dates.js';
+import { formatDate, formatDayMonth } from '../../../lib/dates.js';
 import { formatDuration, formatMark } from '../../../lib/format.js';
 import { levelName } from '../../../lib/levels.js';
-
-/** "2026-12-05T..." -> "5 Dec" */
-function shortDate(value) {
-  if (!value) return '';
-  return new Date(value).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'Asia/Kolkata',
-  });
-}
 
 /**
  * Transform completed test Attempts (ordered oldest -> newest) into bar chart
@@ -22,7 +12,7 @@ export function buildBarSeries(results) {
   return results.map((r, index) => ({
     index,
     name: r.name,
-    shortDateLabel: shortDate(r.takenAt),
+    shortDateLabel: formatDayMonth(r.takenAt),
     fullDateLabel: formatDate(r.takenAt),
     levelsLabel: (r.levels ?? []).map(levelName).join(', ') || '—',
     scoreLabel: formatMark(r.score, r.outOf),

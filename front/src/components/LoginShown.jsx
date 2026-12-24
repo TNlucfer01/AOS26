@@ -1,8 +1,6 @@
 // AOS26: shows a new login once (academy or student). The password is never
 // shown again (only its hash is stored), so the owner copies it here.
-// `login.sent` says what happened on each channel. Until the email and
-// WhatsApp services are set up on the API, it says plainly that nothing
-// really went out.
+// `login.sent` says what happened on each channel, in the API's own words.
 import { useState } from 'react';
 import { Button } from './ui/Button.jsx';
 
@@ -34,15 +32,6 @@ function CopyRow({ label, value }) {
   );
 }
 
-const CHANNEL = { email: 'Email', whatsapp: 'WhatsApp' };
-
-function sentLine(s) {
-  if (s.status === 'sent') return `${CHANNEL[s.channel]}: sent to ${s.to}.`;
-  if (s.status === 'skipped')
-    return `${CHANNEL[s.channel]}: not sent, no ${s.channel === 'email' ? 'email' : 'number'} saved.`;
-  return `${CHANNEL[s.channel]}: not sent. ${s.error ?? ''}`;
-}
-
 export function LoginShown({ login }) {
   const sent = login.sent ?? [];
   const nothingWent = !sent.some((s) => s.status === 'sent');
@@ -55,7 +44,7 @@ export function LoginShown({ login }) {
       {sent.length > 0 && (
         <ul className="flex flex-col gap-1 text-sm text-secondary">
           {sent.map((s) => (
-            <li key={s.channel}>{sentLine(s)}</li>
+            <li key={s.channel}>{s.words}</li>
           ))}
         </ul>
       )}

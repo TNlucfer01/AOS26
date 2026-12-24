@@ -1,11 +1,11 @@
 // AOS26: the credit history (migration 006). One row for every change to an
 // academy's credit pool, with the balance after it.
 //
-// Only the Academy plan module (academyPlan.model.js) calls this, through
-// changeCredits(), so the history always matches the pool. Students taking
-// assessments will spend credits through that module too.
+// Only the credits module (credits.model.js) calls recordCreditChange, with
+// every change it makes, so the history always matches the pool.
 
 import { query } from '../config/db.js';
+import { listFilter } from '../utils/listFilter.js';
 
 export const CREDIT_REASONS = ['plan_grant', 'plan_ended', 'top_up', 'owner_change', 'assessment'];
 
@@ -48,23 +48,19 @@ export const creditHistoryStore = {
    * credit history). from/to are YYYY-MM-DD days in India time, both included.
    */
   async listForAcademy(academyId, f = {}) {
-    const where = ['h.academy_id = $1'];
-    const params = [academyId];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.reason) add('h.reason = ?', f.reason);
-    if (f.from) add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date`, f.from);
-    if (f.to) add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date`, f.to);
+    const filter = listFilter();
+    filter.is('h.academy_id', academyId);
+    filter.is('h.reason', f.reason);
+    if (f.from) filter.add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date`, f.from);
+    if (f.to) filter.add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date`, f.to);
     const { rows } = await query(
       `SELECT h.id, h.change, h.reason, h.balance_after, h.note, h.created_at, h.limit_override_id,
               h.assessment_id, t.name AS assessment_name
          FROM credit_history h
          LEFT JOIN assessments t ON t.id = h.assessment_id
-        WHERE ${where.join(' AND ')}
+        ${filter.where()}
         ORDER BY h.created_at DESC, h.id DESC`,
-      params,
+      filter.params,
     );
     return rows;
   },

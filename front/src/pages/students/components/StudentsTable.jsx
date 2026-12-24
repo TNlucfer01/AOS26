@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { ActionButton } from '../../../components/ActionButton.jsx';
 import { levelName } from '../../../lib/levels.js';
 
 const dash = (v) => v || <span className="text-secondary">—</span>;
@@ -19,10 +20,8 @@ const STATUS_TONE = { waiting_approval: 'warning', archived: 'neutral' };
 export function StudentsTable({
   students,
   showAcademy = true,
-  onLogin,
-  onEdit,
-  onDelete,
-  onApprove,
+  onAction, // (kind, student) => …, from useStudentActions
+  canApprove, // (student) => the server's answer for their academy
   empty,
   sort,
   onSortChange,
@@ -87,24 +86,35 @@ export function StudentsTable({
       align: 'right',
       render: (s) => (
         <div className="flex justify-end gap-1">
-          {s.status === 'waiting_approval' && onApprove && (
-            <Button variant="tertiary" onClick={() => onApprove(s)} aria-label={`Approve ${s.name}`}>
+          {s.status === 'waiting_approval' && (
+            <ActionButton
+              action={canApprove(s)}
+              showReason={false}
+              variant="tertiary"
+              onClick={() => onAction('approve', s)}
+              aria-label={`Approve ${s.name}`}
+            >
               Approve
-            </Button>
+            </ActionButton>
           )}
           <Button
             variant="tertiary"
             icon="lock"
-            onClick={() => onLogin(s)}
+            onClick={() => onAction('login', s)}
             aria-label={`Send login to ${s.name}`}
           >
             Send login
           </Button>
-          <Button variant="tertiary" icon="edit" onClick={() => onEdit(s)} aria-label={`Edit ${s.name}`} />
+          <Button
+            variant="tertiary"
+            icon="edit"
+            onClick={() => onAction('edit', s)}
+            aria-label={`Edit ${s.name}`}
+          />
           <Button
             variant="tertiary"
             icon="trash"
-            onClick={() => onDelete(s)}
+            onClick={() => onAction('delete', s)}
             aria-label={`Delete ${s.name}`}
           />
         </div>

@@ -120,6 +120,19 @@ test('the dashboard counts an ended plan as expired', async () => {
   assert.equal(after.activeAcademies, before.activeAcademies);
 });
 
+test('the dashboard counts active and waiting students, not archived ones', async () => {
+  const id = await academy();
+  const before = (await get('/dashboard')).body.students;
+  for (const [i, status] of ['active', 'waiting_approval', 'archived'].entries()) {
+    await query(
+      `INSERT INTO students (academy_id, name, level, roll_no, status, archived_at, email)
+       VALUES ($1, 'Counted', 1, $2, $3, CASE WHEN $3 = 'archived' THEN now() END, $4)`,
+      [id, `COUNT${id}-${i}`, status, `counted${id}-${i}@test.local`],
+    );
+  }
+  assert.equal((await get('/dashboard')).body.students, before + 2);
+});
+
 test('an expired academy cannot buy an add-on, but the owner can still move its plan end date', async () => {
   const id = await academy({ ends: "now() - interval '1 day'" });
   const addon = await post(`/academies/${id}/addons`, { addonId: 1 });

@@ -47,6 +47,11 @@ competitionStore.findById = async (id) => {
   const c = competitions.find((x) => x.id === id);
   return c && { ...c, seats_used: registrations.filter((r) => r.competition_id === id).length };
 };
+competitionStore.findForAcademy = async (id, academyId) => {
+  const c = await competitionStore.findById(id);
+  const mine = registrations.filter((r) => r.competition_id === id && r.academy_id === academyId);
+  return c && { ...c, my_count: mine.length, my_paid_count: mine.filter((r) => r.paid).length };
+};
 competitionStore.allStudentsOf = async (academyId, ids) =>
   ids.every((id) => students.some((s) => s.id === id && s.academy_id === academyId));
 competitionStore.studentsForCompetition = async (academyId, competitionId) =>
@@ -115,6 +120,7 @@ test('the student list marks who is already registered, so the app greys them ou
   );
   assert.equal(res.body.levelChoices.length, 9);
   assert.equal(res.body.competition.seatsLeft, 3);
+  assert.equal(res.body.competition.myCount, 1, 'Anu is registered already');
 });
 
 test('the level filter keeps one level', async () => {

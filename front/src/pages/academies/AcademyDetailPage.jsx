@@ -15,6 +15,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
+import { ActionButton } from '../../components/ActionButton.jsx';
 import { StatusBadge } from './components/StatusBadge.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
 import { AssessmentsTab, LimitsTab, MessagesTab, PaymentsTab, StudentsTab } from './detail/tabs.jsx';
@@ -103,7 +104,9 @@ export function AcademyDetailPage() {
     };
   }
   const close = () => setDialog(null);
-  const started = academy.status !== 'pending_payment';
+  // What may be done now, and why not, is the server's answer (D-70).
+  const { actions } = academy;
+  const notPaidYet = actions.recordFirstPayment.ok;
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,14 +141,23 @@ export function AcademyDetailPage() {
           {academy.loginUsername && <p className="text-sm text-secondary">Login: {academy.loginUsername}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {started && (
+          {!notPaidYet && (
             <>
-              <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
+              <ActionButton
+                action={actions.newLogin}
+                variant="secondary"
+                icon="lock"
+                onClick={() => setDialog('login')}
+              >
                 Send login
-              </Button>
-              <Button variant="secondary" onClick={() => setDialog('pause')}>
+              </ActionButton>
+              <ActionButton
+                action={actions.pauseLogin}
+                variant="secondary"
+                onClick={() => setDialog('pause')}
+              >
                 {academy.loginPausedAt ? 'Unpause login' : 'Pause login'}
-              </Button>
+              </ActionButton>
             </>
           )}
           <Button variant="secondary" onClick={() => setDialog('archive')}>
@@ -162,7 +174,7 @@ export function AcademyDetailPage() {
           {academy.loginPausedReason}
         </Alert>
       )}
-      {academy.status === 'expired' && (
+      {!notPaidYet && !actions.addStudent.ok && (
         <Alert tone="danger" title={`Expired on ${formatDate(academy.planEndsAt)} · read-only`}>
           The academy can see its data but can’t add students or send assessments until it renews.
         </Alert>
@@ -184,11 +196,13 @@ export function AcademyDetailPage() {
       />
       {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} version={version} />}
       {tab === 'assessments' && <AssessmentsTab academyId={academy.id} key={version} />}
-      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={changed} key={version} />}
-      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
+      {tab === 'payments' && (
+        <PaymentsTab academy={academy} onChanged={changed} say={setToast} key={version} />
+      )}
+      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} say={setToast} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
 
-      {dialog === 'renew' && started && (
+      {dialog === 'renew' && actions.renew.ok && (
         <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />
       )}
       {dialog === 'change-package' && (

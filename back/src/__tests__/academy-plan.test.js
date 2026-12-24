@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyHomeStore } from '../models/academyHome.model.js';
+import { creditHistoryStore } from '../models/creditHistory.model.js';
+import { planStore } from '../models/plan.model.js';
 import { sessionLookups } from '../services/session.service.js';
 
 const FUTURE = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
@@ -92,10 +94,10 @@ const PAYMENTS = {
   2: [],
 };
 
-academyPlanViewStore.summaryRow = async (id) => ROWS[id];
-academyPlanViewStore.currentPackage = async (id) => PACKAGES[id];
-academyPlanViewStore.creditHistory = async (id) => HISTORY[id];
-academyPlanViewStore.payments = async (id) => PAYMENTS[id];
+academyHomeStore.summaryRow = async (id) => ROWS[id];
+planStore.currentPackage = async (id) => PACKAGES[id];
+creditHistoryStore.listForAcademy = async (id) => HISTORY[id];
+planStore.listPayments = async ({ academyId }) => ({ rows: PAYMENTS[academyId] });
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

@@ -17,6 +17,7 @@
 // is under its limit. The academy (app) and the Owner (website) both use these.
 
 import { makeLogin, sendLogin } from './login.service.js';
+import { messageResultOut } from './messageResult.js';
 import { studentStore } from '../models/student.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
 
@@ -123,7 +124,7 @@ export async function unarchiveStudent(id) {
 
 /**
  * Makes a new login, sends it, and says what the owner sees once.
- * Returns { username, password, sent: [{ channel, to, status, error }] }.
+ * Returns { username, password, sent: [{ channel, to, status, error, words }] }.
  */
 export async function sendNewLogin(student, login, channels) {
   const results = await sendLogin(
@@ -141,7 +142,7 @@ export async function sendNewLogin(student, login, channels) {
   return {
     username: login.username,
     password: login.password,
-    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+    sent: results.map(messageResultOut),
   };
 }
 

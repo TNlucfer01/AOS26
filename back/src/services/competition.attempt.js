@@ -8,7 +8,7 @@
 //   result -> the Student's own result once results are released
 //   list   -> the Student's own Competitions, and what each one is waiting for
 //
-// The phone that opened the exam last holds it (SD-11); the others are refused.
+// How an answer is saved (the phone's hold, Skip) is in services/answering.js.
 //
 // The deadline is the earlier of (start + time limit) and the Slot's end (D-66).
 // It is written twice, side by side here: in JavaScript (computeAttemptDeadline)
@@ -19,9 +19,11 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
-import { isAnswer, isCorrectAnswer, levelName } from './question.rules.js';
-import { computeAttemptDeadline, dateToIstDayHour, isAbsent, istHourToDate } from './competition.rules.js';
+import { answering, secondsTaken } from './answering.js';
+import { isAnswer, levelName } from './question.rules.js';
+import { computeAttemptDeadline, isAbsent, REGISTRATION_LEVEL_SQL } from './competition.rules.js';
 
 /**
  * SQL for an attempt's deadline. Needs `ca` (competition_attempts),
@@ -71,11 +73,15 @@ async function lockAttempt(client, reg) {
 
 const phoneKeyOf = (body) => requiredText(body.phoneKey, 'phoneKey', { label: 'The phone key' });
 
-function assertHolds(attempt, phoneKey) {
-  if (attempt.phone_key !== phoneKey) {
-    throw new AppError(409, 'TEST_MOVED', 'This exam moved to another phone.');
-  }
-}
+const answers = answering({
+  tables: {
+    questions: 'competition_papers',
+    answers: 'competition_answers',
+    attemptId: 'competition_attempt_id',
+    questionId: 'competition_paper_id',
+  },
+  word: 'exam',
+});
 
 const submitted = () => new AppError(409, 'SUBMITTED', 'Your exam is already submitted.');
 
@@ -96,7 +102,7 @@ export async function startAttempt({ competitionId, studentId, body = {}, now = 
     if (reg.competition_status !== 'exam_live' || now < slotStart || now >= slotEnd) {
       throw new AppError(403, 'NOT_YOUR_SLOT', 'Your slot is not open now.');
     }
-    if (before && body.takeOver === false) assertHolds(before, phoneKey);
+    if (before && body.takeOver === false) answers.assertHolds(before, phoneKey);
     // ON CONFLICT: two quick taps on Start make one attempt, not an error.
     const attempt = (
       await client.query(
@@ -111,27 +117,13 @@ export async function startAttempt({ competitionId, studentId, body = {}, now = 
     // The clock hands it in at the next request.
     if (now >= deadline) throw submitted();
 
-    const { rows: questions } = await client.query(
-      `SELECT cp.id, cp.position, cp.type, cp.numbers, ans.answer_given,
-              (ans.id IS NOT NULL AND ans.answer_given IS NULL) AS skipped
-         FROM competition_papers cp
-         LEFT JOIN competition_answers ans
-           ON ans.competition_paper_id = cp.id AND ans.competition_attempt_id = $2
-        WHERE cp.registration_id = $1
-        ORDER BY cp.position`,
-      [reg.id, attempt.id],
-    );
     return {
       // By the server's clock, so a wrong clock on the phone changes nothing.
       test: { level: Number(reg.level), secondsLeft: Math.floor((deadline - now) / 1000) },
-      questions: questions.map((q) => ({
-        id: Number(q.id),
-        position: q.position,
-        type: q.type,
-        numbers: q.numbers.map(Number),
-        answerGiven: q.answer_given === null ? null : Number(q.answer_given),
-        skipped: q.skipped,
-      })),
+      questions: await answers.questions(client, {
+        attemptId: attempt.id,
+        paper: { registration_id: reg.id },
+      }),
     };
   });
 }
@@ -156,50 +148,18 @@ export async function saveAnswer({ competitionId, studentId, body = {}, now = ne
     const attempt = await lockAttempt(client, reg);
     if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
     // Before anything else, so a phone always learns that its answer is lost.
-    assertHolds(attempt, phoneKey);
+    answers.assertHolds(attempt, phoneKey);
     if (attempt.status !== 'started') throw submitted();
     if (now >= deadlineFor(reg, attempt)) throw new AppError(409, 'TIME_UP', 'Time is up.');
 
-    const paper = (
-      await client.query(`SELECT id, answer FROM competition_papers WHERE id = $1 AND registration_id = $2`, [
-        paperId,
-        reg.id,
-      ])
-    ).rows[0];
-    if (!paper) throw new AppError(404, 'NOT_FOUND', 'No such question.');
-
-    // Only a Skipped question can still change: from no answer to an answer.
-    const saved = await client.query(
-      `INSERT INTO competition_answers AS a
-         (competition_attempt_id, competition_paper_id, answer_given, is_correct, time_taken_ms, answered_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (competition_attempt_id, competition_paper_id) DO UPDATE
-         SET answer_given = EXCLUDED.answer_given,
-             is_correct = EXCLUDED.is_correct,
-             time_taken_ms = coalesce(a.time_taken_ms, 0) + coalesce(EXCLUDED.time_taken_ms, 0),
-             answered_at = EXCLUDED.answered_at
-       WHERE a.answer_given IS NULL AND EXCLUDED.answer_given IS NOT NULL`,
-      [
-        attempt.id,
-        paper.id,
-        answerGiven,
-        answerGiven === null ? null : isCorrectAnswer(answerGiven, paper.answer),
-        timeTakenMs,
-        now,
-      ],
-    );
-    if (saved.rowCount) return { ok: true };
-    const before = (
-      await client.query(
-        `SELECT answer_given FROM competition_answers
-          WHERE competition_attempt_id = $1 AND competition_paper_id = $2`,
-        [attempt.id, paper.id],
-      )
-    ).rows[0].answer_given;
-    // Not saved: Skipped twice, or the phone sent the same answer again.
-    if (before !== null && (answerGiven === null || !isCorrectAnswer(answerGiven, before))) {
-      throw new AppError(409, 'ALREADY_ANSWERED', 'You have already answered this one.');
-    }
+    await answers.save(client, {
+      attemptId: attempt.id,
+      paper: { registration_id: reg.id },
+      questionId: paperId,
+      answer: answerGiven,
+      timeTakenMs,
+      answeredAt: now,
+    });
     return { ok: true };
   });
 }
@@ -218,11 +178,10 @@ export async function submitAttempt({ competitionId, studentId, body = {}, now =
       const timeUp = new Date(attempt.submitted_at) >= deadlineFor(reg, attempt);
       return { ok: true, status: attempt.status, timeUp };
     }
-    assertHolds(attempt, phoneKey);
-    const seconds = Math.max(0, Math.floor((now - new Date(attempt.started_at)) / 1000));
+    answers.assertHolds(attempt, phoneKey);
     await client.query(
       `UPDATE competition_attempts SET status = 'submitted', submitted_at = $2, time_taken_seconds = $3 WHERE id = $1`,
-      [attempt.id, now, seconds],
+      [attempt.id, now, secondsTaken(attempt.started_at, now)],
     );
     return { ok: true, status: 'submitted', timeUp: false };
   });
@@ -266,8 +225,7 @@ function stateNow(row, { slotStart, startBy, slotEnd }, now) {
 export async function studentCompetitions({ studentId, now = new Date() }) {
   const { rows } = await query(
     `SELECT c.id, c.name, c.exam_opens_at, c.time_limit_minutes, c.status AS competition_status, r.slot,
-            -- The Level is locked and the Paper drawn when registration closes (D-60).
-            CASE WHEN c.status = 'registration_open' THEN s.level ELSE r.level END AS level,
+            ${REGISTRATION_LEVEL_SQL} AS level,
             coalesce((SELECT nullif(count(*), 0)::int FROM competition_papers p WHERE p.registration_id = r.id),
                      c.question_count) AS paper_length,
             ca.id AS attempt_id, ca.status AS attempt_status, ca.started_at, ca.score, ca.time_taken_seconds,

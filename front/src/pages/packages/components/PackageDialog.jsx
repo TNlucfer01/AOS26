@@ -4,16 +4,12 @@
 // With pkg = null it is "New package" (owner audit, 12 Dec: packages can be
 // added and retired, so there are no longer always exactly 3).
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
-import { Alert } from '../../../components/ui/Alert.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { gstFromBase, inputToPaise, inputToWhole, paiseToInput, withGst } from '../../../lib/money.js';
-
-const FORM_ID = 'package-form';
 
 export function PackageDialog({ pkg, onClose, onSaved }) {
   const { errors, setErrors, problem, saving, submit } = useFormSubmit();
@@ -41,8 +37,7 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
       'Enter the monthly base amount before 18% GST.'
     );
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     // Check on this side first, so the person gets every message at once.
     const body = {
       name: form.name.trim(),
@@ -67,55 +62,45 @@ export function PackageDialog({ pkg, onClose, onSaved }) {
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title={pkg ? `Edit ${pkg.name}` : 'New package'}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form={FORM_ID} busy={saving}>
-            {pkg ? 'Save package' : 'Add package'}
-          </Button>
-        </>
-      }
+      label={pkg ? 'Save package' : 'Add package'}
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <TextField label="Name" value={form.name} onChange={set('name')} error={errors.name} maxLength={40} />
-        <TextField
-          label="Base price per month (₹)"
-          inputMode="decimal"
-          value={form.price}
-          onChange={set('price')}
-          error={errors.pricePerMonthPaise}
-          hint={priceHint}
-        />
-        <TextField
-          label="Student limit"
-          inputMode="numeric"
-          value={form.students}
-          onChange={set('students')}
-          error={errors.studentLimit}
-          hint="How many students an academy can register."
-        />
-        <TextField
-          label="Assessment credits per month"
-          inputMode="numeric"
-          value={form.credits}
-          onChange={set('credits')}
-          error={errors.creditsPerMonth}
-          hint="1 credit = 1 student taking 1 assessment. A 3-month plan gets 3 times this at the start, and unused credits end with the plan."
-        />
-        {pkg?.academiesUsing > 0 && (
-          <p className="text-sm text-secondary">
-            {pkg.academiesUsing === 1 ? '1 academy is' : `${pkg.academiesUsing} academies are`} on this
-            package now. They keep the price they paid until they renew.
-          </p>
-        )}
-      </form>
-    </Dialog>
+      <TextField label="Name" value={form.name} onChange={set('name')} error={errors.name} maxLength={40} />
+      <TextField
+        label="Base price per month (₹)"
+        inputMode="decimal"
+        value={form.price}
+        onChange={set('price')}
+        error={errors.pricePerMonthPaise}
+        hint={priceHint}
+      />
+      <TextField
+        label="Student limit"
+        inputMode="numeric"
+        value={form.students}
+        onChange={set('students')}
+        error={errors.studentLimit}
+        hint="How many students an academy can register."
+      />
+      <TextField
+        label="Assessment credits per month"
+        inputMode="numeric"
+        value={form.credits}
+        onChange={set('credits')}
+        error={errors.creditsPerMonth}
+        hint="1 credit = 1 student taking 1 assessment. A 3-month plan gets 3 times this at the start, and unused credits end with the plan."
+      />
+      {pkg?.academiesUsing > 0 && (
+        <p className="text-sm text-secondary">
+          {pkg.academiesUsing === 1 ? '1 academy is' : `${pkg.academiesUsing} academies are`} on this package
+          now. They keep the price they paid until they renew.
+        </p>
+      )}
+    </FormDialog>
   );
 }

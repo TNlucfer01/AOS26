@@ -27,9 +27,41 @@ export function formatDateTime(value) {
   return value ? dayTime.format(new Date(value)) : '';
 }
 
+// The rest of India time for date and time boxes. The server has the same
+// rules in back/src/utils/indiaTime.js.
+
+/** The clock on a wall in India: "2027-03-11T18:50:17.000Z". Only for reading parts. */
+const wallClock = (value) => new Date(new Date(value).getTime() + 5.5 * 60 * 60 * 1000).toISOString();
+
+/** A moment as a day in India, for a date box: "2027-03-11". Empty -> "". */
+export function toDayBox(value) {
+  return value ? wallClock(value).slice(0, 10) : '';
+}
+
+/** A moment as a time in India, for a time box: "18:50". Empty -> "". */
+export function toTimeBox(value) {
+  return value ? wallClock(value).slice(11, 16) : '';
+}
+
+/** What a date box and a time box say, in India time, as a moment for the server. */
+export function fromBoxes(day, time) {
+  return new Date(`${day}T${time}:00+05:30`).toISOString();
+}
+
 /** Today in India as YYYY-MM-DD, for a date box. */
 export function todayInIndia() {
-  return new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return toDayBox(Date.now());
+}
+
+const dayMonth = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+
+/** "2026-12-05T..." -> "5 Dec", for a chart. Empty -> "". */
+export function formatDayMonth(value) {
+  return value ? dayMonth.format(new Date(value)) : '';
 }
 
 /**
@@ -42,11 +74,4 @@ export function daysFromNow(value) {
   if (days === 1) return 'tomorrow';
   if (days > 0) return `in ${days} days`;
   return days === -1 ? '1 day ago' : `${-days} days ago`;
-}
-
-/** The date a plan of `months` would end if it started today: "11 Mar 2027". */
-export function planEndFromToday(months) {
-  const end = new Date();
-  end.setMonth(end.getMonth() + months);
-  return formatDate(end);
 }

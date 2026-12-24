@@ -8,9 +8,13 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
-import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
-import { HANDED_IN_SQL } from '../services/academy.assessment.js';
+import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { dropNotStartedAttempt } from './assessmentPlace.model.js';
+import { releaseRegistrationPayments } from './competitionPayment.model.js';
+import { moveLevels } from './levelMove.model.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
 const LIST_SQL = `
@@ -32,9 +36,15 @@ const SORT_COLUMNS = {
   email: textColumn('lower(s.email)'),
 };
 
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
+const SEARCH_COLUMNS = [
+  's.name',
+  's.father_name',
+  's.mother_name',
+  's.parent_phone',
+  's.whatsapp',
+  's.email',
+  's.roll_no',
+];
 
 /**
  * SQL that is true for a student who holds a place in the student limit:
@@ -124,28 +134,18 @@ export const studentStore = {
    * Academy app's Students list shows them only under the Archived chip).
    */
   async list(f = {}) {
-    const where = [];
-    const params = [];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) {
-      add(
-        `(s.name ILIKE ? OR s.father_name ILIKE ? OR s.mother_name ILIKE ? OR s.parent_phone ILIKE ?
-          OR s.whatsapp ILIKE ? OR s.email ILIKE ? OR s.roll_no ILIKE ?)`,
-        likeParam(f.search),
-      );
-    }
-    if (f.academyId) add('s.academy_id = ?', f.academyId);
-    if (f.level !== undefined) add('s.level = ?', f.level);
-    if (f.status) add('s.status = ?', f.status);
-    else if (f.hideArchived) where.push(holdsSeatSql('s'));
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = await query(`SELECT count(*)::int AS n FROM students s ${whereSql}`, params);
+    const filter = listFilter();
+    filter.search(f.search, SEARCH_COLUMNS);
+    filter.is('s.academy_id', f.academyId);
+    filter.is('s.level', f.level);
+    filter.is('s.status', f.status);
+    if (!f.status && f.hideArchived) filter.add(holdsSeatSql('s'));
+    const total = await query(`SELECT count(*)::int AS n FROM students s ${filter.where()}`, filter.params);
     const { rows } = await query(
-      `${LIST_SQL} ${whereSql} ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')} LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
-      params,
+      `${LIST_SQL} ${filter.where()}
+        ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')}
+        LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
+      filter.params,
     );
     return { rows, total: total.rows[0].n };
   },
@@ -197,30 +197,30 @@ export const studentStore = {
   },
 
   /**
-   * Edit a student. A level change also writes a promotions row, so the
-   * level history shows who moved when.
+   * Edit a student. The Level goes through moveLevels, so who moved when is
+   * in the Level history. On the website that is a correction, not a
+   * Promotion (D-86); the Academy app's edit never changes the Level.
    */
   async update(id, s, ownerNote = null) {
     await inTransaction(async (client) => {
-      const { rows } = await client.query(`SELECT academy_id, level FROM students WHERE id = $1 FOR UPDATE`, [
-        id,
-      ]);
-      const before = rows[0];
-      if (!before) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const { rows } = await client.query(
+        `SELECT id, name, academy_id, level FROM students WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       await client.query(
         `UPDATE students
             SET name = $2, father_name = $3, mother_name = $4, parent_phone = $5, whatsapp = $6,
-                email = $7, level = $8, updated_at = now()
+                email = $7, updated_at = now()
           WHERE id = $1`,
-        [id, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email, s.level],
+        [id, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email],
       );
-      if (before.level !== s.level) {
-        await client.query(
-          `INSERT INTO promotions (student_id, academy_id, from_level, to_level, note)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [id, before.academy_id, before.level, s.level, ownerNote ?? 'Changed by Markitech'],
-        );
-      }
+      await moveLevels(client, 'ownerEdit', {
+        academyId: rows[0].academy_id,
+        pick: () => rows,
+        toLevel: () => s.level,
+        reason: ownerNote ?? 'Changed by Markitech',
+      });
     });
     return this.findById(id);
   },
@@ -273,7 +273,7 @@ export const studentStore = {
         `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code, t.levels,
                 at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent, at.time_taken_seconds,
                 coalesce(at.submitted_at, at.started_at, at.created_at) AS taken_at,
-                at.level, ${paperLengthSql('at', 's')} AS out_of
+                ${levelSatSql('at', 's')} AS level, ${paperLengthSql('at', 's')} AS out_of
            FROM attempts at
            JOIN students s ON s.id = at.student_id
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
@@ -387,8 +387,6 @@ export const studentStore = {
    * linkIds are the Razorpay links to cancel once the transaction is done.
    */
   async archive(id, decide) {
-    const { releaseRegistrationPayments } = await import('./competitionPayment.model.js');
-    const { dropNotStartedAttempt } = await import('./academyAssessment.model.js');
     const done = await inTransaction(async (client) => {
       const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
       if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');

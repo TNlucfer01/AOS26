@@ -22,6 +22,8 @@ let signToken;
 let OWNER;
 const stamp = Date.now() % 1_000_000;
 let linkNo = 0;
+let linksRefused = false; // Razorpay is down for new links
+let whileMakingLink = null; // async (paymentId) => {}: what happens while Razorpay makes a link
 const cancelled = [];
 
 async function setup() {
@@ -53,6 +55,10 @@ async function setup() {
       cancelled.push(url.split('/').at(-2));
       return { ok: true, json: async () => ({}) };
     }
+    if (linksRefused) {
+      return { ok: false, status: 500, json: async () => ({ error: { description: 'down' } }) };
+    }
+    await whileMakingLink?.(Number(JSON.parse(opts.body).notes.aos26_payment_id));
     linkNo += 1;
     return {
       ok: true,
@@ -339,7 +345,7 @@ test('payment settlement on a real database', { skip }, async (t) => {
     });
     assert.equal(r.status, 409, JSON.stringify(r.body));
     assert.equal(r.body.error.code, 'STUDENTS_DONT_FIT');
-    assert.match(r.body.error.message, /At next renewal/);
+    assert.match(r.body.error.message, /archive students first/);
     const waiting = await query(`SELECT count(*)::int AS n FROM payments WHERE academy_id = $1`, [A]);
     assert.equal(waiting.rows[0].n, 0);
   });
@@ -374,6 +380,104 @@ test('payment settlement on a real database', { skip }, async (t) => {
     assert.equal(Number(sub.rows[0].package_id), big);
     const a = (await query(`SELECT student_limit FROM academies WHERE id = $1`, [A])).rows[0];
     assert.equal(a.student_limit, 10);
+  });
+
+  // Every new payment gets its link through one door (openWithPaymentLink), so
+  // each way of buying is checked against the same two failures.
+  const linkedPurchases = {
+    'first payment': async (n) => {
+      const { big } = await onBigPackage(n);
+      const A = await makeAcademy(n + 1);
+      await query(`UPDATE academies SET status = 'pending_payment', plan_ends_at = NULL WHERE id = $1`, [A]);
+      const body = { packageId: big, months: 1, amountPaise: 118000 };
+      return { A, buy: () => owner.post(`/academies/${A}/first-payment-link`, body) };
+    },
+    renewal: async (n) => {
+      const { A } = await onBigPackage(n);
+      const body = { months: 1, expectedAmountPaise: 118000 };
+      return { A, buy: () => academyApi(A).post('/plan/renew', body) };
+    },
+    'add-on': async (n) => {
+      const A = await makeAcademy(n);
+      const addon = await owner.post('/addons', {
+        name: `+${n} ${stamp}`,
+        pricePaise: 10000,
+        extraCredits: 100,
+      });
+      const body = { addonId: addon.body.addon.id, expectedAmountPaise: 11800 };
+      return { A, buy: () => academyApi(A).post('/plan/addons', body) };
+    },
+    'competition fee': async (n) => {
+      const A = await makeAcademy(n);
+      const C = await openCompetition();
+      const registrationIds = await register(academyApi(A), C, await makeStudents(A, 1));
+      return { A, buy: () => academyApi(A).post(`/competitions/${C}/pay`, { registrationIds }) };
+    },
+  };
+  const paymentsOf = async (A) =>
+    (await query(`SELECT * FROM payments WHERE academy_id = $1 ORDER BY id`, [A])).rows;
+
+  let nextAcademy = 20;
+  for (const [name, setUp] of Object.entries(linkedPurchases)) {
+    await t.test(
+      `${name}: Razorpay is down, so no payment is left waiting and it can be tried again`,
+      async () => {
+        const { A, buy } = await setUp((nextAcademy += 2));
+        linksRefused = true;
+        try {
+          const res = await buy();
+          assert.equal(res.status, 502, JSON.stringify(res.body));
+        } finally {
+          linksRefused = false;
+        }
+        assert.deepEqual(
+          (await paymentsOf(A)).map((p) => [p.status, p.razorpay_link_id]),
+          [['failed', null]],
+        );
+        const again = await buy();
+        assert.ok(again.status < 300, JSON.stringify(again.body));
+        assert.equal((await paymentsOf(A)).at(-1).status, 'pending');
+      },
+    );
+
+    await t.test(`${name}: cancelled while its link is made, so the link is cancelled too`, async () => {
+      const { A, buy } = await setUp((nextAcademy += 2));
+      const linksBefore = linkNo;
+      whileMakingLink = (paymentId) =>
+        query(`UPDATE payments SET status = 'failed', note = 'Cancelled by the Owner' WHERE id = $1`, [
+          paymentId,
+        ]);
+      try {
+        const res = await buy();
+        assert.equal(res.status, 409, JSON.stringify(res.body));
+        assert.equal(res.body.error.code, 'NOT_PENDING');
+      } finally {
+        whileMakingLink = null;
+      }
+      assert.equal(linkNo, linksBefore + 1);
+      assert.ok(cancelled.includes(`plink_${stamp}_${linkNo}`), 'the link nobody kept is cancelled');
+      const [payment] = await paymentsOf(A);
+      assert.equal(payment.status, 'failed');
+      assert.equal(payment.note, 'Cancelled by the Owner', 'the reason is not overwritten');
+    });
+  }
+
+  await t.test('a link for a payment already waiting: if Razorpay is down, it keeps waiting', async () => {
+    const { A, big } = await onBigPackage((nextAcademy += 2));
+    const renew = await owner.post(`/academies/${A}/renew`, {
+      packageId: big,
+      months: 1,
+      expectedAmountPaise: 118000,
+    });
+    assert.equal(renew.status, 201, JSON.stringify(renew.body));
+    const [payment] = await paymentsOf(A);
+    linksRefused = true;
+    try {
+      assert.equal((await owner.post(`/payments/${payment.id}/razorpay-link`)).status, 502);
+    } finally {
+      linksRefused = false;
+    }
+    assert.equal((await paymentRow(payment.id)).status, 'pending');
   });
 
   await t.test('payments purpose filter and Packages vs Add-ons revenue summary (#40)', async () => {

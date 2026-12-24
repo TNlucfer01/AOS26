@@ -2,6 +2,7 @@
 // Shared by controllers, the competition clock, and fast unit tests (#8, #15, #16).
 
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 
 const PAD = (n) => String(n).padStart(2, '0');
 
@@ -19,21 +20,6 @@ export function slotsForWindow(fromHour, toHour) {
   return slots;
 }
 
-/** Converts an IST day ('YYYY-MM-DD') and whole hour (0..23) to a UTC Date. */
-export function istHourToDate(day, hour) {
-  return new Date(`${day}T${PAD(hour)}:00:00+05:30`);
-}
-
-/** Extracts { day: 'YYYY-MM-DD', hour: number } in IST from a Date or ISO string. */
-export function dateToIstDayHour(value) {
-  const d = new Date(value);
-  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
-  return {
-    day: ist.toISOString().slice(0, 10),
-    hour: ist.getUTCHours(),
-  };
-}
-
 export function slotsFromCompetition(comp) {
   const start = dateToIstDayHour(comp.exam_opens_at ?? comp.examOpensAt);
   const end = dateToIstDayHour(comp.exam_closes_at ?? comp.examClosesAt);
@@ -42,23 +28,16 @@ export function slotsFromCompetition(comp) {
 
 // ---- Registration (glossary): one entry in one Slot ---------------------------
 //
-// The rules for the Owner and the Academy alike. The stores ask them with the
-// competition row locked, so the clock can't close registration half way.
+// Whether a registration may be made, moved, withdrawn or paid for now is in
+// services/competition.standing.js.
 
-const CLOSED_WORDS = {
-  move: "Registration has closed, so the slot can't be changed now.",
-  withdraw: "Registration has closed, so entries can't be withdrawn now.",
-  pay: 'Registration has closed, so entries can no longer be paid for.',
-};
-
-export function registrationIsOpen(comp) {
-  return comp.status === 'registration_open';
-}
-
-/** Refuses a move, withdraw or pay once registration has closed (D-62, D-66). */
-export function assertRegistrationOpen(comp, action) {
-  if (!registrationIsOpen(comp)) throw new AppError(409, 'CLOSED', CLOSED_WORDS[action]);
-}
+/**
+ * SQL for a Registration's Level (D-60): the student's Level now while
+ * registration is open, and the Level locked for the Paper and the rank after
+ * that. Every list, filter and Paper reads it from here, never `r.level`
+ * alone. Needs `r` (registrations), `s` (students) and `c` (competitions).
+ */
+export const REGISTRATION_LEVEL_SQL = `(CASE WHEN c.status IN ('draft', 'registration_open') THEN s.level ELSE r.level END)`;
 
 /** The Slot asked for, refused when the competition has no such Slot. */
 export function assertSlot(comp, slot) {
@@ -200,6 +179,14 @@ export function computeAttemptDeadline({ startedAt, timeLimitMinutes, slotEndAt 
  */
 export function isAbsent(attemptId) {
   return attemptId === null || attemptId === undefined;
+}
+
+/**
+ * What a result is marked out of: the questions on the student's own Paper.
+ * That is the question count, unless the bank ran short at the draw (D-79).
+ */
+export function markedOutOf(row, comp) {
+  return Number(row.paper_length) || Number(comp.question_count);
 }
 
 /**
