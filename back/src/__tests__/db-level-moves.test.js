@@ -1,0 +1,101 @@
+// AOS26: what each way of changing a Student's Level does, side by side
+// (models/levelMove.model.js, D-86), called the way the website and the
+// Academy app call it. Skipped unless AOS26_DB_TEST=1.
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { skip, testWorld } from './helpers/world.js';
+
+let world;
+let owner;
+
+before(async () => {
+  if (skip) return;
+  world = await testWorld('LVL');
+  owner = world.asOwner(await world.owner());
+});
+
+after(async () => world?.close());
+
+/** The Owner's edit form sends every box, not only the Level. */
+async function ownerEdit(studentId, level, levelNote) {
+  const { student } = (await owner.get(`/students/${studentId}`)).body;
+  return owner.put(`/students/${studentId}`, { ...student, level, levelNote });
+}
+
+const promote = (academy, studentIds) =>
+  world.asAcademy(academy).post('/promote', { studentIds, reason: 'Term 1' });
+const changeLevel = (academy, studentIds, toLevel) =>
+  world.asAcademy(academy).post('/students/level', { studentIds, toLevel, reason: 'Term 1' });
+
+/** The student's Level, history, certificates and messages after a move. */
+async function whatHappened(studentId) {
+  const { rows } = await world.query(
+    `SELECT s.level,
+            (SELECT json_agg(json_build_array(p.from_level, p.to_level, p.note) ORDER BY p.id)
+               FROM promotions p WHERE p.student_id = s.id) AS history,
+            (SELECT count(*)::int FROM certificates ce JOIN promotions p ON p.id = ce.promotion_id
+              WHERE p.student_id = s.id) AS certificates
+       FROM students s WHERE s.id = $1`,
+    [studentId],
+  );
+  const messages = world.messages.in_app.sent.filter((m) => Number(m.studentId) === studentId).length;
+  return { ...rows[0], messages };
+}
+
+const ways = [
+  {
+    name: "the Owner's edit up is a correction, not a Promotion",
+    move: (academy, id) => ownerEdit(id, 3, 'Wrong Level typed'),
+    expected: { level: 3, history: [[2, 3, 'Wrong Level typed']], certificates: 0, messages: 0 },
+  },
+  {
+    name: "the Owner's edit down",
+    move: (academy, id) => ownerEdit(id, 1),
+    expected: { level: 1, history: [[2, 1, 'Changed by Markitech']], certificates: 0, messages: 0 },
+  },
+  {
+    name: 'Change level in the Academy app',
+    move: (academy, id) => changeLevel(academy, [id], 4),
+    expected: { level: 4, history: [[2, 4, 'Term 1']], certificates: 0, messages: 0 },
+  },
+  {
+    name: 'Promote in the Academy app',
+    move: (academy, id) => promote(academy, [id]),
+    expected: { level: 3, history: [[2, 3, 'Term 1']], certificates: 1, messages: 1 },
+  },
+];
+
+for (const { name, move, expected } of ways) {
+  test(name, { skip }, async () => {
+    const academy = await world.academy();
+    const student = await world.student(academy);
+    const res = await move(academy, student);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(await whatHappened(student), expected);
+  });
+}
+
+test('when the plan has ended, only the Owner can still correct a Level', { skip }, async () => {
+  const academy = await world.academy({ plan_ends_at: '2026-01-02T00:00:00Z' });
+  const student = await world.student(academy);
+  assert.equal((await promote(academy, [student])).status, 409);
+  assert.equal((await changeLevel(academy, [student], 3)).status, 409);
+  assert.equal((await whatHappened(student)).level, 2);
+  assert.equal((await ownerEdit(student, 3)).status, 200);
+  assert.equal((await whatHappened(student)).level, 3);
+});
+
+test('saving the edit without another Level adds nothing to the history', { skip }, async () => {
+  const student = await world.student(await world.academy());
+  assert.equal((await ownerEdit(student, 2)).status, 200);
+  assert.deepEqual(await whatHappened(student), { level: 2, history: null, certificates: 0, messages: 0 });
+});
+
+test('Change level leaves those already there as they are', { skip }, async () => {
+  const academy = await world.academy();
+  const [two, five] = [await world.student(academy), await world.student(academy, { level: 5 })];
+  const res = await changeLevel(academy, [two, five], 5);
+  assert.deepEqual([res.status, res.body.changed], [200, 1]);
+  assert.equal((await whatHappened(five)).history, null);
+});

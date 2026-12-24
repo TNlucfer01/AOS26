@@ -18,10 +18,11 @@
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
+import { tellFamilies } from '../models/levelMove.model.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { isLevel, levelName } from '../services/question.rules.js';
 import { TRIGGER_WORDS } from '../services/words.js';
-import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
+import { familyMessageOut } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
 
 const MAX_ROWS = 500;
@@ -115,18 +116,7 @@ export async function promote(req, res) {
     () => academyPromoteStore.promote(academyId, ids, reason),
     'promote students',
   );
-  // #99 (AD-20): each family hears in-app. No certificate is promised: the
-  // Student app has none for now (SD-1). A message that fails never undoes the promotion.
-  await sendFamilyMessages(
-    moved.map((s) => ({
-      trigger: 'promotion',
-      academyId,
-      studentId: s.id,
-      subject: `Moved up to ${levelName(s.toLevel)}`,
-      text: `${s.name} has moved up to ${levelName(s.toLevel)}.`,
-      about: levelName(s.toLevel),
-    })),
-  );
+  await tellFamilies('promote', academyId, moved);
   res.json({
     promoted: moved.map((s) => ({
       ...s,

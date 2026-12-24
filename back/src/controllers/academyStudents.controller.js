@@ -42,6 +42,7 @@ import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
+import { tellFamilies } from '../models/levelMove.model.js';
 import { studentInput } from './student.controller.js';
 import {
   approveStudent as approve,
@@ -249,7 +250,7 @@ export async function getStudent(req, res) {
 
 /**
  * Edit the details. The level stays as it is: changing it is its own action
- * with a reason (#12), so every level change is a Promotion.
+ * with a reason (#12).
  */
 export async function updateStudent(req, res) {
   const before = await ownStudent(req);
@@ -288,8 +289,8 @@ export async function deleteStudent(req, res) {
 // ---- Change level (app ticket #12) --------------------------------------------
 
 /**
- * One new level with one reason for one or many students, each saved as a
- * Promotion. The system never promotes on its own (D-6): only this does.
+ * One new level with one reason for one or many students, up or down, each
+ * saved in the Level history. The system never moves anyone on its own (D-6).
  */
 export async function changeLevel(req, res) {
   const academyId = academyOf(req);
@@ -303,11 +304,12 @@ export async function changeLevel(req, res) {
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why the level changes.', 'reason');
   if (reason.length > 300)
     throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
-  const changed = await asAcademy(
+  const moved = await asAcademy(
     () => academyStudentStore.changeLevel(academyId, ids, b.toLevel, reason),
     'change levels',
   );
-  res.json({ changed, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
+  await tellFamilies('changeLevel', academyId, moved);
+  res.json({ changed: moved.length, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
 }
 
 // ---- Archive and unarchive (app ticket #92, AD-21) ------------------------------
