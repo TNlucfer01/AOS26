@@ -84,7 +84,9 @@ export function DeleteStudentDialog({ student, onClose, onDeleted }) {
     >
       {problem && <Alert tone="danger" title={problem} />}
       {blocked ? (
-        <Alert tone="warning" title="This student cannot be deleted" message={data.canDelete.reason} />
+        <Alert tone="warning" title="This student cannot be deleted">
+          {data.canDelete.reason}
+        </Alert>
       ) : (
         <p>
           This removes {student.name} and their login for good, freeing their academy seat. It can’t be

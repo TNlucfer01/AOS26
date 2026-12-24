@@ -446,6 +446,7 @@ export function CompetitionDetailPage() {
               caption="Competition results"
               columns={resultColumns}
               rows={results}
+              rowKey="registrationId"
               empty={{ icon: 'trophy', title: 'No results yet' }}
             />
           )}
@@ -507,7 +508,7 @@ export function CompetitionDetailPage() {
         />
       )}
 
-      <Toast message={toast} onDone={() => setToast(null)} />
+      <Toast message={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
