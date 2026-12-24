@@ -194,11 +194,14 @@ export const paymentStore = {
     runAfterCommit(tasks);
   },
 
-  /** A Razorpay payment link made for a waiting payment. */
+  /**
+   * A Razorpay payment link made for a waiting payment. Returns false when the
+   * payment is no longer waiting, or already has a link (one link per payment).
+   */
   async saveRazorpayLink(paymentId, link) {
     const { rowCount } = await query(
       `UPDATE payments SET method = 'razorpay', razorpay_link_id = $2, razorpay_link_url = $3
-        WHERE id = $1 AND status = 'pending'`,
+        WHERE id = $1 AND status = 'pending' AND razorpay_link_id IS NULL`,
       [paymentId, link.id, link.url],
     );
     return rowCount > 0;

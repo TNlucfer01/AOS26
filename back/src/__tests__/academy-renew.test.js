@@ -104,7 +104,7 @@ academyPlanViewStore.openPayment = async (p) => {
   return id;
 };
 academyPlanViewStore.findPayment = async (id) => payments.find((p) => p.id === id);
-academyPlanViewStore.linkNotMade = async (id) => {
+paymentStore.linkNotMade = async (id) => {
   payments.find((p) => p.id === id).status = 'failed';
 };
 academyPlanViewStore.pendingPlanPayment = async (academyId) =>
@@ -115,6 +115,7 @@ razorpay.createLink = async (p) => {
 };
 paymentStore.saveRazorpayLink = async (paymentId, link) => {
   payments.find((p) => p.id === paymentId).razorpay_link_url = link.url;
+  return true;
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

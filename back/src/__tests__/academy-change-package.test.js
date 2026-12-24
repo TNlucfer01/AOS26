@@ -119,6 +119,7 @@ academyPlanViewStore.pendingAddonPayment = async (academyId, addonId) =>
 razorpay.createLink = async (p) => ({ id: `plink_${p.paymentId}`, url: `https://rzp.io/i/${p.paymentId}` });
 paymentStore.saveRazorpayLink = async (paymentId, link) => {
   payments.find((p) => p.id === paymentId).razorpay_link_url = link.url;
+  return true;
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
