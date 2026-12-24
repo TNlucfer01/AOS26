@@ -58,6 +58,24 @@ test('GET /api/owner/payments forwards purpose filter (packages, addons, competi
   assert.equal(lastListFilter.purpose, 'addons');
 });
 
+test("the payments CSV dates a payment by India's day, not UTC's", async () => {
+  planStore.listPayments = async () => ({
+    // "Paid on 1 December" is saved as midnight in India: still 30 November in UTC.
+    rows: [
+      {
+        academy_name: 'Bright',
+        purpose: 'renew',
+        amount_paise: 118000,
+        method: 'manual',
+        status: 'paid',
+        paid_at: new Date('2026-11-30T18:30:00Z'),
+      },
+    ],
+  });
+  const res = await get('/payments/export.csv');
+  assert.match(res.text.split('\n')[1], /^2026-12-01,Bright,/);
+});
+
 test('GET /api/owner/payments/revenue returns packagesPaise and addonsPaise scoped to range and academyId', async () => {
   const res = await get('/payments/revenue?range=7d&academyId=42');
   assert.equal(res.status, 200);

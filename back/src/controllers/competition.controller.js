@@ -5,6 +5,7 @@ import { inTransaction } from '../config/db.js';
 import { config } from '../config/env.js';
 import { academyOf, studentOf } from '../middlewares/auth.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
@@ -16,7 +17,6 @@ import { openCompetitionFee, waitingFeePayments } from '../models/competitionPay
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import {
   assertRegistrationOpen,
-  dateToIstDayHour,
   formatSlot,
   isAbsent,
   registrationEntries,

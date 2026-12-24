@@ -33,7 +33,7 @@ const setClock = () => {
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
   ({ LEVELS } = await import('../services/question.rules.js'));
-  ({ dateToIstDayHour, istHourToDate } = await import('../services/competition.rules.js'));
+  ({ dateToIstDayHour, istHourToDate } = await import('../utils/indiaTime.js'));
   const { createApp } = await import('../app.js');
   const { signToken } = await import('../middlewares/auth.js');
   const { sessionLookups } = await import('../services/session.service.js');

@@ -2,6 +2,7 @@
 // Shared by controllers, the competition clock, and fast unit tests (#8, #15, #16).
 
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 
 const PAD = (n) => String(n).padStart(2, '0');
 
@@ -17,21 +18,6 @@ export function slotsForWindow(fromHour, toHour) {
     slots.push({ hour: h, label: formatSlot(h) });
   }
   return slots;
-}
-
-/** Converts an IST day ('YYYY-MM-DD') and whole hour (0..23) to a UTC Date. */
-export function istHourToDate(day, hour) {
-  return new Date(`${day}T${PAD(hour)}:00:00+05:30`);
-}
-
-/** Extracts { day: 'YYYY-MM-DD', hour: number } in IST from a Date or ISO string. */
-export function dateToIstDayHour(value) {
-  const d = new Date(value);
-  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
-  return {
-    day: ist.toISOString().slice(0, 10),
-    hour: ist.getUTCHours(),
-  };
 }
 
 export function slotsFromCompetition(comp) {
@@ -54,6 +40,14 @@ const CLOSED_WORDS = {
 export function registrationIsOpen(comp) {
   return comp.status === 'registration_open';
 }
+
+/**
+ * SQL for a Registration's Level (D-60): the student's Level now while
+ * registration is open, and the Level locked for the Paper and the rank after
+ * that. Every list, filter and Paper reads it from here, never `r.level`
+ * alone. Needs `r` (registrations), `s` (students) and `c` (competitions).
+ */
+export const REGISTRATION_LEVEL_SQL = `(CASE WHEN c.status IN ('draft', 'registration_open') THEN s.level ELSE r.level END)`;
 
 /** Refuses a move, withdraw or pay once registration has closed (D-62, D-66). */
 export function assertRegistrationOpen(comp, action) {

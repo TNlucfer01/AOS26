@@ -28,6 +28,7 @@ import {
   removeStudent,
 } from '../services/student.lifecycle.js';
 import { sendCsv } from '../utils/csv.js';
+import { indiaDay } from '../utils/indiaTime.js';
 import { sortParam, pageSizeParam } from '../utils/sort.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 
@@ -132,7 +133,7 @@ export async function exportStudents(req, res) {
       ['Email', (r) => r.email],
       ['Level', (r) => levelName(r.level)],
       ['Academy', (r) => r.academy_name],
-      ['Added', (r) => new Date(r.created_at).toISOString().slice(0, 10)],
+      ['Added', (r) => indiaDay(r.created_at)],
     ],
     rows,
   );

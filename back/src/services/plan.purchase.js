@@ -9,7 +9,7 @@
 // a Payment link). Prices come from the Quote (plan.quote.js).
 
 import { AppError } from '../utils/httpError.js';
-import { todayInIndia } from '../utils/paymentInput.js';
+import { todayInIndia } from '../utils/indiaTime.js';
 import { wholeNumber } from '../utils/validate.js';
 import { quoteAddon, quoteChange, quoteRenew } from './plan.quote.js';
 

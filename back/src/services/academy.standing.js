@@ -14,6 +14,7 @@
 // this file still opens no connection of its own.
 
 import { AppError } from '../utils/httpError.js';
+import { dayWords } from '../utils/indiaTime.js';
 
 /** The standings the website shows, in the words the badge uses. */
 export const STANDING_WORDS = {
@@ -47,13 +48,7 @@ export function standingOf(academy, now = new Date()) {
 
 function endedOn(academy) {
   if (!academy.plan_ends_at) return 'its plan has ended';
-  const day = new Date(academy.plan_ends_at).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-  return `its plan ended on ${day}`;
+  return `its plan ended on ${dayWords(academy.plan_ends_at)}`;
 }
 
 // What each action needs. "running" = the plan must be active (D-26).

@@ -19,9 +19,10 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
 import { isAnswer, isCorrectAnswer, levelName } from './question.rules.js';
-import { computeAttemptDeadline, dateToIstDayHour, isAbsent, istHourToDate } from './competition.rules.js';
+import { computeAttemptDeadline, isAbsent, REGISTRATION_LEVEL_SQL } from './competition.rules.js';
 
 /**
  * SQL for an attempt's deadline. Needs `ca` (competition_attempts),
@@ -266,8 +267,7 @@ function stateNow(row, { slotStart, startBy, slotEnd }, now) {
 export async function studentCompetitions({ studentId, now = new Date() }) {
   const { rows } = await query(
     `SELECT c.id, c.name, c.exam_opens_at, c.time_limit_minutes, c.status AS competition_status, r.slot,
-            -- The Level is locked and the Paper drawn when registration closes (D-60).
-            CASE WHEN c.status = 'registration_open' THEN s.level ELSE r.level END AS level,
+            ${REGISTRATION_LEVEL_SQL} AS level,
             coalesce((SELECT nullif(count(*), 0)::int FROM competition_papers p WHERE p.registration_id = r.id),
                      c.question_count) AS paper_length,
             ca.id AS attempt_id, ca.status AS attempt_status, ca.started_at, ca.score, ca.time_taken_seconds,

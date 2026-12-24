@@ -31,7 +31,8 @@ import { packageStore } from '../models/package.model.js';
 import { planStore } from '../models/plan.model.js';
 import { CREDIT_REASONS, creditHistoryStore } from '../models/creditHistory.model.js';
 import { razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
-import { paidInput, todayInIndia } from '../utils/paymentInput.js';
+import { indiaDay, todayInIndia } from '../utils/indiaTime.js';
+import { paidInput } from '../utils/paymentInput.js';
 import { CANCELLED_BY_OWNER, paymentStore } from '../models/payment.model.js';
 import {
   cancelLinkOrRefuse,
@@ -342,7 +343,7 @@ export async function exportPayments(req, res) {
     res,
     'aos26-payments.csv',
     [
-      ['Date', (r) => (r.paid_at ?? r.created_at)?.toISOString?.().slice(0, 10) ?? ''],
+      ['Date', (r) => indiaDay(r.paid_at ?? r.created_at)],
       ['Academy', (r) => r.academy_name],
       ['Purpose', (r) => paymentWords(r)],
       ['Base (Rs)', (r) => (r.base_amount_paise != null ? (r.base_amount_paise / 100).toFixed(2) : '')],
