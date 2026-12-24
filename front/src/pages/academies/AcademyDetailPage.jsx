@@ -196,8 +196,10 @@ export function AcademyDetailPage() {
       />
       {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} version={version} />}
       {tab === 'assessments' && <AssessmentsTab academyId={academy.id} key={version} />}
-      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={changed} key={version} />}
-      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
+      {tab === 'payments' && (
+        <PaymentsTab academy={academy} onChanged={changed} say={setToast} key={version} />
+      )}
+      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} say={setToast} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
 
       {dialog === 'renew' && actions.renew.ok && (

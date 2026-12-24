@@ -12,7 +12,6 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { ActionButton } from '../../../components/ActionButton.jsx';
 import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
-import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
@@ -20,16 +19,9 @@ import { formatCount, formatPaise } from '../../../lib/money.js';
 import { formatMark } from '../../../lib/format.js';
 import { AssessmentStatusBadge } from '../components/AssessmentStatusBadge.jsx';
 import { PaymentsTable } from '../../payments/components/PaymentsTable.jsx';
-import { PaymentDetailDialog } from '../../payments/components/PaymentDetailDialog.jsx';
-import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaidDialog.jsx';
-import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
-import { CancelPaymentDialog } from '../../payments/components/CancelPaymentDialog.jsx';
+import { usePaymentActions } from '../../payments/components/usePaymentActions.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
-import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import {
-  DeleteStudentDialog,
-  StudentApprovedDialog,
-} from '../../students/components/StudentExtraDialogs.jsx';
+import { useStudentActions } from '../../students/components/useStudentActions.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 import { ResendMessageDialog } from './ResendMessageDialog.jsx';
@@ -484,22 +476,11 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
 
 // ---- Payments ---------------------------------------------------------------------
 
-export function PaymentsTab({ academy, onChanged }) {
+export function PaymentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
-  const [marking, setMarking] = useState(null);
-  const [linking, setLinking] = useState(null);
-  const [cancelling, setCancelling] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
   if (error) return <LoadFailed what="payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="payments" />;
-
-  function done() {
-    setMarking(null);
-    setLinking(null);
-    setCancelling(null);
-    reload();
-    onChanged();
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -513,49 +494,31 @@ export function PaymentsTab({ academy, onChanged }) {
       <PaymentsTable
         payments={data.payments}
         showAcademy={false}
-        onMarkPaid={setMarking}
-        onLink={setLinking}
-        onCancel={setCancelling}
-        onDetails={setViewing}
+        onAction={start}
         empty={{ icon: 'rupee', title: 'No payments yet' }}
       />
-      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
-      {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
-      {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
-      {cancelling && (
-        <CancelPaymentDialog payment={cancelling} onClose={() => setCancelling(null)} onDone={done} />
-      )}
+      {dialogs}
     </div>
   );
 }
 
 // ---- Students -----------------------------------------------------------------------
 
-export function StudentsTab({ academy, onChanged }) {
+export function StudentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
-  const [dialog, setDialog] = useState(null); // { kind, student }
-  const [toast, setToast] = useState(null);
+  const { start, dialogs } = useStudentActions({
+    reload: () => {
+      reload();
+      onChanged();
+    },
+    say,
+    academyId: academy.id,
+  });
   if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
   if (!data) return <Loading what="students" />;
 
-  const close = () => setDialog(null);
-  const changed = (message) => {
-    reload();
-    onChanged();
-    if (message) setToast(message);
-  };
   const full = academy.studentsUsed >= academy.studentLimit;
   const canAdd = academy.actions.addStudent;
-
-  async function approveStudent(student) {
-    try {
-      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
-      changed();
-      setDialog({ kind: 'approved', student: d.student, login: d.login });
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -566,55 +529,18 @@ export function StudentsTab({ academy, onChanged }) {
           {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reload} />
-        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => setDialog({ kind: 'add' })}>
+        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>
       </div>
       <StudentsTable
         students={data.students}
         showAcademy={false}
-        onApprove={approveStudent}
         canApprove={() => academy.actions.approveStudent}
-        onLogin={(s) => setDialog({ kind: 'login', student: s })}
-        onEdit={(s) => setDialog({ kind: 'edit', student: s })}
-        onDelete={(s) => setDialog({ kind: 'delete', student: s })}
+        onAction={start}
         empty={{ icon: 'users', title: 'No students yet', message: 'Students the academy adds show here.' }}
       />
-      {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
-        <StudentDialog
-          student={dialog.student ?? null}
-          academyId={academy.id}
-          onClose={close}
-          onSaved={(s, opts) => {
-            changed();
-            if (!opts?.keepOpen) {
-              close();
-              setToast(`${s.name} saved.`);
-            }
-          }}
-        />
-      )}
-      {dialog?.kind === 'login' && (
-        <SendLoginDialog
-          name={dialog.student.name}
-          path={`/api/owner/students/${dialog.student.id}/new-login`}
-          onClose={close}
-        />
-      )}
-      {dialog?.kind === 'delete' && (
-        <DeleteStudentDialog
-          student={dialog.student}
-          onClose={close}
-          onDeleted={(s) => {
-            close();
-            changed(`${s.name} deleted.`);
-          }}
-        />
-      )}
-      {dialog?.kind === 'approved' && (
-        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
-      )}
-      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+      {dialogs}
     </div>
   );
 }

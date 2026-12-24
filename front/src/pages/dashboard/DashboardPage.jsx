@@ -18,44 +18,27 @@ import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
 import { StatusBadge } from '../academies/components/StatusBadge.jsx';
 import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
-import { MarkPaymentPaidDialog } from '../payments/components/MarkPaymentPaidDialog.jsx';
-import { RazorpayLinkDialog } from '../payments/components/RazorpayLinkDialog.jsx';
-import { PaymentDetailDialog } from '../payments/components/PaymentDetailDialog.jsx';
+import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
-function WaitingPayments({ onChanged }) {
+function WaitingPayments({ onChanged, say }) {
   const { data, error, reload } = useApi('/api/owner/payments?status=pending');
-  const [marking, setMarking] = useState(null);
-  const [linking, setLinking] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
   if (error) return <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the waiting payments" />;
   if (data.payments.length === 0) return null;
 
-  function done() {
-    setMarking(null);
-    reload();
-    onChanged();
-  }
-
   return (
     <Card title="Payments waiting">
       <div className="flex flex-col gap-3">
-        <PaymentsTable
-          payments={data.payments}
-          onMarkPaid={setMarking}
-          onLink={setLinking}
-          onDetails={setViewing}
-        />
+        <PaymentsTable payments={data.payments} onAction={start} />
         {data.total > data.payments.length && (
           <Link to="/payments?status=pending" className="text-sm font-semibold text-brand hover:underline">
             See all {formatCount(data.total)} waiting payments
           </Link>
         )}
       </div>
-      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
-      {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
-      {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
+      {dialogs}
     </Card>
   );
 }
@@ -186,7 +169,7 @@ export function DashboardPage() {
             to="/students"
           />
         </div>
-        {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} />}
+        {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} say={setToast} />}
         <Table
           caption="Renewals due"
           columns={columns}
