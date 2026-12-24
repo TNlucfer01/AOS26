@@ -10,7 +10,7 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
-import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
+import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { moveLevels } from './levelMove.model.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
@@ -271,7 +271,7 @@ export const studentStore = {
         `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code, t.levels,
                 at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent, at.time_taken_seconds,
                 coalesce(at.submitted_at, at.started_at, at.created_at) AS taken_at,
-                at.level, ${paperLengthSql('at', 's')} AS out_of
+                ${levelSatSql('at', 's')} AS level, ${paperLengthSql('at', 's')} AS out_of
            FROM attempts at
            JOIN students s ON s.id = at.student_id
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id

@@ -164,20 +164,6 @@ export function studentDetail(s) {
   };
 }
 
-/**
- * The level the student was in when they took a test: the last level change
- * before it, or (when every change came later) the level they changed from,
- * or the level they are in now when nothing ever changed.
- * @param history promotions, newest first
- */
-export function levelAt(takenAt, history, currentLevel) {
-  const when = new Date(takenAt).getTime();
-  const before = history.find((h) => new Date(h.created_at).getTime() <= when);
-  if (before) return Number(before.to_level);
-  const after = history.at(-1);
-  return after ? Number(after.from_level) : Number(currentLevel);
-}
-
 export async function getStudent(req, res) {
   const student = await ownStudent(req);
   const id = Number(student.id);
@@ -192,8 +178,7 @@ export async function getStudent(req, res) {
     student: studentDetail(student),
     // Oldest first, so the growth graph reads left to right.
     results: results.map((r) => {
-      // Attempts from before migration 018 didn't keep their level: work it out.
-      const level = r.level ?? levelAt(r.taken_at, history, student.level);
+      const level = Number(r.level); // the Level of the paper they sat
       return {
         // Opens Attempt review (#82).
         attemptId: Number(r.id),
