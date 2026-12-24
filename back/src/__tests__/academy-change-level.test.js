@@ -48,7 +48,7 @@ academyStudentStore.changeLevel = async (academyId, ids, toLevel, reason) => {
     promotions.push({ student_id: s.id, from_level: s.level, to_level: toLevel, note: reason });
     s.level = toLevel;
   }
-  return moving.length;
+  return moving;
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

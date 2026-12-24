@@ -11,6 +11,7 @@ import { AppError } from '../utils/httpError.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/academy.assessment.js';
+import { moveLevels } from './levelMove.model.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 
 const LIST_SQL = `
@@ -197,30 +198,30 @@ export const studentStore = {
   },
 
   /**
-   * Edit a student. A level change also writes a promotions row, so the
-   * level history shows who moved when.
+   * Edit a student. The Level goes through moveLevels, so who moved when is
+   * in the Level history. On the website that is a correction, not a
+   * Promotion (D-86); the Academy app's edit never changes the Level.
    */
   async update(id, s, ownerNote = null) {
     await inTransaction(async (client) => {
-      const { rows } = await client.query(`SELECT academy_id, level FROM students WHERE id = $1 FOR UPDATE`, [
-        id,
-      ]);
-      const before = rows[0];
-      if (!before) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const { rows } = await client.query(
+        `SELECT id, name, academy_id, level FROM students WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       await client.query(
         `UPDATE students
             SET name = $2, father_name = $3, mother_name = $4, parent_phone = $5, whatsapp = $6,
-                email = $7, level = $8, updated_at = now()
+                email = $7, updated_at = now()
           WHERE id = $1`,
-        [id, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email, s.level],
+        [id, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email],
       );
-      if (before.level !== s.level) {
-        await client.query(
-          `INSERT INTO promotions (student_id, academy_id, from_level, to_level, note)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [id, before.academy_id, before.level, s.level, ownerNote ?? 'Changed by Markitech'],
-        );
-      }
+      await moveLevels(client, 'ownerEdit', {
+        academyId: rows[0].academy_id,
+        pick: () => rows,
+        toLevel: () => s.level,
+        reason: ownerNote ?? 'Changed by Markitech',
+      });
     });
     return this.findById(id);
   },
