@@ -4,7 +4,7 @@
 // (controllers/studentAuth.controller.js), the SQL lives here.
 
 import { query } from '../config/db.js';
-import { ATTEMPT_DEADLINE_SQL, LATE_ANSWERS_SQL } from '../services/academy.assessment.js';
+import { LATE_ANSWERS_END_SQL } from '../services/assessment.attempt.js';
 import { countWrongPassword } from '../services/login.lock.js';
 
 const LOGIN_SQL = `
@@ -53,7 +53,7 @@ export const studentLoginStore = {
       `SELECT s.status, a.login_paused_at,
               ARRAY(SELECT at.id::int FROM attempts at JOIN assessments t ON t.id = at.assessment_id
                      WHERE at.student_id = s.id
-                       AND ${ATTEMPT_DEADLINE_SQL} + ${LATE_ANSWERS_SQL} > $2::timestamptz
+                       AND ${LATE_ANSWERS_END_SQL} > $2::timestamptz
               ) AS inside,
               ARRAY(SELECT c.id::int FROM registrations r JOIN competitions c ON c.id = r.competition_id
                      WHERE r.student_id = s.id AND r.paid AND c.status <> 'draft'

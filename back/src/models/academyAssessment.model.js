@@ -5,13 +5,9 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import {
-  ATTEMPT_DEADLINE_SQL,
-  closeCredits,
-  creditsShort,
-  HANDED_IN_SQL,
-} from '../services/academy.assessment.js';
-import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from '../services/attempt.result.js';
+import { closeCredits, creditsShort } from '../services/academy.assessment.js';
+import { autoSubmitExpired, HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
@@ -424,8 +420,7 @@ export const academyAssessmentStore = {
    * The assessment clock (app #19, AD-12), safe to run again and again:
    *  1. Close every running assessment whose end time has come (close()).
    *  2. Hand in every started attempt whose minutes are up
-   *     (ATTEMPT_DEADLINE_SQL), marked from its saved answers, whether the
-   *     assessment is still running or closed while they were in it.
+   *     (services/assessment.attempt.js).
    * Returns how many it closed and handed in.
    */
   async tick(now = new Date()) {
@@ -448,35 +443,7 @@ export const academyAssessmentStore = {
         }
       }
     }
-    // Lock first, mark second: a student's last answer may be saving right now,
-    // and the marks must count it.
-    const handedIn = await inTransaction(async (client) => {
-      const timeUp = await client.query(
-        `SELECT at.id FROM attempts at JOIN assessments t ON t.id = at.assessment_id
-          WHERE at.status = 'started' AND ${ATTEMPT_DEADLINE_SQL} <= $1
-          ORDER BY at.id
-            FOR UPDATE OF at`,
-        [now],
-      );
-      return client.query(
-        `UPDATE attempts at
-          SET status = 'auto_submitted',
-              submitted_at = ${ATTEMPT_DEADLINE_SQL},
-              time_taken_seconds = t.time_limit_minutes::int * 60,
-              score = marks.score,
-              accuracy_percent = round(100.0 * marks.score / nullif(marks.out_of, 0), 2)
-         FROM assessments t,
-              LATERAL (SELECT x.id, ${paperLengthSql('x', 's')} AS out_of,
-                              ${rightCountSql('x.id')} AS score
-                         FROM attempts x JOIN students s ON s.id = x.student_id
-                        WHERE x.assessment_id = t.id AND x.status = 'started') marks
-        WHERE t.id = at.assessment_id
-          AND marks.id = at.id
-          AND at.id = ANY($1::bigint[])`,
-        [timeUp.rows.map((r) => r.id)],
-      );
-    });
-    return { closed, handedIn: handedIn.rowCount ?? 0 };
+    return { closed, handedIn: await autoSubmitExpired(now) };
   },
 
   /**

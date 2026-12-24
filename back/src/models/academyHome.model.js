@@ -5,7 +5,7 @@ import { query } from '../config/db.js';
 import { holdsSeatSql } from './student.model.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { creditsHeldSql } from '../services/credits.js';
-import { HANDED_IN_SQL } from '../services/academy.assessment.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 
 // A finished attempt (the student pressed Submit, or the clock did).
 const DONE = HANDED_IN_SQL;
