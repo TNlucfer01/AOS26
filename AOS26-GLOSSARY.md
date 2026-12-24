@@ -170,7 +170,7 @@ One handed-in **Attempt** at an **Assessment** shown question by question: the s
 _Avoid_: Paper view, answer sheet, result detail
 
 **Promotion**:
-A recorded change in a **Student**'s **Level**, capturing who changed it and why.
+A recorded change in a **Student**'s **Level**, capturing who changed it and why. When the **Owner** edits the Level on the website it is a correction, not a Promotion: it shows in the Level history, with no certificate and no message to the family, even when the Level goes up (D-86).
 _Avoid_: Level-up, upgrade
 
 **Reminder**:

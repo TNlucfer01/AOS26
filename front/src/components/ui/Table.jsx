@@ -3,6 +3,8 @@
 // info summary, and full_numbers pagination. React renders each cell via portals so
 // links, badges, progress bars, and row actions keep full React state/context/router support.
 //
+// Every row needs its own id: row.id, or the field named by rowKey.
+//
 // Two modes:
 // - Client-side (default): DataTables handles search, multi-column sorting (Shift+click),
 //   and paging (with rows-per-page dropdown).
@@ -13,6 +15,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DataTables from 'datatables.net-dt';
 import { EmptyState } from './EmptyState.jsx';
+import { rowIds } from '../../lib/rowIds.js';
 import { compareSortKeys, nextSort, sortKey } from '../../lib/sortRows.js';
 
 const PAGE_LENGTH_OPTIONS = [10, 25, 50, 100];
@@ -111,8 +114,9 @@ function Grid({
   const clickable = typeof onRowClick === 'function';
 
   // One <tr> per row key, reused across sorts/updates so cell React state stays intact.
+  const ids = rowIds(rows, rowKey);
   const items = rows.map((row, index) => {
-    const id = row[rowKey];
+    const id = ids[index];
     let tr = nodes.rows.get(id);
     if (!tr) {
       tr = document.createElement('tr');

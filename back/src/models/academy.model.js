@@ -3,7 +3,8 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { onPaid, openPayment } from './payment.model.js';
+import { listFilter } from '../utils/listFilter.js';
+import { findWaitingFirst, onPaid, openPayment, payByHand } from './payment.model.js';
 import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
 import { can, lockAcademyFor, planStateSql } from '../services/academy.standing.js';
 import { makeLogin, sendLogin } from '../services/login.service.js';
@@ -62,87 +63,31 @@ function explainDuplicate(err) {
 }
 
 /**
- * Starts an academy's first plan, inside the caller's transaction:
- * records the manual payment, the subscription (price copied, D-27) and the
- * credit pool, and turns the academy on with its login.
- * Only for an academy still waiting for its first payment. If a first
- * payment is waiting with a payment link (issue #74), that payment is the
- * one marked paid; the caller has cancelled its Razorpay link already.
+ * Marks an academy's first payment paid by hand, inside the caller's
+ * transaction. The Payment module records it and starts the plan, the same
+ * way as for one paid by payment link (the settler below). Only for an academy
+ * still waiting for its first payment. If a first payment is waiting with a
+ * payment link (issue #74), that payment is the one marked paid; the caller
+ * has cancelled its Razorpay link already.
  */
 async function startFirstPlan(client, academyId, plan, login) {
   await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
-  // The first payment goes through the same Payment door as a renewal, and
-  // the plan starts through the same Academy plan door (decision Q3).
-  const paymentId =
-    (await payWaitingFirst(client, academyId, plan)) ??
-    (
-      await openPayment(client, {
-        academyId,
-        purpose: 'new',
-        amountPaise: plan.amountPaise,
-        baseAmountPaise: plan.baseAmountPaise ?? null,
-        gstPaise: plan.gstPaise ?? null,
-        packageId: plan.packageId,
-        months: plan.months,
-        paid: {
-          paidOn: plan.paidOn,
-          paidBy: plan.paidBy,
-          reference: plan.reference,
-          note: plan.note,
-          proofImage: plan.proofImage ?? null,
-          ownerId: plan.ownerId,
-        },
-        settle: false,
-      })
-    ).id;
-  await startPlan(client, {
+  const waiting = await findWaitingFirst(client, academyId);
+  if (waiting) {
+    await payByHand(client, waiting.id, plan, { login });
+    return;
+  }
+  await openPayment(client, {
     academyId,
-    pkg: {
-      id: plan.packageId,
-      student_limit: plan.studentLimit,
-      credits_per_month: plan.creditsPerMonth,
-      price_per_month_paise: plan.pricePerMonthPaise, // copied when sold (D-27)
-    },
+    purpose: 'new',
+    amountPaise: plan.amountPaise,
+    baseAmountPaise: plan.baseAmountPaise,
+    gstPaise: plan.gstPaise,
+    packageId: plan.packageId,
     months: plan.months,
-    paymentId,
-    totalPaise: plan.amountPaise,
-    login,
+    paid: plan,
+    given: { login },
   });
-}
-
-/**
- * Marks the academy's waiting first payment (one with a payment link) paid
- * by hand, with the package, months and total the owner picked now.
- * Returns its id, or undefined when none is waiting.
- */
-async function payWaitingFirst(client, academyId, plan) {
-  const { rows } = await client.query(
-    `UPDATE payments
-        SET status = 'paid', method = 'manual', razorpay_link_id = NULL, razorpay_link_url = NULL,
-            amount_paise = $2, base_amount_paise = $3, gst_paise = $4, package_id = $5, months = $6,
-            recorded_by_owner_id = $7, paid_by = $8, reference = $9, note = $10,
-            paid_at = ($11::date)::timestamp AT TIME ZONE 'Asia/Kolkata', proof_image = $12,
-            applied_at = now()
-      WHERE id = (SELECT id FROM payments
-                   WHERE academy_id = $1 AND purpose = 'new' AND status = 'pending'
-                   ORDER BY id DESC LIMIT 1 FOR UPDATE)
-      RETURNING id`,
-    [
-      academyId,
-      plan.amountPaise,
-      plan.baseAmountPaise ?? null,
-      plan.gstPaise ?? null,
-      plan.packageId,
-      plan.months,
-      plan.ownerId,
-      plan.paidBy,
-      plan.reference ?? null,
-      plan.note ?? null,
-      plan.paidOn,
-      plan.proofImage ?? null,
-    ],
-  );
-  return rows[0]?.id;
 }
 
 /**
@@ -153,11 +98,7 @@ async function payWaitingFirst(client, academyId, plan) {
 async function openFirstPayment(academyId, plan) {
   return inTransaction(async (client) => {
     await lockAcademyFor(client, academyId, { action: 'recordFirstPayment' });
-    const waiting = await client.query(
-      `SELECT 1 FROM payments WHERE academy_id = $1 AND purpose = 'new' AND status = 'pending'`,
-      [academyId],
-    );
-    if (waiting.rows[0]) {
+    if (await findWaitingFirst(client, academyId)) {
       throw new AppError(
         409,
         'FIRST_PAYMENT_WAITING',
@@ -178,19 +119,20 @@ async function openFirstPayment(academyId, plan) {
 }
 
 /**
- * A first payment paid by payment link (Razorpay webhook): the plan starts
- * and the login is made and emailed to the academy, as when the owner marks
- * it paid. If the academy's plan already started some other way, nothing is
- * added and the payment is flagged for the owner.
+ * A first payment is paid: the plan starts and the academy can log in. By hand,
+ * the login was made already: the owner is shown it and picks how to send it.
+ * By payment link (Razorpay webhook), it is made here and emailed to the academy.
+ * If the academy's plan already started some other way, nothing is added and
+ * the payment is flagged for the owner.
  */
-onPaid('new', async (client, payment) => {
+onPaid('new', async (client, payment, given) => {
   const academy = await lockAcademy(client, payment.academy_id);
   if (!can(academy, 'recordFirstPayment').ok) {
     return {
       needsLook: 'paid on Razorpay, but the academy had already started a plan. Check it in Razorpay.',
     };
   }
-  const login = await makeLogin(academy.email);
+  const login = given.login ?? (await makeLogin(academy.email));
   await startPlan(client, {
     academyId: academy.id,
     pkg: await findPackage(client, payment.package_id),
@@ -199,6 +141,7 @@ onPaid('new', async (client, payment) => {
     totalPaise: payment.amount_paise,
     login,
   });
+  if (given.login) return undefined;
   return {
     afterCommit: () =>
       sendLogin(
@@ -218,30 +161,14 @@ onPaid('new', async (client, payment) => {
 export const academyStore = {
   openFirstPayment,
 
-  /** The academy's first payment waiting with a payment link, if there is one. */
-  async waitingFirstPayment(id) {
-    const { rows } = await query(
-      `SELECT * FROM payments WHERE academy_id = $1 AND purpose = 'new' AND status = 'pending'
-        ORDER BY id DESC LIMIT 1`,
-      [id],
-    );
-    return rows[0];
-  },
-
   /** filters = { search?: string, status?: one of STATUS_FILTER_NAMES } */
   async list({ search, status } = {}) {
-    const where = [];
-    const params = [];
-    if (search) {
-      // Escape LIKE's own wildcards so "50%" means the text "50%".
-      params.push(`%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-      where.push(`(name ILIKE $1 OR owner_name ILIKE $1 OR phone ILIKE $1 OR email ILIKE $1)`);
-    }
-    if (status) where.push(STATUS_FILTERS[status]);
-    const sql = `SELECT * FROM (${LIST_SQL}) x
-                 ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    const filter = listFilter();
+    filter.search(search, ['name', 'owner_name', 'phone', 'email']);
+    if (status) filter.add(STATUS_FILTERS[status]);
+    const sql = `SELECT * FROM (${LIST_SQL}) x ${filter.where()}
                  ORDER BY archived_at IS NOT NULL, lower(name)`; // archived at the bottom (D-77)
-    return (await query(sql, params)).rows;
+    return (await query(sql, filter.params)).rows;
   },
 
   async findById(id) {

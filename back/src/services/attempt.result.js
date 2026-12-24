@@ -5,11 +5,20 @@
 // `at` and `s` are the aliases of attempts and students in the caller's query.
 
 /**
- * The Level of the paper the student sat. Attempts from before migration 018
- * didn't keep it, so those use the student's Level now.
+ * The Level of the paper the student sat (D-83). Attempts from before migration
+ * 018 didn't keep it, so for those it is worked out from the Level history: the
+ * Level after the last move before the test; or, when every move came later,
+ * the Level before the first one; or the Level now, for a student never moved.
  */
 export function levelSatSql(at, s) {
-  return `coalesce(${at}.level, ${s}.level)`;
+  const taken = `coalesce(${at}.submitted_at, ${at}.started_at, ${at}.created_at)`;
+  const moves = `FROM promotions moved WHERE moved.student_id = ${at}.student_id`;
+  return `coalesce(
+    ${at}.level,
+    (SELECT moved.to_level ${moves} AND moved.created_at <= ${taken}
+      ORDER BY moved.created_at DESC, moved.id DESC LIMIT 1),
+    (SELECT moved.from_level ${moves} ORDER BY moved.created_at, moved.id LIMIT 1),
+    ${s}.level)`;
 }
 
 const QUESTION_COUNTS_SUM = (assessmentId) => `

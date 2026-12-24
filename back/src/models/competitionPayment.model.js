@@ -10,8 +10,8 @@
 import { query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { cancelPendingPayments, onPaid, openPayment } from './payment.model.js';
-import { registrationIsOpen } from '../services/competition.rules.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import { competitionCan } from '../services/competition.standing.js';
+import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 
 const REG_WITH_STUDENT = `
   SELECT r.*, s.name AS student_name, s.email AS student_email,
@@ -26,7 +26,7 @@ onPaid('competition_fee', async (client, payment) => {
   const regs = (
     await client.query(`${REG_WITH_STUDENT} WHERE r.payment_id = $1 FOR UPDATE OF r`, [payment.id])
   ).rows;
-  if (!comp || !registrationIsOpen(comp) || !regs.length) {
+  if (!comp || !competitionCan(comp, 'pay').ok || !regs.length) {
     return {
       needsLook: 'Paid after registration closed or the registrations were removed. Nothing was added.',
     };

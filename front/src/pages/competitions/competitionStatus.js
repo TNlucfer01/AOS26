@@ -2,7 +2,7 @@
 
 export const COMP_STATUS_TONE = {
   draft: 'neutral',
-  registration_open: 'info',
+  registration_open: 'brand',
   exam_live: 'warning',
   marked: 'warning',
   results_released: 'success',

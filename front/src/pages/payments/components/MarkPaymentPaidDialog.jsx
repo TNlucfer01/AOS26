@@ -3,8 +3,7 @@
 // If a Razorpay link was made for it, the API cancels the link first, so
 // the academy can't pay twice.
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
@@ -12,14 +11,11 @@ import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 
-const FORM_ID = 'mark-payment-paid';
-
 export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
   const { errors, setErrors, problem, saving, submit } = useFormSubmit();
   const [paid, setPaid] = useState(emptyPaid);
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     const [body, found] = paidToBody(paid);
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -30,41 +26,31 @@ export function MarkPaymentPaidDialog({ payment, onClose, onDone }) {
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title="Mark as paid"
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form={FORM_ID} busy={saving}>
-            Mark as paid
-          </Button>
-        </>
-      }
+      label="Mark as paid"
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id={FORM_ID} onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        <div>
-          <p>
-            <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description}
-          </p>
-          <GstPriceBreakdown
-            totalPaise={payment.amountPaise}
-            basePaise={payment.baseAmountPaise}
-            gstPaise={payment.gstPaise}
-          />
-        </div>
-        {payment.razorpayLinkUrl && (
-          <Alert tone="info" title="The Razorpay link for this payment will be cancelled." />
-        )}
-        {payment.purpose === 'new' && (
-          <Alert tone="info" title="The plan starts now, and the academy’s login is emailed to it." />
-        )}
-        <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
-      </form>
-    </Dialog>
+      <div>
+        <p>
+          <span className="font-semibold text-primary">{payment.academyName}</span> · {payment.description}
+        </p>
+        <GstPriceBreakdown
+          totalPaise={payment.amountPaise}
+          basePaise={payment.baseAmountPaise}
+          gstPaise={payment.gstPaise}
+        />
+      </div>
+      {payment.razorpayLinkUrl && (
+        <Alert tone="info" title="The Razorpay link for this payment will be cancelled." />
+      )}
+      {payment.purpose === 'new' && (
+        <Alert tone="info" title="The plan starts now, and the academy’s login is emailed to it." />
+      )}
+      <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
+    </FormDialog>
   );
 }

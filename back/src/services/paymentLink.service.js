@@ -2,13 +2,13 @@
 // for paying one waiting Payment in full. Abacus Online, not Razorpay,
 // emails the link to the academy as soon as it is made, and the owner can
 // send it again. The Payment counts as paid when Razorpay's webhook says so
-// (plan.controller.js razorpayWebhook), or when we ask Razorpay and it says
+// (payment.controller.js razorpayWebhook), or when we ask Razorpay and it says
 // the link is paid (settleFromRazorpay), in case a webhook never came.
 
 import { razorpay, razorpayReady } from './razorpay.service.js';
 import { AppError } from '../utils/httpError.js';
 import { sendMessage } from './messaging.service.js';
-import { paymentStore } from '../models/payment.model.js';
+import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
 
 /** ₹1,234.50 style, as the website shows money. */
 export function rupees(paise) {
@@ -20,8 +20,51 @@ export function rupees(paise) {
 }
 
 /**
- * Makes the Razorpay link for a waiting payment and saves it on the payment.
- * Returns { id, url }. `what` is the line Razorpay shows, e.g. "Renew · Standard".
+ * Saves a new link on its payment. The payment may have been cancelled or
+ * paid by hand while Razorpay was making the link, or the save may fail: then
+ * the link is cancelled and never handed out, so nobody can pay on a link that
+ * no payment knows about.
+ */
+async function keepLinkOrCancel(paymentId, link) {
+  let kept = false;
+  try {
+    kept = await paymentStore.saveRazorpayLink(paymentId, link);
+  } finally {
+    if (!kept) await cancelRazorpayLinks([link.id]);
+  }
+  if (!kept) {
+    throw new AppError(
+      409,
+      'NOT_PENDING',
+      'This payment changed while its link was being made, so the link was cancelled. Refresh to see it.',
+    );
+  }
+}
+
+/**
+ * Opens a new payment together with its link: the one way in for a first
+ * payment, a renewal or package change, an add-on and a competition fee.
+ * `open` opens the waiting payment and returns its row; `what` is a line, or
+ * a function that makes one from the row. Returns { payment, link } with the
+ * link saved, or throws with no payment left waiting and no link left open.
+ */
+export async function openWithPaymentLink({ open, academy, what }) {
+  const payment = await open();
+  try {
+    const link = await makePaymentLink(payment, academy, typeof what === 'function' ? what(payment) : what);
+    return { payment, link };
+  } catch (err) {
+    // No link, so nothing can be paid: don't leave a payment waiting.
+    await paymentStore.linkNotMade(payment.id);
+    throw err;
+  }
+}
+
+/**
+ * Makes the Razorpay link for a payment that is already waiting and saves it
+ * on the payment. Returns { id, url }. `what` is the line Razorpay shows,
+ * e.g. "Renew · Standard". If there is no link in the end, the payment keeps
+ * waiting: the owner can try again or mark it paid by hand.
  */
 export async function makePaymentLink(payment, academy, what) {
   const link = await razorpay.createLink({
@@ -30,7 +73,7 @@ export async function makePaymentLink(payment, academy, what) {
     description: `${academy.name}: ${what}`,
     academy: { name: academy.name, email: academy.email, phone: academy.phone },
   });
-  await paymentStore.saveRazorpayLink(payment.id, link);
+  await keepLinkOrCancel(payment.id, link);
   return link;
 }
 
@@ -53,11 +96,6 @@ export async function emailPaymentLink(academy, payment, { url, what }) {
     trigger: 'owner_message',
     academyId: Number(academy.id),
   });
-}
-
-/** What the website shows about the link email. */
-export function emailOut(result) {
-  return { status: result.status, to: result.to ?? null, error: result.error ?? null };
 }
 
 /**

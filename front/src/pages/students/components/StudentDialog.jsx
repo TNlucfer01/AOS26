@@ -2,15 +2,13 @@
 // 12 Dec). New students start in Waiting approval with no password yet;
 // approving them generates and emails their login.
 import { useState } from 'react';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
-import { Button } from '../../../components/ui/Button.jsx';
-import { Alert } from '../../../components/ui/Alert.jsx';
+import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
-import { checkPhone } from '../../../lib/validate.js';
+import { checkPhone, phoneBox } from '../../../lib/validate.js';
 
 const EMPTY = {
   academyId: '',
@@ -56,12 +54,9 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
     student ? fromStudent(student) : { ...EMPTY, academyId: academyId ? String(academyId) : '' },
   );
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  // Phone boxes keep digits only, and never more than 10.
-  const setPhone = (key) => (e) =>
-    setForm({ ...form, [key]: e.target.value.replace(/\D/g, '').slice(0, 10) });
+  const setPhone = (key) => (e) => setForm({ ...form, [key]: phoneBox(e.target.value) });
 
-  async function save(e) {
-    e.preventDefault();
+  async function save() {
     const found = {};
     if (!student && !form.academyId) found.academyId = 'Choose an academy.';
     checkName(found, 'name', form.name, "student's name");
@@ -103,97 +98,85 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
   }
 
   return (
-    <Dialog
-      open
+    <FormDialog
       title={student ? `Edit ${student.name}` : 'Add student'}
       onClose={onClose}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="student-form" busy={saving}>
-            {student ? 'Save changes' : 'Add student'}
-          </Button>
-        </>
-      }
+      label={student ? 'Save changes' : 'Add student'}
+      saving={saving}
+      problem={problem}
+      onSubmit={save}
     >
-      <form id="student-form" onSubmit={save} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        {!student && !academyId && (
-          <Select
-            label="Academy"
-            value={form.academyId}
-            onChange={set('academyId')}
-            error={errors.academyId}
-            options={[
-              { value: '', label: 'Choose…' },
-              ...(academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
-            ]}
-          />
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Student's name"
-            value={form.name}
-            onChange={set('name')}
-            error={errors.name}
-            maxLength={80}
-          />
-          <Select
-            label="Level"
-            value={form.level}
-            onChange={set('level')}
-            error={errors.level}
-            options={[{ value: '', label: 'Choose…' }, ...LEVEL_OPTIONS]}
-          />
-          <TextField
-            label="Father's name"
-            value={form.fatherName}
-            onChange={set('fatherName')}
-            error={errors.fatherName}
-            maxLength={80}
-          />
-          <TextField
-            label="Mother's name"
-            value={form.motherName}
-            onChange={set('motherName')}
-            error={errors.motherName}
-            maxLength={80}
-          />
-          <TextField
-            label="Parent contact"
-            inputMode="tel"
-            value={form.parentPhone}
-            onChange={setPhone('parentPhone')}
-            maxLength={10}
-            error={errors.parentPhone}
-            hint="10-digit mobile"
-          />
-          <TextField
-            label="WhatsApp"
-            inputMode="tel"
-            value={form.whatsapp}
-            onChange={setPhone('whatsapp')}
-            maxLength={10}
-            hint="10-digit mobile"
-            error={errors.whatsapp}
-          />
-          <TextField
-            label="Email"
-            type="email"
-            className="sm:col-span-2"
-            value={form.email}
-            onChange={set('email')}
-            error={errors.email}
-          />
-        </div>
-        {!student && (
-          <p className="text-xs text-secondary">
-            New students start in Waiting approval. Approve them to generate and email their login.
-          </p>
-        )}
-      </form>
-    </Dialog>
+      {!student && !academyId && (
+        <Select
+          label="Academy"
+          value={form.academyId}
+          onChange={set('academyId')}
+          error={errors.academyId}
+          options={[
+            { value: '', label: 'Choose…' },
+            ...(academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
+          ]}
+        />
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Student's name"
+          value={form.name}
+          onChange={set('name')}
+          error={errors.name}
+          maxLength={80}
+        />
+        <Select
+          label="Level"
+          value={form.level}
+          onChange={set('level')}
+          error={errors.level}
+          options={[{ value: '', label: 'Choose…' }, ...LEVEL_OPTIONS]}
+        />
+        <TextField
+          label="Father's name"
+          value={form.fatherName}
+          onChange={set('fatherName')}
+          error={errors.fatherName}
+          maxLength={80}
+        />
+        <TextField
+          label="Mother's name"
+          value={form.motherName}
+          onChange={set('motherName')}
+          error={errors.motherName}
+          maxLength={80}
+        />
+        <TextField
+          label="Parent contact"
+          inputMode="tel"
+          value={form.parentPhone}
+          onChange={setPhone('parentPhone')}
+          error={errors.parentPhone}
+          hint="10-digit mobile"
+        />
+        <TextField
+          label="WhatsApp"
+          inputMode="tel"
+          value={form.whatsapp}
+          onChange={setPhone('whatsapp')}
+          hint="10-digit mobile"
+          error={errors.whatsapp}
+        />
+        <TextField
+          label="Email"
+          type="email"
+          className="sm:col-span-2"
+          value={form.email}
+          onChange={set('email')}
+          error={errors.email}
+        />
+      </div>
+      {!student && (
+        <p className="text-xs text-secondary">
+          New students start in Waiting approval. Approve them to generate and email their login.
+        </p>
+      )}
+    </FormDialog>
   );
 }

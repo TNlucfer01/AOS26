@@ -9,7 +9,7 @@
 // a Payment link). Prices come from the Quote (plan.quote.js).
 
 import { AppError } from '../utils/httpError.js';
-import { todayInIndia } from '../utils/paymentInput.js';
+import { todayInIndia } from '../utils/indiaTime.js';
 import { wholeNumber } from '../utils/validate.js';
 import { quoteAddon, quoteChange, quoteRenew } from './plan.quote.js';
 
@@ -34,7 +34,7 @@ const WORDS = {
     dontFit: (academy, to, used) =>
       `${academy.name} has ${used} students and ${to.name} allows ${to.student_limit}.`,
     dontFitNow: (academy, to, used) =>
-      `${WORDS.owner.dontFit(academy, to, used)} Pick "At next renewal" instead.`,
+      `${WORDS.owner.dontFit(academy, to, used)} Pick a bigger package, or archive students first.`,
   },
   academy: {
     notStarted: "You don't have a plan yet. Contact Markitech.",

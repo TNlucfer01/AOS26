@@ -8,7 +8,10 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { signToken } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyHomeStore } from '../models/academyHome.model.js';
+import { academyStore } from '../models/academy.model.js';
+import { packageStore } from '../models/package.model.js';
+import { planStore } from '../models/plan.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { razorpay } from '../services/razorpay.service.js';
 import { sessionLookups } from '../services/session.service.js';
@@ -76,10 +79,10 @@ beforeEach(() => {
   config.razorpay.keySecret = 'secret';
 });
 
-academyPlanViewStore.academy = async (id) => academies[id];
-academyPlanViewStore.summaryRow = async (id) => academies[id];
-academyPlanViewStore.findPackage = async (id) => PACKAGES[id];
-academyPlanViewStore.openPayment = async (p) => {
+academyStore.findById = async (id) => academies[id];
+academyHomeStore.summaryRow = async (id) => academies[id];
+packageStore.findPackage = async (id) => PACKAGES[id];
+planStore.createPayment = async (p) => {
   const pending = payments.find(
     (x) =>
       x.academy_id === p.academyId &&
@@ -103,11 +106,11 @@ academyPlanViewStore.openPayment = async (p) => {
   });
   return id;
 };
-academyPlanViewStore.findPayment = async (id) => payments.find((p) => p.id === id);
-academyPlanViewStore.linkNotMade = async (id) => {
+planStore.findPayment = async (id) => payments.find((p) => p.id === id);
+paymentStore.linkNotMade = async (id) => {
   payments.find((p) => p.id === id).status = 'failed';
 };
-academyPlanViewStore.pendingPlanPayment = async (academyId) =>
+paymentStore.waitingPlan = async (academyId) =>
   payments.find((p) => p.academy_id === academyId && p.status === 'pending');
 razorpay.createLink = async (p) => {
   links.push(p);
@@ -115,6 +118,7 @@ razorpay.createLink = async (p) => {
 };
 paymentStore.saveRazorpayLink = async (paymentId, link) => {
   payments.find((p) => p.id === paymentId).razorpay_link_url = link.url;
+  return true;
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

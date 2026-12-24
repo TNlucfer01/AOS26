@@ -6,7 +6,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { planTriggerDue, usageTriggerDue, reminderMessage } from '../services/reminder.service.js';
-import { revenueRange } from '../controllers/plan.controller.js';
+import { revenueRange } from '../controllers/payment.controller.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-12-12T06:00:00Z');

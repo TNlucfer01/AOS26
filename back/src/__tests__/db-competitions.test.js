@@ -33,7 +33,7 @@ const setClock = () => {
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
   ({ LEVELS } = await import('../services/question.rules.js'));
-  ({ dateToIstDayHour, istHourToDate } = await import('../services/competition.rules.js'));
+  ({ dateToIstDayHour, istHourToDate } = await import('../utils/indiaTime.js'));
   const { createApp } = await import('../app.js');
   const { signToken } = await import('../middlewares/auth.js');
   const { sessionLookups } = await import('../services/session.service.js');
@@ -50,19 +50,23 @@ async function setup() {
   app = createApp();
 }
 
-/** An academy and one active student, made straight in the database. */
+/**
+ * An academy and one active student, made straight in the database. Their
+ * passwords are old: the database has the real time, so after half past 12 a
+ * new one would be later than a token made by setClock's clock, and refused.
+ */
 async function makeStudent() {
   const academy = (
     await query(
-      `INSERT INTO academies (name, owner_name, phone, email, status)
-       VALUES ($1, 'Ravi', $2, $3, 'active') RETURNING id`,
+      `INSERT INTO academies (name, owner_name, phone, email, status, password_changed_at)
+       VALUES ($1, 'Ravi', $2, $3, 'active', '2026-01-01') RETURNING id`,
       [`Comp Academy ${stamp}`, `8${String(stamp).padStart(9, '2')}`, `comp${stamp}@test.local`],
     )
   ).rows[0].id;
   const student = (
     await query(
-      `INSERT INTO students (academy_id, name, level, roll_no, status)
-       VALUES ($1, 'Meena', 1, $2, 'active') RETURNING id`,
+      `INSERT INTO students (academy_id, name, level, roll_no, status, password_changed_at)
+       VALUES ($1, 'Meena', 1, $2, 'active', '2026-01-01') RETURNING id`,
       [academy, `CMPT${stamp}`],
     )
   ).rows[0];
@@ -179,7 +183,8 @@ test('competition rules on a real database', { skip }, async (t) => {
 
     const live = (await owner.get(`/competitions/${C}`)).body.competition;
     assert.equal(live.status, 'exam_live');
-    assert.equal(live.liveSlotHour, now.hour);
+    const slot = `${String(now.hour).padStart(2, '0')}:00`;
+    assert.equal(live.statusLine, `Exam live · slot ${slot} · 1 still inside`);
     assert.equal(live.insideCount, 1);
 
     assert.equal((await student.post(`/competitions/${C}/submit`, { phoneKey: 'phone-a' })).status, 200);
@@ -197,7 +202,7 @@ test('competition rules on a real database', { skip }, async (t) => {
   });
 
   await t.test('owner results search by name/rollNo and results_released visibility gate (#42)', async () => {
-    const { tickCompetitions } = await import('../services/competition.clock.js');
+    const { tickCompetitions } = await import('../services/competition.lifecycle.js');
     await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
 
     // At status = 'marked', Owner sees results and can filter by name, rollNo, level, minMarks, academyId.
@@ -387,7 +392,7 @@ test('competition rules on a real database', { skip }, async (t) => {
       assert.equal((await owner.get(`/competitions/${B}`)).body.competition.shortPapers, 1);
       assert.equal((await student.post(`/competitions/${B}/submit`, { phoneKey: 'phone-a' })).status, 200);
 
-      const { tickCompetitions } = await import('../services/competition.clock.js');
+      const { tickCompetitions } = await import('../services/competition.lifecycle.js');
       await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
       const results = await owner.get(`/competitions/${B}/results`);
       assert.equal(results.status, 200, JSON.stringify(results.body));

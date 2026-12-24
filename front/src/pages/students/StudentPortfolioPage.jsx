@@ -14,19 +14,12 @@ import { Table } from '../../components/ui/Table.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
-import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
-import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
-import { StudentDialog } from './components/StudentDialog.jsx';
-import {
-  ArchiveStudentDialog,
-  DeleteStudentDialog,
-  StudentApprovedDialog,
-} from './components/StudentExtraDialogs.jsx';
+import { useStudentActions } from './components/useStudentActions.jsx';
 import { archiveButton, archivedOnWords } from './components/archiveActions.js';
 
 const testColumns = [
@@ -93,27 +86,20 @@ export function StudentPortfolioPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useApi(`/api/owner/students/${id}`);
-  const [dialog, setDialog] = useState(null); // 'login' | 'edit' | 'delete' | 'archive' | { kind: 'approved', student, login }
   const [toast, setToast] = useState(null);
+  // Archive or Unarchive (#95): the server's decisions, the same as the Academy app's.
+  const archive = data && archiveButton(data.student, data.canArchive, data.canUnarchive);
+  const { start, dialogs } = useStudentActions({
+    reload,
+    say: setToast,
+    archive,
+    onDeleted: () => navigate('/students', { replace: true }),
+  });
 
   if (error) return <LoadFailed what="the student" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the student" />;
 
   const s = data.student;
-  const close = () => setDialog(null);
-  // Archive or Unarchive (#95): the server's decisions, the same as the Academy app's.
-  const archive = archiveButton(s, data.canArchive, data.canUnarchive);
-
-  async function approveStudent() {
-    try {
-      const d = await api(`/api/owner/students/${s.id}/approve`, { method: 'POST' });
-      reload();
-      setDialog({ kind: 'approved', student: d.student, login: d.login });
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <Link
@@ -144,22 +130,22 @@ export function StudentPortfolioPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {s.status === 'waiting_approval' && (
-            <Button variant="secondary" onClick={approveStudent}>
+            <Button variant="secondary" onClick={() => start('approve', s)}>
               Approve
             </Button>
           )}
-          <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
+          <Button variant="secondary" icon="lock" onClick={() => start('login', s)}>
             Send login
           </Button>
-          <Button variant="secondary" icon="edit" onClick={() => setDialog('edit')}>
+          <Button variant="secondary" icon="edit" onClick={() => start('edit', s)}>
             Edit
           </Button>
           {archive && (
-            <Button variant="secondary" onClick={() => setDialog('archive')}>
+            <Button variant="secondary" onClick={() => start('archive', s)}>
               {archive.label}
             </Button>
           )}
-          <Button variant="danger" icon="trash" onClick={() => setDialog('delete')}>
+          <Button variant="danger" icon="trash" onClick={() => start('delete', s)}>
             Delete
           </Button>
         </div>
@@ -190,45 +176,7 @@ export function StudentPortfolioPage() {
         />
       </Card>
 
-      {dialog === 'login' && (
-        <SendLoginDialog name={s.name} path={`/api/owner/students/${s.id}/new-login`} onClose={close} />
-      )}
-      {dialog === 'edit' && (
-        <StudentDialog
-          student={s}
-          academyId={s.academyId}
-          onClose={close}
-          onSaved={(saved, opts) => {
-            reload();
-            if (!opts?.keepOpen) {
-              close();
-              setToast(`${saved.name} saved.`);
-            }
-          }}
-        />
-      )}
-      {dialog === 'delete' && (
-        <DeleteStudentDialog
-          student={s}
-          onClose={close}
-          onDeleted={() => navigate('/students', { replace: true })}
-        />
-      )}
-      {dialog === 'archive' && archive && (
-        <ArchiveStudentDialog
-          student={s}
-          button={archive}
-          onClose={close}
-          onDone={(saved) => {
-            close();
-            reload();
-            setToast(saved.status === 'archived' ? `${saved.name} is archived.` : `${saved.name} is back.`);
-          }}
-        />
-      )}
-      {dialog?.kind === 'approved' && (
-        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
-      )}
+      {dialogs}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );

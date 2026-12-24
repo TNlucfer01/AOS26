@@ -13,15 +13,13 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { download } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatPaise } from '../../lib/money.js';
 import { PaymentsTable } from './components/PaymentsTable.jsx';
-import { MarkPaymentPaidDialog } from './components/MarkPaymentPaidDialog.jsx';
-import { RazorpayLinkDialog } from './components/RazorpayLinkDialog.jsx';
-import { CancelPaymentDialog } from './components/CancelPaymentDialog.jsx';
+import { usePaymentActions } from './components/usePaymentActions.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
 import { RevenueChart } from './components/RevenueChart.jsx';
-import { PaymentDetailDialog } from './components/PaymentDetailDialog.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -46,25 +44,20 @@ export function PaymentsPage() {
     data,
     error,
     reload: reloadList,
-    search,
-    setSearch,
     values,
     filters,
     setFilter,
-    setPage,
-    setPageSize,
-    sort,
-    setSort,
+    table,
   } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
   const { academyId, status, method, purpose } = values;
   const [range, setRange] = useState('30d');
-  const [dialog, setDialog] = useState(null); // { kind, payment }
+  const [recording, setRecording] = useState(false);
   const [toast, setToast] = useState(null);
-  const names = useApi('/api/owner/academies/names');
+  const { academies, options: academyOptions } = useAcademyNames();
 
   const revQuery = new URLSearchParams({ range });
   if (academyId) revQuery.set('academyId', academyId);
-  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`);
+  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`, { keepOld: true });
 
   // Refresh reloads both the table and the revenue chart/summary cards.
   const reload = () => {
@@ -72,16 +65,15 @@ export function PaymentsPage() {
     revenue.reload();
   };
 
-  function done(message) {
-    setDialog(null);
-    if (message) setToast(message);
-    reload();
-  }
+  const { start, dialogs } = usePaymentActions({ reload, say: setToast });
 
-  const academyOptions = [
-    { value: '', label: 'All academies' },
-    ...(names.data?.academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
-  ];
+  async function exportCsv() {
+    try {
+      await download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv');
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
 
   return (
     <>
@@ -93,14 +85,10 @@ export function PaymentsPage() {
             <Button variant="secondary" icon="refresh" onClick={reload}>
               Refresh
             </Button>
-            <Button
-              variant="secondary"
-              icon="download"
-              onClick={() => download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv')}
-            >
+            <Button variant="secondary" icon="download" onClick={exportCsv}>
               Export CSV
             </Button>
-            <Button icon="plus" onClick={() => setDialog({ kind: 'record' })}>
+            <Button icon="plus" onClick={() => setRecording(true)}>
               Record payment
             </Button>
           </>
@@ -167,50 +155,22 @@ export function PaymentsPage() {
         {data && (
           <PaymentsTable
             payments={data.payments}
-            sort={sort}
-            onSortChange={setSort}
-            server={{
-              page: data.page,
-              pageSize: data.pageSize,
-              total: data.total,
-              onPageChange: setPage,
-              onPageSizeChange: setPageSize,
-              search,
-              onSearchChange: setSearch,
-            }}
-            onMarkPaid={(p) => setDialog({ kind: 'mark', payment: p })}
-            onLink={(p) => setDialog({ kind: 'link', payment: p })}
-            onCancel={(p) => setDialog({ kind: 'cancel', payment: p })}
-            onDetails={(p) => setDialog({ kind: 'details', payment: p })}
+            {...table}
+            onAction={start}
             empty={{ icon: 'rupee', title: 'No payments found', message: 'Try other filters.' }}
           />
         )}
       </div>
-      {dialog?.kind === 'mark' && (
-        <MarkPaymentPaidDialog
-          payment={dialog.payment}
-          onClose={() => setDialog(null)}
-          onDone={() => done('Marked as paid.')}
-        />
-      )}
-      {dialog?.kind === 'link' && (
-        <RazorpayLinkDialog payment={dialog.payment} onClose={() => setDialog(null)} onDone={reload} />
-      )}
-      {dialog?.kind === 'cancel' && (
-        <CancelPaymentDialog
-          payment={dialog.payment}
-          onClose={() => setDialog(null)}
-          onDone={() => done('Payment cancelled.')}
-        />
-      )}
-      {dialog?.kind === 'details' && (
-        <PaymentDetailDialog paymentId={dialog.payment.id} onClose={() => setDialog(null)} />
-      )}
-      {dialog?.kind === 'record' && (
+      {dialogs}
+      {recording && (
         <RecordPaymentDialog
-          academies={names.data?.academies ?? []}
-          onClose={() => setDialog(null)}
-          onDone={() => done('Payment recorded.')}
+          academies={academies}
+          onClose={() => setRecording(false)}
+          onDone={() => {
+            setRecording(false);
+            setToast('Payment recorded.');
+            reload();
+          }}
         />
       )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}

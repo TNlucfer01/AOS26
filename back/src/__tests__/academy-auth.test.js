@@ -66,8 +66,9 @@ Object.assign(academyLoginStore, {
     }
     return a.locked_until && a.locked_until > new Date() ? a.locked_until : null;
   },
-  async recordLogin(id) {
+  async recordLogin({ id }) {
     Object.assign(academies.get(id), { failed_logins: 0, locked_until: null });
+    return true;
   },
   async markitechWhatsapp() {
     return '+919876543210';

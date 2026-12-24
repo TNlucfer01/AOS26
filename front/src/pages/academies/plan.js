@@ -1,7 +1,7 @@
 // AOS26: the rules behind the first-payment boxes (PlanFields.jsx), kept in
 // their own file so React's fast refresh keeps working while editing.
 import { inputToPaise } from '../../lib/money.js';
-import { todayInIndia } from '../../lib/dates.js';
+import { emptyPaid, paidToBody } from '../../lib/paid.js';
 
 export const PLAN_MONTHS = [1, 3, 6, 12];
 
@@ -14,11 +14,9 @@ export function emptyPlan(packages) {
     months: '3',
     amount: '',
     amountTouched: false, // once the owner types an amount, stop filling it in
-    paidOn: todayInIndia(),
+    ...emptyPaid(),
     paidBy: 'upi',
-    reference: '',
     note: '',
-    proofImage: null,
   };
 }
 
@@ -43,23 +41,15 @@ export function planToLinkBody(plan) {
   return [body, errors];
 }
 
-/** Checks the boxes. Returns [body for the API, errors by field]. */
+/**
+ * Checks the boxes for a first payment marked paid by hand: the package, months
+ * and amount, and how it was paid (lib/paid.js). Returns [body for the API,
+ * errors by field].
+ */
 export function planToBody(plan) {
-  const body = {
-    packageId: Number(plan.packageId),
-    months: Number(plan.months),
-    amountPaise: inputToPaise(plan.amount),
-    paidOn: plan.paidOn,
-    paidBy: plan.paidBy,
-    reference: plan.reference,
-    note: plan.note,
-    proofImage: plan.proofImage || null,
-  };
-  const errors = {};
-  if (!plan.packageId) errors.packageId = 'Choose a package.';
-  if (body.amountPaise === null) errors.amountPaise = 'Enter the amount received in rupees.';
-  if (!plan.paidOn) errors.paidOn = 'Enter the date it was paid.';
-  else if (plan.paidOn > todayInIndia()) errors.paidOn = 'The date paid can’t be in the future.';
-  if (!plan.paidBy) errors.paidBy = 'Choose how it was paid.';
-  return [body, errors];
+  const [bought, boughtErrors] = planToLinkBody(plan);
+  const [paid, paidErrors] = paidToBody(plan);
+  const errors = { ...boughtErrors, ...paidErrors };
+  if (errors.amountPaise) errors.amountPaise = 'Enter the amount received in rupees.';
+  return [{ ...bought, ...paid, note: plan.note }, errors];
 }

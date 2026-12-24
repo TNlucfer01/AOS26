@@ -412,6 +412,7 @@ test('POST /api/owner/messages/:id/resend updates recipient email and resends fa
     to: 'fixed@example.com',
     status: 'sent',
     error: null,
+    words: 'Email sent to fixed@example.com.',
   });
   assert.equal(logs[0].recipient, 'fixed@example.com');
   assert.equal(logs[0].status, 'sent');

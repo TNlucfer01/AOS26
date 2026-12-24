@@ -1,5 +1,5 @@
-// AOS26: the payments table (Figma S-09), used on the Payments page and on
-// an academy's Payments tab. Every row has "Details" (D-26: payment details
+// AOS26: the payments table (Figma S-09), used on the Payments page, on
+// an academy's Payments tab and on the Dashboard. Every row has "Details" (D-26: payment details
 // and receipt). A waiting payment also has "Mark as paid", "Razorpay link"
 // and, unless it is a competition fee, "Cancel payment".
 import { Link } from 'react-router';
@@ -9,14 +9,19 @@ import { formatDate } from '../../../lib/dates.js';
 import { formatPaise } from '../../../lib/money.js';
 import { PaymentStatusBadge } from './PaymentBadges.jsx';
 import { methodText } from '../../../lib/paid.js';
+import { paymentActions } from './paymentActions.js';
+
+const BUTTONS = {
+  markPaid: { label: 'Mark as paid', spoken: (what) => `Mark ${what} as paid`, variant: 'secondary' },
+  link: { label: 'Razorpay link', spoken: (what) => `Razorpay link for ${what}`, icon: 'link' },
+  cancel: { label: 'Cancel payment', spoken: (what) => `Cancel payment ${what}` },
+  details: { label: 'Details', spoken: (what) => `Details of ${what}` },
+};
 
 export function PaymentsTable({
   payments,
   showAcademy = true,
-  onMarkPaid,
-  onLink,
-  onCancel,
-  onDetails,
+  onAction, // (kind, payment) => …, from usePaymentActions
   empty,
   sort,
   onSortChange,
@@ -80,32 +85,20 @@ export function PaymentsTable({
       align: 'right',
       render: (p) => (
         <div className="flex justify-end gap-1">
-          {p.status === 'pending' && (
-            <>
+          {paymentActions(p).map((kind) => {
+            const { label, spoken, ...look } = BUTTONS[kind];
+            return (
               <Button
-                variant="secondary"
-                onClick={() => onMarkPaid(p)}
-                aria-label={`Mark ${p.description} as paid`}
+                key={kind}
+                variant="tertiary"
+                {...look}
+                onClick={() => onAction(kind, p)}
+                aria-label={spoken(p.description)}
               >
-                Mark as paid
+                {label}
               </Button>
-              <Button variant="tertiary" icon="link" onClick={() => onLink(p)} aria-label="Razorpay link">
-                Razorpay link
-              </Button>
-              {onCancel && p.purpose !== 'competition_fee' && (
-                <Button
-                  variant="tertiary"
-                  onClick={() => onCancel(p)}
-                  aria-label={`Cancel payment ${p.description}`}
-                >
-                  Cancel payment
-                </Button>
-              )}
-            </>
-          )}
-          <Button variant="tertiary" onClick={() => onDetails(p)} aria-label={`Details of ${p.description}`}>
-            Details
-          </Button>
+            );
+          })}
         </div>
       ),
     },

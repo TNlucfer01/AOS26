@@ -30,16 +30,15 @@ import { studentMessagesRouter } from './studentMessages.routes.js';
 import { studentPhoneRouter } from './studentPhone.routes.js';
 import { studentTestsRouter } from './studentTests.routes.js';
 import { overviewRouter, questionsRouter } from './questions.routes.js';
-import { razorpayCallback, razorpayWebhook } from '../controllers/plan.controller.js';
+import { razorpayCallback, razorpayWebhook } from '../controllers/payment.controller.js';
 import { settingsRouter } from './settings.routes.js';
-import { runRemindersFromCron } from '../controllers/settings.controller.js';
 import {
   academyCompetitionsRouter,
   ownerCompetitionsRouter,
   studentCompetitionsRouter,
 } from './competitions.routes.js';
 import { onlyWhatIsOpen, requireAccess } from '../middlewares/studentAccess.js';
-import { runCompetitionsFromCron } from '../controllers/competition.controller.js';
+import { requireCronSecret, runCompetitions, runReminders } from '../controllers/cron.controller.js';
 
 export const publicRouter = Router();
 // Razorpay calls this when a payment link is paid. Trusted only through
@@ -47,10 +46,9 @@ export const publicRouter = Router();
 publicRouter.post('/razorpay/webhook', razorpayWebhook);
 // Razorpay redirects the browser here after a Payment Link is paid.
 publicRouter.get('/razorpay/callback', razorpayCallback);
-// An outside timer runs the reminder check. Trusted only through CRON_SECRET.
-publicRouter.post('/reminders/run', runRemindersFromCron);
-// Competition clock cron endpoint (#14). Trusted only through CRON_SECRET.
-publicRouter.post('/competitions/run', runCompetitionsFromCron);
+// An outside timer runs these. Trusted only through CRON_SECRET.
+publicRouter.post('/reminders/run', requireCronSecret, runReminders);
+publicRouter.post('/competitions/run', requireCronSecret, runCompetitions);
 
 export const ownerRouter = Router();
 ownerRouter.use(requireRole('owner'));

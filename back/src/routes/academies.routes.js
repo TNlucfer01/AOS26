@@ -1,9 +1,12 @@
 // AOS26: M04 academies (owner only; mounted on the owner group).
 // What each route does is described in controllers/academy.controller.js
-// and controllers/plan.controller.js (renew, change package, add-ons, limits).
+// plan.controller.js (renew, change package, add-ons), payment.controller.js and
+// limits.controller.js.
 
 import { Router } from 'express';
 import * as academyController from '../controllers/academy.controller.js';
+import * as limitsController from '../controllers/limits.controller.js';
+import * as paymentController from '../controllers/payment.controller.js';
 import * as planController from '../controllers/plan.controller.js';
 import * as overviewController from '../controllers/overview.controller.js';
 
@@ -28,15 +31,14 @@ academiesRouter.post('/academies/:id/unarchive', academyController.unarchiveAcad
 academiesRouter.post('/academies/:id/reminder', overviewController.remindAcademy);
 // Plan and money
 academiesRouter.post('/academies/:id/renew', planController.renew);
-academiesRouter.get('/academies/:id/change-package/quote', planController.quoteChangePackage);
 academiesRouter.post('/academies/:id/change-package', planController.changePackage);
 academiesRouter.post('/academies/:id/addons', planController.buyAddon);
 // Tabs
-academiesRouter.get('/academies/:id/limits', planController.getLimits);
-academiesRouter.post('/academies/:id/limits', planController.changeLimits);
-academiesRouter.post('/academies/:id/limits/:changeId/undo', planController.undoLimitChange);
+academiesRouter.get('/academies/:id/limits', limitsController.getLimits);
+academiesRouter.post('/academies/:id/limits', limitsController.changeLimits);
+academiesRouter.post('/academies/:id/limits/:changeId/undo', limitsController.undoLimitChange);
 academiesRouter.get('/academies/:id/assessments', academyController.listAssessments);
 academiesRouter.get('/academies/:id/assessments/:assessmentId', academyController.getAssessment);
-academiesRouter.get('/academies/:id/payments', planController.listAcademyPayments);
+academiesRouter.get('/academies/:id/payments', paymentController.listAcademyPayments);
 academiesRouter.get('/academies/:id/students', academyController.listAcademyStudents);
 academiesRouter.get('/academies/:id/messages', academyController.listAcademyMessages);

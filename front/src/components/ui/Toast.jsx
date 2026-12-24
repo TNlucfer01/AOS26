@@ -3,9 +3,12 @@
 //   {toast && <Toast message="Question #212 deleted" actionLabel="Undo"
 //                    onAction={undo} onClose={() => setToast(null)} />}
 import { useEffect, useRef } from 'react';
+import { noOtherProps, wrongInput } from '../../lib/wrongInput.js';
 
-export function Toast({ message, actionLabel, onAction, onClose, duration = 10000 }) {
-  // Close by itself after `duration` ms. The cleanup stops the timer if the
+export function Toast({ message, actionLabel, onAction, onClose, duration = 10000, ...rest }) {
+  noOtherProps('Toast', rest);
+  if (typeof onClose !== 'function') wrongInput('Toast needs onClose, or it never goes away.');
+  // Close by itself after `duration` ms, counted again for a new message. The cleanup stops the timer if the
   // toast goes away early (for example after Undo). The ref keeps the latest
   // onClose without restarting the timer on every re-render.
   const closeRef = useRef(onClose);
@@ -13,9 +16,12 @@ export function Toast({ message, actionLabel, onAction, onClose, duration = 1000
     closeRef.current = onClose;
   });
   useEffect(() => {
+    if (!message) return undefined;
     const timer = setTimeout(() => closeRef.current?.(), duration);
     return () => clearTimeout(timer);
-  }, [duration]);
+  }, [message, duration]);
+
+  if (!message) return null; // nothing to say
 
   return (
     <div className="fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">

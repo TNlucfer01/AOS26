@@ -1,56 +1,66 @@
-// AOS26: Competition clock (#14, #15, #16, #17).
-// One idempotent function `tickCompetitions(now)` brings every competition up to date:
-//   1. First slot opens: close registration, delete unpaid, lock levels, draw 1 paper per paid student -> exam_live
-//   2. Past attempt deadline: auto-submit started attempts
-//   3. Last slot ends: mark attempts, rank per level across all slots -> marked
-//   4. Results release time reached: -> results_released
-// Then the timer tells the families that results are out (student app #26).
+// AOS26: the life of a Competition (card 10). Every move from one status to the
+// next is here and nowhere else:
+//
+//   draft -> registration_open   the Owner opens registration (openRegistration)
+//   -> exam_live                 the first Slot opens: unpaid entries go, Levels are
+//                                locked, one Paper is drawn per paid student
+//   -> marked                    the last Slot ends: attempts are marked and ranked
+//   -> results_released          the Owner releases them now (setRelease), or the
+//                                time the Owner set has come
+//
+// The moves that follow the clock are made by tickCompetitions(now): safe to call
+// again and again, it only does what is due. The timer calls it every minute, and
+// every Competition route calls it first (routes/competitions.routes.js), so
+// nobody sees a Competition that is behind.
 
 import { inTransaction, query } from '../config/db.js';
-import {
-  dateToIstDayHour,
-  formatExamDetailsMessage,
-  formatResultsMessage,
-  rankLevelAttempts,
-} from './competition.rules.js';
-import { sendFamilyMessage } from './familyMessage.service.js';
+import { competitionStore, lockCompetition } from '../models/competition.model.js';
+import { releaseRegistrationPayments } from '../models/competitionPayment.model.js';
+import { cancelRazorpayLinks } from '../models/payment.model.js';
+import { questionBank } from '../models/questionBank.model.js';
 import { autoSubmitExpired } from './competition.attempt.js';
+import { sendResultMessages } from './competition.messages.js';
+import { rankLevelAttempts } from './competition.rules.js';
+import { assertCompetitionCan } from './competition.standing.js';
+
+/**
+ * Draft -> registration open, only if the exam is still ahead and every
+ * level has enough questions (D-59). The check and the change happen under
+ * the bank lock, so a count change or a question delete can't slip between.
+ */
+export async function openRegistration(id, now = new Date()) {
+  await inTransaction(async (client) => {
+    await questionBank.lock(client);
+    const comp = await lockCompetition(client, id);
+    assertCompetitionCan(comp, 'openRegistration', now);
+    await questionBank.assertEnough(client, comp.question_count);
+    await client.query(`UPDATE competitions SET status = 'registration_open' WHERE id = $1`, [id]);
+  });
+  return competitionStore.findById(id);
+}
+
+/** Results go out now (at = 'now') or at the time the Owner set. */
+export async function setRelease(id, at, now = new Date()) {
+  await inTransaction(async (client) => {
+    assertCompetitionCan(await lockCompetition(client, id), 'releaseResults', now);
+    if (at === 'now') {
+      await client.query(
+        `UPDATE competitions
+            SET status = 'results_released', results_release_at = $2, results_released_at = $2
+          WHERE id = $1`,
+        [id, now],
+      );
+    } else {
+      await client.query(`UPDATE competitions SET results_release_at = $2 WHERE id = $1`, [id, at]);
+    }
+  });
+  return competitionStore.findById(id);
+}
 
 let running = false;
 
-/**
- * Tells one family the exam day and Slot. The first message goes once per
- * registration; a `changed` one goes for every change, so its key has the time.
- * The key also says which competition the message is about.
- */
-export async function sendCompetitionExamDetails(comp, reg, { changed = false } = {}) {
-  const { day } = dateToIstDayHour(comp.exam_opens_at);
-  const msg = formatExamDetailsMessage({
-    studentName: reg.student_name,
-    competitionName: comp.name,
-    examDay: day,
-    slot: reg.slot,
-    changed,
-  });
-  // #99 (AD-20): every reminder to a family goes in-app, to the Student
-  // app's inbox; only the Student login still goes by email and WhatsApp.
-  return [
-    await sendFamilyMessage({
-      trigger: 'competition_exam_details',
-      academyId: reg.academy_id,
-      studentId: reg.student_id,
-      subject: msg.subject,
-      text: msg.text,
-      about: comp.name,
-      once: ['comp', comp.id, 'reg', reg.id, ...(changed ? [Date.now()] : [])],
-    }),
-  ];
-}
-
+/** The first Slot opens: registration closes and the Papers are drawn. */
 async function closeRegistrationFor(compId, now) {
-  // Loaded here, not at the top: that module imports this one.
-  const { releaseRegistrationPayments } = await import('../models/competitionPayment.model.js');
-  const { cancelRazorpayLinks } = await import('../models/payment.model.js');
   const linkIds = [];
   await inTransaction(async (client) => {
     const { rows } = await client.query(
@@ -74,7 +84,8 @@ async function closeRegistrationFor(compId, now) {
     );
     await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
 
-    // 2. Lock each paid student's current level at close time (D-60).
+    // 2. Lock each paid student's current level at close time (D-60). Until now
+    //    readers follow the student's own Level (REGISTRATION_LEVEL_SQL).
     await client.query(
       `UPDATE registrations r
           SET level = s.level
@@ -133,6 +144,7 @@ async function closeRegistrationFor(compId, now) {
   await cancelRazorpayLinks(linkIds);
 }
 
+/** The last Slot ends: every attempt is marked and ranked within its Level. */
 async function markAndRankCompetition(compId, now) {
   await inTransaction(async (client) => {
     const { rows } = await client.query(
@@ -181,6 +193,7 @@ async function markAndRankCompetition(compId, now) {
   });
 }
 
+/** The release time the Owner set has come. */
 async function releaseDueResults(now) {
   await query(
     `UPDATE competitions
@@ -192,45 +205,7 @@ async function releaseDueResults(now) {
   );
 }
 
-/**
- * One "results are out" message per paid student, Absent ones too. Only the
- * timer sends them, so no request waits for it. Whoever is in the message log is
- * skipped, so nobody gets two; one that failed is tried again by the reminder
- * check (notificationStore.listToRetry).
- * Results older than a day stay quiet: they were out before this existed.
- */
-export async function sendResultMessages() {
-  const { rows } = await query(
-    `SELECT c.id AS competition_id, c.name AS competition_name, r.id, r.academy_id, r.student_id,
-            s.name AS student_name
-       FROM competitions c
-       JOIN registrations r ON r.competition_id = c.id AND r.paid
-       JOIN students s ON s.id = r.student_id
-      WHERE c.status = 'results_released'
-        AND c.results_released_at > now() - interval '1 day'
-        AND NOT EXISTS (SELECT 1 FROM notification_logs n
-                         WHERE n.trigger = 'competition_results' AND n.student_id = r.student_id
-                           AND n.period_key LIKE 'comp:' || c.id || ':results:%')
-      ORDER BY r.id`,
-  );
-  // One after another: a big competition must not take every database connection.
-  for (const r of rows) {
-    const { subject, text } = formatResultsMessage({
-      studentName: r.student_name,
-      competitionName: r.competition_name,
-    });
-    await sendFamilyMessage({
-      trigger: 'competition_results',
-      academyId: r.academy_id,
-      studentId: r.student_id,
-      subject,
-      text,
-      about: r.competition_name,
-      once: ['comp', r.competition_id, 'results', r.id],
-    });
-  }
-}
-
+/** Brings every Competition up to date: only what is due at `now` happens. */
 export async function tickCompetitions(now = new Date()) {
   const { rows: toClose } = await query(
     `SELECT id FROM competitions WHERE status = 'registration_open' AND exam_opens_at <= $1`,

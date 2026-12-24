@@ -16,23 +16,18 @@
 // and level (one). The system never promotes on its own (D-6).
 
 import { AppError } from '../utils/httpError.js';
+import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
+import { tellFamilies } from '../models/levelMove.model.js';
 import { asAcademy } from '../services/academy.standing.js';
-import { isLevel, levelName } from '../services/question.rules.js';
+import { levelName } from '../services/question.rules.js';
 import { TRIGGER_WORDS } from '../services/words.js';
-import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
+import { familyMessageOut } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
 
 const MAX_ROWS = 500;
 const MAX_TESTS = 50;
-
-function levelFilter(raw) {
-  if (raw === undefined || raw === '') return undefined;
-  const n = Number(raw);
-  if (!isLevel(n)) throw new AppError(400, 'BAD_LEVEL', 'Choose Pre-level or a level from 1 to 8.', 'level');
-  return n;
-}
 
 function marksFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -77,9 +72,9 @@ export function promoteRow(s) {
 
 export async function listPromote(req, res) {
   const academyId = academyOf(req);
-  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+  const search = searchParam(req.query);
   const filters = {
-    level: levelFilter(req.query.level),
+    level: levelParam(req.query),
     minAccuracy: marksFilter(req.query.minAccuracy),
     assessmentIds: testsFilter(req.query.assessmentIds),
     ...(search ? { search } : {}),
@@ -103,10 +98,11 @@ export async function listPromote(req, res) {
 export async function promote(req, res) {
   const academyId = academyOf(req);
   const b = req.body ?? {};
-  const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
-  if (ids.length === 0 || ids.length > MAX_ROWS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
-    throw new AppError(400, 'REQUIRED', 'Choose at least one student.', 'studentIds');
-  }
+  const ids = pickedIds(b.studentIds, {
+    message: 'Choose at least one student.',
+    field: 'studentIds',
+    max: MAX_ROWS,
+  });
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why they are promoted.', 'reason');
   if (reason.length > 300)
@@ -115,18 +111,7 @@ export async function promote(req, res) {
     () => academyPromoteStore.promote(academyId, ids, reason),
     'promote students',
   );
-  // #99 (AD-20): each family hears in-app. No certificate is promised: the
-  // Student app has none for now (SD-1). A message that fails never undoes the promotion.
-  await sendFamilyMessages(
-    moved.map((s) => ({
-      trigger: 'promotion',
-      academyId,
-      studentId: s.id,
-      subject: `Moved up to ${levelName(s.toLevel)}`,
-      text: `${s.name} has moved up to ${levelName(s.toLevel)}.`,
-      about: levelName(s.toLevel),
-    })),
-  );
+  await tellFamilies('promote', academyId, moved);
   res.json({
     promoted: moved.map((s) => ({
       ...s,
@@ -153,7 +138,7 @@ function studentFilter(raw) {
 }
 
 export async function familyMessages(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+  const search = searchParam(req.query);
   const rows = await notificationStore.familyMessages(academyOf(req), {
     search: search || undefined,
     triggers: search ? triggersMatching(search) : undefined,

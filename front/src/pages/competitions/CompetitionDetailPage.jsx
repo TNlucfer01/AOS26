@@ -11,10 +11,13 @@ import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
+import { ActionButton } from '../../components/ActionButton.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useApi } from '../../lib/useApi.js';
-import { formatDate, formatDateTime } from '../../lib/dates.js';
+import { formatDate } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
@@ -29,21 +32,6 @@ import {
 
 const pad = (n) => String(n).padStart(2, '0');
 const slotLabel = (h) => `${pad(h)}:00–${pad(h + 1)}:00`;
-
-// S-17 status text: richer than the list badge for live and post-exam states.
-function detailStatusLabel(comp, fallback) {
-  if (comp.status === 'exam_live') {
-    if (comp.liveSlotHour === null) return 'Exam live';
-    return `Exam live · slot ${pad(comp.liveSlotHour)}:00 · ${comp.insideCount} still inside`;
-  }
-  if (comp.status === 'marked') {
-    return comp.resultsReleaseAt
-      ? `Results out on ${formatDateTime(comp.resultsReleaseAt)}`
-      : 'Marked · results not released';
-  }
-  if (comp.status === 'results_released') return 'Results out ✓';
-  return fallback;
-}
 
 export function CompetitionDetailPage() {
   const { id } = useParams();
@@ -64,10 +52,10 @@ export function CompetitionDetailPage() {
   const [toast, setToast] = useState(null);
 
   const compRes = useApi(`/api/owner/competitions/${id}`);
-  const namesRes = useApi('/api/owner/academies/names');
+  const { academies, options: academyOptions } = useAcademyNames();
 
   const comp = compRes.data?.competition;
-  const isPostExam = comp && (comp.status === 'marked' || comp.status === 'results_released');
+  const isPostExam = Boolean(comp?.afterExam);
 
   const regParams = new URLSearchParams();
   if (academyId) regParams.set('academyId', academyId);
@@ -82,33 +70,26 @@ export function CompetitionDetailPage() {
 
   const regsRes = useApi(
     comp && !isPostExam ? `/api/owner/competitions/${id}/registrations?${regParams}` : null,
+    { keepOld: true },
   );
-  const resultsRes = useApi(comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null);
+  const resultsRes = useApi(
+    comp && isPostExam ? `/api/owner/competitions/${id}/results?${resParams}` : null,
+    {
+      keepOld: true,
+    },
+  );
 
   if (compRes.error)
     return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;
   if (!comp) return <Loading what="the competition" />;
 
-  const academies = namesRes.data?.academies ?? [];
-  const badge = { tone: COMP_STATUS_TONE[comp.status] ?? 'neutral', label: comp.statusWords };
-  const canEdit = comp.status === 'draft' || comp.status === 'registration_open';
+  // What may be done now is the server's answer, so nothing here offers what it would refuse.
+  const { actions } = comp;
 
   function refreshAll() {
     compRes.reload();
     if (isPostExam) resultsRes.reload();
     else regsRes.reload();
-  }
-
-  async function withdrawReg(reg) {
-    if (!window.confirm(`Withdraw unpaid registration for ${reg.studentName}?`)) return;
-    try {
-      await api(`/api/owner/competitions/${id}/registrations/${reg.id}`, { method: 'DELETE' });
-      setSelected((prev) => prev.filter((x) => x !== reg.id));
-      refreshAll();
-      setToast(`${reg.studentName} withdrawn.`);
-    } catch (err) {
-      setToast(err.message);
-    }
   }
 
   const toggleSelect = (regId) => {
@@ -135,7 +116,7 @@ export function CompetitionDetailPage() {
           <span className="sr-only">Select</span>
         ),
       render: (r) =>
-        !r.paid && comp.status === 'registration_open' ? (
+        !r.paid && actions.pay.ok ? (
           <Checkbox
             aria-label={`Select ${r.studentName}`}
             checked={selected.includes(r.id)}
@@ -182,13 +163,13 @@ export function CompetitionDetailPage() {
       align: 'right',
       render: (r) => (
         <div className="flex justify-end gap-1">
-          {comp.status === 'exam_live' && (
+          {actions.viewPapers.ok && (
             <Button variant="tertiary" onClick={() => setDialog({ kind: 'paper', regId: r.id })}>
               Paper
             </Button>
           )}
-          {!r.paid && canEdit && (
-            <Button variant="tertiary" onClick={() => withdrawReg(r)}>
+          {!r.paid && actions.withdraw.ok && (
+            <Button variant="tertiary" onClick={() => setDialog({ kind: 'withdraw', reg: r })}>
               Withdraw
             </Button>
           )}
@@ -286,7 +267,7 @@ export function CompetitionDetailPage() {
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-semibold text-primary">{comp.name}</h1>
-            <Badge tone={badge.tone}>{detailStatusLabel(comp, badge.label)}</Badge>
+            <Badge tone={COMP_STATUS_TONE[comp.status] ?? 'neutral'}>{comp.statusLine}</Badge>
           </div>
           <p className="text-sm text-secondary">
             Exam {formatDate(comp.examOpensAt)} {pad(comp.fromHour)}:00–{pad(comp.toHour)}:00 ·{' '}
@@ -295,20 +276,26 @@ export function CompetitionDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {comp.status === 'draft' && (
-            <Button onClick={() => setDialog({ kind: 'openRegistration' })}>Open registration</Button>
+          {/* Still a draft: Open registration is its next step, or the reason why not yet. */}
+          {actions.deleteDraft.ok && (
+            <ActionButton
+              action={actions.openRegistration}
+              onClick={() => setDialog({ kind: 'openRegistration' })}
+            >
+              Open registration
+            </ActionButton>
           )}
-          {canEdit && (
+          {actions.edit.ok && (
             <Button variant="secondary" icon="edit" onClick={() => navigate(`/competitions/${id}/edit`)}>
               Edit
             </Button>
           )}
-          {comp.status === 'registration_open' && (
+          {actions.register.ok && (
             <Button variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'register' })}>
               Register student
             </Button>
           )}
-          {comp.status === 'marked' && (
+          {actions.releaseResults.ok && (
             <Button onClick={() => setDialog({ kind: 'release' })}>
               {comp.resultsReleaseAt ? 'Change' : 'Release results'}
             </Button>
@@ -343,10 +330,7 @@ export function CompetitionDetailPage() {
               prefix="Academy"
               value={academyId}
               onChange={(e) => setAcademyId(e.target.value)}
-              options={[
-                { value: '', label: 'All academies' },
-                ...academies.map((a) => ({ value: String(a.id), label: a.name })),
-              ]}
+              options={academyOptions}
             />
             <Select
               prefix="Level"
@@ -424,10 +408,7 @@ export function CompetitionDetailPage() {
                 prefix="Academy"
                 value={academyId}
                 onChange={(e) => setAcademyId(e.target.value)}
-                options={[
-                  { value: '', label: 'All academies' },
-                  ...academies.map((a) => ({ value: String(a.id), label: a.name })),
-                ]}
+                options={academyOptions}
               />
               <Button type="submit" variant="secondary">
                 Apply
@@ -446,6 +427,7 @@ export function CompetitionDetailPage() {
               caption="Competition results"
               columns={resultColumns}
               rows={results}
+              rowKey="registrationId"
               empty={{ icon: 'trophy', title: 'No results yet' }}
             />
           )}
@@ -499,6 +481,28 @@ export function CompetitionDetailPage() {
           }}
         />
       )}
+      {dialog?.kind === 'withdraw' && (
+        <ConfirmDialog
+          title={`Withdraw ${dialog.reg.studentName}?`}
+          label="Withdraw"
+          busyLabel="Withdrawing…"
+          danger
+          send={() =>
+            api(`/api/owner/competitions/${id}/registrations/${dialog.reg.id}`, { method: 'DELETE' })
+          }
+          onDone={() => {
+            setSelected((prev) => prev.filter((x) => x !== dialog.reg.id));
+            setDialog(null);
+            refreshAll();
+            setToast(`${dialog.reg.studentName} withdrawn.`);
+          }}
+          onClose={() => setDialog(null)}
+        >
+          <p>
+            Their unpaid registration is removed. They can be registered again while registration is open.
+          </p>
+        </ConfirmDialog>
+      )}
       {dialog?.kind === 'paper' && (
         <StudentPaperDialog
           competitionId={id}
@@ -507,7 +511,7 @@ export function CompetitionDetailPage() {
         />
       )}
 
-      <Toast message={toast} onDone={() => setToast(null)} />
+      <Toast message={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
-import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { ProgressBar } from '../../../components/ui/ProgressBar.jsx';
 import { Toast } from '../../../components/ui/Toast.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
+import { ActionButton } from '../../../components/ActionButton.jsx';
+import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
-import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
@@ -19,16 +19,9 @@ import { formatCount, formatPaise } from '../../../lib/money.js';
 import { formatMark } from '../../../lib/format.js';
 import { AssessmentStatusBadge } from '../components/AssessmentStatusBadge.jsx';
 import { PaymentsTable } from '../../payments/components/PaymentsTable.jsx';
-import { PaymentDetailDialog } from '../../payments/components/PaymentDetailDialog.jsx';
-import { MarkPaymentPaidDialog } from '../../payments/components/MarkPaymentPaidDialog.jsx';
-import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog.jsx';
-import { CancelPaymentDialog } from '../../payments/components/CancelPaymentDialog.jsx';
+import { usePaymentActions } from '../../payments/components/usePaymentActions.jsx';
 import { StudentsTable } from '../../students/components/StudentsTable.jsx';
-import { StudentDialog } from '../../students/components/StudentDialog.jsx';
-import {
-  DeleteStudentDialog,
-  StudentApprovedDialog,
-} from '../../students/components/StudentExtraDialogs.jsx';
+import { useStudentActions } from '../../students/components/useStudentActions.jsx';
 import { MessagesTable } from '../../students/components/MessagesTable.jsx';
 import { SendMessageDialog } from './SendMessageDialog.jsx';
 import { ResendMessageDialog } from './ResendMessageDialog.jsx';
@@ -95,13 +88,13 @@ export function LimitsTab({ academy, onAction, version }) {
   const badRange = Boolean(from && to && from > to);
   const { data, error, loading, reload } = useApi(
     badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
+    { keepOld: true },
   );
-  const [undoing, setUndoing] = useState(null);
   // The change the owner pressed Undo on, waiting for them to confirm.
   const [confirmUndo, setConfirmUndo] = useState(null); // { id, what }
   const [toast, setToast] = useState(null);
 
-  if (academy.status === 'pending_payment') {
+  if (academy.actions.recordFirstPayment.ok) {
     return (
       <Alert tone="warning" title="Not paid yet.">
         <p>
@@ -113,23 +106,6 @@ export function LimitsTab({ academy, onAction, version }) {
         </Button>
       </Alert>
     );
-  }
-
-  async function undo(changeId) {
-    setConfirmUndo(null);
-    setUndoing(changeId);
-    try {
-      await api(`/api/owner/academies/${academy.id}/limits/${changeId}/undo`, {
-        method: 'POST',
-        body: {},
-      });
-      setToast('Change undone.');
-      onAction('reload');
-    } catch (err) {
-      setToast(err.message);
-    } finally {
-      setUndoing(null);
-    }
   }
 
   const filtered = Boolean(reason || from || to);
@@ -186,11 +162,7 @@ export function LimitsTab({ academy, onAction, version }) {
       align: 'right',
       render: (h) =>
         h.canUndo ? (
-          <Button
-            variant="tertiary"
-            busy={undoing === h.changeId}
-            onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}
-          >
+          <Button variant="tertiary" onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}>
             Undo
           </Button>
         ) : null,
@@ -242,7 +214,6 @@ export function LimitsTab({ academy, onAction, version }) {
         c.canUndo ? (
           <Button
             variant="tertiary"
-            busy={undoing === c.id}
             onClick={() =>
               setConfirmUndo({
                 id: c.id,
@@ -293,13 +264,20 @@ export function LimitsTab({ academy, onAction, version }) {
             <p className="text-sm text-secondary">Moves to {academy.nextPackageName} at the next renewal.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => onAction('renew')}>Renew plan</Button>
+            <ActionButton action={academy.actions.renew} onClick={() => onAction('renew')}>
+              Renew plan
+            </ActionButton>
             <Button variant="secondary" onClick={() => onAction('change-package')}>
               Change package
             </Button>
-            <Button variant="secondary" icon="plus" onClick={() => onAction('addon')}>
+            <ActionButton
+              action={academy.actions.buyAddon}
+              variant="secondary"
+              icon="plus"
+              onClick={() => onAction('addon')}
+            >
               Add-on
-            </Button>
+            </ActionButton>
           </div>
         </Panel>
       </div>
@@ -307,9 +285,14 @@ export function LimitsTab({ academy, onAction, version }) {
       <Panel
         title="Credit history"
         actions={
-          <Button variant="secondary" icon="edit" onClick={() => onAction('limits')}>
+          <ActionButton
+            action={academy.actions.changeLimits}
+            variant="secondary"
+            icon="edit"
+            onClick={() => onAction('limits')}
+          >
             Change limits
-          </Button>
+          </ActionButton>
         }
       >
         <div className="flex flex-wrap items-end gap-3">
@@ -364,23 +347,27 @@ export function LimitsTab({ academy, onAction, version }) {
           <Table caption="Limit changes by hand" columns={changeColumns} rows={data.changes} />
         </Panel>
       )}
-      <Dialog
-        open={Boolean(confirmUndo)}
-        title="Undo this change?"
-        onClose={() => setConfirmUndo(null)}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmUndo(null)}>
-              Cancel
-            </Button>
-            <Button onClick={() => undo(confirmUndo.id)}>Undo change</Button>
-          </>
-        }
-      >
-        <p className="text-sm text-secondary">
-          {confirmUndo?.what}. The undo is saved as a new change in the history.
-        </p>
-      </Dialog>
+      {confirmUndo && (
+        <ConfirmDialog
+          title="Undo this change?"
+          label="Undo change"
+          busyLabel="Undoing…"
+          send={() =>
+            api(`/api/owner/academies/${academy.id}/limits/${confirmUndo.id}/undo`, {
+              method: 'POST',
+              body: {},
+            })
+          }
+          onDone={() => {
+            setConfirmUndo(null);
+            setToast('Change undone.');
+            onAction('reload');
+          }}
+          onClose={() => setConfirmUndo(null)}
+        >
+          <p>{confirmUndo.what}. The undo is saved as a new change in the history.</p>
+        </ConfirmDialog>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
@@ -489,22 +476,11 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
 
 // ---- Payments ---------------------------------------------------------------------
 
-export function PaymentsTab({ academy, onChanged }) {
+export function PaymentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
-  const [marking, setMarking] = useState(null);
-  const [linking, setLinking] = useState(null);
-  const [cancelling, setCancelling] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
   if (error) return <LoadFailed what="payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="payments" />;
-
-  function done() {
-    setMarking(null);
-    setLinking(null);
-    setCancelling(null);
-    reload();
-    onChanged();
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -518,49 +494,31 @@ export function PaymentsTab({ academy, onChanged }) {
       <PaymentsTable
         payments={data.payments}
         showAcademy={false}
-        onMarkPaid={setMarking}
-        onLink={setLinking}
-        onCancel={setCancelling}
-        onDetails={setViewing}
+        onAction={start}
         empty={{ icon: 'rupee', title: 'No payments yet' }}
       />
-      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
-      {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
-      {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
-      {cancelling && (
-        <CancelPaymentDialog payment={cancelling} onClose={() => setCancelling(null)} onDone={done} />
-      )}
+      {dialogs}
     </div>
   );
 }
 
 // ---- Students -----------------------------------------------------------------------
 
-export function StudentsTab({ academy, onChanged }) {
+export function StudentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
-  const [dialog, setDialog] = useState(null); // { kind, student }
-  const [toast, setToast] = useState(null);
+  const { start, dialogs } = useStudentActions({
+    reload: () => {
+      reload();
+      onChanged();
+    },
+    say,
+    academyId: academy.id,
+  });
   if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
   if (!data) return <Loading what="students" />;
 
-  const close = () => setDialog(null);
-  const changed = (message) => {
-    reload();
-    onChanged();
-    if (message) setToast(message);
-  };
   const full = academy.studentsUsed >= academy.studentLimit;
-  const canAdd = academy.actions?.addStudent ?? { ok: false };
-
-  async function approveStudent(student) {
-    try {
-      const d = await api(`/api/owner/students/${student.id}/approve`, { method: 'POST' });
-      changed();
-      setDialog({ kind: 'approved', student: d.student, login: d.login });
-    } catch (err) {
-      setToast(err.message);
-    }
-  }
+  const canAdd = academy.actions.addStudent;
 
   return (
     <div className="flex flex-col gap-4">
@@ -571,54 +529,18 @@ export function StudentsTab({ academy, onChanged }) {
           {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reload} />
-        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => setDialog({ kind: 'add' })}>
+        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>
       </div>
       <StudentsTable
         students={data.students}
         showAcademy={false}
-        onApprove={approveStudent}
-        onLogin={(s) => setDialog({ kind: 'login', student: s })}
-        onEdit={(s) => setDialog({ kind: 'edit', student: s })}
-        onDelete={(s) => setDialog({ kind: 'delete', student: s })}
+        canApprove={() => academy.actions.approveStudent}
+        onAction={start}
         empty={{ icon: 'users', title: 'No students yet', message: 'Students the academy adds show here.' }}
       />
-      {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
-        <StudentDialog
-          student={dialog.student ?? null}
-          academyId={academy.id}
-          onClose={close}
-          onSaved={(s, opts) => {
-            changed();
-            if (!opts?.keepOpen) {
-              close();
-              setToast(`${s.name} saved.`);
-            }
-          }}
-        />
-      )}
-      {dialog?.kind === 'login' && (
-        <SendLoginDialog
-          name={dialog.student.name}
-          path={`/api/owner/students/${dialog.student.id}/new-login`}
-          onClose={close}
-        />
-      )}
-      {dialog?.kind === 'delete' && (
-        <DeleteStudentDialog
-          student={dialog.student}
-          onClose={close}
-          onDeleted={(s) => {
-            close();
-            changed(`${s.name} deleted.`);
-          }}
-        />
-      )}
-      {dialog?.kind === 'approved' && (
-        <StudentApprovedDialog student={dialog.student} login={dialog.login} onClose={close} />
-      )}
-      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
+      {dialogs}
     </div>
   );
 }
@@ -632,10 +554,6 @@ export function MessagesTab({ academyId }) {
   const [editingMessage, setEditingMessage] = useState(null);
   const [toast, setToast] = useState(null);
 
-  function showSentToast(sent) {
-    setToast(sent.status === 'sent' ? 'Sent again.' : `Still not sent. ${sent.error ?? ''}`);
-  }
-
   async function resend(m) {
     if (m.channel === 'email') {
       setEditingMessage(m);
@@ -644,7 +562,7 @@ export function MessagesTab({ academyId }) {
     setResending(m.id);
     try {
       const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
-      showSentToast(sent);
+      setToast(sent.words);
     } catch (err) {
       setToast(err.message);
     }
@@ -679,7 +597,7 @@ export function MessagesTab({ academyId }) {
           onClose={() => setEditingMessage(null)}
           onDone={(sent) => {
             setEditingMessage(null);
-            showSentToast(sent);
+            setToast(sent.words);
             reload();
           }}
         />

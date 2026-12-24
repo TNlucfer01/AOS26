@@ -3,15 +3,11 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import { skip, testWorld } from './helpers/world.js';
 
-const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
+let world;
 
-let query;
-let pool;
-const stamp = (Date.now() % 1_000_000) + 7;
-
-after(async () => pool?.end());
+after(async () => world?.close());
 
 // A fixed exam day far ahead, so nothing else in the database touches it.
 // Slot 10 = 10:00 to 11:00 India time; the time limit is 30 minutes.
@@ -25,72 +21,18 @@ async function rejects(promise, code) {
 }
 
 test('competition attempt: slot window, deadline, auto-submit and Absent', { skip }, async (t) => {
-  ({ query, pool } = await import('../config/db.js'));
-  const { createApp } = await import('../app.js');
-  const { signToken } = await import('../middlewares/auth.js');
-  const { sessionLookups } = await import('../services/session.service.js');
-  const { tickCompetitions } = await import('../services/competition.clock.js');
+  world = await testWorld('ATT');
+  const { query } = world;
+  const { tickCompetitions } = await import('../services/competition.lifecycle.js');
   const attempt = await import('../services/competition.attempt.js');
 
   // Owner, academy and two paid students, one competition with a 1-question paper.
-  const ownerId = (
-    await query(
-      `INSERT INTO owners (name, email, password_hash) VALUES ('Att owner', $1, 'x') RETURNING id`,
-      [`attowner${stamp}@test.local`],
-    )
-  ).rows[0].id;
-  sessionLookups.owner = async (id) => (id === ownerId ? new Date('2026-01-01T00:00:00Z') : undefined);
-  const ownerToken = signToken({ sub: ownerId, role: 'owner' });
-  const app = createApp();
-  const owner = (method, path, body = {}) =>
-    request(app)[method](`/api/owner${path}`).set('Authorization', `Bearer ${ownerToken}`).send(body);
-
-  const academyId = (
-    await query(
-      `INSERT INTO academies (name, owner_name, phone, email, status)
-       VALUES ($1, 'Ravi', $2, $3, 'active') RETURNING id`,
-      [`Att Academy ${stamp}`, `7${String(stamp).padStart(9, '3')}`, `att${stamp}@test.local`],
-    )
-  ).rows[0].id;
-  const addStudent = async (name, roll) =>
-    Number(
-      (
-        await query(
-          `INSERT INTO students (academy_id, name, level, roll_no, status)
-           VALUES ($1, $2, 1, $3, 'active') RETURNING id`,
-          [academyId, name, roll],
-        )
-      ).rows[0].id,
-    );
-  const sitter = await addStudent('Kavya', `ATT${stamp}A`);
-  const stayedHome = await addStudent('Nila', `ATT${stamp}B`);
-  await query(
-    `INSERT INTO questions (level, type, numbers, answer)
-     SELECT 1, 'add_sub', ARRAY[4, 5], 9 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = 1)`,
-  );
-  for (const level of [0, 2, 3, 4, 5, 6, 7, 8]) {
-    await query(
-      `INSERT INTO questions (level, type, numbers, answer)
-       SELECT $1, 'add_sub', ARRAY[1, 2], 3 WHERE NOT EXISTS (SELECT 1 FROM questions WHERE level = $1)`,
-      [level],
-    );
-  }
-
-  const day = new Date(Date.now() + 3 * 864e5 + 5.5 * 3600e3).toISOString().slice(0, 10);
-  const made = await owner('post', '/competitions', {
-    name: `Attempt Cup ${stamp}`,
-    questionCount: 1,
-    examDay: day,
-    fromHour: 10,
-    toHour: 12,
-    timeLimitMinutes: 30,
-    seats: 10,
-    feePerStudentPaise: 10000,
-  });
-  assert.equal(made.status, 201, JSON.stringify(made.body));
-  const C = made.body.competition.id;
-  assert.equal((await owner('post', `/competitions/${C}/open`)).status, 200);
-  const reg = await owner('post', `/competitions/${C}/registrations`, {
+  const ownerId = await world.owner();
+  const owner = world.asOwner(ownerId);
+  const academyId = await world.academy();
+  const [sitter, stayedHome] = await world.students(academyId, 2);
+  const C = await world.competition(ownerId);
+  const reg = await owner.post(`/competitions/${C}/registrations`, {
     registrations: [
       { studentId: sitter, slot: 10 },
       { studentId: stayedHome, slot: 10 },
@@ -105,6 +47,11 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
     IST('12:00'),
   ]);
   await tickCompetitions(IST('10:00'));
+  // The Paper is drawn from the whole Question Bank: make its sum a known one.
+  await query(
+    `UPDATE competition_papers SET type = 'add_sub', numbers = '{4,5}', answer = 9 WHERE competition_id = $1`,
+    [C],
+  );
 
   const phoneKey = 'phone-a';
   const who = { competitionId: C, studentId: sitter, body: { phoneKey } };
@@ -133,7 +80,7 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
   });
 
   await t.test('a student inside the exam is not Absent; one with no attempt is', async () => {
-    const res = await owner('get', `/competitions/${C}/results`);
+    const res = await owner.get(`/competitions/${C}/results`);
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const byId = new Map(res.body.results.map((r) => [r.studentId, r]));
     assert.equal(byId.get(sitter).absent, false);

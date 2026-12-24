@@ -7,12 +7,12 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { Alert } from '../../components/ui/Alert.jsx';
 import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
-import { api } from '../../api/client.js';
+import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
@@ -27,13 +27,17 @@ const STATUS_OPTIONS = [
   { value: 'paused', label: 'Login paused' },
 ];
 
+/** Added, but its first payment isn't recorded: no plan, limits or credits to show yet. */
+const notPaidYet = (academy) => academy.actions.recordFirstPayment.ok;
+
 export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [status, setStatus] = useState('');
-  const [result, setResult] = useState(null); // { academies, status }
-  const [loadError, setLoadError] = useState(null);
-  const [attempt, setAttempt] = useState(0);
+  const { data, error, loading, reload } = useApi(
+    `/api/owner/academies${status ? `?${new URLSearchParams({ status })}` : ''}`,
+    { keepOld: true },
+  );
   const [paying, setPaying] = useState(null);
   const [adding, setAdding] = useState(initialAddOpen);
   // Re-sync when the route changes initialAddOpen. Done during render (React's
@@ -49,26 +53,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
   useEffect(() => {
     if (location.state?.saved) navigate('.', { replace: true, state: null });
   }, [location.state, navigate]);
-
-  useEffect(() => {
-    let current = true;
-    const params = new URLSearchParams();
-    if (status) params.set('status', status);
-    api(`/api/owner/academies?${params}`)
-      .then((d) => {
-        if (!current) return;
-        setResult({ academies: d.academies, status });
-        setLoadError(null);
-      })
-      .catch((err) => current && setLoadError(err.message));
-    return () => {
-      current = false;
-    };
-  }, [status, attempt]);
-
-  function paid(academy) {
-    setResult((r) => ({ ...r, academies: r.academies.map((a) => (a.id === academy.id ? academy : a)) }));
-  }
 
   const columns = [
     {
@@ -91,20 +75,15 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'students',
       header: 'Students',
-      sortValue: (r) => (r.status === 'pending_payment' ? null : r.studentsUsed),
-      render: (a) =>
-        a.status === 'pending_payment' ? '—' : <ProgressBar used={a.studentsUsed} limit={a.studentLimit} />,
+      sortValue: (r) => (notPaidYet(r) ? null : r.studentsUsed),
+      render: (a) => (notPaidYet(a) ? '—' : <ProgressBar used={a.studentsUsed} limit={a.studentLimit} />),
     },
     {
       key: 'credits',
       header: 'Assessment credits',
-      sortValue: (r) => (r.status === 'pending_payment' ? null : r.creditsTotal - r.creditsLeft),
+      sortValue: (r) => (notPaidYet(r) ? null : r.creditsTotal - r.creditsLeft),
       render: (a) =>
-        a.status === 'pending_payment' ? (
-          '—'
-        ) : (
-          <ProgressBar used={a.creditsTotal - a.creditsLeft} limit={a.creditsTotal} />
-        ),
+        notPaidYet(a) ? '—' : <ProgressBar used={a.creditsTotal - a.creditsLeft} limit={a.creditsTotal} />,
     },
     {
       key: 'ends',
@@ -132,7 +111,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
       align: 'right',
       render: (a) => (
         <div className="flex justify-end gap-1">
-          {a.status === 'pending_payment' && (
+          {notPaidYet(a) && (
             <Button variant="secondary" onClick={() => setPaying(a)} aria-label={`Mark ${a.name} as paid`}>
               Mark as paid
             </Button>
@@ -150,7 +129,8 @@ export function AcademiesPage({ initialAddOpen = false }) {
     },
   ];
 
-  const filtered = Boolean(result?.status);
+  // The rows of another status stay on the screen while the new ones load.
+  const academies = data?.academies;
   const clear = () => {
     setStatus('');
   };
@@ -158,7 +138,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
   return (
     <>
       <PageHeader
-        title={result && !filtered ? `Academies (${result.academies.length})` : 'Academies'}
+        title={academies && !status && !loading ? `Academies (${academies.length})` : 'Academies'}
         subtitle="Every academy, with how much of its plan it has used."
         actions={
           <>
@@ -178,23 +158,11 @@ export function AcademiesPage({ initialAddOpen = false }) {
         />
       </div>
 
-      {loadError ? (
-        <Alert tone="danger" title="Couldn't load the academies.">
-          <p>{loadError}</p>
-          <Button
-            variant="tertiary"
-            icon="refresh"
-            onClick={() => setAttempt((n) => n + 1)}
-            className="mt-2 -ml-4"
-          >
-            Try again
-          </Button>
-        </Alert>
-      ) : !result ? (
-        <p className="text-sm text-secondary" role="status">
-          Loading academies…
-        </p>
-      ) : result.academies.length === 0 && filtered ? (
+      {error ? (
+        <LoadFailed what="the academies" error={error} onRetry={reload} />
+      ) : !academies ? (
+        <Loading what="academies" />
+      ) : academies.length === 0 && status ? (
         <EmptyState
           icon="search"
           title="No academies match"
@@ -209,7 +177,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
         <Table
           caption="Academies"
           columns={columns}
-          rows={result.academies}
+          rows={academies}
           empty={{
             icon: 'academy',
             title: 'No academies yet',
@@ -225,9 +193,9 @@ export function AcademiesPage({ initialAddOpen = false }) {
           setAdding(false);
           if (initialAddOpen) navigate('/academies', { replace: true });
         }}
-        onAdded={() => setAttempt((n) => n + 1)}
+        onAdded={reload}
       />
-      {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={paid} />}
+      {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={reload} />}
       {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}
     </>
   );
