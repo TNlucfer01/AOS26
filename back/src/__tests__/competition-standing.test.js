@@ -49,6 +49,12 @@ test('the fee is fixed after the first payment, other details are not', () => {
   });
 });
 
+test('the fee is fixed while a payment is waiting', () => {
+  const waiting = comp('registration_open', { waiting_count: 1 });
+  assert.equal(competitionCan(waiting, 'changeFee').reason, "Fee can't change while a payment is waiting.");
+  assert.equal(competitionCan(waiting, 'edit').ok, true);
+});
+
 test('a draft whose exam time has passed cannot open', () => {
   const late = comp('draft', { exam_opens_at: '2027-03-10T10:00:00+05:30' });
   assert.equal(competitionCan(late, 'openRegistration', NOW).code, 'IN_PAST');

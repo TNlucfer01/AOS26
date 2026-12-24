@@ -1,7 +1,7 @@
 // AOS26: what a Student login may do now (student app #13, #25, SD-10, SD-19).
 //
-// One place joins the rules: an Archived student, Login paused, work already
-// started, and a paid exam on its day. The login
+// One place joins the rules: an Archived student, one still waiting for
+// approval, Login paused, work already started, and a paid exam on its day. The login
 // (controllers/studentAuth.controller.js) and every student request
 // (middlewares/studentAccess.js) both ask here. A plan that has ended stops
 // nothing: tests already sent and paid exams can be taken, and old marks stay.
@@ -22,6 +22,13 @@ export function studentAccess({ status, login_paused_at: paused, inside = [], ex
       ok: false,
       code: 'STUDENT_ARCHIVED',
       reason: 'Your academy has archived this login. Please contact your academy.',
+    };
+  }
+  if (status !== 'active') {
+    return {
+      ok: false,
+      code: 'NOT_APPROVED',
+      reason: 'Your academy has not approved this login yet. Please contact your academy.',
     };
   }
   if (!paused) return { ok: true, limitedTo: null };

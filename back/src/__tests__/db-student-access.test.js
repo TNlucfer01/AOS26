@@ -159,6 +159,23 @@ test('Archived keeps its own words, paused or not', { skip }, async () => {
   await query(`UPDATE students SET status = 'active', archived_at = NULL WHERE id = $1`, [anu]);
 });
 
+test('waiting for approval: no login, and phones already logged in stop', { skip }, async () => {
+  await query(`UPDATE students SET status = 'waiting_approval' WHERE id = $1`, [anu]);
+  try {
+    for (const res of [await login(), await call('get', '/tests'), await call('get', '/auth/me')]) {
+      assert.deepEqual(refusal(res), [
+        403,
+        'NOT_APPROVED',
+        'Your academy has not approved this login yet. Please contact your academy.',
+      ]);
+    }
+    assert.equal((await login('guess')).body.error.code, 'WRONG_LOGIN');
+  } finally {
+    await query(`UPDATE students SET status = 'active' WHERE id = $1`, [anu]);
+  }
+  assert.equal((await login()).status, 200, 'approved: the login works');
+});
+
 test('after the plan ends: log in, take a test already sent, see old marks', { skip }, async () => {
   const id = await giveTest('Plan ended');
   await query(`UPDATE academies SET plan_ends_at = now() - interval '1 day' WHERE id = $1`, [academyId]);

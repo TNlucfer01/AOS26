@@ -1,7 +1,7 @@
 // AOS26: the checks on "how it was paid", for every form that asks it (card 29).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyPaid, paidToBody } from './paid.js';
+import { emptyPaid, methodText, paidToBody } from './paid.js';
 import { planToBody, planToLinkBody } from '../pages/academies/plan.js';
 
 const paid = { ...emptyPaid(), paidOn: '2026-12-01', paidBy: 'upi', reference: 'UPI-1' };
@@ -28,4 +28,10 @@ test('a first payment has the same checks, and its package and amount', () => {
   const nothing = { ...emptyPaid(), paidOn: '', packageId: '', months: '3', amount: '' };
   assert.deepEqual(wrong(planToBody(nothing)), ['amountPaise', 'packageId', 'paidBy', 'paidOn']);
   assert.deepEqual(wrong(planToLinkBody(nothing)), ['amountPaise', 'packageId'], 'a link asks no more');
+});
+
+test('an unpaid payment never says it was paid by hand', () => {
+  assert.equal(methodText({ method: 'manual', status: 'failed', paidBy: null }), '—');
+  assert.equal(methodText({ method: 'manual', status: 'paid', paidBy: 'upi' }), 'By hand · UPI');
+  assert.equal(methodText({ method: 'razorpay', status: 'failed' }), 'Razorpay');
 });

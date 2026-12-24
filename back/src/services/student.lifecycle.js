@@ -20,6 +20,7 @@ import { makeLogin, sendLogin } from './login.service.js';
 import { messageResultOut } from './messageResult.js';
 import { studentStore } from '../models/student.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
+import { AppError } from '../utils/httpError.js';
 
 /**
  * Pure: may a Student with this history be deleted?
@@ -146,8 +147,30 @@ export async function sendNewLogin(student, login, channels) {
   };
 }
 
-/** A new password for an existing Student (Send login / reset). */
+/**
+ * Pure: may this Student get a new login? Only an active one: a waiting
+ * student gets the first login from Approve, and an Archived one can't log in.
+ * @param {{ name: string, status: string }} student
+ * @returns {{ ok: true } | { ok: false, code: string, reason: string }}
+ */
+export function canSendLogin({ name, status }) {
+  if (status === 'archived') {
+    return { ok: false, code: 'STUDENT_ARCHIVED', reason: `${name} is archived. Unarchive them first.` };
+  }
+  if (status !== 'active') {
+    return {
+      ok: false,
+      code: 'NOT_APPROVED',
+      reason: `${name} is waiting for approval. Approve them to send the login.`,
+    };
+  }
+  return { ok: true };
+}
+
+/** A new password for an active Student (Send login / reset), or a refusal (409) with canSendLogin's reason. */
 export async function giveNewLogin(student, channels) {
+  const decision = canSendLogin(student);
+  if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
   const login = await makeLogin(student.roll_no);
   await studentStore.setLogin(Number(student.id), login);
   return sendNewLogin(student, login, channels);

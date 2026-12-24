@@ -64,6 +64,25 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     await rejects(life.approveStudent(id, student), 'INVALID_STATUS');
   });
 
+  await t.test('Send login only works on an active student, and changes nothing when refused', async () => {
+    const saved = async (id) =>
+      (await query(`SELECT login_username, password_hash FROM students WHERE id = $1`, [id])).rows[0];
+    const waiting = await addStudent(running, 'Meena', `LF${stamp}F`, 'waiting_approval');
+    const archived = await addStudent(running, 'Mala', `LF${stamp}G`, 'active');
+    await life.archiveStudent(archived);
+    for (const [id, code] of [
+      [waiting, 'NOT_APPROVED'],
+      [archived, 'STUDENT_ARCHIVED'],
+    ]) {
+      await rejects(life.giveNewLogin(await studentStore.findById(id), []), code);
+      assert.deepEqual(await saved(id), { login_username: null, password_hash: null });
+    }
+    const id = await addStudent(running, 'Nila', `LF${stamp}H`, 'active');
+    const login = await life.giveNewLogin(await studentStore.findById(id), []);
+    assert.ok(login.password);
+    assert.ok((await saved(id)).password_hash);
+  });
+
   await t.test('approve keeps the student active with a login when the email fails', async () => {
     const { memoryTransport, useTransports } = await import('../services/transport.js');
     const undo = useTransports({

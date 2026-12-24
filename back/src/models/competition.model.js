@@ -19,6 +19,8 @@ const COMP_LIST_SQL = `
          (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id) AS seats_used,
          (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id AND r.paid) AS paid_count,
          (SELECT count(*)::int FROM registrations r WHERE r.competition_id = c.id AND NOT r.paid) AS unpaid_count,
+         (SELECT count(*)::int FROM registrations r JOIN payments wp ON wp.id = r.payment_id
+           WHERE r.competition_id = c.id AND wp.status = 'pending') AS waiting_count,
          (SELECT coalesce(sum(pm.amount_paise), 0)::bigint
             FROM payments pm
            WHERE pm.competition_id = c.id AND pm.status = 'paid') AS received_paise,
@@ -161,13 +163,25 @@ export const competitionStore = {
         await questionBank.assertEnough(client, c.questionCount);
       }
       const { rows: regs } = await client.query(
-        `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
+        `SELECT r.*, s.name AS student_name, coalesce(p.status = 'pending', false) AS payment_waiting
+           FROM registrations r JOIN students s ON s.id = r.student_id
+           LEFT JOIN payments p ON p.id = r.payment_id
           WHERE r.competition_id = $1`,
         [id],
       );
       const paid = regs.filter((r) => r.paid);
       if (c.feePerStudentPaise !== existing.fee_per_student_paise) {
-        assertCompetitionCan({ ...existing, paid_count: paid.length }, 'changeFee');
+        const waiting = regs.filter((r) => r.payment_waiting);
+        assertCompetitionCan(
+          { ...existing, paid_count: paid.length, waiting_count: waiting.length },
+          'changeFee',
+        );
+        // After a failed try the link can still be paid, at the old fee. Off
+        // that payment, late money is kept as "Needs a look" and adds nothing.
+        await client.query(
+          `UPDATE registrations SET payment_id = NULL WHERE competition_id = $1 AND NOT paid`,
+          [id],
+        );
       }
       assertSlotsKept(
         c,

@@ -15,6 +15,7 @@
     "test": "npm test --prefix back && npm run test:front",
     "test:front": "node scripts/run-front-tests.js",
     "test:db": "node scripts/run-db-tests.js",
+    "test:browser": "npm run build && node scripts/test-browser.js",
     "lint": "eslint . --max-warnings=0",
     "check:docs": "node scripts/check-docs.js",
     "check:modules": "node scripts/check-modules.js",
