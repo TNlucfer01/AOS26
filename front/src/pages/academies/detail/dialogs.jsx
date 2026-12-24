@@ -204,7 +204,8 @@ export function RenewDialog({ academy, onClose, onDone }) {
 export function ChangePackageDialog({ academy, onClose, onDone }) {
   const { packages, error } = usePackages();
   const [packageId, setPackageId] = useState('');
-  const [when, setWhen] = useState('now');
+  const now = academy.actions.changePackageNow;
+  const [when, setWhen] = useState(now.ok ? 'now' : 'next_renewal');
   const [payNow, setPayNow] = useState(true);
   const [paid, setPaid] = useState(emptyPaid);
   const others = packages?.filter((p) => p.id !== academy.packageId) ?? [];
@@ -264,7 +265,14 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
         )}
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium text-primary">When</legend>
-          <Radio name="when" label="Straight away" checked={when === 'now'} onChange={() => setWhen('now')} />
+          <Radio
+            name="when"
+            label="Straight away"
+            checked={when === 'now'}
+            onChange={() => setWhen('now')}
+            disabled={!now.ok}
+          />
+          {!now.ok && <p className="text-xs text-secondary">{now.reason}</p>}
           <Radio
             name="when"
             label="At next renewal"

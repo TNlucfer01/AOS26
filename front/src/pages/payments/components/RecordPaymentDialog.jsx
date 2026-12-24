@@ -125,7 +125,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
           options={[
             { value: '', label: 'Choose…' },
             ...academies
-              .filter((a) => a.status !== 'pending_payment')
+              .filter((a) => !a.actions.recordFirstPayment.ok) // that one is on its own page
               .map((a) => ({ value: String(a.id), label: a.name })),
           ]}
         />

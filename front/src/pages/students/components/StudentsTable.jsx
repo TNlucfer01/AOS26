@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { ActionButton } from '../../../components/ActionButton.jsx';
 import { levelName } from '../../../lib/levels.js';
 
 const dash = (v) => v || <span className="text-secondary">—</span>;
@@ -23,6 +24,7 @@ export function StudentsTable({
   onEdit,
   onDelete,
   onApprove,
+  canApprove, // (student) => the server's answer for their academy
   empty,
   sort,
   onSortChange,
@@ -88,9 +90,15 @@ export function StudentsTable({
       render: (s) => (
         <div className="flex justify-end gap-1">
           {s.status === 'waiting_approval' && onApprove && (
-            <Button variant="tertiary" onClick={() => onApprove(s)} aria-label={`Approve ${s.name}`}>
+            <ActionButton
+              action={canApprove(s)}
+              showReason={false}
+              variant="tertiary"
+              onClick={() => onApprove(s)}
+              aria-label={`Approve ${s.name}`}
+            >
               Approve
-            </Button>
+            </ActionButton>
           )}
           <Button
             variant="tertiary"

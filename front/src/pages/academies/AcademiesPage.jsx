@@ -27,6 +27,9 @@ const STATUS_OPTIONS = [
   { value: 'paused', label: 'Login paused' },
 ];
 
+/** Added, but its first payment isn't recorded: no plan, limits or credits to show yet. */
+const notPaidYet = (academy) => academy.actions.recordFirstPayment.ok;
+
 export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -72,20 +75,15 @@ export function AcademiesPage({ initialAddOpen = false }) {
     {
       key: 'students',
       header: 'Students',
-      sortValue: (r) => (r.status === 'pending_payment' ? null : r.studentsUsed),
-      render: (a) =>
-        a.status === 'pending_payment' ? '—' : <ProgressBar used={a.studentsUsed} limit={a.studentLimit} />,
+      sortValue: (r) => (notPaidYet(r) ? null : r.studentsUsed),
+      render: (a) => (notPaidYet(a) ? '—' : <ProgressBar used={a.studentsUsed} limit={a.studentLimit} />),
     },
     {
       key: 'credits',
       header: 'Assessment credits',
-      sortValue: (r) => (r.status === 'pending_payment' ? null : r.creditsTotal - r.creditsLeft),
+      sortValue: (r) => (notPaidYet(r) ? null : r.creditsTotal - r.creditsLeft),
       render: (a) =>
-        a.status === 'pending_payment' ? (
-          '—'
-        ) : (
-          <ProgressBar used={a.creditsTotal - a.creditsLeft} limit={a.creditsTotal} />
-        ),
+        notPaidYet(a) ? '—' : <ProgressBar used={a.creditsTotal - a.creditsLeft} limit={a.creditsTotal} />,
     },
     {
       key: 'ends',
@@ -113,7 +111,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
       align: 'right',
       render: (a) => (
         <div className="flex justify-end gap-1">
-          {a.status === 'pending_payment' && (
+          {notPaidYet(a) && (
             <Button variant="secondary" onClick={() => setPaying(a)} aria-label={`Mark ${a.name} as paid`}>
               Mark as paid
             </Button>

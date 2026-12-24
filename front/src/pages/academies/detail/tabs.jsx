@@ -10,6 +10,7 @@ import { Toast } from '../../../components/ui/Toast.jsx';
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
+import { ActionButton } from '../../../components/ActionButton.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
@@ -102,7 +103,7 @@ export function LimitsTab({ academy, onAction, version }) {
   const [confirmUndo, setConfirmUndo] = useState(null); // { id, what }
   const [toast, setToast] = useState(null);
 
-  if (academy.status === 'pending_payment') {
+  if (academy.actions.recordFirstPayment.ok) {
     return (
       <Alert tone="warning" title="Not paid yet.">
         <p>
@@ -294,13 +295,20 @@ export function LimitsTab({ academy, onAction, version }) {
             <p className="text-sm text-secondary">Moves to {academy.nextPackageName} at the next renewal.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => onAction('renew')}>Renew plan</Button>
+            <ActionButton action={academy.actions.renew} onClick={() => onAction('renew')}>
+              Renew plan
+            </ActionButton>
             <Button variant="secondary" onClick={() => onAction('change-package')}>
               Change package
             </Button>
-            <Button variant="secondary" icon="plus" onClick={() => onAction('addon')}>
+            <ActionButton
+              action={academy.actions.buyAddon}
+              variant="secondary"
+              icon="plus"
+              onClick={() => onAction('addon')}
+            >
               Add-on
-            </Button>
+            </ActionButton>
           </div>
         </Panel>
       </div>
@@ -308,9 +316,14 @@ export function LimitsTab({ academy, onAction, version }) {
       <Panel
         title="Credit history"
         actions={
-          <Button variant="secondary" icon="edit" onClick={() => onAction('limits')}>
+          <ActionButton
+            action={academy.actions.changeLimits}
+            variant="secondary"
+            icon="edit"
+            onClick={() => onAction('limits')}
+          >
             Change limits
-          </Button>
+          </ActionButton>
         }
       >
         <div className="flex flex-wrap items-end gap-3">
@@ -551,7 +564,7 @@ export function StudentsTab({ academy, onChanged }) {
     if (message) setToast(message);
   };
   const full = academy.studentsUsed >= academy.studentLimit;
-  const canAdd = academy.actions?.addStudent ?? { ok: false };
+  const canAdd = academy.actions.addStudent;
 
   async function approveStudent(student) {
     try {
@@ -580,6 +593,7 @@ export function StudentsTab({ academy, onChanged }) {
         students={data.students}
         showAcademy={false}
         onApprove={approveStudent}
+        canApprove={() => academy.actions.approveStudent}
         onLogin={(s) => setDialog({ kind: 'login', student: s })}
         onEdit={(s) => setDialog({ kind: 'edit', student: s })}
         onDelete={(s) => setDialog({ kind: 'delete', student: s })}
