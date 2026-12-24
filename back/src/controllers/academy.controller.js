@@ -32,6 +32,7 @@
 import { AppError } from '../utils/httpError.js';
 import { quoteFirstPlan } from '../services/plan.quote.js';
 import { email, idParam, mobileNumber, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
+import { choiceParam, searchParam } from '../utils/listParams.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
@@ -233,10 +234,13 @@ function startChannels(body) {
 
 // ---- routes --------------------------------------------------------------
 
+const academyFilters = (q) => ({
+  search: searchParam(q),
+  status: choiceParam(q.status, STATUS_FILTER_NAMES),
+});
+
 export async function listAcademies(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
-  const rows = await academyStore.list({ search, status });
+  const rows = await academyStore.list(academyFilters(req.query));
   res.json({ academies: rows.map(academyOut) });
 }
 
@@ -438,9 +442,7 @@ export async function academyNames(req, res) {
 }
 
 export async function exportAcademies(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
-  const rows = await academyStore.list({ search, status });
+  const rows = await academyStore.list(academyFilters(req.query));
   const day = (d) => (d ? indiaDay(d) : '');
   sendCsv(
     res,

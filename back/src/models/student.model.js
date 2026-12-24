@@ -8,6 +8,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
@@ -33,9 +34,15 @@ const SORT_COLUMNS = {
   email: textColumn('lower(s.email)'),
 };
 
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
+const SEARCH_COLUMNS = [
+  's.name',
+  's.father_name',
+  's.mother_name',
+  's.parent_phone',
+  's.whatsapp',
+  's.email',
+  's.roll_no',
+];
 
 /**
  * SQL that is true for a student who holds a place in the student limit:
@@ -125,28 +132,18 @@ export const studentStore = {
    * Academy app's Students list shows them only under the Archived chip).
    */
   async list(f = {}) {
-    const where = [];
-    const params = [];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) {
-      add(
-        `(s.name ILIKE ? OR s.father_name ILIKE ? OR s.mother_name ILIKE ? OR s.parent_phone ILIKE ?
-          OR s.whatsapp ILIKE ? OR s.email ILIKE ? OR s.roll_no ILIKE ?)`,
-        likeParam(f.search),
-      );
-    }
-    if (f.academyId) add('s.academy_id = ?', f.academyId);
-    if (f.level !== undefined) add('s.level = ?', f.level);
-    if (f.status) add('s.status = ?', f.status);
-    else if (f.hideArchived) where.push(holdsSeatSql('s'));
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = await query(`SELECT count(*)::int AS n FROM students s ${whereSql}`, params);
+    const filter = listFilter();
+    filter.search(f.search, SEARCH_COLUMNS);
+    filter.is('s.academy_id', f.academyId);
+    filter.is('s.level', f.level);
+    filter.is('s.status', f.status);
+    if (!f.status && f.hideArchived) filter.add(holdsSeatSql('s'));
+    const total = await query(`SELECT count(*)::int AS n FROM students s ${filter.where()}`, filter.params);
     const { rows } = await query(
-      `${LIST_SQL} ${whereSql} ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')} LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
-      params,
+      `${LIST_SQL} ${filter.where()}
+        ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')}
+        LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
+      filter.params,
     );
     return { rows, total: total.rows[0].n };
   },

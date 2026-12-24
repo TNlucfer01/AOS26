@@ -3,6 +3,7 @@
 // so an assessment id from another academy finds nothing (multi-tenant rule).
 
 import { query } from '../config/db.js';
+import { listFilter } from '../utils/listFilter.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 import { levelSatSql, paperLengthSql, sharedPaperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
@@ -45,30 +46,20 @@ const SORT_COLUMNS = {
 export const assessmentStore = {
   /** f = { search, academyId, status, sort, limit, offset } -> { rows, total } */
   async listAll(f = {}) {
-    const where = [`t.status <> 'draft'`];
-    const params = [];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) {
-      add(
-        '(t.name ILIKE ? OR t.public_code ILIKE ? OR a.name ILIKE ?)',
-        `%${f.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`,
-      );
-    }
-    if (f.academyId) add('t.academy_id = ?', f.academyId);
-    if (f.status) add('t.status = ?', f.status);
-    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const filter = listFilter();
+    filter.add(`t.status <> 'draft'`);
+    filter.search(f.search, ['t.name', 't.public_code', 'a.name']);
+    filter.is('t.academy_id', f.academyId);
+    filter.is('t.status', f.status);
     const total = await query(
-      `SELECT count(*)::int AS n FROM assessments t JOIN academies a ON a.id = t.academy_id ${whereSql}`,
-      params,
+      `SELECT count(*)::int AS n FROM assessments t JOIN academies a ON a.id = t.academy_id ${filter.where()}`,
+      filter.params,
     );
     const { rows } = await query(
-      `${ALL_SQL} ${whereSql} GROUP BY t.id, a.name
+      `${ALL_SQL} ${filter.where()} GROUP BY t.id, a.name
         ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 't.sent_at DESC NULLS LAST, t.id DESC', 't.id DESC')}
         LIMIT ${f.limit ?? 25} OFFSET ${f.offset ?? 0}`,
-      params,
+      filter.params,
     );
     return { rows, total: total.rows[0].n };
   },

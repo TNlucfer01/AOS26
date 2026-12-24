@@ -9,6 +9,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 import {
   addOn,
@@ -66,15 +67,21 @@ const PAYMENTS_SQL = `
     LEFT JOIN addons ad ON ad.id = pm.addon_id
     LEFT JOIN competitions c ON c.id = pm.competition_id`;
 
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
-
 const PURPOSE_GROUPS = {
   packages: ['new', 'renew', 'upgrade', 'downgrade'],
   addons: ['addon'],
   competition_fee: ['competition_fee'],
 };
+
+const PAYMENT_SEARCH = [
+  'a.name',
+  'pm.reference',
+  'pm.note',
+  'pm.razorpay_payment_id',
+  'pm.purpose',
+  'p.name',
+  'ad.name',
+];
 
 // Columns of the Payments table that sort (keys match the website's columns).
 const PAYMENT_SORT = {
@@ -208,39 +215,26 @@ export const planStore = {
    * f = { search, academyId, method, status, purpose, sort, limit, offset }
    */
   async listPayments(f = {}) {
-    const where = [];
-    const params = [];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search)
-      add(
-        `(a.name ILIKE ? OR pm.reference ILIKE ? OR pm.note ILIKE ? OR pm.razorpay_payment_id ILIKE ?
-          OR pm.purpose ILIKE ? OR p.name ILIKE ? OR ad.name ILIKE ?)`,
-        likeParam(f.search),
-      );
-    if (f.academyId) add('pm.academy_id = ?', f.academyId);
-    if (f.method) add('pm.method = ?', f.method);
-    if (f.status) add('pm.status = ?', f.status);
-    if (f.purpose && PURPOSE_GROUPS[f.purpose]) {
-      add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
-    }
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const filter = listFilter();
+    filter.search(f.search, PAYMENT_SEARCH);
+    filter.is('pm.academy_id', f.academyId);
+    filter.is('pm.method', f.method);
+    filter.is('pm.status', f.status);
+    if (PURPOSE_GROUPS[f.purpose]) filter.add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
     const total = await query(
       `SELECT count(*)::int AS n,
               coalesce(sum(pm.amount_paise) FILTER (WHERE pm.status = 'paid'), 0)::bigint AS paid
          FROM payments pm JOIN academies a ON a.id = pm.academy_id
          LEFT JOIN packages p ON p.id = pm.package_id LEFT JOIN addons ad ON ad.id = pm.addon_id
-         ${whereSql}`,
-      params,
+         ${filter.where()}`,
+      filter.params,
     );
     const limit = f.limit ?? 1000;
     const rows = await query(
-      `${PAYMENTS_SQL} ${whereSql}
+      `${PAYMENTS_SQL} ${filter.where()}
         ORDER BY ${orderBySql(f.sort, PAYMENT_SORT, 'coalesce(pm.paid_at, pm.created_at) DESC, pm.id DESC', 'pm.id DESC')}
         LIMIT ${Number(limit)} OFFSET ${Number(f.offset ?? 0)}`,
-      params,
+      filter.params,
     );
     return { rows: rows.rows, total: total.rows[0].n, paidPaise: Number(total.rows[0].paid) };
   },

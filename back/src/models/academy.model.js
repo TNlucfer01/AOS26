@@ -3,6 +3,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
 import { findWaitingFirst, onPaid, openPayment, payByHand } from './payment.model.js';
 import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
 import { can, lockAcademyFor, planStateSql } from '../services/academy.standing.js';
@@ -162,18 +163,12 @@ export const academyStore = {
 
   /** filters = { search?: string, status?: one of STATUS_FILTER_NAMES } */
   async list({ search, status } = {}) {
-    const where = [];
-    const params = [];
-    if (search) {
-      // Escape LIKE's own wildcards so "50%" means the text "50%".
-      params.push(`%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-      where.push(`(name ILIKE $1 OR owner_name ILIKE $1 OR phone ILIKE $1 OR email ILIKE $1)`);
-    }
-    if (status) where.push(STATUS_FILTERS[status]);
-    const sql = `SELECT * FROM (${LIST_SQL}) x
-                 ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+    const filter = listFilter();
+    filter.search(search, ['name', 'owner_name', 'phone', 'email']);
+    if (status) filter.add(STATUS_FILTERS[status]);
+    const sql = `SELECT * FROM (${LIST_SQL}) x ${filter.where()}
                  ORDER BY archived_at IS NOT NULL, lower(name)`; // archived at the bottom (D-77)
-    return (await query(sql, params)).rows;
+    return (await query(sql, filter.params)).rows;
   },
 
   async findById(id) {

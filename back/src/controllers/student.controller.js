@@ -14,6 +14,7 @@
 
 import { AppError } from '../utils/httpError.js';
 import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
+import { academyParam, choiceParam, levelParam, pageParams, searchParam } from '../utils/listParams.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput } from '../services/login.service.js';
@@ -29,7 +30,7 @@ import {
 } from '../services/student.lifecycle.js';
 import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
-import { sortParam, pageSizeParam } from '../utils/sort.js';
+import { sortParam } from '../utils/sort.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
@@ -91,12 +92,11 @@ export function studentInput(b = {}) {
 const STUDENT_STATUSES = Object.keys(STUDENT_STATUS_WORDS);
 
 function filters(q) {
-  const level = q.level === undefined || q.level === '' ? undefined : Number(q.level);
   return {
-    search: typeof q.search === 'string' ? q.search.trim().slice(0, 80) : '',
-    academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
-    level: LEVELS.includes(level) ? level : undefined,
-    status: STUDENT_STATUSES.includes(q.status) ? q.status : undefined,
+    search: searchParam(q),
+    academyId: academyParam(q),
+    level: levelParam(q),
+    status: choiceParam(q.status, STUDENT_STATUSES),
     sort: sortParam(q),
   };
 }
@@ -108,12 +108,11 @@ async function studentOr404(id) {
 }
 
 export async function listStudents(req, res) {
-  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-  const pageSize = pageSizeParam(req.query, PAGE_SIZE);
+  const { page, pageSize, limit, offset } = pageParams(req.query, PAGE_SIZE);
   const { rows, total } = await studentStore.list({
     ...filters(req.query),
-    limit: pageSize,
-    offset: (page - 1) * pageSize,
+    limit,
+    offset,
   });
   res.json({ students: rows.map(studentOut), total, page, pageSize });
 }

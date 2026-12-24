@@ -39,6 +39,8 @@
 // the title and the chips (A-07, "Students (82)", "Waiting 3") stay put.
 
 import { AppError } from '../utils/httpError.js';
+import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
+import { idParam } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
@@ -59,13 +61,6 @@ import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
 const MAX_ROWS = 500;
-
-function levelFilter(raw) {
-  if (raw === undefined || raw === '') return undefined;
-  const n = Number(raw);
-  if (!isLevel(n)) throw new AppError(400, 'BAD_LEVEL', 'Choose Pre-level or a level from 1 to 8.', 'level');
-  return n;
-}
 
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -88,12 +83,12 @@ export function studentRow(s) {
 }
 
 export async function listStudents(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+  const search = searchParam(req.query);
   const academyId = academyOf(req);
   const filter = {
     academyId,
     search: search || undefined,
-    level: levelFilter(req.query.level),
+    level: levelParam(req.query),
     status: statusFilter(req.query.status),
     hideArchived: true,
     limit: MAX_ROWS,
@@ -122,16 +117,10 @@ export async function listStudents(req, res) {
 
 // ---- Add and approve (app ticket #9) ------------------------------------------
 
-function idParam(raw) {
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-  return n;
-}
-
 /** The student, only if it belongs to the token's academy; else 404 (never "forbidden"). */
 export async function ownStudent(req) {
   const academyId = academyOf(req);
-  const student = await studentStore.findById(idParam(req.params.id));
+  const student = await studentStore.findById(idParam(req.params.id, 'student'));
   if (!student || Number(student.academy_id) !== academyId) {
     throw new AppError(404, 'NOT_FOUND', 'No such student.');
   }
@@ -295,10 +284,11 @@ export async function deleteStudent(req, res) {
 export async function changeLevel(req, res) {
   const academyId = academyOf(req);
   const b = req.body ?? {};
-  const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
-  if (ids.length === 0 || ids.length > MAX_ROWS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
-    throw new AppError(400, 'REQUIRED', 'Choose at least one student.', 'studentIds');
-  }
+  const ids = pickedIds(b.studentIds, {
+    message: 'Choose at least one student.',
+    field: 'studentIds',
+    max: MAX_ROWS,
+  });
   if (!isLevel(b.toLevel)) throw new AppError(400, 'REQUIRED', 'Choose the new level.', 'toLevel');
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why the level changes.', 'reason');

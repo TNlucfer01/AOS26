@@ -7,6 +7,7 @@ import { academyOf, studentOf } from '../middlewares/auth.js';
 import { AppError } from '../utils/httpError.js';
 import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
+import { academyParam, choiceParam, levelParam, pickedIds, searchParam } from '../utils/listParams.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -134,9 +135,10 @@ async function competitionOr404(id) {
 // ---- Owner routes (#8, #9, #10, #11, #13, #16, #17, #18) ------------------
 
 export async function listCompetitions(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const status = COMP_STATUSES.includes(req.query.status) ? req.query.status : undefined;
-  const rows = await competitionStore.list({ search, status });
+  const rows = await competitionStore.list({
+    search: searchParam(req.query),
+    status: choiceParam(req.query.status, COMP_STATUSES),
+  });
   res.json({ competitions: rows.map(competitionOut) });
 }
 
@@ -184,13 +186,12 @@ export async function openCompetition(req, res) {
 export async function listRegistrations(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
   const slot = req.query.slot === undefined || req.query.slot === '' ? undefined : Number(req.query.slot);
   const paid = req.query.paid === 'true' ? true : req.query.paid === 'false' ? false : undefined;
   const rows = await competitionStore.listRegistrations(id, {
-    search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '',
-    academyId: req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined,
-    level: LEVELS.includes(level) ? level : undefined,
+    search: searchParam(req.query),
+    academyId: academyParam(req.query),
+    level: levelParam(req.query),
     slot: Number.isInteger(slot) ? slot : undefined,
     paid,
   });
@@ -229,12 +230,10 @@ export async function registerStudentsOwner(req, res) {
 
 export async function markRegistrationsPaid(req, res) {
   const id = idParam(req.params.id, 'competition');
-  const regIds = Array.isArray(req.body?.registrationIds)
-    ? req.body.registrationIds.map(Number).filter(Number.isInteger)
-    : [];
-  if (!regIds.length) {
-    throw new AppError(400, 'REQUIRED', 'Select at least one unpaid registration.', 'registrationIds');
-  }
+  const regIds = pickedIds(req.body?.registrationIds, {
+    message: 'Select at least one unpaid registration.',
+    field: 'registrationIds',
+  });
   const paid = paidInput(req.body);
   const { comp, regs, oldLinkIds } = await competitionStore.markRegistrationsPaid(id, regIds, {
     ...paid,
@@ -277,13 +276,12 @@ export async function getRegistrationPaper(req, res) {
 export async function listResultsOwner(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
   const minMarks =
     req.query.minMarks === undefined || req.query.minMarks === '' ? undefined : Number(req.query.minMarks);
   const rows = await competitionStore.listResults(id, {
-    search: typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '',
-    level: LEVELS.includes(level) ? level : undefined,
-    academyId: req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined,
+    search: searchParam(req.query),
+    level: levelParam(req.query),
+    academyId: academyParam(req.query),
     minMarks: Number.isInteger(minMarks) && minMarks >= 0 ? minMarks : undefined,
   });
   res.json({
@@ -323,12 +321,11 @@ export async function releaseResults(req, res) {
 export async function printCertificates(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const level = req.body?.level === undefined || req.body?.level === '' ? undefined : Number(req.body.level);
   const minMarks =
     req.body?.minMarks === undefined || req.body?.minMarks === '' ? undefined : Number(req.body.minMarks);
   const rows = await competitionStore.listResults(id, {
-    level: LEVELS.includes(level) ? level : undefined,
-    academyId: req.body?.academyId ? idParam(req.body.academyId, 'academy') : undefined,
+    level: levelParam(req.body),
+    academyId: academyParam(req.body),
     minMarks: Number.isInteger(minMarks) && minMarks >= 0 ? minMarks : undefined,
   });
   const marked = rows.filter((r) => r.attempt_id && r.attempt_status === 'marked');
@@ -470,11 +467,11 @@ export async function academyStudentsToRegister(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   if (comp.status === 'draft') throw new AppError(404, 'NOT_FOUND', 'No such competition.');
-  const level = req.query.level === undefined || req.query.level === '' ? undefined : Number(req.query.level);
+  const level = levelParam(req.query);
   const rows = await competitionStore.studentsForCompetition(academyId, id);
   res.json({
     students: rows
-      .filter((s) => level === undefined || !LEVELS.includes(level) || Number(s.level) === level)
+      .filter((s) => level === undefined || Number(s.level) === level)
       .map((s) => ({
         id: Number(s.id),
         name: s.name,
@@ -542,10 +539,7 @@ export async function academyPayRegistrations(req, res) {
   if (!razorpayReady()) {
     throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
   }
-  const regIds = Array.isArray(req.body?.registrationIds)
-    ? req.body.registrationIds.map(Number).filter(Number.isInteger)
-    : [];
-  if (!regIds.length) throw new AppError(400, 'REQUIRED', 'Pick at least one unpaid registration.');
+  const regIds = pickedIds(req.body?.registrationIds, { message: 'Pick at least one unpaid registration.' });
 
   // Paying again replaces the older waiting payment for these students. If
   // its link was already paid on Razorpay, settle that one instead, so the

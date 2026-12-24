@@ -24,8 +24,9 @@
 
 import { AppError } from '../utils/httpError.js';
 import { idParam, isoDate, requiredText, wholeNumber } from '../utils/validate.js';
+import { academyParam, choiceParam, pageParams, searchParam } from '../utils/listParams.js';
 import { sendCsv } from '../utils/csv.js';
-import { sortParam, pageSizeParam } from '../utils/sort.js';
+import { sortParam } from '../utils/sort.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { planStore } from '../models/plan.model.js';
@@ -277,21 +278,20 @@ export async function buyAddon(req, res) {
 
 function paymentFilters(q) {
   return {
-    search: typeof q.search === 'string' ? q.search.trim().slice(0, 80) : '',
-    academyId: q.academyId ? idParam(q.academyId, 'academy') : undefined,
-    method: ['manual', 'razorpay'].includes(q.method) ? q.method : undefined,
-    status: ['pending', 'paid', 'failed'].includes(q.status) ? q.status : undefined,
-    purpose: ['packages', 'addons', 'competition_fee'].includes(q.purpose) ? q.purpose : undefined,
+    search: searchParam(q),
+    academyId: academyParam(q),
+    method: choiceParam(q.method, ['manual', 'razorpay']),
+    status: choiceParam(q.status, ['pending', 'paid', 'failed']),
+    purpose: choiceParam(q.purpose, ['packages', 'addons', 'competition_fee']),
     sort: sortParam(q),
   };
 }
 
 export async function listPayments(req, res) {
-  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-  const pageSize = pageSizeParam(req.query, PAGE_SIZE);
+  const { page, pageSize, limit, offset } = pageParams(req.query, PAGE_SIZE);
   const filters = paymentFilters(req.query);
   const [result, last30] = await Promise.all([
-    planStore.listPayments({ ...filters, limit: pageSize, offset: (page - 1) * pageSize }),
+    planStore.listPayments({ ...filters, limit, offset }),
     planStore.moneyReceived(30),
   ]);
   res.json({

@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { listFilter } from '../utils/listFilter.js';
 import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
@@ -38,10 +39,6 @@ const COMP_LIST_SQL = `
          ) AS short_paper_count
     FROM competitions c`;
 
-function likeParam(text) {
-  return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-}
-
 function makeCode() {
   return `CMP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
@@ -59,18 +56,15 @@ export async function lockCompetition(client, id) {
 
 export const competitionStore = {
   async list({ search, status } = {}) {
-    const where = [];
-    const params = [];
-    if (search) {
-      params.push(likeParam(search));
-      where.push(`(c.name ILIKE $${params.length} OR c.public_code ILIKE $${params.length})`);
-    }
-    if (status) {
-      params.push(status);
-      where.push(`c.status = $${params.length}`);
-    }
-    const sql = `${COMP_LIST_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.exam_opens_at DESC, c.id DESC`;
-    return (await query(sql, params)).rows;
+    const filter = listFilter();
+    filter.search(search, ['c.name', 'c.public_code']);
+    filter.is('c.status', status);
+    return (
+      await query(
+        `${COMP_LIST_SQL} ${filter.where()} ORDER BY c.exam_opens_at DESC, c.id DESC`,
+        filter.params,
+      )
+    ).rows;
   },
 
   /**
@@ -221,18 +215,13 @@ export const competitionStore = {
   },
 
   async listRegistrations(competitionId, f = {}) {
-    const where = ['r.competition_id = $1'];
-    const params = [competitionId];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ? OR a.name ILIKE ?)', likeParam(f.search));
-    if (f.academyId) add('r.academy_id = ?', f.academyId);
-    if (f.level !== undefined) add(`${REGISTRATION_LEVEL_SQL} = ?`, f.level);
-    if (f.slot !== undefined) add('r.slot = ?', f.slot);
-    if (f.paid === true) where.push('r.paid = true');
-    if (f.paid === false) where.push('r.paid = false');
+    const filter = listFilter();
+    filter.is('r.competition_id', competitionId);
+    filter.search(f.search, ['s.name', 's.roll_no', 'a.name']);
+    filter.is('r.academy_id', f.academyId);
+    filter.is(REGISTRATION_LEVEL_SQL, f.level);
+    filter.is('r.slot', f.slot);
+    filter.is('r.paid', f.paid);
     const { rows } = await query(
       // The Level comes after r.*, so it replaces the saved one.
       `SELECT r.*, ${REGISTRATION_LEVEL_SQL} AS level,
@@ -244,9 +233,9 @@ export const competitionStore = {
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-        WHERE ${where.join(' AND ')}
+        ${filter.where()}
         ORDER BY r.registered_at DESC, r.id DESC`,
-      params,
+      filter.params,
     );
     return rows;
   },
@@ -476,16 +465,13 @@ export const competitionStore = {
   },
 
   async listResults(competitionId, f = {}) {
-    const where = ['r.competition_id = $1', 'r.paid = true'];
-    const params = [competitionId];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) add('(s.name ILIKE ? OR s.roll_no ILIKE ?)', likeParam(f.search));
-    if (f.level !== undefined) add(`${REGISTRATION_LEVEL_SQL} = ?`, f.level);
-    if (f.academyId) add('r.academy_id = ?', f.academyId);
-    if (f.minMarks !== undefined) add('ca.score >= ?', f.minMarks);
+    const filter = listFilter();
+    filter.is('r.competition_id', competitionId);
+    filter.add('r.paid = true');
+    filter.search(f.search, ['s.name', 's.roll_no']);
+    filter.is(REGISTRATION_LEVEL_SQL, f.level);
+    filter.is('r.academy_id', f.academyId);
+    if (f.minMarks !== undefined) filter.add('ca.score >= ?', f.minMarks);
     const { rows } = await query(
       `SELECT r.id AS registration_id, r.student_id, r.academy_id, ${REGISTRATION_LEVEL_SQL} AS level, r.slot,
               s.name AS student_name, s.roll_no, a.name AS academy_name,
@@ -497,10 +483,10 @@ export const competitionStore = {
          JOIN students s ON s.id = r.student_id
          JOIN academies a ON a.id = r.academy_id
          LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-        WHERE ${where.join(' AND ')}
+        ${filter.where()}
         ORDER BY ${REGISTRATION_LEVEL_SQL} ASC, ca.rank_in_level ASC NULLS LAST, ca.score DESC NULLS LAST,
                  ca.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
-      params,
+      filter.params,
     );
     return rows;
   },
