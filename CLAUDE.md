@@ -50,7 +50,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/models/questionBank.model.js` | The question bank lock and checks (D-79). Opening registration, a count change, a question delete and a level move all take `questionBank.lock` first, then their own row |
 | `front/src/lib/sortRows.js`, `back/src/utils/sort.js` | Sorting (D-80): the website's one sort module, and the server's sort for lists with pages. Empty cells go last both ways on both |
 | `front/src/lib/statusChoices.js` | Status filter choices for Students and Competitions (D-80); a test checks them against `words.js` |
-| `docs/AOS26-retro-2026-12-20-assessment-page-83.md` | Last retro (earlier: `docs/AOS26-retro-2026-12-20-assessment-page-96.md`, `docs/AOS26-retro-2026-12-20-student-page-84.md`, `docs/AOS26-retro-2026-12-20-academy-app-21-24.md`): suggested checks and tooling still to add |
+| `docs/AOS26-retro-<date>-<topic>.md` | Retros, newest date last: suggested checks and tooling still to add |
 | `C:\Users\WIN10\Aathi\mt\AOS26-academy-app\aos_academy_app` | Companion Academy app Flutter repo (`TNlucfer01/AOS26-academy-app`); Academy app UI tickets live there, shared API routes live here |
 | `AOS26-dev-setup.md` | Run it locally, real-database tests (`AOS26_DB_TEST=1`), hosting |
 
@@ -84,7 +84,7 @@ Release 1 of the Markitech admin website (D-15) is designed and built, including
 ## Git notes
 - Remote: `origin` → `https://github.com/TNlucfer01/AOS26.git` (as of 2026-12-12). Ask Aathi before any push.
 - `main` is the PR base. Work on `AOS26-<topic>` branches (e.g. `AOS26-competitions-design`).
-- Check a PR's base says `main` before merging it. Stacked PRs merged into their base branch after that base was merged never reach `main` (PRs #60 to #63 needed catch-up PR #65).
+- Check a PR's base says `main` before merging it. Stacked PRs merged into their base branch after that base was merged never reach `main`.
 - Before starting an umbrella ticket, check `gh pr list` for open sub-issue PRs so wire shapes don't diverge.
 - Aathi wants the folder/repo eventually named with AOS26 (e.g. `AOS26-Abacus-online`); check whether that has happened before assuming paths.
 
