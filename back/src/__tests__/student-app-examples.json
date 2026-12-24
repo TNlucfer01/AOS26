@@ -1,0 +1,477 @@
+{
+  "test: hand in before Start": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "NOT_STARTED",
+        "message": "Start the test first.",
+        "field": null
+      }
+    }
+  },
+  "tests: to take": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX340401",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333340401",
+        "academyWhatsapp": "5333340401"
+      },
+      "toTake": [
+        {
+          "id": 2,
+          "name": "Weekly 14",
+          "questionCount": 2,
+          "minutes": 10,
+          "endsAt": "2033-01-20T03:40:00.000Z",
+          "deadline": null,
+          "secondsLeft": null,
+          "nextQuestion": null
+        },
+        {
+          "id": 1,
+          "name": "Weekly 15",
+          "questionCount": 2,
+          "minutes": 10,
+          "endsAt": "2033-01-20T06:30:00.000Z",
+          "deadline": null,
+          "secondsLeft": null,
+          "nextQuestion": null
+        }
+      ],
+      "finished": [],
+      "levels": [
+        {
+          "level": 2,
+          "levelName": "Level 2",
+          "since": "2033-01-20T03:30:00.000Z"
+        }
+      ],
+      "limited": null
+    }
+  },
+  "test: start": {
+    "status": 200,
+    "body": {
+      "test": {
+        "id": 1,
+        "name": "Weekly 15",
+        "level": 2,
+        "deadline": "2033-01-20T03:40:00.000Z",
+        "secondsLeft": 600
+      },
+      "questions": [
+        {
+          "id": 1,
+          "position": 1,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": null,
+          "skipped": false
+        },
+        {
+          "id": 2,
+          "position": 2,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": null,
+          "skipped": false
+        }
+      ]
+    }
+  },
+  "test: answer": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "test: another answer": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "ALREADY_ANSWERED",
+        "message": "You have already answered this one.",
+        "field": null
+      }
+    }
+  },
+  "tests: running": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX340401",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333340401",
+        "academyWhatsapp": "5333340401"
+      },
+      "toTake": [
+        {
+          "id": 1,
+          "name": "Weekly 15",
+          "questionCount": 2,
+          "minutes": 10,
+          "endsAt": "2033-01-20T06:30:00.000Z",
+          "deadline": "2033-01-20T03:40:00.000Z",
+          "secondsLeft": 600,
+          "nextQuestion": 2
+        },
+        {
+          "id": 2,
+          "name": "Weekly 14",
+          "questionCount": 2,
+          "minutes": 10,
+          "endsAt": "2033-01-20T03:40:00.000Z",
+          "deadline": null,
+          "secondsLeft": null,
+          "nextQuestion": null
+        }
+      ],
+      "finished": [],
+      "levels": [
+        {
+          "level": 2,
+          "levelName": "Level 2",
+          "since": "2033-01-20T03:30:00.000Z"
+        }
+      ],
+      "limited": null
+    }
+  },
+  "test: woke up on the old phone": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "TEST_MOVED",
+        "message": "This test moved to another phone.",
+        "field": null
+      }
+    }
+  },
+  "test: Late answer": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "test: hand in": {
+    "status": 200,
+    "body": {
+      "marks": {
+        "id": 1,
+        "name": "Weekly 15",
+        "takenAt": "2033-01-20T03:40:00.000Z",
+        "timeUp": true,
+        "score": 1,
+        "outOf": 2,
+        "wrong": 1,
+        "skipped": 0,
+        "accuracyPercent": 50,
+        "timeTakenSeconds": 600
+      }
+    }
+  },
+  "test: answer after the end": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "ALREADY_HANDED_IN",
+        "message": "This test is already handed in.",
+        "field": null
+      }
+    }
+  },
+  "test: review before it ended": {
+    "status": 200,
+    "body": {
+      "marks": {
+        "id": 1,
+        "name": "Weekly 15",
+        "takenAt": "2033-01-20T03:40:00.000Z",
+        "timeUp": true,
+        "score": 1,
+        "outOf": 2,
+        "wrong": 1,
+        "skipped": 0,
+        "accuracyPercent": 50,
+        "timeTakenSeconds": 600
+      },
+      "rightAnswers": {
+        "open": false,
+        "expectedAt": "2033-01-20T06:30:00.000Z"
+      },
+      "questions": [
+        {
+          "position": 1,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": 88,
+          "result": "right"
+        },
+        {
+          "position": 2,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": 80,
+          "result": "wrong"
+        }
+      ]
+    }
+  },
+  "test: start after it ended": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "TEST_ENDED",
+        "message": "This test has ended.",
+        "field": null
+      }
+    }
+  },
+  "competitions: coming": {
+    "status": 200,
+    "body": {
+      "competitions": [
+        {
+          "id": 1,
+          "name": "State Open",
+          "state": "coming",
+          "opensAt": "2033-01-20T04:30:00.000Z",
+          "closesAt": "2033-01-20T05:30:00.000Z",
+          "startBy": "2033-01-20T05:00:00.000Z",
+          "fullTime": true,
+          "started": false,
+          "secondsToChange": 2880,
+          "questionCount": 2,
+          "minutes": 30,
+          "levelName": "Level 2",
+          "result": null
+        }
+      ]
+    }
+  },
+  "exam: start before the Slot": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "NOT_YOUR_SLOT",
+        "message": "Your slot is not open now.",
+        "field": null
+      }
+    }
+  },
+  "exam: answer before Start": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "NOT_STARTED",
+        "message": "You have not started this exam.",
+        "field": null
+      }
+    }
+  },
+  "exam: start": {
+    "status": 200,
+    "body": {
+      "test": {
+        "level": 2,
+        "secondsLeft": 1800
+      },
+      "questions": [
+        {
+          "id": 1,
+          "position": 1,
+          "type": "add_sub",
+          "numbers": [4, 5],
+          "answerGiven": null,
+          "skipped": false
+        },
+        {
+          "id": 2,
+          "position": 2,
+          "type": "add_sub",
+          "numbers": [4, 5],
+          "answerGiven": null,
+          "skipped": false
+        }
+      ]
+    }
+  },
+  "exam: answer": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "competitions: running": {
+    "status": 200,
+    "body": {
+      "competitions": [
+        {
+          "id": 1,
+          "name": "State Open",
+          "state": "open",
+          "opensAt": "2033-01-20T04:30:00.000Z",
+          "closesAt": "2033-01-20T05:30:00.000Z",
+          "startBy": "2033-01-20T05:00:00.000Z",
+          "fullTime": false,
+          "started": true,
+          "secondsToChange": 1800,
+          "questionCount": 2,
+          "minutes": 30,
+          "levelName": "Level 2",
+          "result": null
+        }
+      ]
+    }
+  },
+  "exam: hand in on the old phone": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "TEST_MOVED",
+        "message": "This exam moved to another phone.",
+        "field": null
+      }
+    }
+  },
+  "exam: hand in": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "status": "submitted",
+      "timeUp": false
+    }
+  },
+  "exam: start after hand-in": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "SUBMITTED",
+        "message": "Your exam is already submitted.",
+        "field": null
+      }
+    }
+  },
+  "competitions: results out": {
+    "status": 200,
+    "body": {
+      "competitions": [
+        {
+          "id": 1,
+          "name": "State Open",
+          "state": "results_out",
+          "opensAt": "2033-01-20T04:30:00.000Z",
+          "closesAt": "2033-01-20T05:30:00.000Z",
+          "startBy": "2033-01-20T05:00:00.000Z",
+          "fullTime": false,
+          "started": false,
+          "secondsToChange": null,
+          "questionCount": 2,
+          "minutes": 30,
+          "levelName": "Level 2",
+          "result": {
+            "score": 1,
+            "outOf": 2,
+            "timeTakenSeconds": 0,
+            "rankInLevel": 1
+          }
+        }
+      ]
+    }
+  },
+  "tests: finished": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX340401",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333340401",
+        "academyWhatsapp": "5333340401"
+      },
+      "toTake": [],
+      "finished": [
+        {
+          "id": 2,
+          "name": "Weekly 14",
+          "missed": true,
+          "endedAt": "2033-01-20T03:40:00.000Z",
+          "score": null,
+          "outOf": 2,
+          "timeTakenSeconds": null,
+          "levelName": "Level 2"
+        },
+        {
+          "id": 1,
+          "name": "Weekly 15",
+          "missed": false,
+          "endedAt": "2033-01-20T03:40:00.000Z",
+          "score": 1,
+          "outOf": 2,
+          "timeTakenSeconds": 600,
+          "levelName": "Level 2"
+        }
+      ],
+      "levels": [
+        {
+          "level": 2,
+          "levelName": "Level 2",
+          "since": "2033-01-20T03:30:00.000Z"
+        }
+      ],
+      "limited": null
+    }
+  },
+  "test: review after it ended": {
+    "status": 200,
+    "body": {
+      "marks": {
+        "id": 1,
+        "name": "Weekly 15",
+        "takenAt": "2033-01-20T03:40:00.000Z",
+        "timeUp": true,
+        "score": 1,
+        "outOf": 2,
+        "wrong": 1,
+        "skipped": 0,
+        "accuracyPercent": 50,
+        "timeTakenSeconds": 600
+      },
+      "rightAnswers": {
+        "open": true,
+        "expectedAt": null
+      },
+      "questions": [
+        {
+          "position": 1,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": 88,
+          "result": "right",
+          "rightAnswer": 88
+        },
+        {
+          "position": 2,
+          "type": "add_sub",
+          "numbers": [77, 11],
+          "answerGiven": 80,
+          "result": "wrong",
+          "rightAnswer": 88
+        }
+      ]
+    }
+  }
+}
