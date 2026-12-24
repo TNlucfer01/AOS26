@@ -273,6 +273,57 @@ test('payment links on a real database', { skip }, async (t) => {
     },
   );
 
+  await t.test('a first payment starts the same plan however it is paid', async () => {
+    const chosen = { packageId: pkg, months: 3, amountPaise: 354000 };
+    const byHand = { ...chosen, paidOn: '2026-12-16', paidBy: 'upi', reference: 'UPI-2' };
+    const link = (id) => owner.post(`/academies/${id}/first-payment-link`, chosen);
+    const ways = {
+      'by hand': (id) => owner.post(`/academies/${id}/first-payment`, byHand),
+      'by hand, with a link waiting': async (id) => {
+        await link(id);
+        return owner.post(`/academies/${id}/first-payment`, byHand);
+      },
+      'by payment link': async (id) => {
+        const { payment } = (await link(id)).body;
+        return payWebhook((await paymentRow(payment.id)).razorpay_link_id, chosen.amountPaise);
+      },
+    };
+    for (const [way, pay] of Object.entries(ways)) {
+      const { id, mail } = await newAcademy();
+      const paid = await pay(id);
+      assert.equal(paid.status, 200, `${way}: ${JSON.stringify(paid.body)}`);
+
+      const a = await academyRow(id);
+      assert.deepEqual(
+        [a.status, a.student_limit, a.credits_total, a.login_username, Boolean(a.password_hash)],
+        ['active', 50, 1500, mail, true],
+        way,
+      );
+      const { rows } = await query(
+        `SELECT s.months, s.price_per_month_paise, s.total_paise, s.credits_granted,
+                p.status, p.amount_paise, p.applied_at IS NOT NULL AS applied
+           FROM subscriptions s JOIN payments p ON p.id = s.payment_id
+          WHERE s.academy_id = $1`,
+        [id],
+      );
+      assert.deepEqual(
+        rows,
+        [
+          {
+            months: 3,
+            price_per_month_paise: 100000,
+            total_paise: 354000,
+            credits_granted: 1500,
+            status: 'paid',
+            amount_paise: 354000,
+            applied: true,
+          },
+        ],
+        way,
+      );
+    }
+  });
+
   await t.test(
     'Cancel payment cancels the link; paid after that, it is flagged and adds nothing',
     async () => {

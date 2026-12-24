@@ -8,7 +8,9 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { signToken } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyStore } from '../models/academy.model.js';
+import { packageStore } from '../models/package.model.js';
+import { planStore } from '../models/plan.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { razorpay } from '../services/razorpay.service.js';
 import { sessionLookups } from '../services/session.service.js';
@@ -84,14 +86,14 @@ beforeEach(() => {
   config.razorpay.keySecret = 'secret';
 });
 
-academyPlanViewStore.academy = async (id) => academies[id];
-academyPlanViewStore.currentPackage = async (id) => PACKAGES.find((p) => p.id === academies[id].package_id);
-academyPlanViewStore.daysLeft = async () => 30;
-academyPlanViewStore.listPackages = async () => PACKAGES;
-academyPlanViewStore.findPackage = async (id) => PACKAGES.find((p) => p.id === id);
-academyPlanViewStore.listAddons = async () => ADDONS;
-academyPlanViewStore.findAddon = async (id) => ADDONS.find((a) => a.id === id);
-academyPlanViewStore.openPayment = async (p) => {
+academyStore.findById = async (id) => academies[id];
+planStore.currentPackage = async (id) => PACKAGES.find((p) => p.id === academies[id].package_id);
+planStore.daysLeft = async () => 30;
+packageStore.listPackages = async () => PACKAGES;
+packageStore.findPackage = async (id) => PACKAGES.find((p) => p.id === id);
+packageStore.listAddons = async () => ADDONS;
+packageStore.findAddon = async (id) => ADDONS.find((a) => a.id === id);
+planStore.createPayment = async (p) => {
   if (p.mustFit && Number(academies[p.academyId].students_used) > p.mustFit.pkg.student_limit) {
     throw p.mustFit.fail(Number(academies[p.academyId].students_used));
   }
@@ -111,10 +113,10 @@ academyPlanViewStore.openPayment = async (p) => {
   });
   return id;
 };
-academyPlanViewStore.findPayment = async (id) => payments.find((p) => p.id === id);
-academyPlanViewStore.pendingPlanPayment = async (academyId) =>
+planStore.findPayment = async (id) => payments.find((p) => p.id === id);
+paymentStore.waitingPlan = async (academyId) =>
   payments.find((p) => p.academy_id === academyId && p.status === 'pending' && p.purpose !== 'addon');
-academyPlanViewStore.pendingAddonPayment = async (academyId, addonId) =>
+paymentStore.waitingAddon = async (academyId, addonId) =>
   payments.find((p) => p.academy_id === academyId && p.addon_id === addonId && p.status === 'pending');
 razorpay.createLink = async (p) => ({ id: `plink_${p.paymentId}`, url: `https://rzp.io/i/${p.paymentId}` });
 paymentStore.saveRazorpayLink = async (paymentId, link) => {

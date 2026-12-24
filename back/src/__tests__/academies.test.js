@@ -9,6 +9,7 @@ import { signToken } from '../middlewares/auth.js';
 import { sessionLookups } from '../services/session.service.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
+import { paymentStore } from '../models/payment.model.js';
 import { mailer } from '../services/mail.service.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { notificationStore } from '../models/notification.model.js';
@@ -68,12 +69,15 @@ function row(profile, id) {
   };
 }
 
+paymentStore.waitingFirst = async () => undefined;
+
 function start(academy, plan, login) {
+  const pkg = PACKAGES[plan.packageId];
   plansStarted.push({ plan, login });
   Object.assign(academy, {
     status: 'active',
-    student_limit: plan.studentLimit,
-    credits_total: plan.creditsPerMonth * plan.months,
+    student_limit: pkg.student_limit,
+    credits_total: pkg.credits_per_month * plan.months,
     login_username: login.username,
     package_id: plan.packageId,
     months: plan.months,
@@ -103,9 +107,6 @@ Object.assign(academyStore, {
     if (!a) return undefined;
     Object.assign(a, row(profile, id), { status: a.status });
     return { ...a };
-  },
-  async waitingFirstPayment() {
-    return undefined;
   },
   async recordFirstPayment(id, plan, login) {
     start(
@@ -162,7 +163,7 @@ test('Add academy marked as paid: plan, credits and login start', async () => {
 
   const { plan, login } = plansStarted[0];
   assert.equal(plan.ownerId, OWNER); // who marked it paid
-  assert.equal(plan.pricePerMonthPaise, 99900); // price copied (D-27)
+  assert.equal(plan.packageId, 1);
   assert.equal(login.username, 'office@sriabacus.in');
   assert.match(login.passwordHash, /^\$2[ab]\$12\$/); // only the hash is stored
 

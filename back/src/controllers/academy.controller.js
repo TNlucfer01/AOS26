@@ -42,6 +42,7 @@ import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
+import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
 import { paymentOut } from './plan.controller.js';
 import { paymentWords } from '../services/words.js';
@@ -112,9 +113,6 @@ function pricedPlan({ pkg, packageId, b }) {
   return {
     packageId,
     months: quote.months,
-    pricePerMonthPaise: pkg.price_per_month_paise,
-    studentLimit: pkg.student_limit,
-    creditsPerMonth: pkg.credits_per_month,
     amountPaise: quote.amountPaise,
     baseAmountPaise: quote.baseAmountPaise,
     gstPaise: quote.gstPaise,
@@ -284,8 +282,11 @@ export async function recordFirstPayment(req, res) {
   const channels = startChannels(req.body);
   // A first payment waiting with a payment link is the one marked paid:
   // cancel its link first, so it can't also be paid online.
-  const waiting = await academyStore.waitingFirstPayment(id);
-  if (waiting) await cancelLinkOrRefuse(waiting.razorpay_link_id);
+  const waiting = await paymentStore.waitingFirst(id);
+  if (waiting) {
+    await cancelLinkOrRefuse(waiting.razorpay_link_id);
+    await paymentStore.clearRazorpayLink(waiting.id);
+  }
   const login = await newLogin({ email: existing.email });
   const academy = await academyStore.recordFirstPayment(id, plan, login);
   await planStarted(res, 200, academy, login, channels);
