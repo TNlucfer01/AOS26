@@ -25,3 +25,4 @@ Judgement-call rules for code review (`/code-review`). Mechanical rules (syntax,
 - **Test the code that really runs (D-80)**: Test the function the screen or route actually calls. When a helper ends up used only by its tests, delete it rather than keep testing it.
 - **Test tokens look like real ones**: A token made with `signToken` in a test carries the same fields as the one the login route makes, so a new check on it can't break the test.
 - **No ad-hoc test hooks in production modules**: Keep test-only database setup in dedicated test helpers or `db-*.test.js` harnesses rather than adding test-only mutators to production runtime modules.
+- **Start a database test from the test world**: `back/src/__tests__/helpers/world.js` makes an Owner, an Academy, students and a Competition with rows that pass every rule, and calls the API signed in as each of them. Move an older test onto it when you touch its setup.
