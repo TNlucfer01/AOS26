@@ -2,6 +2,9 @@
 //
 //   GET  /api/academy/promote            students with their marks, and the filter choices
 //   POST /api/academy/promote            move the ticked students up one level
+//        { studentIds, reason, fromLevels? }: fromLevels is the Level the app
+//        showed for each student, e.g. { "12": 3 }. One who has moved since is
+//        refused, so two phones can't move a student up twice.
 //   GET  /api/academy/promote/messages   messages sent to this academy's families
 //        ?search=  student name, test name or what it was ("reminder")
 //        ?studentId=  one student's messages (the student page)
@@ -95,6 +98,14 @@ export async function listPromote(req, res) {
   });
 }
 
+/** The Level the app showed for each student. An app from before this check sends none. */
+function fromLevelsOf(raw) {
+  if (raw === undefined) return {};
+  const ok = raw && typeof raw === 'object' && Object.values(raw).every(Number.isInteger);
+  if (!ok) throw new AppError(400, 'INVALID', 'Load the students again.', 'studentIds');
+  return raw;
+}
+
 export async function promote(req, res) {
   const academyId = academyOf(req);
   const b = req.body ?? {};
@@ -107,8 +118,9 @@ export async function promote(req, res) {
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why they are promoted.', 'reason');
   if (reason.length > 300)
     throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
+  const fromLevels = fromLevelsOf(b.fromLevels);
   const moved = await asAcademy(
-    () => academyPromoteStore.promote(academyId, ids, reason),
+    () => academyPromoteStore.promote(academyId, ids, reason, fromLevels),
     'promote students',
   );
   await tellFamilies('promote', academyId, moved);
