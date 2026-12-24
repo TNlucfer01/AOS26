@@ -12,7 +12,6 @@ import { AppError } from '../utils/httpError.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
 import {
   addOn,
-  changeCredits,
   changePackage,
   currentPackage,
   daysLeft,
@@ -23,8 +22,8 @@ import {
   studentsDontFit,
   studentsUsed,
 } from './academyPlan.model.js';
+import { creditsLeftAtTotal, setCreditsLeft } from './credits.model.js';
 import { onPaid, openPayment } from './payment.model.js';
-import { creditsHeldSql, creditsLeftOf } from '../services/credits.js';
 
 onPaid('renew', renewPlan);
 /**
@@ -311,22 +310,13 @@ export const planStore = {
         await log('student_limit', String(academy.student_limit), String(c.studentLimit));
       }
 
-      // Credits left as the Academy app shows them: held credits of running
-      // assessments don't count as left (services/credits.js).
-      const held = (
-        await client.query(`SELECT ${creditsHeldSql('a')} AS n FROM academies a WHERE a.id = $1`, [academyId])
-      ).rows[0].n;
-      const leftNow = creditsLeftOf({ ...academy, credits_held: held });
-      if (c.creditsLeft !== undefined && c.creditsLeft !== leftNow) {
-        const newTotal = academy.credits_used + held + c.creditsLeft;
-        const overrideId = await log('credits_total', String(academy.credits_total), String(newTotal));
-        await changeCredits(client, {
+      if (c.creditsLeft !== undefined) {
+        await setCreditsLeft(client, {
           academyId,
-          change: c.creditsLeft - leftNow,
-          reason: 'owner_change',
-          limitOverrideId: overrideId,
+          creditsLeft: c.creditsLeft,
           ownerId: c.ownerId,
           note: c.reason,
+          logged: (from, to) => log('credits_total', String(from), String(to)),
         });
       }
 
@@ -376,17 +366,12 @@ export const planStore = {
     if (later.rowCount) {
       throw new AppError(409, 'NOT_LATEST', 'Only the latest change to this limit can be undone.');
     }
-    const academy = (
-      await query(`SELECT a.*, ${creditsHeldSql('a')} AS credits_held FROM academies a WHERE a.id = $1`, [
-        academyId,
-      ])
-    ).rows[0];
     const reason = `Undo: ${o.reason}`.slice(0, 300);
     const change = { reason, ownerId, undoes: o.id };
     if (o.field === 'student_limit') change.studentLimit = Number(o.old_value);
     if (o.field === 'credits_total') {
-      // Back to the old total: credits left counts held ones as not left (services/credits.js).
-      const left = Number(o.old_value) - academy.credits_used - Number(academy.credits_held);
+      // Back to the old total.
+      const left = await creditsLeftAtTotal({ query }, academyId, Number(o.old_value));
       if (left < 0) {
         throw new AppError(
           409,
