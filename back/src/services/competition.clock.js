@@ -70,7 +70,8 @@ async function closeRegistrationFor(compId, now) {
     );
     await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
 
-    // 2. Lock each paid student's current level at close time (D-60).
+    // 2. Lock each paid student's current level at close time (D-60). Until now
+    //    readers follow the student's own Level (REGISTRATION_LEVEL_SQL).
     await client.query(
       `UPDATE registrations r
           SET level = s.level

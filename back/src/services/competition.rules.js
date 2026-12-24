@@ -41,6 +41,14 @@ export function registrationIsOpen(comp) {
   return comp.status === 'registration_open';
 }
 
+/**
+ * SQL for a Registration's Level (D-60): the student's Level now while
+ * registration is open, and the Level locked for the Paper and the rank after
+ * that. Every list, filter and Paper reads it from here, never `r.level`
+ * alone. Needs `r` (registrations), `s` (students) and `c` (competitions).
+ */
+export const REGISTRATION_LEVEL_SQL = `(CASE WHEN c.status IN ('draft', 'registration_open') THEN s.level ELSE r.level END)`;
+
 /** Refuses a move, withdraw or pay once registration has closed (D-62, D-66). */
 export function assertRegistrationOpen(comp, action) {
   if (!registrationIsOpen(comp)) throw new AppError(409, 'CLOSED', CLOSED_WORDS[action]);
