@@ -75,10 +75,3 @@ export function daysFromNow(value) {
   if (days > 0) return `in ${days} days`;
   return days === -1 ? '1 day ago' : `${-days} days ago`;
 }
-
-/** The date a plan of `months` would end if it started today: "11 Mar 2027". */
-export function planEndFromToday(months) {
-  const end = new Date();
-  end.setMonth(end.getMonth() + months);
-  return formatDate(end);
-}

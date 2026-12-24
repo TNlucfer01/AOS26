@@ -122,15 +122,6 @@ export function RenewDialog({ academy, onClose, onDone }) {
     reload,
   } = useQuote(pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null);
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
-  const [now] = useState(() => Date.now());
-
-  // The new plan starts today; days left on the old one are added at the end.
-  const daysLeft = academy.planEndsAt
-    ? Math.max(0, Math.ceil((new Date(academy.planEndsAt) - now) / 86400000))
-    : 0;
-  const end = new Date(now);
-  end.setMonth(end.getMonth() + Number(months));
-  end.setDate(end.getDate() + daysLeft);
 
   function save(e) {
     e.preventDefault();
@@ -186,9 +177,11 @@ export function RenewDialog({ academy, onClose, onDone }) {
             <dd className="text-right text-primary">Today</dd>
             <dt>Ends</dt>
             <dd className="text-right text-primary">
-              {formatDate(end)}
-              {daysLeft > 0 && (
-                <span className="block text-xs text-secondary">includes {daysLeft} days left now</span>
+              {formatDate(quote.endsAt)}
+              {quote.daysLeft > 0 && (
+                <span className="block text-xs text-secondary">
+                  includes {quote.daysLeft} {quote.daysLeft === 1 ? 'day' : 'days'} left now
+                </span>
               )}
             </dd>
             <dt className="font-semibold">Total amount</dt>

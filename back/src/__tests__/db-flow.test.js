@@ -98,6 +98,20 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
   assert.equal(one.body.academy.hasLogo, true);
   assert.match(one.body.academy.logo, /^data:image\/png/);
 
+  // Two times read a moment apart: the same to within a minute.
+  const sameTime = (x, y) => Math.abs(new Date(x) - new Date(y)) < 60_000;
+
+  await t.test('the Quote says when the plan ends, and that is when it ends', async () => {
+    const quote = async (params) => (await get(`/quote?${new URLSearchParams(params)}`)).body.quote;
+    const first = await quote({ purchase: 'first_plan', packageId: B, months: 1 });
+    assert.equal(first.daysLeft, 0);
+    assert.ok(sameTime(first.endsAt, one.body.academy.planEndsAt), `${first.endsAt}`);
+    const change = await quote({ purchase: 'change_package', academyId: A, packageId: P });
+    assert.equal(change.endsAt, null); // a package change keeps the plan's end
+    const extra = await quote({ purchase: 'addon', academyId: A, addonId: addon.body.addon.id });
+    assert.equal(extra.endsAt, null);
+  });
+
   await t.test('renew: waiting, then marked paid by hand', async () => {
     const shown = await price({ purchase: 'renew', academyId: A, packageId: B, months: 3 });
     assert.equal(shown, 354000);
@@ -121,6 +135,8 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     });
     assert.equal(again.status, 409); // one waiting renewal at a time
     const before = (await get(`/academies/${A}`)).body.academy;
+    const { quote } = (await get(`/quote?purchase=renew&academyId=${A}&packageId=${B}&months=3`)).body;
+    assert.ok(quote.daysLeft >= 28, `${quote.daysLeft}`); // the first month has just started
     const paid = await post(`/payments/${r.body.payment.id}/mark-paid`, paidNow);
     assert.equal(paid.status, 200, JSON.stringify(paid.body));
     assert.equal(paid.body.payment.status, 'paid');
@@ -128,6 +144,7 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
     // Left credits end, new ones are 3 months' worth (no rollover, Figma D-22).
     assert.equal(after.creditsTotal - after.creditsUsed, 1500);
     assert.ok(new Date(after.planEndsAt) > new Date(before.planEndsAt));
+    assert.ok(sameTime(quote.endsAt, after.planEndsAt), `${quote.endsAt} ${after.planEndsAt}`);
     const twice = await post(`/payments/${r.body.payment.id}/mark-paid`, paidNow);
     assert.equal(twice.status, 409);
   });

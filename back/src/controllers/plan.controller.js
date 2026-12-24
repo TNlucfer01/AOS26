@@ -46,6 +46,7 @@ import { assertCan } from '../services/academy.standing.js';
 import {
   PURCHASES,
   assertUsablePackage,
+  planEndsAfter,
   quoteAddon,
   quoteChange,
   quoteFirstPlan,
@@ -123,8 +124,12 @@ async function changeQuoteFor(academy, toPackage) {
   };
 }
 
-/** The Quote as the website gets it (amounts in paise). */
-function quoteOut(q) {
+/**
+ * The Quote as the website gets it (amounts in paise). For a purchase that
+ * starts a plan, endsAt is when that plan would end if it started now, and
+ * daysLeft the days of the old plan that are in it. Both empty otherwise.
+ */
+function quoteOut(q, { daysLeft = null } = {}) {
   return {
     purchase: q.purchase,
     baseAmountPaise: q.baseAmountPaise,
@@ -133,6 +138,8 @@ function quoteOut(q) {
     credits: q.credits,
     months: q.months ?? null,
     days: q.days ?? null,
+    daysLeft,
+    endsAt: daysLeft === null ? null : planEndsAfter(new Date(), q.months, daysLeft).toISOString(),
     studentLimit: q.studentLimit ?? null,
     extraStudents: q.extraStudents ?? null,
     studentsFit: q.studentsFit ?? null,
@@ -151,12 +158,14 @@ export async function getQuote(req, res) {
   }
   const months = q.months === undefined ? undefined : Number(q.months);
   if (q.purchase === 'first_plan') {
-    res.json({ quote: quoteOut(quoteFirstPlan({ pkg: await packageFor(q.packageId), months })) });
+    const quote = quoteFirstPlan({ pkg: await packageFor(q.packageId), months });
+    res.json({ quote: quoteOut(quote, { daysLeft: 0 }) });
     return;
   }
   const academy = await academyOr404(idParam(q.academyId, 'academy'));
   if (q.purchase === 'renew') {
-    res.json({ quote: quoteOut(quoteRenew({ pkg: await packageFor(q.packageId), months })) });
+    const quote = quoteRenew({ pkg: await packageFor(q.packageId), months });
+    res.json({ quote: quoteOut(quote, { daysLeft: await planStore.daysLeft(academy.id) }) });
     return;
   }
   if (q.purchase === 'addon') {
