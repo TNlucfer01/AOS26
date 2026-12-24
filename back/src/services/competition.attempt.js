@@ -19,9 +19,10 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
 import { isAnswer, isCorrectAnswer, levelName } from './question.rules.js';
-import { computeAttemptDeadline, dateToIstDayHour, isAbsent, istHourToDate } from './competition.rules.js';
+import { computeAttemptDeadline, isAbsent } from './competition.rules.js';
 
 /**
  * SQL for an attempt's deadline. Needs `ca` (competition_attempts),

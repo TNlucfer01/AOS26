@@ -2,6 +2,7 @@
 // Shared by controllers, the competition clock, and fast unit tests (#8, #15, #16).
 
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 
 const PAD = (n) => String(n).padStart(2, '0');
 
@@ -17,21 +18,6 @@ export function slotsForWindow(fromHour, toHour) {
     slots.push({ hour: h, label: formatSlot(h) });
   }
   return slots;
-}
-
-/** Converts an IST day ('YYYY-MM-DD') and whole hour (0..23) to a UTC Date. */
-export function istHourToDate(day, hour) {
-  return new Date(`${day}T${PAD(hour)}:00:00+05:30`);
-}
-
-/** Extracts { day: 'YYYY-MM-DD', hour: number } in IST from a Date or ISO string. */
-export function dateToIstDayHour(value) {
-  const d = new Date(value);
-  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
-  return {
-    day: ist.toISOString().slice(0, 10),
-    hour: ist.getUTCHours(),
-  };
 }
 
 export function slotsFromCompetition(comp) {

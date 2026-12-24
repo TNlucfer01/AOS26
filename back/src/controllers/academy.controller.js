@@ -39,6 +39,7 @@ import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
+import { indiaDay } from '../utils/indiaTime.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
@@ -446,7 +447,7 @@ export async function exportAcademies(req, res) {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
   const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
   const rows = await academyStore.list({ search, status });
-  const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+  const day = (d) => (d ? indiaDay(d) : '');
   sendCsv(
     res,
     'aos26-academies.csv',

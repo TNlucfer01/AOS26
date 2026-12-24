@@ -6,6 +6,7 @@
 //                                                Assessments page (all academies)
 
 import { AppError } from '../utils/httpError.js';
+import { dayWords } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
 import { dashboardStore } from '../models/dashboard.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
@@ -52,12 +53,7 @@ export async function remindAcademy(req, res) {
   const academy = await academyStore.findById(id);
   if (!academy) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
   if (!academy.plan_ends_at) throw new AppError(409, 'NOT_STARTED', 'This academy has no plan yet.');
-  const ends = new Date(academy.plan_ends_at).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
+  const ends = dayWords(academy.plan_ends_at);
   const ended = new Date(academy.plan_ends_at) < new Date();
   const result = await sendMessage({
     channel: 'whatsapp',

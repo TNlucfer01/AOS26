@@ -5,6 +5,7 @@
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { openPayment } from './payment.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
@@ -13,7 +14,6 @@ import {
   assertRegistrationOpen,
   assertSlot,
   assertSlotsKept,
-  dateToIstDayHour,
   registrationIsOpen,
 } from '../services/competition.rules.js';
 

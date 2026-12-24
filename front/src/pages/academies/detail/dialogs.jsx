@@ -16,7 +16,7 @@ import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { useApi } from '../../../lib/useApi.js';
 import { isPriceChanged, useQuote } from '../../../lib/quote.js';
-import { formatDate } from '../../../lib/dates.js';
+import { formatDate, toDayBox } from '../../../lib/dates.js';
 import { formatCount, formatPaise, inputToWhole } from '../../../lib/money.js';
 
 const MONTH_OPTIONS = [1, 3, 6, 12].map((m) => ({
@@ -436,17 +436,13 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
 
 // ---- D-1 Change limits -------------------------------------------------------
 
-function toDay(value) {
-  return value ? new Date(new Date(value).getTime() + 5.5 * 3600e3).toISOString().slice(0, 10) : '';
-}
-
 export function ChangeLimitsDialog({ academy, onClose, onDone }) {
   // The same credits left as the Academy app (held credits don't count).
   const creditsLeft = academy.creditsLeft;
   const [form, setForm] = useState({
     studentLimit: String(academy.studentLimit),
     creditsLeft: String(creditsLeft),
-    planEndsOn: toDay(academy.planEndsAt),
+    planEndsOn: toDayBox(academy.planEndsAt),
     reason: '',
   });
   const { errors, setErrors, problem, saving, run } = useSave(onDone);
@@ -463,7 +459,7 @@ export function ChangeLimitsDialog({ academy, onClose, onDone }) {
     if (credits === null) found.creditsLeft = 'Enter a whole number.';
     else if (credits !== creditsLeft) body.creditsLeft = credits;
     if (!form.planEndsOn) found.planEndsOn = 'Enter the end date.';
-    else if (form.planEndsOn !== toDay(academy.planEndsAt)) body.planEndsOn = form.planEndsOn;
+    else if (form.planEndsOn !== toDayBox(academy.planEndsAt)) body.planEndsOn = form.planEndsOn;
     if (!form.reason.trim()) found.reason = 'Say why, so the history makes sense later.';
     if (!found.studentLimit && !found.creditsLeft && !found.planEndsOn && Object.keys(body).length === 1) {
       found.studentLimit = 'Change at least one limit.';

@@ -7,12 +7,8 @@
 // Then the timer tells the families that results are out (student app #26).
 
 import { inTransaction, query } from '../config/db.js';
-import {
-  dateToIstDayHour,
-  formatExamDetailsMessage,
-  formatResultsMessage,
-  rankLevelAttempts,
-} from './competition.rules.js';
+import { dateToIstDayHour } from '../utils/indiaTime.js';
+import { formatExamDetailsMessage, formatResultsMessage, rankLevelAttempts } from './competition.rules.js';
 import { sendFamilyMessage } from './familyMessage.service.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 
