@@ -67,11 +67,13 @@ Object.assign(academyLoginStore, {
   async recordWrongPassword() {
     return null;
   },
-  async recordLogin() {},
+  async recordLogin() {
+    return true;
+  },
   async markitechWhatsapp() {
     return '+919876543210';
   },
-  async setPassword(id, passwordHash) {
+  async setPassword({ id }, passwordHash) {
     // Whole seconds later than any token made before, like now() in SQL.
     const changedAt = new Date(Math.ceil(Date.now() / 1000) * 1000 + 1000);
     Object.assign(academies.get(id), { password_hash: passwordHash, password_changed_at: changedAt });

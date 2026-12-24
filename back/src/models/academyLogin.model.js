@@ -5,7 +5,7 @@
 // swap these functions for pretend ones.
 
 import { query } from '../config/db.js';
-import { countWrongPassword } from '../services/login.lock.js';
+import { clearWrongPasswords, countWrongPassword, replacePassword } from '../services/login.lock.js';
 
 // What the login needs: the password check, the lock, and the standing
 // (academy.standing.js reads status, plan_ends_at and login_paused_at).
@@ -41,26 +41,14 @@ export const academyLoginStore = {
     return countWrongPassword('academies', id);
   },
 
-  /** A good login: clear the wrong-try count. */
-  async recordLogin(id) {
-    await query(`UPDATE academies SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [id]);
+  /** A right password. False if locked or changed meanwhile. */
+  async recordLogin(academy) {
+    return clearWrongPasswords('academies', academy);
   },
 
-  /**
-   * Save a new password (reset #4, change #5). password_changed_at = now()
-   * ends every older app session; the wrong-try count starts again.
-   * Returns the change time, so change password (#5) can sign a token for
-   * the phone that made the change.
-   */
-  async setPassword(id, passwordHash) {
-    const { rows } = await query(
-      `UPDATE academies
-          SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL
-        WHERE id = $1
-        RETURNING password_changed_at`,
-      [id, passwordHash],
-    );
-    return rows[0]?.password_changed_at;
+  /** Save a new password (reset #4, change #5). Returns the change time. */
+  async setPassword(academy, passwordHash) {
+    return replacePassword('academies', academy, passwordHash);
   },
 
   /** What Profile shows (#5): the academy's own details, read only for now. */

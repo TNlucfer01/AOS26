@@ -27,6 +27,39 @@ export async function countWrongPassword(table, id) {
   return until && until > new Date() ? until : null;
 }
 
+/**
+ * A right password: clear the wrong-try count. The lock and the password are
+ * checked again in the same UPDATE, because checking a password is slow: false,
+ * and nothing changes, if the login was locked or got a new password after
+ * `account` was read. `table` and `also` (another column to set) are written in
+ * our code, never taken from a request.
+ */
+export async function clearWrongPasswords(table, account, also = '') {
+  const { rowCount } = await query(
+    `UPDATE ${table} SET failed_logins = 0, locked_until = NULL ${also && `, ${also}`}
+      WHERE id = $1 AND password_hash = $2 AND (locked_until IS NULL OR locked_until <= now())`,
+    [account.id, account.password_hash],
+  );
+  return rowCount > 0;
+}
+
+/**
+ * Save a new password. password_changed_at = now() ends every older session
+ * (services/session.service.js), and the wrong-try count starts again.
+ * Returns the change time, or undefined, and nothing changes, if another
+ * password was set after `account` was read.
+ */
+export async function replacePassword(table, account, passwordHash) {
+  const { rows } = await query(
+    `UPDATE ${table}
+        SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL
+      WHERE id = $1 AND password_hash = $3
+      RETURNING password_changed_at`,
+    [account.id, passwordHash, account.password_hash],
+  );
+  return rows[0]?.password_changed_at;
+}
+
 /** Is this login locked now? `row` is what the login query found, or undefined. */
 export function isLocked(row) {
   return Boolean(row?.locked_until && row.locked_until > new Date());
