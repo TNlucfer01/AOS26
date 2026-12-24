@@ -100,7 +100,7 @@ test('a paid exam while the login is paused', { skip }, async () => {
   // Nothing else, and it says why.
   const phoneKey = 'phone-a';
   const only = [403, 'ONLY_RUNNING_TEST', ONLY];
-  for (const path of ['/messages', '/tests/1', '/app-version', `/competitions/${nextExam}/result`]) {
+  for (const path of ['/messages', '/tests/1', '/app-version']) {
     assert.deepEqual(refusal(await call('get', path)), only, path);
   }
   assert.deepEqual(refusal(await call('post', '/tests/1/start', { phoneKey })), only);

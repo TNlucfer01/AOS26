@@ -241,9 +241,9 @@ test('competition rules on a real database', { skip }, async (t) => {
       topRank: null,
     });
 
-    const studentBefore = await student.get(`/competitions/${C}/result`);
-    assert.equal(studentBefore.status, 200);
-    assert.deepEqual(studentBefore.body, { result: null });
+    const seenByStudent = async () =>
+      (await student.get('/competitions')).body.competitions.find((c) => c.id === C);
+    assert.equal((await seenByStudent()).result, null);
 
     // Release results now -> Academy and Student endpoints return the results.
     const released = await owner.put(`/competitions/${C}/release`, { at: 'now' });
@@ -275,10 +275,9 @@ test('competition rules on a real database', { skip }, async (t) => {
         : null,
     );
 
-    const studentAfter = await student.get(`/competitions/${C}/result`);
-    assert.equal(studentAfter.status, 200);
-    assert.ok(studentAfter.body.result);
-    assert.equal(studentAfter.body.result.level, 1);
+    const studentAfter = await seenByStudent();
+    assert.ok(studentAfter.result);
+    assert.equal(studentAfter.levelName, 'Level 1');
   });
 
   // ---- Short papers (D-79) -------------------------------------------------
@@ -399,7 +398,8 @@ test('competition rules on a real database', { skip }, async (t) => {
       assert.equal(results.body.results[0].outOf, level1);
 
       assert.equal((await owner.put(`/competitions/${B}/release`, { at: 'now' })).status, 200);
-      assert.equal((await student.get(`/competitions/${B}/result`)).body.result.outOf, level1);
+      const { competitions } = (await student.get('/competitions')).body;
+      assert.equal(competitions.find((c) => c.id === B).result.outOf, level1);
       assert.equal((await academy.get(`/competitions/${B}/results`)).body.results[0].outOf, level1);
     },
   );

@@ -56,4 +56,3 @@ studentCompetitionsRouter.get('/competitions', student.listStudentCompetitions);
 studentCompetitionsRouter.post('/competitions/:id/start', student.startStudentAttempt);
 studentCompetitionsRouter.post('/competitions/:id/answer', student.saveStudentAnswer);
 studentCompetitionsRouter.post('/competitions/:id/submit', student.submitStudentAttempt);
-studentCompetitionsRouter.get('/competitions/:id/result', student.studentResults);
