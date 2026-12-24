@@ -38,7 +38,7 @@ export const questionBank = {
       throw new AppError(
         409,
         'SHORT_BANK',
-        `${label(short.level)} has only ${short.count} questions, you asked for ${questionCount}.`,
+        `${label(short.level)} has only ${short.count} ${short.count === 1 ? 'question' : 'questions'}, you asked for ${questionCount}.`,
         'questionCount',
       );
     }
@@ -66,7 +66,7 @@ export const questionBank = {
       throw new AppError(
         409,
         'BANK_IN_USE',
-        `${label(Number(level))} would have ${left} questions, and ${needs.name} needs ${needs.question_count}.`,
+        `${label(Number(level))} would have ${left} question${left === 1 ? '' : 's'}, and ${needs.name} needs ${needs.question_count}.`,
       );
     }
   },

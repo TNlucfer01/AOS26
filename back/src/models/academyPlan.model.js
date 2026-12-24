@@ -173,7 +173,7 @@ export async function changePackage(client, payment) {
     reason: 'plan_grant',
     subscriptionId: sub.rows[0].id,
     paymentId: payment.id,
-    note: `Changed from ${from.name} to ${to.name} with ${days} days left.`,
+    note: `Changed from ${from.name} to ${to.name} with ${days} day${days === 1 ? '' : 's'} left.`,
   });
 }
 
