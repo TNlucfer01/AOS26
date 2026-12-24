@@ -169,7 +169,7 @@ export function creditsShort(needed, have) {
     needed,
     have,
     missing: needed - have,
-    message: `You need ${needed} credits and have ${have}. Remove ${needed - have} ${
+    message: `You need ${needed} credit${needed === 1 ? '' : 's'} and have ${have}. Remove ${needed - have} ${
       needed - have === 1 ? 'student' : 'students'
     } or buy an add-on.`,
   };
@@ -181,7 +181,7 @@ export function assessmentSentMessage({ studentName, academyName, assessmentName
     subject: `${assessmentName}: a test for ${studentName}`,
     text:
       `Hello,\n\n` +
-      `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minutes).\n` +
+      `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minute${minutes === 1 ? '' : 's'}).\n` +
       `Please take it before ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };

@@ -84,7 +84,7 @@ export function PaymentsTable({
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (p) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
           {paymentActions(p).map((kind) => {
             const { label, spoken, ...look } = BUTTONS[kind];
             return (

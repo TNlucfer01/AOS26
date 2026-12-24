@@ -12,7 +12,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
-import { formatDate, todayInIndia } from '../../lib/dates.js';
+import { formatDate, todayInIndia, tomorrowInIndia } from '../../lib/dates.js';
 import { inputToPaise, paiseToInput } from '../../lib/money.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -23,7 +23,7 @@ function emptyForm() {
     name: '',
     description: '',
     questionCount: '100',
-    examDay: todayInIndia(),
+    examDay: tomorrowInIndia(), // today at 9 is refused once it is past 9
     fromHour: '9',
     toHour: '21',
     timeLimitMinutes: '15',

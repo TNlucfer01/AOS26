@@ -219,6 +219,8 @@ export const planStore = {
     filter.search(f.search, PAYMENT_SEARCH);
     filter.is('pm.academy_id', f.academyId);
     filter.is('pm.method', f.method);
+    // Saved as manual until it gets a link, so only a paid one was paid by hand.
+    if (f.method === 'manual') filter.add(`pm.status = 'paid'`);
     filter.is('pm.status', f.status);
     if (PURPOSE_GROUPS[f.purpose]) filter.add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
     const total = await query(

@@ -232,7 +232,7 @@ export const academyAssessmentStore = {
             throw new AppError(
               409,
               'BANK_SHORT',
-              `${levelName(level)} has only ${picked.rowCount} ${type === 'add_sub' ? 'add and subtract' : type} questions. Lower the count and send again.`,
+              `${levelName(level)} has only ${picked.rowCount} ${type === 'add_sub' ? 'add and subtract' : type} question${picked.rowCount === 1 ? '' : 's'}. Lower the count and send again.`,
               `countsByLevel.${level}.${type === 'add_sub' ? 'addSub' : type}`,
             );
           }
@@ -502,7 +502,7 @@ export const academyAssessmentStore = {
   async results(academyId, id) {
     const t = (
       await query(
-        `SELECT t.id, t.public_code, t.name, t.status, t.ends_at, t.time_limit_minutes, t.levels,
+        `SELECT t.id, t.public_code, t.name, t.status, t.ends_at, t.closed_at, t.time_limit_minutes, t.levels,
                 a.name AS academy_name
            FROM assessments t JOIN academies a ON a.id = t.academy_id
           WHERE t.id = $1 AND t.academy_id = $2`,

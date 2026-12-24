@@ -22,7 +22,8 @@ const EMPTY = {
 };
 
 // Letters, spaces and . ' - only (so "R. K. Priya" is fine, "Priya123" is not).
-const NAME = /^[\p{L}][\p{L} .'-]*$/u;
+// \p{M} is the vowel signs of Tamil, Hindi and other Indian names.
+const NAME = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function checkName(found, key, value, words) {

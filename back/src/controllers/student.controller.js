@@ -66,10 +66,11 @@ function levelInput(value) {
 }
 
 // A person's name: letters, spaces, dots, apostrophes and hyphens only
-// (so "R. K. Priya" and "D'Souza" are fine, "Priya123" is not).
+// (so "R. K. Priya" and "D'Souza" are fine, "Priya123" is not). \p{M} is the
+// vowel signs that Tamil, Hindi and other Indian names are written with.
 function personName(value, field, label) {
   const text = requiredText(value, field, { label, max: 80 });
-  if (!/^[\p{L}][\p{L} .'-]*$/u.test(text)) {
+  if (!/^[\p{L}][\p{L}\p{M} .'-]*$/u.test(text)) {
     throw new AppError(400, 'INVALID_NAME', `${label} can only have letters, spaces and . ' -`, field);
   }
   return text;

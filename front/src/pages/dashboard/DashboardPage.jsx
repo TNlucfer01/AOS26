@@ -113,7 +113,7 @@ export function DashboardPage() {
       header: 'Status',
       sortValue: (r) => r.standingWords,
       render: (r) => (
-        <span className="flex flex-col gap-1">
+        <span className="flex flex-col items-start gap-1">
           <StatusBadge academy={r} />
           {r.renewalWaiting && <span className="text-xs text-secondary">Renewal waiting for payment</span>}
         </span>
@@ -166,13 +166,15 @@ export function DashboardPage() {
           />
         </div>
         {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} say={setToast} />}
-        <Table
-          caption="Renewals due"
-          columns={columns}
-          rows={data.renewalsDue}
-          rowKey="academyId"
-          empty={{ icon: 'check', title: 'No renewals due', message: 'No plan ends in the next 14 days.' }}
-        />
+        <Card title="Renewals due">
+          <Table
+            caption="Renewals due"
+            columns={columns}
+            rows={data.renewalsDue}
+            rowKey="academyId"
+            empty={{ icon: 'check', title: 'No renewals due', message: 'No plan ends in the next 14 days.' }}
+          />
+        </Card>
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>

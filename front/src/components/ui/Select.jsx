@@ -20,7 +20,9 @@ export function Select({ label, prefix, options, hint, error, id, className = ''
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? messageId : undefined}
         // appearance-none hides the browser arrow so we can draw the Figma chevron.
-        className={`h-9 w-full appearance-none rounded-md border bg-surface py-2 pr-9 text-sm font-semibold text-primary focus:border-focus focus:shadow-[0_0_0_1px_var(--color-border-focus),var(--focus-ring)] focus:outline-none disabled:bg-subtle disabled:text-disabled ${prefix ? 'pl-16' : 'pl-3'} ${error ? 'border-danger' : 'border-input'}`}
+        className={`h-9 w-full appearance-none rounded-md border bg-surface py-2 pr-9 text-sm font-semibold text-primary focus:border-focus focus:shadow-[0_0_0_1px_var(--color-border-focus),var(--focus-ring)] focus:outline-none disabled:bg-subtle disabled:text-disabled pl-3 ${error ? 'border-danger' : 'border-input'}`}
+        // Room for the prefix, whatever its length: 1ch is wider than most letters.
+        style={prefix ? { paddingLeft: `calc(${prefix.length}ch + 1.25rem)` } : undefined}
         {...selectProps}
       >
         {options.map((o) => (

@@ -110,7 +110,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (a) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
           {notPaidYet(a) && (
             <Button variant="secondary" onClick={() => setPaying(a)} aria-label={`Mark ${a.name} as paid`}>
               Mark as paid

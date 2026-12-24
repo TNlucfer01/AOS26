@@ -137,7 +137,7 @@ export async function createDraft(req, res) {
   const academyId = academyOf(req);
   const draft = await checkedDraft(academyId, req.body);
   const id = await asAcademy(
-    () => academyAssessmentStore.saveDraft(academyId, null, draft, req.user?.sub ?? null),
+    () => academyAssessmentStore.saveDraft(academyId, null, draft, req.user.id),
     'make assessments',
   );
   res.status(201).json({ assessment: await assessmentNow(academyId, id, { withCounts: true }) });
@@ -227,6 +227,7 @@ export async function assessmentResults(req, res) {
       status: t.status,
       statusWords: wordsFor(ASSESSMENT_STATUS_WORDS, t.status),
       endsAt: t.ends_at ?? null,
+      closedAt: t.closed_at ?? null,
       timeLimitMinutes: Number(t.time_limit_minutes),
     },
     ...resultsByLevel(found.attempts, found.outOfByLevel),

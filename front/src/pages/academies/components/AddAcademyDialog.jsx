@@ -222,7 +222,12 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
           ) : paidNow ? (
             <>
               <PlanFields plan={plan} setPlan={setPlan} packages={packages} errors={errors} />
-              <SendByField value={sendBy} onChange={setSendBy} />
+              <SendByField
+                value={sendBy}
+                onChange={setSendBy}
+                emailHint=" (owner email above)"
+                whatsappHint=" (owner WhatsApp above)"
+              />
             </>
           ) : (
             <p className="text-sm text-secondary">

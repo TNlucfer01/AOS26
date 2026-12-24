@@ -188,7 +188,12 @@ export const competitionStore = {
         regs.map((r) => Number(r.slot)),
       );
       if (c.seats < regs.length) {
-        throw new AppError(409, 'SEATS_TAKEN', `${regs.length} students are already registered.`, 'seats');
+        throw new AppError(
+          409,
+          'SEATS_TAKEN',
+          `${regs.length} ${regs.length === 1 ? 'student is' : 'students are'} already registered.`,
+          'seats',
+        );
       }
       await client.query(
         `UPDATE competitions

@@ -12,7 +12,7 @@ function StatusOf({ m }) {
   if (m.status === 'sent') return <Badge tone="success">Sent</Badge>;
   if (m.status === 'sending') return <Badge tone="neutral">Sending</Badge>;
   return (
-    <span className="flex flex-col gap-1">
+    <span className="flex flex-col items-start gap-1">
       <Badge tone="danger">Not sent</Badge>
       {m.error && <span className="text-xs text-secondary">{m.error}</span>}
     </span>

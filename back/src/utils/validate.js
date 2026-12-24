@@ -78,6 +78,6 @@ export function isoDate(value, field, { label = 'Date' } = {}) {
 /** A database id from the address. Anything else is "not found". */
 export function idParam(value, what = 'item') {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw new AppError(404, 'NOT_FOUND', `No such ${what}.`);
+  if (!Number.isSafeInteger(n) || n < 1) throw new AppError(404, 'NOT_FOUND', `No such ${what}.`);
   return n;
 }

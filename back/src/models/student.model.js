@@ -111,13 +111,16 @@ async function assertSeat(client, academyId) {
   const a = await lockAcademyFor(client, academyId, {
     action: 'addStudent',
     field: 'academyId',
-    columns: [
-      'a.student_limit',
-      `(SELECT count(*)::int FROM students s WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS used`,
-    ],
+    columns: ['a.student_limit'],
     missing: () => new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId'),
   });
-  if (a.used >= a.student_limit) {
+  // Counted only once the lock is ours: counted in the locking query, it would
+  // miss a student added while that query waited, and give the last place twice.
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS used FROM students s WHERE s.academy_id = $1 AND ${holdsSeatSql('s')}`,
+    [academyId],
+  );
+  if (rows[0].used >= a.student_limit) {
     throw new AppError(
       409,
       'STUDENT_LIMIT',
