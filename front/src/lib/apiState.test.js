@@ -32,7 +32,7 @@ function page(options) {
   };
 }
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('loading, then the data', async () => {
   const p = page();
