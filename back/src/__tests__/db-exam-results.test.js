@@ -132,7 +132,7 @@ test('a message that failed is tried again', { skip }, async () => {
   await query(`DELETE FROM inbox_entries WHERE notification_log_id = $1`, [id]);
   await query(`UPDATE notification_logs SET status = 'failed', tries = 1 WHERE id = $1`, [id]);
   assert.deepEqual(await messages('Anu'), []);
-  assert.ok((await notificationStore.listToRetry()).includes(id));
+  assert.ok((await notificationStore.listToRetry(['in_app'])).includes(id));
   await resendMessage(id);
   assert.equal((await messages('Anu')).length, 1);
 });

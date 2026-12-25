@@ -64,6 +64,11 @@ export const notificationStore = {
     );
   },
 
+  /** Takes back a row from start(): there was nobody to send it to. */
+  async remove(id) {
+    await query('DELETE FROM notification_logs WHERE id = $1', [id]);
+  },
+
   /** One message with everything needed to send it again. */
   async findById(id) {
     return (await query('SELECT * FROM notification_logs WHERE id = $1', [id])).rows[0];
@@ -85,17 +90,19 @@ export const notificationStore = {
 
   /**
    * Failed automatic messages from the last 2 days that have had fewer than
-   * 3 tries. The reminder check tries them again (D-34: 3 tries).
+   * 3 tries. The reminder check tries them again (D-34: 3 tries), only on these
+   * channels: a try on one that isn't set up would be wasted.
    */
-  async listToRetry() {
+  async listToRetry(channels) {
     return (
       await query(
         `SELECT id FROM notification_logs
           WHERE status = 'failed' AND tries < 3 AND body IS NOT NULL
             AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired',
                             'competition_results')
-            AND created_at >= now() - interval '2 days'
+            AND created_at >= now() - interval '2 days' AND channel = ANY($1)
           ORDER BY id`,
+        [channels],
       )
     ).rows.map((r) => Number(r.id));
   },

@@ -291,6 +291,32 @@ test(
   },
 );
 
+test('a phone that logged out does not use up the alert', { skip }, async () => {
+  const academy = await world.academy({ credits_used: 85 });
+  const loggedOut = await phoneOf(academy);
+  refusals = { [loggedOut]: GONE };
+  await runReminders(india(12));
+  assert.equal(got(loggedOut).length, 1);
+  assert.deepEqual(await log(academy), []);
+  const again = await phoneOf(academy);
+  await runReminders(india(13));
+  assert.equal(got(again).length, 1);
+});
+
+test('a failed email keeps its tries while no email service is set up', { skip }, async () => {
+  const academy = await world.academy({ credits_used: 85 });
+  const off = memoryTransport({ ready: false });
+  useTransports({ email: memoryTransport({ fail: 'refused' }), whatsapp: off });
+  await runReminders(india(21));
+  const tries = async () =>
+    (await world.query('SELECT tries FROM notification_logs WHERE academy_id = $1', [academy])).rows;
+  const before = await tries();
+  assert.equal(before.length, 1);
+  useTransports({ email: off });
+  await runReminders(india(22));
+  assert.deepEqual(await tries(), before);
+});
+
 // ---- Competitions (#189, #190, #191) ----------------------------------------------
 
 test('opening registration tells active academies at once, and waits for no one', { skip }, async () => {

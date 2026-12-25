@@ -26,7 +26,7 @@ import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { isAlertTime, sendAcademyAlert } from './academyAlert.service.js';
-import { sendMessage, resendMessage, channelReady } from './messaging.service.js';
+import { IN_APP, sendMessage, resendMessage, channelReady } from './messaging.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -159,7 +159,7 @@ export async function runReminders(now = new Date()) {
   }
 
   // Try failed reminders again, up to 3 tries in all.
-  for (const id of await notificationStore.listToRetry()) {
+  for (const id of await notificationStore.listToRetry([...ready, IN_APP])) {
     try {
       const r = await resendMessage(id);
       summary.retried += 1;

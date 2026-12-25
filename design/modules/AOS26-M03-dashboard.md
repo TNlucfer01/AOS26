@@ -103,7 +103,7 @@ The Remind button calls M07's route `POST /api/owner/academies/:id/reminder`.
 
 ## Depends on
 
-M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (WhatsApp button)
+M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (Remind button)
 
 ## Notes and open questions
 

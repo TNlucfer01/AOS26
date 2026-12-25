@@ -75,7 +75,7 @@ Passwords are stored **hashed** (for example with bcrypt), never as plain text.`
 | GET | \`/api/owner/dashboard\` | Returns \`{ renewalsPending: [...], moneyThisMonth, activeAcademies }\` in one call |
 
 The Remind button calls M07's route \`POST /api/owner/academies/:id/reminder\`.`,
-    depends: "M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (WhatsApp button)",
+    depends: "M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (Remind button)",
     notes: "- Renewals pending = plan ends within 7 days, or already expired (D-26). Expired rows first.\n- Usability fixes: U-04 \"WhatsApp\" label, U-12 today's date instead of \"Good morning\".",
   },
   {
