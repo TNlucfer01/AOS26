@@ -288,7 +288,7 @@ export async function recordFirstPayment(req, res) {
   // cancel its link first, so it can't also be paid online.
   const waiting = await paymentStore.waitingFirst(id);
   if (waiting) {
-    await cancelLinkOrRefuse(waiting.razorpay_link_id);
+    await cancelLinkOrRefuse(waiting);
     await paymentStore.clearRazorpayLink(waiting.id);
   }
   const login = await newLogin({ email: existing.email });

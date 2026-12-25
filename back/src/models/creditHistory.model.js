@@ -55,9 +55,10 @@ export const creditHistoryStore = {
     if (f.to) filter.add(`(h.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ?::date`, f.to);
     const { rows } = await query(
       `SELECT h.id, h.change, h.reason, h.balance_after, h.note, h.created_at, h.limit_override_id,
-              h.assessment_id, t.name AS assessment_name
+              h.assessment_id, t.name AS assessment_name, p.purpose AS payment_purpose
          FROM credit_history h
          LEFT JOIN assessments t ON t.id = h.assessment_id
+         LEFT JOIN payments p ON p.id = h.payment_id
         ${filter.where()}
         ORDER BY h.created_at DESC, h.id DESC`,
       filter.params,

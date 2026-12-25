@@ -57,7 +57,7 @@ function RefreshButton({ loading, onClick, disabled = false }) {
 
 const CREDIT_REASONS = [
   { value: '', label: 'All reasons' },
-  { value: 'plan_grant', label: 'Plan started' },
+  { value: 'plan_grant', label: 'Plan started or changed' },
   { value: 'plan_ended', label: 'Plan ended' },
   { value: 'top_up', label: 'Top-up add-on' },
   { value: 'owner_change', label: 'Changed by owner' },

@@ -97,6 +97,7 @@ export const academyPromoteStore = {
             invalid: new AppError(404, 'NOT_FOUND', 'No such student.'),
           });
           assertNotAtTop(rows);
+          await assertNotJustPromoted(client, rows);
           return rows;
         },
         toLevel: (s) => Number(s.level) + 1,
@@ -105,6 +106,34 @@ export const academyPromoteStore = {
     );
   },
 };
+
+/**
+ * Refuses a Promote sent twice (two phones, or a second try after the app gave
+ * up waiting), which would move a student up two Levels. Call it with the
+ * students locked. Only Promote saves a certificate, so another kind of move
+ * doesn't count, and after Undo the student is no longer in that Level.
+ * shortcut: a repeat is one within 2 minutes (the app waits 1 for an answer);
+ * for any later one, the app must send the Level it showed.
+ */
+async function assertNotJustPromoted(client, students) {
+  const { rows } = await client.query(
+    `SELECT DISTINCT s.id, s.name
+       FROM students s
+       JOIN promotions p ON p.student_id = s.id AND p.to_level = s.level
+       JOIN certificates ce ON ce.promotion_id = p.id
+      WHERE s.id = ANY($1::bigint[]) AND p.created_at > now() - interval '2 minutes'
+      ORDER BY s.name, s.id`,
+    [students.map((s) => s.id)],
+  );
+  if (!rows.length) return;
+  throw new AppError(
+    409,
+    'JUST_PROMOTED',
+    `${rows.map((s) => s.name).join(', ')} ${rows.length === 1 ? 'was' : 'were'} promoted a moment ago, so nobody was moved now. To move up one more level, use Change level.`,
+    'studentIds',
+    { studentIds: rows.map((s) => Number(s.id)) },
+  );
+}
 
 function assertNotAtTop(students) {
   const atTop = students.filter((s) => Number(s.level) >= TOP_LEVEL);

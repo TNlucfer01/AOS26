@@ -99,15 +99,23 @@ export async function emailPaymentLink(academy, payment, { url, what }) {
 }
 
 /**
- * Cancels a payment's Razorpay link before the payment is marked paid by
- * hand or cancelled, so it can't also be paid online. If Razorpay refuses,
- * the link may have been paid already, so nothing else may change.
+ * Cancels a waiting payment's Razorpay link before the payment is marked paid
+ * by hand or cancelled, so it can't also be paid online. If Razorpay refuses,
+ * the link may have been paid already: then the payment is settled as paid.
+ * Either way what the owner asked for must not go on, so this throws.
  */
-export async function cancelLinkOrRefuse(linkId) {
-  if (!linkId) return;
+export async function cancelLinkOrRefuse(payment) {
+  if (!payment.razorpay_link_id) return;
   try {
-    await razorpay.cancelLink(linkId);
+    await razorpay.cancelLink(payment.razorpay_link_id);
   } catch (err) {
+    if (await settleFromRazorpay(payment)) {
+      throw new AppError(
+        409,
+        'NOT_PENDING',
+        'The academy has just paid this on Razorpay, so it is marked as paid now.',
+      );
+    }
     throw new AppError(
       409,
       'LINK_NOT_CANCELLED',
