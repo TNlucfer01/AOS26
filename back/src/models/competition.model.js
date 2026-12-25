@@ -147,11 +147,12 @@ export const competitionStore = {
 
   /**
    * Saves an edit. Refused when new hours would drop a Slot a student is
-   * registered in. Returns the competition and, when the exam day changed, the
-   * paid registrations whose families must be told.
+   * registered in. Returns the competition and the registrations whose families
+   * must be told: `toTell`, the paid ones, when the exam day changed, and
+   * `nowPaid`, the ones a fee changed to 0 has just made paid (#206).
    */
   async update(id, c) {
-    const toTell = await inTransaction(async (client) => {
+    const told = await inTransaction(async (client) => {
       // Bank lock first, then the row: the same order as openRegistration (competition.lifecycle.js, D-79).
       await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
@@ -170,6 +171,7 @@ export const competitionStore = {
         [id],
       );
       const paid = regs.filter((r) => r.paid);
+      let nowPaid = [];
       if (c.feePerStudentPaise !== existing.fee_per_student_paise) {
         const waiting = regs.filter((r) => r.payment_waiting);
         assertCompetitionCan(
@@ -178,10 +180,13 @@ export const competitionStore = {
         );
         // After a failed try the link can still be paid, at the old fee. Off
         // that payment, late money is kept as "Needs a look" and adds nothing.
+        // At fee 0 an entry counts as paid at once (D-58), these ones too.
+        const free = c.feePerStudentPaise === 0;
         await client.query(
-          `UPDATE registrations SET payment_id = NULL WHERE competition_id = $1 AND NOT paid`,
-          [id],
+          `UPDATE registrations SET payment_id = NULL, paid = $2 WHERE competition_id = $1 AND NOT paid`,
+          [id, free],
         );
+        if (free) nowPaid = regs; // none was paid before, or the fee could not change
       }
       assertSlotsKept(
         c,
@@ -214,9 +219,9 @@ export const competitionStore = {
         ],
       );
       const dayBefore = dateToIstDayHour(existing.exam_opens_at).day;
-      return dayBefore === dateToIstDayHour(c.examOpensAt).day ? [] : paid;
+      return { nowPaid, toTell: dayBefore === dateToIstDayHour(c.examOpensAt).day ? [] : paid };
     });
-    return { competition: await this.findById(id), toTell };
+    return { competition: await this.findById(id), ...told };
   },
 
   async removeDraft(id) {
