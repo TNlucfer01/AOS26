@@ -1,6 +1,7 @@
 // AOS26: new logins for academies and students (reset password and
-// "send login details"). Sending always makes a NEW password, because the
-// old one is only stored as a hash and can't be read back.
+// "send login details"). Sending always sets the password again, because the
+// old one is only stored as a hash and can't be read back. An academy gets a
+// random password; a student gets one made from their details (D-89).
 
 import { randomInt } from 'node:crypto';
 import { hashPassword } from './password.service.js';
@@ -17,9 +18,30 @@ export function newPassword(length = 12) {
   return password;
 }
 
-/** { username, password, passwordHash } for a username. */
-export async function makeLogin(username) {
-  const password = newPassword();
+/**
+ * A Student's password, which a parent can work out (D-89): the first 4 letters
+ * of the name in small letters, then the last 4 digits of the parent's phone.
+ * "S. Anu", 9876543210 -> "sanu3210". Anyone who knows both can guess it:
+ * see ADR AOS26-0003.
+ */
+export function studentPassword({ name, parent_phone: parentPhone }) {
+  const letters = name
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+    .slice(0, 4);
+  const digits = /\d{4}$/.exec(parentPhone ?? '')?.[0];
+  if (!letters || !digits) {
+    throw new AppError(
+      409,
+      'STUDENT_DETAILS_MISSING',
+      `${name} needs a name in English letters and a parent's phone number before a login can be made. Edit the student first.`,
+    );
+  }
+  return letters + digits;
+}
+
+/** { username, password, passwordHash } for a username. Without a password, a random one. */
+export async function makeLogin(username, password = newPassword()) {
   return { username, password, passwordHash: await hashPassword(password) };
 }
 

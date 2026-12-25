@@ -21,14 +21,14 @@ const EMPTY = {
   level: '',
 };
 
-// Letters, spaces and . ' - only (so "R. K. Priya" is fine, "Priya123" is not).
-// \p{M} is the vowel signs of Tamil, Hindi and other Indian names.
-const NAME = /^[\p{L}][\p{L}\p{M} .'-]*$/u;
+// English letters, spaces and . ' - only (so "R. K. Priya" is fine, "Priya123"
+// is not), the same as the server (D-89).
+const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function checkName(found, key, value, words) {
   if (!value.trim()) found[key] = `Enter the ${words}.`;
-  else if (!NAME.test(value.trim())) found[key] = "Use letters only (spaces and . ' - are fine).";
+  else if (!NAME.test(value.trim())) found[key] = "Use English letters only (spaces and . ' - are fine).";
 }
 
 function fromStudent(s) {

@@ -25,6 +25,7 @@
     "db:seed": "npm run db:seed --prefix back",
     "db:seed-questions": "npm run db:seed-questions --prefix back",
     "db:seed-demo": "npm run db:seed-demo --prefix back --",
+    "db:student-passwords": "npm run db:student-passwords --prefix back --",
     "prepare": "git config core.hooksPath .githooks"
   },
   "devDependencies": {

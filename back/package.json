@@ -15,6 +15,7 @@
     "db:seed": "node --env-file-if-exists=.env src/utils/seedOwner.js",
     "db:seed-questions": "node --env-file-if-exists=.env src/utils/seedQuestions.js",
     "db:seed-demo": "node --env-file-if-exists=.env src/utils/seedDemo.js",
+    "db:student-passwords": "node --env-file-if-exists=.env src/utils/resetStudentPasswords.js",
     "test": "node --test"
   },
   "dependencies": {
