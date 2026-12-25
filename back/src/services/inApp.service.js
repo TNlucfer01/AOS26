@@ -23,7 +23,7 @@ export async function sendInApp({ logId, studentId, academyId, subject, text }) 
   try {
     const tokens = await inboxStore.deviceTokens(studentId);
     if (tokens.length === 0) return;
-    const gone = await push({
+    const { gone } = await push({
       tokens,
       title: subject ?? 'New message',
       // A closed alert shows one line, so not the greeting.

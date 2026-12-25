@@ -50,6 +50,7 @@ const DEMO_TABLES = [
   'subscriptions',
   'inbox_entries',
   'device_tokens',
+  'academy_phones',
   'notification_logs',
   'payments',
   'students',
@@ -1361,12 +1362,10 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       subject: 'Your move to Pro',
       text: 'Hello Deepa,\n\nYour plan moves to Pro at the next renewal. Reply if you have any questions.\n\nMarkitech',
     });
-    // A manual WhatsApp renewal reminder: WhatsApp isn't set up yet, so the app logs it as not sent.
-    log('vedic', 'manual_whatsapp', 'whatsapp', {
+    // The Owner pressed Remind: an email (this academy has no phone for alerts yet).
+    log('vedic', 'manual_whatsapp', 'email', {
       day: -3,
-      status: 'failed',
-      error: 'WhatsApp is not set up yet.',
-      subject: 'x',
+      subject: 'Your Abacus Online plan has ended',
       text: 'Hello Anitha, your Abacus Online plan has ended. Renew it to keep using the app.',
     });
     // Asha's login details went to her parent.

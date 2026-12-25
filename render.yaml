@@ -54,7 +54,7 @@ services:
         sync: false
       - key: STUDENT_APP_DOWNLOAD_URL # https://aos26-web.onrender.com/student-app, once a release can be downloaded
         sync: false
-      - key: FCM_SERVICE_ACCOUNT # Firebase service account JSON for in-app pushes; empty = inbox only, no push
+      - key: FCM_SERVICE_ACCOUNT # Firebase service account JSON for phone alerts to families and academies; empty = no alerts
         sync: false
 
   # The React website (front/), built once and served as plain files.

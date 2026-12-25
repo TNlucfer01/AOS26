@@ -93,7 +93,8 @@ export const config = {
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 
-  // In-app messages to families (Academy app #98, AD-20). Every in-app
+  // Phone alerts, to families and (Academy app #184) to academies; without this
+  // key academies get none. For families (Academy app #98, AD-20): every in-app
   // message is saved in the family's inbox; it is also pushed to their phone
   // through Firebase Cloud Messaging when this key is set and the phone has
   // registered a device token. FCM_SERVICE_ACCOUNT is the whole service

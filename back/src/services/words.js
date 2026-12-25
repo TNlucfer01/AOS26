@@ -17,6 +17,10 @@ export const TRIGGER_WORDS = {
   expired: 'Plan expired',
   competition_exam_details: 'Competition exam details', // registration and slot, in-app (#99)
   competition_results: 'Competition results', // they are out, in-app (student app #26)
+  // Phone alerts to an academy (Academy app #184).
+  competition_opened: 'Registration opened',
+  competition_unpaid: 'Unpaid entries',
+  competition_results_academy: 'Results out',
   assessment_sent: 'Assessment sent',
   assessment_reminder: 'Assessment reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app
@@ -37,6 +41,7 @@ export const CHANNEL_WORDS = {
   email: 'Email',
   whatsapp: 'WhatsApp',
   in_app: 'In-app',
+  phone_alert: 'Phone alert',
 };
 
 /** Has the family opened an in-app message in the Student app? (#98, #86 sets it) */

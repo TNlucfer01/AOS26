@@ -23,7 +23,7 @@ import {
   validateCompetitionInput,
 } from '../services/competition.rules.js';
 import { openRegistration, setRelease } from '../services/competition.lifecycle.js';
-import { sendCompetitionExamDetails } from '../services/competition.messages.js';
+import { sendCompetitionExamDetails, sendRegistrationOpened } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
 import { levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -149,6 +149,8 @@ export async function openCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   // Status, date and bank are checked together under the bank lock (D-59, D-79).
   const updated = await openRegistration(id);
+  // Not awaited: registration is open, however slow Google is with the alerts.
+  sendRegistrationOpened(updated);
   res.json({ competition: competitionOut(updated) });
 }
 

@@ -74,7 +74,7 @@ Passwords are stored **hashed** (for example with bcrypt), never as plain text.`
 |--------|-------|------|
 | GET | \`/api/owner/dashboard\` | Returns \`{ renewalsPending: [...], moneyThisMonth, activeAcademies }\` in one call |
 
-The WhatsApp button calls M07's route \`POST /api/owner/academies/:id/reminders\`.`,
+The Remind button calls M07's route \`POST /api/owner/academies/:id/reminder\`.`,
     depends: "M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (WhatsApp button)",
     notes: "- Renewals pending = plan ends within 7 days, or already expired (D-26). Expired rows first.\n- Usability fixes: U-04 \"WhatsApp\" label, U-12 today's date instead of \"Good morning\".",
   },
@@ -126,13 +126,14 @@ Competition fees (M10) are payments too: "what for" = competition + number of st
   },
   {
     id: "M07", file: "AOS26-M07-reminders.md", name: "Reminders and notifications",
-    purpose: "Send limit alerts, renewal reminders, expiry notices and logins by WhatsApp and email, automatically or with the owner's one-click button.",
-    used: "System (background job) and the owner (Dashboard WhatsApp button)",
+    purpose: "Send limit alerts, renewal reminders, expiry notices and logins by WhatsApp, email and Phone alert, automatically or with the owner's one-click button.",
+    used: "System (background job) and the owner (Dashboard Remind button)",
     stories: ["US-11"], flows: ["FL-09"], entities: ["Notification log"], perms: ["Reminders: send"],
     api: `
 | Method | Route / job | Does |
 |--------|-------------|------|
-| POST | \`/api/owner/academies/:id/reminders\` | Send the ready-made WhatsApp renewal reminder now (D-32) |
+| POST | \`/api/owner/academies/:id/reminder\` | Remind: the ready-made renewal reminder by email and Phone alert (D-88) |
+| PUT | \`/api/academy/phone\` | { token }: this phone gets the academy's Phone alerts (D-88) |
 | Job | daily at a fixed time (e.g. with node-cron) | Check plan end dates: 7/3/1 days before → reminder; past end date → read-only + expired message |
 | Hook | after a student or assessment is created (backend) | Check usage: 80% and 100% alerts, once per trigger per period |
 

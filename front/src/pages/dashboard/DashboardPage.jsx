@@ -1,8 +1,8 @@
 // AOS26: S-01 Dashboard (M03). What needs the owner today: plans that end in
 // the next 14 days (or have ended), the payments still waiting (each one
 // named, with Mark as paid), money this month, and how many academies and
-// students there are. Renew opens the academy with its Renew dialog open. "Remind" sends a WhatsApp reminder; WhatsApp isn't
-// connected yet, so the API logs it as not sent and the page says so.
+// students there are. Renew opens the academy with its Renew dialog open. "Remind" sends
+// an email and a Phone alert, and the page says what happened to each.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
@@ -56,7 +56,7 @@ export function DashboardPage() {
         method: 'POST',
         body: {},
       });
-      setToast(`${row.academyName}: ${sent.words}`);
+      setToast(`${row.academyName}: ${sent.map((s) => s.words).join(' ')}`);
     } catch (err) {
       setToast(err.message);
     } finally {
@@ -125,12 +125,7 @@ export function DashboardPage() {
       align: 'right',
       render: (r) => (
         <div className="flex justify-end gap-1">
-          <Button
-            variant="tertiary"
-            icon="whatsapp"
-            busy={reminding === r.academyId}
-            onClick={() => remind(r)}
-          >
+          <Button variant="tertiary" busy={reminding === r.academyId} onClick={() => remind(r)}>
             Remind
           </Button>
           <Button variant="secondary" onClick={() => navigate(`/academies/${r.academyId}?dialog=renew`)}>

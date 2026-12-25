@@ -95,7 +95,7 @@ flowchart TD
   C -- No --> C1[No renewals due this week ✓] --> Z[End]
   C -- Yes --> D[Row: academy, package, days left or expired X days ago]
   D --> E{Action}
-  E -- Send WhatsApp reminder --> F{Sent OK?}
+  E -- Remind: email + Phone alert --> F{Sent OK?}
   F -- Yes --> F1[Sent ✓ + time. Logged in History] --> Z
   F -- No --> F2[Couldn't send. Try again] --> D
   E -- Open academy --> G[S-07 Academy detail]
@@ -109,7 +109,7 @@ flowchart TD
 | Empty: no renewals due | "No renewals due this week ✓" | Nothing to do |
 | No payments this month | "₹0 this month" (not a blank box) | — |
 | Reminder already sent today | Button shows "Sent today 9:14" but can still be clicked *(agreed, D-34)* | Avoids spamming by accident, still allows a second nudge |
-| WhatsApp API down | "Couldn't send. Try again" | Nothing logged as sent |
+| Email or Phone alert can't go | What happened to each, such as "Phone alert not sent: no phone gets its alerts yet." | The other one still goes (D-88) |
 
 ---
 
@@ -246,7 +246,7 @@ Runs once a day, plus whenever usage changes.
 ```mermaid
 flowchart TD
   A[Daily check + on every new student or assessment] --> B{Usage hits 80% of a limit?}
-  B -- Yes, not sent before --> B1[Send 80% alert: in-app + email + WhatsApp]
+  B -- Yes, not sent before --> B1[Send 80% alert: email + WhatsApp + Phone alert]
   A --> C{Usage hits 100%?}
   C -- Yes, not sent before --> C1[Send 100% alert. Block only new adds. Suggest upgrade or add-on]
   A --> D{Plan ends in 7, 3 or 1 days?}
