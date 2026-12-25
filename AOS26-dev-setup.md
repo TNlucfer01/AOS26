@@ -116,6 +116,9 @@ npm run db:seed-demo -- --reset   # DELETES all academies, students, payments an
 - Every demo login (academies use their email, students their roll number)
   uses the password in `DEMO_PASSWORD`, or `DemoPass123!` if it isn't set.
 - Demo emails are `@example.com` and phone numbers start with `90000` or `91000`.
+- `npm run db:student-passwords` counts the active students who can get the
+  password made from their details (D-89); add `-- --yes` to change them. They
+  are logged out on every phone, and their `DEMO_PASSWORD` stops working.
 - Ask before running `--reset` on Supabase: it replaces the live data.
 
 The seeder's own test deletes data too, so it has an extra switch and runs alone:

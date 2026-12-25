@@ -33,23 +33,27 @@ after(() => world?.close());
 
 const newStudent = (name) => ({
   name,
-  fatherName: 'முருகன்',
-  motherName: 'வள்ளி',
+  fatherName: 'Murugan',
+  motherName: 'Valli',
   parentPhone: '9876543210',
   whatsapp: '9876543210',
   email: 'family@test.local',
   level: 1,
 });
 
-test('a name in Tamil or Hindi letters is accepted, on the website and in the app', { skip }, async () => {
-  const academyId = await world.academy();
-  const inApp = await world.asAcademy(academyId).post('/students', newStudent('தமிழ்செல்வன்'));
-  assert.equal(inApp.status, 201, JSON.stringify(inApp.body));
-  const onSite = await world.asOwner(owner).post('/students', { ...newStudent('प्रिया शर्मा'), academyId });
-  assert.equal(onSite.status, 201, JSON.stringify(onSite.body));
-  const digits = await world.asAcademy(academyId).post('/students', newStudent('Priya123'));
-  assert.equal(digits.body.error.code, 'INVALID_NAME');
-});
+test(
+  'a name in Tamil or Hindi letters is refused, on the website and in the app (D-89)',
+  { skip },
+  async () => {
+    const academyId = await world.academy();
+    const inApp = await world.asAcademy(academyId).post('/students', newStudent('தமிழ்செல்வன்'));
+    assert.equal(inApp.body.error.code, 'INVALID_NAME');
+    const onSite = await world.asOwner(owner).post('/students', { ...newStudent('प्रिया शर्मा'), academyId });
+    assert.equal(onSite.body.error.code, 'INVALID_NAME');
+    const digits = await world.asAcademy(academyId).post('/students', newStudent('Priya123'));
+    assert.equal(digits.body.error.code, 'INVALID_NAME');
+  },
+);
 
 // Only a real Postgres runs these two at the same moment (in-memory PGlite takes turns).
 test('two students added at once: the last place goes to one of them', { skip }, async () => {

@@ -46,8 +46,8 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     Number(
       (
         await query(
-          `INSERT INTO students (academy_id, name, level, roll_no, status, email)
-           VALUES ($1, $2, 1, $3, $4, $5) RETURNING id`,
+          `INSERT INTO students (academy_id, name, level, roll_no, status, email, parent_phone)
+           VALUES ($1, $2, 1, $3, $4, $5, '9876543210') RETURNING id`,
           [academyId, name, roll, status, `${roll.toLowerCase()}@test.local`],
         )
       ).rows[0].id,

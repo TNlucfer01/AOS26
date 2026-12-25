@@ -16,7 +16,7 @@
 // results aren't out. Unarchive brings them back as Active, only while the academy
 // is under its limit. The academy (app) and the Owner (website) both use these.
 
-import { makeLogin, sendLogin } from './login.service.js';
+import { makeLogin, sendLogin, studentPassword } from './login.service.js';
 import { messageResultOut } from './messageResult.js';
 import { studentStore } from '../models/student.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
@@ -171,7 +171,7 @@ export function canSendLogin({ name, status }) {
 export async function giveNewLogin(student, channels) {
   const decision = canSendLogin(student);
   if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
-  const login = await makeLogin(student.roll_no);
+  const login = await makeLogin(student.roll_no, studentPassword(student));
   await studentStore.setLogin(Number(student.id), login);
   return sendNewLogin(student, login, channels);
 }
@@ -184,7 +184,7 @@ export async function giveNewLogin(student, channels) {
  * Returns { student, login }.
  */
 export async function approveStudent(id, before) {
-  const login = await makeLogin(before.roll_no);
+  const login = await makeLogin(before.roll_no, studentPassword(before));
   const student = await studentStore.approve(id, login);
   return { student, login: await sendNewLogin(student, login, ['email']) };
 }

@@ -11,6 +11,7 @@ import { studentStore } from '../models/student.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { mailer } from '../services/mail.service.js';
 import { config } from '../config/env.js';
+import { studentPassword } from '../services/login.service.js';
 import { AppError } from '../utils/httpError.js';
 
 const OWNER = '66666666-6666-4666-8666-666666666666';
@@ -133,7 +134,7 @@ test('approving a waiting_approval student activates them, generates and emails 
   assert.equal(approved.body.student.hasLogin, true);
   assert.equal(approved.body.login.username, created.body.student.rollNo);
   assert.equal(typeof approved.body.login.password, 'string');
-  assert.equal(approved.body.login.password.length, 12);
+  assert.equal(approved.body.login.password, 'asha3210'); // name + parent's phone (D-89)
   assert.deepEqual(approved.body.login.sent, [
     {
       channel: 'email',
@@ -153,4 +154,30 @@ test('approving a waiting_approval student activates them, generates and emails 
   // Approving an already-active student is refused with 409.
   const again = await asOwner(request(app).post(`/api/owner/students/${id}/approve`));
   assert.equal(again.status, 409);
+});
+
+test('a student password is 4 letters of the name and the last 4 digits of the phone (D-89)', () => {
+  const password = (name, phone = '9876543210') => studentPassword({ name, parent_phone: phone });
+  assert.equal(password('Priya'), 'priy3210');
+  assert.equal(password('Anu'), 'anu3210');
+  assert.equal(password('S. Anu'), 'sanu3210');
+  for (const [name, phone] of [
+    ['Priya', null],
+    ['அனு', '9876543210'],
+  ]) {
+    assert.throws(() => password(name, phone), { code: 'STUDENT_DETAILS_MISSING' });
+  }
+});
+
+test('names are saved in English letters only', async () => {
+  for (const field of ['name', 'fatherName', 'motherName']) {
+    const res = await asOwner(
+      request(app)
+        .post('/api/owner/students')
+        .send({ ...validStudent, [field]: 'அனு' }),
+    );
+    assert.equal(res.status, 400);
+    assert.equal(res.body.error.code, 'INVALID_NAME');
+    assert.equal(res.body.error.field, field);
+  }
 });
