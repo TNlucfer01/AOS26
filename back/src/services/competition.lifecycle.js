@@ -19,7 +19,7 @@ import { releaseRegistrationPayments } from '../models/competitionPayment.model.
 import { cancelRazorpayLinks } from '../models/payment.model.js';
 import { questionBank } from '../models/questionBank.model.js';
 import { autoSubmitExpired } from './competition.attempt.js';
-import { sendResultMessages } from './competition.messages.js';
+import { sendResultAlerts, sendResultMessages, sendUnpaidAlerts } from './competition.messages.js';
 import { rankLevelAttempts } from './competition.rules.js';
 import { assertCompetitionCan } from './competition.standing.js';
 
@@ -241,7 +241,11 @@ export function startCompetitionTimer() {
       .catch((err) => console.error('Competition clock error:', err.message))
       // Also when the clock failed: other results may be out already.
       .then(sendResultMessages)
-      .catch((err) => console.error('Result messages error:', err.message));
+      .catch((err) => console.error('Result messages error:', err.message))
+      .then(sendResultAlerts)
+      .catch((err) => console.error('Result alerts error:', err.message))
+      .then(() => sendUnpaidAlerts())
+      .catch((err) => console.error('Unpaid entries alerts error:', err.message));
   const timer = setInterval(run, 60_000);
   timer.unref?.();
   return timer;

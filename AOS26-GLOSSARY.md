@@ -174,8 +174,12 @@ A recorded change in a **Student**'s **Level**, capturing who changed it and why
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or a **Competition** (exam details, or its results are out). It goes on a channel: Email, WhatsApp or in-app.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or a **Competition** (exam details, or its results are out). It goes on a channel: Email, WhatsApp, in-app or **Phone alert**. A plan or limit Reminder goes to the Academy by Email, WhatsApp and Phone alert; the Owner's Remind by Email and Phone alert.
 _Avoid_: Alert, notification
+
+**Phone alert**:
+What Android shows on a phone when there is news: for a family in the Student app, for an **Academy** in the Academy app (plan and limits, **Competition** registration opened, unpaid entries, results out). It is a bonus: the news itself is always in the app, also for whoever said no to alerts. A failed one is not sent again.
+_Avoid_: Push, notification
 
 **In-app Reminder** (the **Reminder**'s in-app channel):
 A **Reminder** to a **Student**'s family that goes to the family's inbox in the Student app instead of by Email or WhatsApp, and is pushed to their phone when the phone has registered for pushes. Assessment sent and Remind go in-app only; the **Student** login (and Send login again) still goes by Email and WhatsApp, so a family without the app can log in the first time. There is no Email fallback. Each one has a row in Messages sent, which shows it as **Seen** once the family opens it in the Student app, and **Not seen** until then. If the push can't go (no key, no phone registered), the message still waits in the inbox and the action that sent it never fails.

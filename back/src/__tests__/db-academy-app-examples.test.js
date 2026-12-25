@@ -234,6 +234,7 @@ async function login() {
   await keep('login: forgot password', auth('forgot-password', { email }));
   await keep('me', api.get('/auth/me'));
   await keep('profile', api.get('/profile'));
+  await keep('phone: register', api.put('/phone', { token: `phone-${world.stamp}` }));
   await keep('profile: logo', api.get('/profile/logo'));
 }
 

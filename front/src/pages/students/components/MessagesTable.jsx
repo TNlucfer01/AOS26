@@ -37,7 +37,7 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
       key: 'channel',
       header: 'Channel',
       sortValue: (r) => r.channel,
-      // The server sends the words (Email, WhatsApp, In-app; D-74).
+      // The server sends the words (Email, WhatsApp, In-app, Phone alert; D-74).
       render: (m) => m.channelWords ?? (m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'),
     },
     { key: 'to', header: 'Sent to', sortValue: (r) => r.recipient, render: (m) => m.recipient || '—' },

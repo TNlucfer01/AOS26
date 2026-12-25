@@ -18,8 +18,9 @@ import { useApi } from '../../lib/useApi.js';
 
 const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
 
+/** "Email, WhatsApp and Phone alert": each reminder also goes as a Phone alert. */
 function sentBy(channels) {
-  return channels.map((c) => CHANNEL_NAMES[c] ?? c).join(' and ');
+  return `${channels.map((c) => CHANNEL_NAMES[c] ?? c).join(', ')} and Phone alert`;
 }
 
 /** "3 sent, 1 not sent." from the check's summary. */
@@ -68,7 +69,7 @@ export function SettingsPage() {
   const header = (
     <PageHeader
       title="Settings"
-      subtitle="Automatic messages that go to academies by email and WhatsApp."
+      subtitle="Automatic messages that go to academies by email, WhatsApp and Phone alert."
       actions={
         data && (
           <Button variant="secondary" icon="refresh" busy={checking} busyLabel="Checking…" onClick={checkNow}>
@@ -142,7 +143,8 @@ export function SettingsPage() {
         <h2 className="text-xl leading-7 font-semibold text-primary">Automatic reminders</h2>
         <Table columns={columns} rows={data.reminders} rowKey="trigger" caption="Automatic reminders" />
         <p className="text-xs text-muted">
-          Ticking or unticking saves at once. Login details and messages you write yourself always go out.
+          Phone alerts go from 9 am to 8 pm. Ticking or unticking saves at once. Login details and messages
+          you write yourself always go out.
         </p>
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}

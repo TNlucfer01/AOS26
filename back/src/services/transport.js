@@ -1,6 +1,6 @@
 // AOS26: the Message transport seam (spec #55, ticket #58, D-73).
 //
-// Every channel (email, WhatsApp, in-app) has one transport: { ready, notReady, send }.
+// Every channel (email, WhatsApp, in-app, Phone alert) has one transport: { ready, notReady, send }.
 //   ready    = is a real provider set up, so a message really goes?
 //   notReady = the words the message log shows when it isn't
 //   send     = hands one message to the provider; throws when it refuses
@@ -13,6 +13,8 @@ import { config } from '../config/env.js';
 import { mailer } from './mail.service.js';
 import { whatsapp } from './whatsapp.service.js';
 import { sendInApp } from './inApp.service.js';
+import { sendPhoneAlert } from './phoneAlert.service.js';
+import { pushSender } from './push.service.js';
 
 const fromSettings = {
   email: () => ({
@@ -38,11 +40,17 @@ const fromSettings = {
     notReady: '',
     send: (msg) => sendInApp(msg),
   }),
+  // To the academy's phones (Academy app #184). Ready once the Firebase key is set.
+  phone_alert: () => ({
+    ready: pushSender() !== null,
+    notReady: "Not sent: phone alerts aren't set up yet.",
+    send: (msg) => sendPhoneAlert(msg),
+  }),
 };
 
 let swapped = {};
 
-/** The transport for one channel ('email', 'whatsapp' or 'in_app'). */
+/** The transport for one channel ('email', 'whatsapp', 'in_app' or 'phone_alert'). */
 export function transportFor(channel) {
   const make = fromSettings[channel];
   if (!make) throw new Error(`Unknown message channel "${channel}".`);

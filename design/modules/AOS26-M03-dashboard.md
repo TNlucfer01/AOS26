@@ -39,7 +39,7 @@ flowchart TD
   C -- No --> C1[No renewals due this week ✓] --> Z[End]
   C -- Yes --> D[Row: academy, package, days left or expired X days ago]
   D --> E{Action}
-  E -- Send WhatsApp reminder --> F{Sent OK?}
+  E -- Remind: email + Phone alert --> F{Sent OK?}
   F -- Yes --> F1[Sent ✓ + time. Logged in History] --> Z
   F -- No --> F2[Couldn't send. Try again] --> D
   E -- Open academy --> G[S-07 Academy detail]
@@ -53,7 +53,7 @@ flowchart TD
 | Empty: no renewals due | "No renewals due this week ✓" | Nothing to do |
 | No payments this month | "₹0 this month" (not a blank box) | — |
 | Reminder already sent today | Button shows "Sent today 9:14" but can still be clicked *(agreed, D-34)* | Avoids spamming by accident, still allows a second nudge |
-| WhatsApp API down | "Couldn't send. Try again" | Nothing logged as sent |
+| Email or Phone alert can't go | What happened to each, such as "Phone alert not sent: no phone gets its alerts yet." | The other one still goes (D-88) |
 
 ## Screens (wireframes)
 
@@ -99,11 +99,11 @@ flowchart TD
 |--------|-------|------|
 | GET | `/api/owner/dashboard` | Returns `{ renewalsPending: [...], moneyThisMonth, activeAcademies }` in one call |
 
-The WhatsApp button calls M07's route `POST /api/owner/academies/:id/reminders`.
+The Remind button calls M07's route `POST /api/owner/academies/:id/reminder`.
 
 ## Depends on
 
-M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (WhatsApp button)
+M00 · M04 Academies (data) · M06 Payments (money) · M07 Reminders (Remind button)
 
 ## Notes and open questions
 

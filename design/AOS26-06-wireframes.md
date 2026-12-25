@@ -249,7 +249,7 @@ Tabs:
  Limits   → each limit with a bar: Students 84/100, Tests this month 12/30, End date
  Payments → table: date, amount, what for (package / add-on), Razorpay ID
  History  → list: "10 Dec · Limit students 100→120 · reason: festival offer"
-            "9 Dec · WhatsApp reminder sent ✓"  "8 Dec · 80% alert ✗ failed"
+            "9 Dec · Reminder emailed ✓"  "8 Dec · 80% alert ✗ failed"
 ```
 
 ### D-1 · Change limits (dialog)

@@ -34,7 +34,8 @@ AOS26
 | **Subscription** | academy, package, months (1/3/6/12), add-ons, start, end, **price locked at purchase** | System (after payment) | Academy | active → ended |
 | **Limit override** | academy, what changed, old → new, reason, date | Owner | Markitech | — (log, never edited) |
 | **Payment** | academy, amount, what for (new / renew / upgrade / add-on / **competition fee**: competition + registrations), Razorpay ID, status, date | System (Razorpay webhook) | Markitech | pending → paid / failed |
-| **Notification log** | academy, trigger (80%, 100%, 7/3/1 days, expired, manual WhatsApp), channel, status, tries, date | System / Owner | Markitech | sending → sent / failed (after 3 tries) |
+| **Academy phone** | academy, Firebase token (one token belongs to one academy) | Academy app, after login | Academy | registered → forgotten when Google says it is gone |
+| **Notification log** | academy, trigger (80%, 100%, 7/3/1 days, expired, Remind, Competition news), channel, status, tries, date | System / Owner | Markitech | sending → sent / failed (after 3 tries) |
 | **Question** | level, type (add/sub, multiply, divide), numbers, answer (typed, D-37) | Owner | Markitech | active → deleted (D-30) |
 | **Student** | academy, name, parent name, parent phone, WhatsApp, email (entered by the academy; parent's or academy's own, **not unique**, A-4), level, **roll no (unique across all academies)**, login | Academy | Academy (Markitech can view) | waiting approval → **active** → archived |
 | **Assessment** | academy, name, ID, level(s), time limit, number of each question type, status | Academy | Academy | draft → **sent** → closed |
@@ -60,6 +61,7 @@ erDiagram
   SUBSCRIPTION }o--o{ ADDON : includes
   ACADEMY ||--o{ PAYMENT : makes
   ACADEMY ||--o{ LIMIT_OVERRIDE : gets
+  ACADEMY ||--o{ ACADEMY_PHONE : "gets alerts on"
   ACADEMY ||--o{ NOTIFICATION_LOG : receives
   ACADEMY ||--o{ STUDENT : has
   ACADEMY ||--o{ ASSESSMENT : creates
@@ -106,7 +108,7 @@ erDiagram
 | Results: view | — | self | own students | 👁 all | |
 | Correct answers: view | — | ✓ after the Assessment ends (SD-2) | own students | ✓ | |
 | Promotion: do | — | — | own | — | **never** |
-| Reminders: send | — | — | — | ✓ (manual WhatsApp) | ✓ (automatic) |
+| Reminders: send | — | — | — | ✓ (Remind: email + Phone alert) | ✓ (automatic) |
 | Competition: create/edit | — | — | — | ✓ | |
 | Competition: view | — | own registered | open ones | ✓ | |
 | Registration: create/pay | — | — | own students | 👁 all | ✓ (delete unpaid when the first slot opens) |

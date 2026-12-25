@@ -336,6 +336,12 @@
       "markitechWhatsapp": null
     }
   },
+  "phone: register": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
   "profile: logo": {
     "status": 200,
     "body": {
