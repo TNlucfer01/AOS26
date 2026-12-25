@@ -92,6 +92,23 @@ test('saving the edit without another Level adds nothing to the history', { skip
   assert.deepEqual(await whatHappened(student), { level: 2, history: null, certificates: 0, messages: 0 });
 });
 
+test('two promotes at the same moment move a student up once', { skip }, async () => {
+  const academy = await world.academy();
+  const student = await world.student(academy); // Level 2
+  const press = () =>
+    world.asAcademy(academy).post('/promote', {
+      studentIds: [student],
+      fromLevels: { [student]: 2 },
+      reason: 'Term 1',
+    });
+  const both = await Promise.all([press(), press()]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  const { error } = both.find((r) => r.status === 409).body;
+  assert.equal(error.code, 'LEVEL_CHANGED');
+  assert.match(error.message, /is now in Level 3\. Check the list and promote again\.$/);
+  assert.deepEqual((await whatHappened(student)).history, [[2, 3, 'Term 1']]);
+});
+
 test('Change level leaves those already there as they are', { skip }, async () => {
   const academy = await world.academy();
   const [two, five] = [await world.student(academy), await world.student(academy, { level: 5 })];

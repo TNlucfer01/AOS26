@@ -5,7 +5,6 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { academyResults } from '../controllers/academyCompetitions.controller.js';
 import { listResultsOwner } from '../controllers/competition.controller.js';
-import { studentResults } from '../controllers/studentCompetitions.controller.js';
 import { competitionStore } from '../models/competition.model.js';
 import {
   computeAttemptDeadline,
@@ -248,10 +247,6 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
     await academyResults({ params: { id: '7' }, user: { id: 'someone-else', academyId: 5 } }, acadMarked);
     assert.deepEqual(acadMarked.out.body.results, []);
     assert.equal(acadMarked.out.body.competition.id, 7);
-
-    const studentMarked = mockRes();
-    await studentResults({ params: { id: '7' }, user: { id: 'someone-else', studentId: 22 } }, studentMarked);
-    assert.deepEqual(studentMarked.out.body, { result: null });
 
     status = 'results_released';
     const acadReleased = mockRes();

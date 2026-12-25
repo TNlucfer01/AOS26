@@ -12,6 +12,7 @@ import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { levelName } from '../services/question.rules.js';
 import { moveLevels } from './levelMove.model.js';
 import { pickStudents } from './student.model.js';
 
@@ -83,10 +84,11 @@ export const academyPromoteStore = {
   /**
    * Promote: each student moves up one level with the same reason, with a
    * certificate (LEVEL_MOVES says what else). A student at the top level stops
-   * the whole promote, so nobody is half-done. Returns the students who moved,
-   * with their old and new level.
+   * the whole promote, so nobody is half-done, and so does one who is no
+   * longer in the Level the app showed (fromLevels, by student id). Returns the
+   * students who moved, with their old and new level.
    */
-  async promote(academyId, studentIds, reason) {
+  async promote(academyId, studentIds, reason, fromLevels = {}) {
     return inTransaction((client) =>
       moveLevels(client, 'promote', {
         academyId,
@@ -96,6 +98,7 @@ export const academyPromoteStore = {
             studentIds,
             invalid: new AppError(404, 'NOT_FOUND', 'No such student.'),
           });
+          assertNotMoved(rows, fromLevels);
           assertNotAtTop(rows);
           await assertNotJustPromoted(client, rows);
           return rows;
@@ -144,5 +147,18 @@ function assertNotAtTop(students) {
     `${atTop.map((s) => s.name).join(', ')} ${atTop.length === 1 ? 'is' : 'are'} already at Level ${TOP_LEVEL}, the top level.`,
     'studentIds',
     { studentIds: atTop.map((s) => Number(s.id)) },
+  );
+}
+
+/** Two promotes at the same moment: the second one waits for the lock, then stops here. */
+function assertNotMoved(students, fromLevels) {
+  const moved = students.filter((s) => (fromLevels[s.id] ?? Number(s.level)) !== Number(s.level));
+  if (!moved.length) return;
+  throw new AppError(
+    409,
+    'LEVEL_CHANGED',
+    `${moved.map((s) => `${s.name} is now in ${levelName(Number(s.level))}`).join(', ')}. Check the list and promote again.`,
+    null,
+    { studentIds: moved.map((s) => Number(s.id)) },
   );
 }

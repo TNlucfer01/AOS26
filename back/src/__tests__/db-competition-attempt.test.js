@@ -112,11 +112,9 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
   await t.test('results: the sitter is marked right, the other is Absent', async () => {
     await tickCompetitions(IST('12:00'));
     await query(`UPDATE competitions SET status = 'results_released' WHERE id = $1`, [C]);
-    const competition = (await query(`SELECT * FROM competitions WHERE id = $1`, [C])).rows[0];
-    const mine = await attempt.studentResult({ competition, studentId: sitter });
-    assert.equal(mine.score, 1);
-    assert.equal(mine.absent, false);
-    const theirs = await attempt.studentResult({ competition, studentId: stayedHome });
-    assert.equal(theirs.absent, true);
+    const mine = async (studentId) =>
+      (await attempt.studentCompetitions({ studentId, now: IST('12:00') })).find((c) => c.id === C);
+    assert.equal((await mine(sitter)).result.score, 1);
+    assert.equal((await mine(stayedHome)).state, 'absent');
   });
 });

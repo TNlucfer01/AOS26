@@ -29,6 +29,8 @@ import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionOr404 } from './competitionOr404.js';
 
+const UNPAID_NOTE = 'Unpaid entries are removed when the first slot opens.';
+
 /**
  * One competition as the Academy app sees it (app #13): date, fee, seats
  * left and status, and this academy's own entries. No other academy's
@@ -131,10 +133,7 @@ export async function academyRegistrations(req, res) {
   res.json({
     competition: academyCompetitionOut(comp),
     registrations: rows.map(academyRegistrationOut),
-    unpaidNote:
-      comp.status === 'registration_open' && rows.some((r) => !r.paid)
-        ? 'Unpaid entries are removed when the first slot opens.'
-        : null,
+    unpaidNote: comp.status === 'registration_open' && rows.some((r) => !r.paid) ? UNPAID_NOTE : null,
   });
 }
 
@@ -188,7 +187,7 @@ export async function academyRegisterStudents(req, res) {
     free,
     // What Pay would cost now, for these entries (fee x count).
     totalPaise: free ? 0 : created.length * Number(comp.fee_per_student_paise),
-    unpaidNote: free ? null : 'Unpaid entries are removed when the first slot opens.',
+    unpaidNote: free ? null : UNPAID_NOTE,
   });
 }
 

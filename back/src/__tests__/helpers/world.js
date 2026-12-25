@@ -65,6 +65,7 @@ export async function testWorld(tag) {
 
   const world = {
     app,
+    stamp,
     query,
     messages,
     insert,

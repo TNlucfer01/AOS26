@@ -23,7 +23,7 @@ import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
 import { answering, secondsTaken } from './answering.js';
 import { isAnswer, levelName } from './question.rules.js';
-import { computeAttemptDeadline, isAbsent, REGISTRATION_LEVEL_SQL } from './competition.rules.js';
+import { computeAttemptDeadline, REGISTRATION_LEVEL_SQL } from './competition.rules.js';
 
 /**
  * SQL for an attempt's deadline. Needs `ca` (competition_attempts),
@@ -271,28 +271,4 @@ export async function studentCompetitions({ studentId, now = new Date() }) {
     };
   });
   return list.sort((a, b) => b.opensAt.localeCompare(a.opensAt));
-}
-
-/** The Student's own result, or null until results are released. */
-export async function studentResult({ competition, studentId }) {
-  if (competition.status !== 'results_released') return null;
-  const { rows } = await query(
-    `SELECT r.level, ca.id AS attempt_id, ca.score, ca.time_taken_seconds, ca.rank_in_level,
-            (SELECT count(*)::int FROM competition_papers p WHERE p.registration_id = r.id) AS paper_length
-       FROM registrations r
-       LEFT JOIN competition_attempts ca ON ca.registration_id = r.id
-      WHERE r.competition_id = $1 AND r.student_id = $2 AND r.paid = true`,
-    [competition.id, studentId],
-  );
-  const row = rows[0];
-  if (!row) throw new AppError(404, 'NOT_FOUND', 'No registration found.');
-  return {
-    level: Number(row.level),
-    score: row.score,
-    // Out of the questions on this Paper, in case the bank ran short at the draw (D-79).
-    outOf: Number(row.paper_length) || Number(competition.question_count),
-    timeTakenSeconds: row.time_taken_seconds,
-    rankInLevel: row.rank_in_level,
-    absent: isAbsent(row.attempt_id),
-  };
 }
