@@ -127,11 +127,13 @@ export async function updateCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   const input = validateOrThrow(req.body);
   // The store re-checks the bank under its lock if the count goes up (D-79).
-  const { competition, toTell } = await competitionStore.update(id, input);
+  const { competition, toTell, nowPaid } = await competitionStore.update(id, input);
   // The exam day changed: families told the old day get the new one.
   for (const reg of toTell) {
     await sendCompetitionExamDetails(competition, reg, { changed: true }).catch(() => {});
   }
+  // The fee became 0, so these entries are paid now (#206): their first message.
+  for (const reg of nowPaid) await sendCompetitionExamDetails(competition, reg).catch(() => {});
   res.json({ competition: competitionOut(competition) });
 }
 

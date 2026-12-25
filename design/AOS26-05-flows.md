@@ -291,6 +291,7 @@ flowchart TD
 | Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
 | New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
+| Change the fee to ₹0 with unpaid entries | The entries show as Paid *(#206)* | Each family gets the exam details once. The fee is locked from then on |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 
 ---
