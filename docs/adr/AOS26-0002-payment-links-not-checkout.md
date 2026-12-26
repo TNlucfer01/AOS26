@@ -25,6 +25,15 @@ Razorpay offers two ways to take a payment: a **Payment link** (a page Razorpay 
 - When Razorpay says a first **Payment** is paid, nobody is on screen to see the new password, so the login is emailed to the **Academy** automatically. "Send login" stays for when they lose it.
 - The **Owner** can cancel a waiting **Payment**. Its link is cancelled on Razorpay first, so it can't be paid after, and then a correct **Payment** and link can be made.
 
+## Changed 2026-12-26: the Academy app uses Razorpay's checkout
+
+After paying on a link the phone's browser didn't go back to the Academy app by itself, so the app now opens Razorpay's checkout (their Flutter plugin). The **Owner**'s links, and Academy apps from before this, stay as above.
+
+- The app sends `inApp: true`, and gets an order for its waiting **Payment** instead of a link. The order's id (`order_...`) is kept in `razorpay_link_id`, so it settles, once, through the same step.
+- The app's word that it paid is never trusted: the server asks Razorpay, or gets `order.paid` from the webhook.
+- Razorpay can't cancel an order. One paid after the **Payment** was cancelled, replaced or marked paid by hand gets a "Needs a look" note. That needs the `order.paid` event turned on in the Razorpay Dashboard.
+- A **Payment** with an order can't get a link as well, so it isn't paid twice.
+
 ## Consequences
 
 - To take real online payments, the Razorpay keys and webhook secret go in Render's settings, and the webhook is set up in the Razorpay Dashboard. No code change is needed for that.

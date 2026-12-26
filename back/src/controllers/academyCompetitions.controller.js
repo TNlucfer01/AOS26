@@ -23,7 +23,7 @@ import {
 } from '../services/competition.rules.js';
 import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
-import { openWithPaymentLink, settleFromRazorpay } from '../services/paymentLink.service.js';
+import { openWithPaymentLink, payLinkOut, settleFromRazorpay } from '../services/paymentLink.service.js';
 import { razorpayReady } from '../services/razorpay.service.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -235,6 +235,7 @@ export async function academyPayRegistrations(req, res) {
   }
 
   const academy = await academyStore.findById(academyId);
+  const what = `${comp.name} (${regIds.length} ${regIds.length === 1 ? 'student' : 'students'})`;
   const { payment, link } = await openWithPaymentLink({
     open: async () => {
       const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
@@ -247,10 +248,11 @@ export async function academyPayRegistrations(req, res) {
       return { id: paymentId, amount_paise: amountPaise };
     },
     academy,
-    what: `${comp.name} (${regIds.length} ${regIds.length === 1 ? 'student' : 'students'})`,
+    what,
     fromApp: true,
+    inApp: req.body.inApp === true,
   });
-  res.json({ paymentId: Number(payment.id), url: link.url, amountPaise: payment.amount_paise });
+  res.json(payLinkOut({ paymentId: payment.id, amountPaise: payment.amount_paise, link, academy, what }));
 }
 
 export async function academyResults(req, res) {
