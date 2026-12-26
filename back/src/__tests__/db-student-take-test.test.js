@@ -306,6 +306,31 @@ test('after the end, the other phone changes nothing but may see the marks', { s
   assert.deepEqual([marks.score, marks.timeUp, marks.timeTakenSeconds], [0, true, 600]);
 });
 
+test('answers sent together: Late ones count, and a bad one stops no other', { skip }, async () => {
+  const send = (id, answers) => call('post', anu, `${id}/answers`, { phoneKey, answers });
+  const id = await give(await sendTest('Together', { questions: 3 }), anu, 'assigned');
+  const [q1, q2, q3] = (await start(anu, id)).body.questions.map((q) => q.id);
+  assert.deepEqual(code(await send(id, undefined)), [400, 'INVALID']);
+  assert.deepEqual(code(await send(id, [])), [400, 'INVALID']);
+  assert.deepEqual(code(await send(id, Array(101).fill({ questionId: q1, answer: 88 }))), [400, 'INVALID']);
+
+  // The time ran out 5 minutes ago, and the clock hands it in at the next request.
+  await query(`UPDATE attempts SET started_at = now() - interval '15 minutes' WHERE id = $1`, [id]);
+  const { status, body } = await send(id, [
+    { questionId: q1, answer: 88, secondsLeft: 30 },
+    { questionId: q2, answer: 'x', secondsLeft: 20 },
+    null,
+    { questionId: q2, answer: 88, secondsLeft: 10 },
+    { questionId: q3, answer: 88, secondsLeft: 0 },
+  ]);
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(
+    body.results.map((r) => (r.ok ? 'ok' : r.error.code)),
+    ['ok', 'INVALID', 'INVALID', 'ok', 'ALREADY_HANDED_IN'],
+  );
+  assert.equal((await handIn(anu, id)).body.marks.score, 2);
+});
+
 test('a call without the phone key is refused', { skip }, async () => {
   const id = await give(await sendTest('No key'), ravi);
   assert.deepEqual(code(await call('post', ravi, `${id}/start`)), [400, 'REQUIRED']);

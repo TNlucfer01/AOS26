@@ -6,6 +6,9 @@
 //   PUT  /api/student/tests/:id/answers/:questionId { phoneKey, answer, timeTakenMs?, secondsLeft? }
 //        (answer null = Skip, student app #8; secondsLeft = what the
 //        timer said when it was given, for one sent late, student app #10)
+//   POST /api/student/tests/:id/answers { phoneKey, answers: [{ questionId, answer, timeTakenMs?, secondsLeft? }] }
+//        -> { results: [{ ok, error? }] }, one for each answer in the same order
+//        (all that wait on the phone, 100 at most, student app #58)
 //   POST /api/student/tests/:id/hand-in { phoneKey, secondsLeft? } -> { marks }
 //   GET  /api/student/tests/:id -> { marks, rightAnswers: { open, expectedAt }, questions }
 //        (a handed-in test, student app #12)
@@ -33,8 +36,10 @@ import {
   attemptMarks,
   handInAttempt,
   saveAnswer as saveAttemptAnswer,
+  saveAnswers as saveAttemptAnswers,
   startAttempt,
 } from '../services/assessment.attempt.js';
+import { answerList, answerReplies } from '../services/answering.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
 
@@ -129,22 +134,39 @@ export async function startTest(req, res) {
   });
 }
 
-export async function saveAnswer(req, res) {
-  const { answer, timeTakenMs, secondsLeft } = req.body ?? {};
+/** One answer as the app sends it, for the question with this id. */
+function readAnswer(questionId, { answer, timeTakenMs, secondsLeft }) {
   if (answer !== null && !isAnswer(answer)) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answer');
   }
-  await saveAttemptAnswer({
-    studentId: studentOf(req),
-    attemptId: idParam(req.params.id, 'test'),
-    phoneKey: phoneKeyOf(req),
-    questionId: idParam(req.params.questionId, 'question'),
+  return {
+    questionId: idParam(questionId, 'question'),
     answer,
     timeTakenMs: timeTakenMs == null ? null : wholeNumber(timeTakenMs, 'timeTakenMs'),
     secondsLeft: secondsLeft == null ? null : wholeNumber(secondsLeft, 'secondsLeft'),
+  };
+}
+
+export async function saveAnswer(req, res) {
+  await saveAttemptAnswer({
+    ...readAnswer(req.params.questionId, req.body ?? {}),
+    studentId: studentOf(req),
+    attemptId: idParam(req.params.id, 'test'),
+    phoneKey: phoneKeyOf(req),
     now: new Date(),
   });
   res.json({ ok: true });
+}
+
+export async function saveAnswers(req, res) {
+  const results = await saveAttemptAnswers({
+    studentId: studentOf(req),
+    attemptId: idParam(req.params.id, 'test'),
+    phoneKey: phoneKeyOf(req),
+    answers: answerList(req.body.answers, (a) => readAnswer(a.questionId, a)),
+    now: new Date(),
+  });
+  res.json(answerReplies(results));
 }
 
 export async function handInTest(req, res) {

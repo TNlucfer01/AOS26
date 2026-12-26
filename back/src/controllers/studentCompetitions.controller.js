@@ -5,6 +5,7 @@ import { idParam } from '../utils/validate.js';
 import { studentOf } from '../middlewares/auth.js';
 import {
   saveAnswer,
+  saveAnswers,
   startAttempt,
   studentCompetitions,
   submitAttempt,
@@ -25,6 +26,13 @@ export async function saveStudentAnswer(req, res) {
   const { now } = req; // the time this request brought the Competition up to date
   const competitionId = idParam(req.params.id, 'competition');
   res.json(await saveAnswer({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
+}
+
+/** Several at once -> { results: [{ ok, error? }] }, in the same order (student app #58). */
+export async function saveStudentAnswers(req, res) {
+  const { now } = req; // the time this request brought the Competition up to date
+  const competitionId = idParam(req.params.id, 'competition');
+  res.json(await saveAnswers({ competitionId, studentId: studentOf(req), body: req.body ?? {}, now }));
 }
 
 export async function submitStudentAttempt(req, res) {

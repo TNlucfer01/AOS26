@@ -5,6 +5,7 @@
 
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { answerReplies } from '../services/answering.js';
 import { skip, testWorld } from './helpers/world.js';
 
 // 10:00 on a fixed day far ahead, so nothing else in the database touches it.
@@ -80,6 +81,20 @@ async function assessment() {
         secondsLeft: null,
         now,
       }),
+    saveAll: async (phoneKey, given, now) =>
+      answerReplies(
+        await assessments.saveAnswers({
+          ...who,
+          phoneKey,
+          answers: given.map(([questionId, answer]) => ({
+            questionId,
+            answer,
+            timeTakenMs: 1500,
+            secondsLeft: null,
+          })),
+          now,
+        }),
+      ),
     handIn: (phoneKey, now) => assessments.handInAttempt({ ...who, phoneKey, secondsLeft: null, now }),
     saved: async () =>
       (
@@ -134,6 +149,15 @@ async function competition() {
       competitions.startAttempt({ ...who, body: { phoneKey, takeOver }, now }),
     save: (phoneKey, paperId, answerGiven, now) =>
       competitions.saveAnswer({ ...who, body: { phoneKey, paperId, answerGiven, timeTakenMs: 1500 }, now }),
+    saveAll: (phoneKey, given, now) =>
+      competitions.saveAnswers({
+        ...who,
+        body: {
+          phoneKey,
+          answers: given.map(([paperId, answerGiven]) => ({ paperId, answerGiven, timeTakenMs: 1500 })),
+        },
+        now,
+      }),
     handIn: (phoneKey, now) => competitions.submitAttempt({ ...who, body: { phoneKey }, now }),
     saved: async () =>
       (
@@ -185,6 +209,38 @@ for (const [kind, make] of Object.entries({ assessment, competition })) {
     assert.equal(await code(sitting.start('A', at(1), false)), 'TEST_MOVED');
     assert.equal(await code(sitting.handIn('A', at(1))), 'TEST_MOVED');
     assert.equal(await code(sitting.save('B', q1, RIGHT, at(1))), 'ok');
+  });
+
+  test(`${kind}: answers sent together follow the same rules, each on its own`, { skip }, async () => {
+    const sitting = await make();
+    const [q1, q2, q3] = (await sitting.start('A', at(0))).questions.map((q) => q.id);
+    const list = [
+      [q1, null],
+      [q2, 80],
+      [q1, RIGHT], // the Skip above, answered
+      [q2, RIGHT], // refused: a given answer stays
+      [999999999, RIGHT], // refused: not on this paper
+      [q3, null],
+    ];
+    const codes = async (now) =>
+      (await sitting.saveAll('A', list, now)).results.map((r) => (r.ok ? 'ok' : r.error.code));
+    assert.deepEqual(await codes(at(1)), ['ok', 'ok', 'ok', 'ALREADY_ANSWERED', 'NOT_FOUND', 'ok']);
+    const saved = [
+      { given: RIGHT, right: true, ms: 3000 },
+      { given: 80, right: false, ms: 1500 },
+      { given: null, right: null, ms: 1500 },
+    ];
+    assert.deepEqual(await sitting.saved(), saved);
+
+    // The reply got lost, so the phone sends the list again. The Skip of q1 is old news now.
+    assert.equal((await codes(at(2)))[0], 'ALREADY_ANSWERED');
+    assert.deepEqual(await sitting.saved(), saved);
+
+    await sitting.saveAll('A', [[q3, RIGHT]], at(3)); // Skipped in an earlier request
+    assert.deepEqual((await sitting.saved())[2], { given: RIGHT, right: true, ms: 3000 });
+
+    await sitting.start('B', at(4));
+    assert.equal(await code(sitting.saveAll('A', list, at(4))), 'TEST_MOVED');
   });
 
   test(`${kind}: a question from another paper is not found`, { skip }, async () => {

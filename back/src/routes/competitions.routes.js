@@ -55,4 +55,5 @@ studentCompetitionsRouter.use('/competitions', upToDate);
 studentCompetitionsRouter.get('/competitions', student.listStudentCompetitions);
 studentCompetitionsRouter.post('/competitions/:id/start', student.startStudentAttempt);
 studentCompetitionsRouter.post('/competitions/:id/answer', student.saveStudentAnswer);
+studentCompetitionsRouter.post('/competitions/:id/answers', student.saveStudentAnswers);
 studentCompetitionsRouter.post('/competitions/:id/submit', student.submitStudentAttempt);

@@ -60,48 +60,98 @@ export function answering({ tables: t, word }) {
       }));
     },
 
-    /** Saves one answer and marks it. True when something changed, false when it was the same again. */
-    async save(client, { attemptId, paper, questionId, answer, timeTakenMs, answeredAt }) {
-      const question = (
-        await client.query(`SELECT q.answer FROM ${t.questions} q WHERE q.id = $1 AND ${onPaper(paper, 2)}`, [
-          questionId,
-          ...Object.values(paper),
-        ])
-      ).rows[0];
-      if (!question) throw new AppError(404, 'NOT_FOUND', 'No such question.');
-      const saved = await client.query(
-        `INSERT INTO ${t.answers} AS a
-           (${t.attemptId}, ${t.questionId}, answer_given, is_correct, time_taken_ms, answered_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (${t.attemptId}, ${t.questionId}) DO UPDATE
-           SET answer_given = EXCLUDED.answer_given,
-               is_correct = EXCLUDED.is_correct,
-               time_taken_ms = coalesce(a.time_taken_ms, 0) + coalesce(EXCLUDED.time_taken_ms, 0),
-               answered_at = EXCLUDED.answered_at
-         WHERE a.answer_given IS NULL AND EXCLUDED.answer_given IS NOT NULL`,
-        [
-          attemptId,
-          questionId,
-          answer,
-          answer === null ? null : isCorrectAnswer(answer, question.answer),
-          timeTakenMs,
-          answeredAt,
-        ],
+    /**
+     * Saves a list of answers in order and marks them, in two queries however
+     * long the list is: the database is far away, so each query costs time.
+     * The Attempt must be locked, so nothing else changes its answers meanwhile.
+     *
+     * Gives one result for each answer: { changed }, false when it was the same
+     * again, or { error }. An answer that comes in with an `error` keeps it.
+     */
+    async save(client, { attemptId, paper, answers }) {
+      const { rows } = await client.query(
+        `SELECT q.id, q.answer AS right_answer, a.id IS NOT NULL AS saved, a.answer_given, a.time_taken_ms
+           FROM ${t.questions} q
+           LEFT JOIN ${t.answers} a ON a.${t.questionId} = q.id AND a.${t.attemptId} = $1
+          WHERE q.id = ANY($2::bigint[]) AND ${onPaper(paper, 3)}`,
+        [attemptId, answers.filter((a) => !a.error).map((a) => a.questionId), ...Object.values(paper)],
       );
-      if (saved.rowCount) return true;
-      const before = (
+      const questions = new Map(rows.map((q) => [Number(q.id), q]));
+      const changed = new Set();
+
+      const results = answers.map(({ error, questionId, answer, timeTakenMs, answeredAt }) => {
+        if (error) return { error };
+        const q = questions.get(questionId);
+        if (!q) return { error: new AppError(404, 'NOT_FOUND', 'No such question.') };
+        const given = q.answer_given;
+        if (given !== null && (answer === null || !isCorrectAnswer(answer, given))) {
+          return { error: new AppError(409, 'ALREADY_ANSWERED', 'You have already answered this one.') };
+        }
+        // The same again: Skipped twice, or the phone sent it twice.
+        if (q.saved && (given !== null || answer === null)) return { changed: false };
+        if (q.time_taken_ms !== null || timeTakenMs !== null) q.time_taken_ms += timeTakenMs;
+        Object.assign(q, { saved: true, answer_given: answer, answered_at: answeredAt });
+        changed.add(q);
+        return { changed: true };
+      });
+
+      if (changed.size) {
+        const column = (value) => [...changed].map(value);
         await client.query(
-          `SELECT answer_given FROM ${t.answers} WHERE ${t.attemptId} = $1 AND ${t.questionId} = $2`,
-          [attemptId, questionId],
-        )
-      ).rows[0].answer_given;
-      // Not saved: Skipped twice (before is null), or answered already.
-      if (before !== null && (answer === null || !isCorrectAnswer(answer, before))) {
-        throw new AppError(409, 'ALREADY_ANSWERED', 'You have already answered this one.');
+          `INSERT INTO ${t.answers}
+             (${t.attemptId}, ${t.questionId}, answer_given, is_correct, time_taken_ms, answered_at)
+           SELECT $1, * FROM unnest($2::bigint[], $3::numeric[], $4::boolean[], $5::int[], $6::timestamptz[])
+           ON CONFLICT (${t.attemptId}, ${t.questionId}) DO UPDATE
+             SET answer_given = EXCLUDED.answer_given,
+                 is_correct = EXCLUDED.is_correct,
+                 time_taken_ms = EXCLUDED.time_taken_ms,
+                 answered_at = EXCLUDED.answered_at`,
+          [
+            attemptId,
+            column((q) => q.id),
+            column((q) => q.answer_given),
+            column((q) => (q.answer_given === null ? null : isCorrectAnswer(q.answer_given, q.right_answer))),
+            column((q) => q.time_taken_ms),
+            column((q) => q.answered_at),
+          ],
+        );
       }
-      return false;
+      return results;
     },
   };
+}
+
+/** The most answers in one request. The app sends the rest in the next one. */
+const MAX_ANSWERS = 100;
+
+/**
+ * The answers of a request that sends several, each read by `read`. One that
+ * can't be read becomes { error }, so it doesn't stop the others.
+ */
+export function answerList(list, read) {
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_ANSWERS) {
+    throw new AppError(400, 'INVALID', `Send 1 to ${MAX_ANSWERS} answers.`, 'answers');
+  }
+  return list.map((item) => {
+    try {
+      return read(item ?? {});
+    } catch (error) {
+      if (error instanceof AppError) return { error };
+      throw error;
+    }
+  });
+}
+
+/** What the app hears about each answer, in the order it sent them. */
+export const answerReplies = (results) => ({
+  results: results.map(({ error }) =>
+    error ? { ok: false, error: { code: error.code, message: error.message } } : { ok: true },
+  ),
+});
+
+/** The result of a list of one: throws when the answer was refused. */
+export function onlyResult([{ error }]) {
+  if (error) throw error;
 }
 
 /** Whole seconds from Start to handing in, never below 0. */

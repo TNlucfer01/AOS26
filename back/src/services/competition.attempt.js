@@ -21,7 +21,7 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
 import { requiredText, wholeNumber } from '../utils/validate.js';
-import { answering, secondsTaken } from './answering.js';
+import { answering, answerList, answerReplies, onlyResult, secondsTaken } from './answering.js';
 import { isAnswer, levelName } from './question.rules.js';
 import { computeAttemptDeadline, REGISTRATION_LEVEL_SQL } from './competition.rules.js';
 
@@ -128,22 +128,27 @@ export async function startAttempt({ competitionId, studentId, body = {}, now = 
   });
 }
 
-/**
- * Saves one answer and marks it. Refused after a submit (SUBMITTED) and from
- * the deadline on (TIME_UP): `now` is when it arrived.
- * body = { phoneKey, paperId, answerGiven, timeTakenMs? }; answerGiven null is a Skip.
- */
-export async function saveAnswer({ competitionId, studentId, body = {}, now = new Date() }) {
-  const phoneKey = phoneKeyOf(body);
-  const paperId = Number(body.paperId);
-  if (!Number.isInteger(paperId)) throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
+/** One answer as the app sends it: { paperId, answerGiven, timeTakenMs? }; answerGiven null is a Skip. */
+function readAnswer(body) {
+  const questionId = Number(body.paperId);
+  if (!Number.isSafeInteger(questionId)) {
+    throw new AppError(400, 'REQUIRED', 'Missing question.', 'paperId');
+  }
   const { answerGiven } = body;
   if (answerGiven !== null && !isAnswer(answerGiven)) {
     throw new AppError(400, 'INVALID', 'Enter a number.', 'answerGiven');
   }
   const timeTakenMs = body.timeTakenMs == null ? null : wholeNumber(body.timeTakenMs, 'timeTakenMs');
-  const reg = await paidRegistration(competitionId, studentId);
+  return { questionId, answer: answerGiven, timeTakenMs };
+}
 
+/**
+ * Saves answers in order and marks them, with a result for each. All are refused
+ * after a submit (SUBMITTED) and from the deadline on (TIME_UP): `now` is when
+ * they arrived.
+ */
+async function saveAll({ competitionId, studentId, phoneKey, given, now }) {
+  const reg = await paidRegistration(competitionId, studentId);
   return inTransaction(async (client) => {
     const attempt = await lockAttempt(client, reg);
     if (!attempt) throw new AppError(409, 'NOT_STARTED', 'You have not started this exam.');
@@ -151,17 +156,27 @@ export async function saveAnswer({ competitionId, studentId, body = {}, now = ne
     answers.assertHolds(attempt, phoneKey);
     if (attempt.status !== 'started') throw submitted();
     if (now >= deadlineFor(reg, attempt)) throw new AppError(409, 'TIME_UP', 'Time is up.');
-
-    await answers.save(client, {
+    return answers.save(client, {
       attemptId: attempt.id,
       paper: { registration_id: reg.id },
-      questionId: paperId,
-      answer: answerGiven,
-      timeTakenMs,
-      answeredAt: now,
+      answers: given.map((a) => ({ ...a, answeredAt: now })),
     });
-    return { ok: true };
   });
+}
+
+/** Saves one answer. body = { phoneKey } and what readAnswer reads. */
+export async function saveAnswer({ competitionId, studentId, body = {}, now = new Date() }) {
+  const phoneKey = phoneKeyOf(body);
+  const given = [readAnswer(body)];
+  onlyResult(await saveAll({ competitionId, studentId, phoneKey, given, now }));
+  return { ok: true };
+}
+
+/** Saves several answers at once. body = { phoneKey, answers }, each as readAnswer reads it. */
+export async function saveAnswers({ competitionId, studentId, body = {}, now = new Date() }) {
+  const phoneKey = phoneKeyOf(body);
+  const given = answerList(body.answers, readAnswer);
+  return answerReplies(await saveAll({ competitionId, studentId, phoneKey, given, now }));
 }
 
 /**
