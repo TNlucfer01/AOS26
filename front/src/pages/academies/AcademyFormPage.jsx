@@ -162,7 +162,7 @@ export function AcademyFormPage() {
         </Section>
 
         <div className="flex justify-end gap-3">
-          <Button variant="secondary" onClick={() => navigate('/academies')}>
+          <Button variant="secondary" onClick={() => navigate(`/academies/${id}`)}>
             Cancel
           </Button>
           <Button type="submit" busy={saving}>
