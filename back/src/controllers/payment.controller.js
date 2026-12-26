@@ -25,7 +25,7 @@ import { indiaDay, todayInIndia } from '../utils/indiaTime.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { planStore } from '../models/plan.model.js';
 import { paymentStore } from '../models/payment.model.js';
-import { razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
+import { isOrder, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
   emailPaymentLink,
@@ -184,7 +184,8 @@ export async function getPayment(req, res) {
 async function cancelLinkFirst(payment) {
   if (!payment.razorpay_link_id) return;
   await cancelLinkOrRefuse(payment);
-  await paymentStore.clearRazorpayLink(payment.id);
+  // An order's id stays, so one paid later is still found and flagged.
+  if (!isOrder(payment.razorpay_link_id)) await paymentStore.clearRazorpayLink(payment.id);
 }
 
 /** Marks a waiting payment paid by hand, however the owner got to it. */
@@ -255,6 +256,14 @@ export async function makeRazorpayLink(req, res) {
     res.json({ payment: paymentOut(payment), email: null }); // one link per payment
     return;
   }
+  if (isOrder(payment.razorpay_link_id)) {
+    // A link as well could be paid twice: Razorpay can't cancel an order.
+    throw new AppError(
+      409,
+      'PAID_IN_APP',
+      'The academy is paying this in the Academy app, so it has no link to send. They can pay it there, or you can mark it as paid.',
+    );
+  }
   if (payment.amount_paise < 100) throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.');
   const academy = await academyOr404(Number(payment.academy_id));
   const what = paymentWords(payment);
@@ -299,7 +308,7 @@ export async function cancelPayment(req, res) {
 }
 
 /**
- * Razorpay calls this when a payment link is paid. No login: it is trusted
+ * Razorpay calls this when a payment link or an order is paid. No login: it is trusted
  * only through the signature. Always answers 200 for a real Razorpay call
  * (even one we ignore), so Razorpay doesn't keep retrying it.
  */
@@ -323,17 +332,19 @@ export async function razorpayWebhook(req, res) {
     res.json({ ok: true, result });
     return;
   }
-  if (event.event !== 'payment_link.paid') {
+  // A payment link has an order too: its order.paid finds no payment and changes nothing.
+  const order = event.event === 'order.paid' ? event.payload?.order?.entity : null;
+  if (!order && event.event !== 'payment_link.paid') {
     res.json({ ok: true, ignored: event.event ?? 'unknown' });
     return;
   }
   const result = await paymentStore.recordRazorpayPaid({
-    linkId: link.id,
+    linkId: order?.id ?? link.id,
     razorpayPaymentId: pay.id,
     razorpayOrderId: pay.order_id ?? link.order_id ?? null,
     amountPaise: pay.amount ?? link.amount_paid,
   });
-  if (result === 'mismatch') console.error(`Razorpay amount mismatch for link ${link.id}`);
+  if (result === 'mismatch') console.error(`Razorpay amount mismatch for ${order?.id ?? link.id}`);
   res.json({ ok: true, result });
 }
 

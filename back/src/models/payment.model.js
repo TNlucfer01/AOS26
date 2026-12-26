@@ -194,7 +194,7 @@ export const paymentStore = {
    */
   async waitingPlan(academyId) {
     const { rows } = await query(
-      `SELECT id, purpose, package_id, months, amount_paise, razorpay_link_url
+      `SELECT id, purpose, package_id, months, amount_paise, razorpay_link_id, razorpay_link_url
          FROM payments
         WHERE academy_id = $1 AND status = 'pending' AND purpose IN ('renew', 'upgrade', 'downgrade')`,
       [academyId],
@@ -205,7 +205,7 @@ export const paymentStore = {
   /** An add-on payment of this academy still waiting, with its link, or undefined. */
   async waitingAddon(academyId, addonId) {
     const { rows } = await query(
-      `SELECT id, addon_id, amount_paise, razorpay_link_url
+      `SELECT id, addon_id, amount_paise, razorpay_link_id, razorpay_link_url
          FROM payments
         WHERE academy_id = $1 AND addon_id = $2 AND purpose = 'addon' AND status = 'pending'
         ORDER BY id DESC LIMIT 1`,
@@ -248,7 +248,8 @@ export const paymentStore = {
   },
 
   /**
-   * A Razorpay payment link made for a waiting payment. Returns false when the
+   * A Razorpay payment link made for a waiting payment, or the order the
+   * Academy app pays (order_..., with no url). Returns false when the
    * payment is no longer waiting, or already has a link (one link per payment).
    */
   async saveRazorpayLink(paymentId, link) {
@@ -311,7 +312,19 @@ export const paymentStore = {
       ]);
       const payment = found.rows[0];
       if (!payment) return { result: 'unknown', afterCommit: [] };
-      if (payment.status === 'paid') return { result: 'already', afterCommit: [] };
+      if (payment.status === 'paid') {
+        // An order can't be cancelled, so it can be paid after the owner marked it by hand.
+        if (payment.method !== 'manual' || payment.note?.startsWith(NEEDS_LOOK)) {
+          return { result: 'already', afterCommit: [] };
+        }
+        const before = payment.note ? ` Your note: ${payment.note}` : '';
+        await flagNeedsLook(
+          client,
+          payment.id,
+          `also paid on Razorpay (${r.razorpayPaymentId}) after you marked it paid, so it was paid twice. Refund one.${before}`,
+        );
+        return { result: 'needs_look', afterCommit: [] };
+      }
       if (payment.status === 'failed' && payment.note?.startsWith(CANCELLED_BY_OWNER)) {
         await client.query(
           `UPDATE payments

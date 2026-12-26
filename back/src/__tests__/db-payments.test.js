@@ -27,6 +27,7 @@ let whileMakingLink = null; // async (paymentId) => {}: what happens while Razor
 const cancelled = [];
 const references = []; // the reference_id of every link asked for
 const callbacks = []; // where each link goes after paying
+const paidOrders = new Map(); // order id -> the paise Razorpay took
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
@@ -49,6 +50,17 @@ async function setup() {
   config.razorpay.webhookSecret = 'whsec';
   // A fake Razorpay: every new link gets its own id; cancels are noted.
   razorpay.fetch = async (url, opts = {}) => {
+    if (url.includes('/orders/')) {
+      const orderId = url.split('/').at(-2);
+      const amount = paidOrders.get(orderId);
+      const items = [{ id: `pay_no_${orderId}`, status: 'failed', amount: 1 }];
+      if (amount) items.push({ id: `pay_${orderId}`, status: 'captured', amount });
+      return { ok: true, json: async () => ({ items }) };
+    }
+    if (url.endsWith('/orders')) {
+      linkNo += 1;
+      return { ok: true, json: async () => ({ id: `order_${stamp}_${linkNo}` }) };
+    }
     if (opts.method === 'GET') {
       // How a link stands: still open (webhooks pay links in these tests).
       return { ok: true, json: async () => ({ id: url.split('/').at(-1), status: 'created', payments: [] }) };
@@ -88,15 +100,29 @@ function academyApi(academyId, sub = academyId) {
   };
 }
 
-/** Razorpay's "link paid" webhook, signed like the real one. */
-function payWebhook(linkId, amountPaise) {
-  const body = JSON.stringify({
+/** Razorpay's "order paid" webhook, for the Academy app's checkout. */
+const orderWebhook = (orderId, amountPaise) =>
+  sendWebhook({
+    event: 'order.paid',
+    payload: {
+      order: { entity: { id: orderId } },
+      payment: { entity: { id: `pay_${orderId}`, order_id: orderId, amount: amountPaise } },
+    },
+  });
+
+/** Razorpay's "link paid" webhook. */
+const payWebhook = (linkId, amountPaise) =>
+  sendWebhook({
     event: 'payment_link.paid',
     payload: {
       payment_link: { entity: { id: linkId, amount_paid: amountPaise } },
       payment: { entity: { id: `pay_${linkId}`, amount: amountPaise } },
     },
   });
+
+/** A webhook signed like the real one. */
+function sendWebhook(event) {
+  const body = JSON.stringify(event);
   const sig = createHmac('sha256', 'whsec').update(body).digest('hex');
   return request(app)
     .post('/api/public/razorpay/webhook')
@@ -446,7 +472,7 @@ test('payment settlement on a real database', { skip }, async (t) => {
     renewal: async (n) => {
       const { A } = await onBigPackage(n);
       const body = { months: 1, expectedAmountPaise: 118000 };
-      return { A, buy: () => academyApi(A).post('/plan/renew', body) };
+      return { A, buy: (more) => academyApi(A).post('/plan/renew', { ...body, ...more }) };
     },
     'add-on': async (n) => {
       const A = await makeAcademy(n);
@@ -456,13 +482,13 @@ test('payment settlement on a real database', { skip }, async (t) => {
         extraCredits: 100,
       });
       const body = { addonId: addon.body.addon.id, expectedAmountPaise: 11800 };
-      return { A, buy: () => academyApi(A).post('/plan/addons', body) };
+      return { A, buy: (more) => academyApi(A).post('/plan/addons', { ...body, ...more }) };
     },
     'competition fee': async (n) => {
       const A = await makeAcademy(n);
       const C = await openCompetition();
       const registrationIds = await register(academyApi(A), C, await makeStudents(A, 1));
-      return { A, buy: () => academyApi(A).post(`/competitions/${C}/pay`, { registrationIds }) };
+      return { A, buy: (more) => academyApi(A).post(`/competitions/${C}/pay`, { registrationIds, ...more }) };
     },
   };
   const paymentsOf = async (A) =>
@@ -515,6 +541,69 @@ test('payment settlement on a real database', { skip }, async (t) => {
       assert.equal(payment.note, 'Cancelled by the Owner', 'the reason is not overwritten');
     });
   }
+
+  await t.test('the app gets an order for its checkout, and paying it settles once', async () => {
+    const { A } = await onBigPackage((nextAcademy += 2));
+    const buy = (inApp) =>
+      academyApi(A).post('/plan/renew', { months: 1, expectedAmountPaise: 118000, inApp });
+    const { body } = await buy(true);
+    assert.equal(body.url, null);
+    assert.match(body.checkout.order_id, /^order_/);
+    assert.equal(body.checkout.amount, 118000);
+    assert.equal(body.checkout.key, 'rzp_test_x');
+    assert.deepEqual((await buy(true)).body, body, 'pressing Pay twice gets the same order');
+    assert.equal((await buy(false)).body.error.code, 'PENDING_EXISTS', 'an older app has no checkout');
+    const link = await owner.post(`/payments/${body.paymentId}/razorpay-link`);
+    assert.equal(link.body.error.code, 'PAID_IN_APP', 'never an order and a link for one payment');
+
+    const look = async () => (await academyApi(A).get(`/payments/${body.paymentId}`)).body.payment.state;
+    assert.equal(await look(), 'waiting', 'a failed try is not a payment');
+    paidOrders.set(body.checkout.order_id, 118000);
+    assert.equal(await look(), 'paid', 'settled without a webhook');
+    assert.equal((await orderWebhook(body.checkout.order_id, 118000)).body.result, 'already');
+    const { rows } = await query(`SELECT count(*)::int AS n FROM subscriptions WHERE academy_id = $1`, [A]);
+    assert.equal((await orderWebhook('order_of_a_link', 118000)).body.result, 'unknown');
+    assert.equal(
+      (await query(`SELECT count(*)::int AS n FROM subscriptions WHERE academy_id = $1`, [A])).rows[0].n,
+      rows[0].n,
+    );
+  });
+
+  for (const [name, setUp] of Object.entries(linkedPurchases)) {
+    if (name === 'first payment') continue; // made by the owner, never in the app
+    await t.test(`${name}: an order paid after the owner marked it paid by hand is flagged`, async () => {
+      const { A, buy } = await setUp((nextAcademy += 2));
+      const { body } = await buy({ inApp: true });
+      assert.match(body.checkout.order_id, /^order_/);
+      const byHand = { paidOn: '2026-01-05', paidBy: 'cash', note: 'Paid at the office' };
+      const marked = await owner.post(`/payments/${body.paymentId}/mark-paid`, byHand);
+      assert.equal(marked.status, 200, JSON.stringify(marked.body));
+      const hook = await orderWebhook(body.checkout.order_id, body.amountPaise);
+      assert.equal(hook.body.result, 'needs_look');
+      assert.equal((await orderWebhook(body.checkout.order_id, body.amountPaise)).body.result, 'already');
+      const [payment] = await paymentsOf(A);
+      assert.equal(payment.method, 'manual');
+      assert.match(payment.note, /^Needs a look: also paid on Razorpay.*Paid at the office$/);
+    });
+  }
+
+  await t.test('an order paid already is not cancelled by the owner, but settled', async () => {
+    const { A } = await onBigPackage((nextAcademy += 2));
+    const body = { months: 1, expectedAmountPaise: 118000, inApp: true };
+    const { checkout, paymentId } = (await academyApi(A).post('/plan/renew', body)).body;
+    paidOrders.set(checkout.order_id, 118000);
+    assert.equal((await owner.post(`/payments/${paymentId}/cancel`)).status, 409);
+    assert.equal((await paymentRow(paymentId)).status, 'paid');
+  });
+
+  await t.test('an order paid after the owner cancelled it adds nothing and is flagged', async () => {
+    const { A } = await onBigPackage((nextAcademy += 2));
+    const body = { months: 1, expectedAmountPaise: 118000, inApp: true };
+    const { checkout, paymentId } = (await academyApi(A).post('/plan/renew', body)).body;
+    assert.equal((await owner.post(`/payments/${paymentId}/cancel`)).status, 200);
+    assert.equal((await orderWebhook(checkout.order_id, 118000)).body.result, 'needs_look');
+    assert.match((await paymentRow(paymentId)).note, /^Needs a look/);
+  });
 
   await t.test('a link for a payment already waiting: if Razorpay is down, it keeps waiting', async () => {
     const { A, big } = await onBigPackage((nextAcademy += 2));

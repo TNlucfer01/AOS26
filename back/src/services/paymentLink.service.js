@@ -5,7 +5,8 @@
 // (payment.controller.js razorpayWebhook), or when we ask Razorpay and it says
 // the link is paid (settleFromRazorpay), in case a webhook never came.
 
-import { razorpay, razorpayReady } from './razorpay.service.js';
+import { config } from '../config/env.js';
+import { isOrder, razorpay, razorpayReady } from './razorpay.service.js';
 import { AppError } from '../utils/httpError.js';
 import { sendMessage } from './messaging.service.js';
 import { cancelRazorpayLinks, paymentStore } from '../models/payment.model.js';
@@ -48,12 +49,13 @@ async function keepLinkOrCancel(paymentId, link) {
  * a function that makes one from the row. Returns { payment, link } with the
  * link saved, or throws with no payment left waiting and no link left open.
  * `fromApp`: the Academy app opens the link, so paying it goes back to the app.
+ * `inApp`: the app can show Razorpay's checkout, so it gets an order, not a link.
  */
-export async function openWithPaymentLink({ open, academy, what, fromApp = false }) {
+export async function openWithPaymentLink({ open, academy, what, fromApp = false, inApp = false }) {
   const payment = await open();
   try {
     const line = typeof what === 'function' ? what(payment) : what;
-    const link = await makePaymentLink(payment, academy, line, { fromApp });
+    const link = await makePaymentLink(payment, academy, line, { fromApp, inApp });
     return { payment, link };
   } catch (err) {
     // No link, so nothing can be paid: don't leave a payment waiting.
@@ -68,8 +70,8 @@ export async function openWithPaymentLink({ open, academy, what, fromApp = false
  * e.g. "Renew · Standard". If there is no link in the end, the payment keeps
  * waiting: the owner can try again or mark it paid by hand.
  */
-export async function makePaymentLink(payment, academy, what, { fromApp = false } = {}) {
-  const link = await razorpay.createLink({
+export async function makePaymentLink(payment, academy, what, { fromApp = false, inApp = false } = {}) {
+  const link = await razorpay[inApp ? 'createOrder' : 'createLink']({
     paymentId: Number(payment.id),
     amountPaise: payment.amount_paise,
     description: `${academy.name}: ${what}`,
@@ -78,6 +80,27 @@ export async function makePaymentLink(payment, academy, what, { fromApp = false 
   });
   await keepLinkOrCancel(payment.id, link);
   return link;
+}
+
+/**
+ * What the Academy app gets to pay with: a link's page, or for an order the
+ * options it hands to Razorpay's checkout as they are. The key id is public.
+ */
+export function payLinkOut({ paymentId, amountPaise, link, academy, what }) {
+  const out = { paymentId: Number(paymentId), url: link.url, amountPaise: Number(amountPaise) };
+  if (!isOrder(link.id)) return out;
+  return {
+    ...out,
+    checkout: {
+      key: config.razorpay.keyId,
+      order_id: link.id,
+      amount: out.amountPaise,
+      currency: 'INR',
+      name: 'Abacus Online',
+      description: what.slice(0, 255),
+      prefill: { contact: `+91${academy.phone}`, email: academy.email },
+    },
+  };
 }
 
 /**

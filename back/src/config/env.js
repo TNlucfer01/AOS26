@@ -89,7 +89,8 @@ export const config = {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
     // Set in Razorpay Dashboard > Webhooks for the address
-    // <API address>/api/public/razorpay/webhook (event: payment_link.paid).
+    // <API address>/api/public/razorpay/webhook (events: payment_link.paid
+    // and order.paid, for the Academy app's own checkout).
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 

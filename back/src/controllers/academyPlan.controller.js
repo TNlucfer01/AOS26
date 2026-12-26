@@ -36,8 +36,8 @@ import {
   overLimitWarning,
   renewPurchase,
 } from '../services/plan.purchase.js';
-import { razorpayReady } from '../services/razorpay.service.js';
-import { openWithPaymentLink } from '../services/paymentLink.service.js';
+import { isOrder, razorpayReady } from '../services/razorpay.service.js';
+import { openWithPaymentLink, payLinkOut } from '../services/paymentLink.service.js';
 import { PLAN_MONTHS } from '../utils/paymentInput.js';
 import { creditReasonWords, paymentWords } from '../services/words.js';
 
@@ -197,34 +197,51 @@ async function inTurn(academyId, open) {
   }
 }
 
-/** A payment link the app opens, then the Waiting / Paid screen follows the payment. */
-async function openPayLink(academy, p) {
+/** What the app opens to pay, then the Waiting / Paid screen follows the payment. */
+async function openPayLink(academy, p, inApp) {
   const { payment, link } = await openWithPaymentLink({
     open: async () => planStore.findPayment(await planStore.createPayment(p)),
     academy,
     what: paymentWords,
     fromApp: true,
+    inApp,
   });
-  return { paymentId: Number(payment.id), url: link.url, amountPaise: Number(payment.amount_paise) };
+  return payLinkOut({
+    paymentId: payment.id,
+    amountPaise: payment.amount_paise,
+    link,
+    academy,
+    what: paymentWords(payment),
+  });
+}
+
+/**
+ * The same link or order again for a payment still waiting, or null when this
+ * app can't open it: an older app doesn't know Razorpay's checkout.
+ */
+async function payLinkAgain(academy, waiting, inApp) {
+  if (!waiting?.razorpay_link_url && !(inApp && isOrder(waiting?.razorpay_link_id))) return null;
+  return payLinkOut({
+    paymentId: waiting.id,
+    amountPaise: waiting.amount_paise,
+    link: { id: waiting.razorpay_link_id, url: waiting.razorpay_link_url },
+    academy,
+    what: paymentWords(await planStore.findPayment(waiting.id)),
+  });
 }
 
 /**
  * Opens a plan payment. When one is already waiting, the same purchase gets
  * its link again (pressing Pay twice), and anything else is refused in words.
  */
-async function openPlanPayment(academy, p, samePurchase) {
+async function openPlanPayment(academy, p, inApp, samePurchase) {
   try {
-    return await openPayLink(academy, p);
+    return await openPayLink(academy, p, inApp);
   } catch (err) {
     if (!(err instanceof AppError) || err.code !== 'PENDING_EXISTS') throw err;
     const waiting = await paymentStore.waitingPlan(Number(academy.id));
-    if (waiting && waiting.razorpay_link_url && samePurchase(waiting)) {
-      return {
-        paymentId: Number(waiting.id),
-        url: waiting.razorpay_link_url,
-        amountPaise: Number(waiting.amount_paise),
-      };
-    }
+    const again = waiting && samePurchase(waiting) && (await payLinkAgain(academy, waiting, inApp));
+    if (again) return again;
     throw new AppError(
       409,
       'PENDING_EXISTS',
@@ -250,6 +267,7 @@ export async function renew(req, res) {
     openPlanPayment(
       academy,
       { ...purchase, ownerId: null },
+      b.inApp === true,
       (w) =>
         w.purpose === 'renew' &&
         Number(w.months) === purchase.months &&
@@ -332,6 +350,7 @@ export async function changePackageNow(req, res) {
     openPlanPayment(
       academy,
       { ...purchase, ownerId: null },
+      b.inApp === true,
       (w) =>
         ['upgrade', 'downgrade'].includes(w.purpose) &&
         Number(w.package_id) === Number(to.id) &&
@@ -372,14 +391,9 @@ export async function buyAddon(req, res) {
   // Pressing Pay twice for the same add-on gets the same link.
   const link = await inTurn(academyId, async () => {
     const waiting = await paymentStore.waitingAddon(academyId, addon.id);
-    if (waiting?.razorpay_link_url && Number(waiting.amount_paise) === purchase.amountPaise) {
-      return {
-        paymentId: Number(waiting.id),
-        url: waiting.razorpay_link_url,
-        amountPaise: Number(waiting.amount_paise),
-      };
-    }
-    return openPayLink(academy, { ...purchase, ownerId: null });
+    const same = waiting && Number(waiting.amount_paise) === purchase.amountPaise;
+    const again = same && (await payLinkAgain(academy, waiting, b.inApp === true));
+    return again || openPayLink(academy, { ...purchase, ownerId: null }, b.inApp === true);
   });
   res.status(201).json(link);
 }
