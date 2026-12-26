@@ -77,7 +77,8 @@ export const razorpay = {
 
   /**
    * A payment link for one waiting payment.
-   * p = { paymentId, amountPaise, description, academy: { name, email, phone } }
+   * p = { paymentId, amountPaise, description, academy: { name, email, phone }, fromApp? }
+   * fromApp: made in the Academy app, so the page after paying goes back to it.
    * Returns { id: 'plink_...', url }.
    */
   async createLink(p) {
@@ -94,7 +95,10 @@ export const razorpay = {
       notify: { sms: false, email: false },
       reminder_enable: false,
       ...(config.appUrl
-        ? { callback_url: `${config.appUrl}/api/public/razorpay/callback`, callback_method: 'get' }
+        ? {
+            callback_url: `${config.appUrl}/api/public/razorpay/callback${p.fromApp ? '/app' : ''}`,
+            callback_method: 'get',
+          }
         : {}),
       notes: { aos26_payment_id: String(p.paymentId) },
     });

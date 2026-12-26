@@ -248,6 +248,7 @@ export async function academyPayRegistrations(req, res) {
     },
     academy,
     what: `${comp.name} (${regIds.length} ${regIds.length === 1 ? 'student' : 'students'})`,
+    fromApp: true,
   });
   res.json({ paymentId: Number(payment.id), url: link.url, amountPaise: payment.amount_paise });
 }

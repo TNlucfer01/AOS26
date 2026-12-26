@@ -343,6 +343,23 @@ export async function razorpayWebhook(req, res) {
  * query string cannot be forged, then renders a simple confirmation page.
  */
 export async function razorpayCallback(req, res) {
+  await sendCallbackPage(req, res);
+}
+
+// The Academy app's PaymentReturnActivity (AndroidManifest.xml) opens on this address.
+const ACADEMY_APP_URL = 'aosacademy://payment';
+
+/**
+ * The same page for a link made in the Academy app: it goes back to the app by
+ * itself, with a button in case the browser waits for a tap. Only the Android
+ * app knows the address, so any other device gets the plain page.
+ */
+export async function razorpayAppCallback(req, res) {
+  const onAndroid = /android/i.test(req.get('user-agent') ?? '');
+  await sendCallbackPage(req, res, onAndroid ? ACADEMY_APP_URL : null);
+}
+
+async function sendCallbackPage(req, res, appUrl = null) {
   const linkId =
     typeof req.query.razorpay_payment_link_id === 'string' ? req.query.razorpay_payment_link_id : '';
   let payment = linkId ? await paymentStore.findByRazorpayLinkId(linkId) : null;
@@ -361,18 +378,19 @@ export async function razorpayCallback(req, res) {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${title} · Abacus Online</title>
+    <title>${title} · Abacus Online</title>${appUrl ? `\n    <meta http-equiv="refresh" content="0;url=${appUrl}" />` : ''}
     <style>
       body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
       .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
       h1 { font-size: 20px; margin: 0 0 10px; }
       p { font-size: 14px; line-height: 1.5; color: #475569; margin: 0; }
+      a { display: block; margin-top: 20px; padding: 14px; border-radius: 8px; background: #1d4ed8; color: #fff; font-weight: 600; text-decoration: none; }
     </style>
   </head>
   <body>
     <main class="card">
       <h1>${title}</h1>
-      <p>${message}</p>
+      <p>${message}</p>${appUrl ? `\n      <a href="${appUrl}">Back to the app</a>` : ''}
     </main>
   </body>
 </html>`);

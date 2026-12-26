@@ -203,6 +203,7 @@ async function openPayLink(academy, p) {
     open: async () => planStore.findPayment(await planStore.createPayment(p)),
     academy,
     what: paymentWords,
+    fromApp: true,
   });
   return { paymentId: Number(payment.id), url: link.url, amountPaise: Number(payment.amount_paise) };
 }
