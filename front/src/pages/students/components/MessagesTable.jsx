@@ -2,10 +2,13 @@
 // the academy's "Emails and history" tab and in a student's history. Until the
 // email and WhatsApp services are set up on the API, they show as Not sent.
 // Pass onResend to show a Resend button on failed messages that can be sent
-// again (a login can't: its password is never stored).
+// again (a login can't: its password is never stored). Pressing a message's
+// name opens what it said.
+import { useState } from 'react';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { Dialog } from '../../../components/ui/Dialog.jsx';
 import { formatDate } from '../../../lib/dates.js';
 
 function StatusOf({ m }) {
@@ -20,6 +23,7 @@ function StatusOf({ m }) {
 }
 
 export function MessagesTable({ messages, showStudent = true, onResend, resending }) {
+  const [reading, setReading] = useState(null); // the message whose text is open
   const columns = [
     {
       key: 'date',
@@ -31,7 +35,15 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
       key: 'what',
       header: 'Message',
       sortValue: (r) => r.subject || r.triggerWords,
-      render: (m) => m.subject || m.triggerWords,
+      render: (m) => (
+        <button
+          type="button"
+          onClick={() => setReading(m)}
+          className="text-left font-semibold text-brand hover:underline"
+        >
+          {m.subject || m.triggerWords}
+        </button>
+      ),
     },
     {
       key: 'channel',
@@ -73,11 +85,31 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
       : []),
   ];
   return (
-    <Table
-      caption="Messages sent"
-      columns={columns}
-      rows={messages}
-      empty={{ icon: 'info', title: 'No messages yet', message: 'Logins and reminders we send show here.' }}
-    />
+    <>
+      <Table
+        caption="Messages sent"
+        columns={columns}
+        rows={messages}
+        empty={{ icon: 'info', title: 'No messages yet', message: 'Logins and reminders we send show here.' }}
+      />
+      {reading && (
+        <Dialog
+          open
+          title={reading.subject || reading.triggerWords}
+          onClose={() => setReading(null)}
+          actions={
+            <Button variant="secondary" onClick={() => setReading(null)}>
+              Close
+            </Button>
+          }
+        >
+          {reading.text ? (
+            <p className="break-words whitespace-pre-wrap text-primary">{reading.text}</p>
+          ) : (
+            <p>The text of this message was not kept. We never keep logins, because they hold a password.</p>
+          )}
+        </Dialog>
+      )}
+    </>
   );
 }

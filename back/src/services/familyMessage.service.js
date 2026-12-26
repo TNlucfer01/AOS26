@@ -60,7 +60,7 @@ function iso(value) {
 
 /**
  * One row of the Academy app's Messages sent list: the message log's own
- * row (messageOut), plus what the family got (about, subject, text) and
+ * row (messageOut), plus what it was about and
  * whether they have seen it. The owner's Resend is not offered here.
  */
 export function familyMessageOut(row) {
@@ -69,10 +69,7 @@ export function familyMessageOut(row) {
     ...base,
     studentId: Number(row.student_id),
     about: row.about ?? null,
-    // The message as the family got it, for the detail view. A login's
-    // text isn't kept (its password is never stored), so it is null.
     subject: row.subject ?? null,
-    text: row.body ?? null,
     // Why it wasn't sent (#116), so the app can say "Not sent: <reason>".
     error: row.status === 'failed' ? (row.error ?? null) : null,
     // Only an in-app message can be seen; the Student app sets it (#86).

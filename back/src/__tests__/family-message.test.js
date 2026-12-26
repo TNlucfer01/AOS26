@@ -29,7 +29,6 @@ test('a Messages sent row says what the family got and whether they saw it, neve
     body: 'Asha has moved up to Level 2.',
     status: 'failed',
     error: 'No app yet',
-    has_body: true,
     seen_at: null,
     created_at: new Date('2026-12-02T05:00:00Z'),
     sent_at: null,
