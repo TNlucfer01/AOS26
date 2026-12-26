@@ -2,14 +2,13 @@
 // students and assessment credits as bars (amber at 80%, red at 100%), so
 // the owner spots who is near a limit or an expiry.
 // "Add academy" is the main action: there is no public sign-up.
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
 import { Select } from '../../components/ui/Select.jsx';
-import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useApi } from '../../lib/useApi.js';
@@ -32,7 +31,6 @@ const notPaidYet = (academy) => academy.actions.recordFirstPayment.ok;
 
 export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
-  const location = useLocation();
   const [status, setStatus] = useState('');
   const { data, error, loading, reload } = useApi(
     `/api/owner/academies${status ? `?${new URLSearchParams({ status })}` : ''}`,
@@ -47,12 +45,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
     setPrevInitialAddOpen(initialAddOpen);
     setAdding(initialAddOpen);
   }
-  // A message passed from Add / Edit academy, e.g. "Sri Abacus added."
-  const [toast, setToast] = useState(location.state?.saved ?? null);
-  // Forget that message once read, so a page refresh doesn't show it again.
-  useEffect(() => {
-    if (location.state?.saved) navigate('.', { replace: true, state: null });
-  }, [location.state, navigate]);
 
   const columns = [
     {
@@ -196,7 +188,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
         onAdded={reload}
       />
       {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={reload} />}
-      {toast && <Toast message={toast} onClose={() => setToast(null)} duration={6000} />}
     </>
   );
 }

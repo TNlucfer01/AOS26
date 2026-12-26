@@ -5,7 +5,7 @@
 // dialogs (detail/dialogs.jsx); after each one the page reloads the academy.
 // ?dialog=renew (the Dashboard's Renew button) opens Renew plan straight away.
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -61,12 +61,18 @@ function doneMessage(kind, academy, result) {
 export function AcademyDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
   // Opened from the Dashboard's Renew (?dialog=renew): start with the Renew dialog open.
   const [dialog, setDialog] = useState(() => (params.get('dialog') === 'renew' ? 'renew' : null));
-  const [toast, setToast] = useState(null);
+  // Starts with the message passed from Edit academy, e.g. "Sri Abacus saved."
+  const [toast, setToast] = useState(location.state?.saved ?? null);
+  // Forget that message once read, so a page refresh doesn't show it again.
+  useEffect(() => {
+    if (location.state?.saved) navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
   // Bumped after a change, so the tabs load their tables again.
   const [version, setVersion] = useState(0);
   const askedFor = params.get('dialog');

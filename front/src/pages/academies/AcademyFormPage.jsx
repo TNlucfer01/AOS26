@@ -59,7 +59,7 @@ export function AcademyFormPage() {
     if (Object.keys(found).length) return;
 
     const { ok, value } = await submit(() => api(`/api/owner/academies/${id}`, { method: 'PUT', body }));
-    if (ok) navigate('/academies', { state: { saved: `${value.academy.name} saved.` } });
+    if (ok) navigate(`/academies/${id}`, { state: { saved: `${value.academy.name} saved.` } });
   }
 
   if (!form) {
