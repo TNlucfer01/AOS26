@@ -15,4 +15,5 @@ studentTestsRouter.get('/tests', studentTests.listTests);
 studentTestsRouter.get('/tests/:id', studentTests.reviewTest);
 studentTestsRouter.post('/tests/:id/start', studentTests.startTest);
 studentTestsRouter.put('/tests/:id/answers/:questionId', studentTests.saveAnswer);
+studentTestsRouter.post('/tests/:id/answers', studentTests.saveAnswers);
 studentTestsRouter.post('/tests/:id/hand-in', studentTests.handInTest);

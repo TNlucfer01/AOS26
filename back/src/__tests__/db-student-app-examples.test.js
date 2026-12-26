@@ -110,6 +110,12 @@ async function useTheApp() {
   const [q1, q2] = paper.body.questions.map((q) => q.id);
   real['test: answer'] = await testCall('put', `/answers/${q1}`, { answer: 88, secondsLeft: 500 });
   real['test: another answer'] = await testCall('put', `/answers/${q1}`, { answer: 80 });
+  real['test: answers together'] = await testCall('post', '/answers', {
+    answers: [
+      { questionId: q1, answer: 88, timeTakenMs: 1500, secondsLeft: 500 },
+      { questionId: q1, answer: 80, timeTakenMs: 1500, secondsLeft: 490 },
+    ],
+  });
   real['tests: running'] = await call('get', 'tests');
   real['test: woke up on the old phone'] = await testCall('post', '/start', {
     phoneKey: 'phone-2',
@@ -136,6 +142,9 @@ async function useTheApp() {
   const sums = (real['exam: start'] = await exam('start'));
   const answer = { paperId: sums.body.questions[0].id, answerGiven: 9 };
   real['exam: answer'] = await exam('answer', answer);
+  real['exam: answers together'] = await exam('answers', {
+    answers: [answer, { ...answer, answerGiven: 8 }],
+  });
   real['competitions: running'] = await call('get', 'competitions');
   real['exam: hand in on the old phone'] = await exam('submit', { phoneKey: 'phone-2' });
   real['exam: hand in'] = await exam('submit');

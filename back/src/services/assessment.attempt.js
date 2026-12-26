@@ -15,7 +15,7 @@
 
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
-import { answering, secondsTaken } from './answering.js';
+import { answering, onlyResult, secondsTaken } from './answering.js';
 import { accuracySql, levelSatSql, paperLengthSql, rightCountSql } from './attempt.result.js';
 
 // ---- the rules -------------------------------------------------------------
@@ -112,41 +112,45 @@ export async function startAttempt({ studentId, attemptId, phoneKey, takeOver, n
 }
 
 /**
- * Saves one answer and marks it; an answer of null is a Skip.
+ * Saves answers in order and marks them; an answer of null is a Skip. Each one
+ * is { questionId, answer, timeTakenMs, secondsLeft }, and gets its own result
+ * (services/answering.js): one that is refused doesn't stop the others.
  *
  * Late answers (SD-6): one given in time still counts when it arrives up to
  * 10 minutes after the deadline, and the marks are worked out again.
  */
-export async function saveAnswer({
-  studentId,
-  attemptId,
-  phoneKey,
-  questionId,
-  answer,
-  timeTakenMs,
-  secondsLeft,
-  now,
-}) {
+export async function saveAnswers({ studentId, attemptId, phoneKey, answers: given, now }) {
   return inTransaction(async (client) => {
     const at = await lockAttempt(client, studentId, attemptId);
     if (at.status === 'assigned') throw notStarted();
     // Before anything else, so a phone always learns that its answer is lost.
     answers.assertHolds(at, phoneKey);
-    const inTime = inTimeButLate(secondsLeft, at, now);
-    const open =
-      at.status === 'started' ? now < deadlineOf(at) || inTime : at.status === 'auto_submitted' && inTime;
-    if (!open) throw alreadyHandedIn();
-    const changed = await answers.save(client, {
+    const isOpen = (secondsLeft) => {
+      const inTime = inTimeButLate(secondsLeft, at, now);
+      return at.status === 'started'
+        ? now < deadlineOf(at) || inTime
+        : at.status === 'auto_submitted' && inTime;
+    };
+    const results = await answers.save(client, {
       attemptId,
       paper: paperOf(at),
-      questionId,
-      answer,
-      timeTakenMs,
-      answeredAt: whenOnTimer(secondsLeft, at, now),
+      answers: given.map((a) => {
+        if (a.error) return a;
+        if (!isOpen(a.secondsLeft)) return { error: alreadyHandedIn() };
+        return { ...a, answeredAt: whenOnTimer(a.secondsLeft, at, now) };
+      }),
     });
-    // The clock handed it in before this answer arrived.
-    if (changed && at.status === 'auto_submitted') await markAttempts(client, [attemptId]);
+    // The clock handed it in before these answers arrived.
+    if (at.status === 'auto_submitted' && results.some((r) => r.changed)) {
+      await markAttempts(client, [attemptId]);
+    }
+    return results;
   });
+}
+
+/** Saves one answer, or throws why not. */
+export async function saveAnswer({ studentId, attemptId, phoneKey, now, ...answer }) {
+  onlyResult(await saveAnswers({ studentId, attemptId, phoneKey, now, answers: [answer] }));
 }
 
 /**

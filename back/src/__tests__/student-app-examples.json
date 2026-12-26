@@ -101,6 +101,23 @@
       }
     }
   },
+  "test: answers together": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "ok": true
+        },
+        {
+          "ok": false,
+          "error": {
+            "code": "ALREADY_ANSWERED",
+            "message": "You have already answered this one."
+          }
+        }
+      ]
+    }
+  },
   "tests: running": {
     "status": 200,
     "body": {
@@ -310,6 +327,23 @@
     "status": 200,
     "body": {
       "ok": true
+    }
+  },
+  "exam: answers together": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "ok": true
+        },
+        {
+          "ok": false,
+          "error": {
+            "code": "ALREADY_ANSWERED",
+            "message": "You have already answered this one."
+          }
+        }
+      ]
     }
   },
   "competitions: running": {

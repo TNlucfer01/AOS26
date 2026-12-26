@@ -77,6 +77,14 @@ test('competition attempt: slot window, deadline, auto-submit and Absent', { ski
       attempt.saveAnswer({ ...who, body: { phoneKey, paperId, answerGiven: 9 }, now: IST('11:00') }),
       'TIME_UP',
     );
+    await rejects(
+      attempt.saveAnswers({
+        ...who,
+        body: { phoneKey, answers: [{ paperId, answerGiven: 9 }] },
+        now: IST('11:00'),
+      }),
+      'TIME_UP',
+    );
   });
 
   await t.test('a student inside the exam is not Absent; one with no attempt is', async () => {
