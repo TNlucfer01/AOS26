@@ -10,7 +10,9 @@
 //   brevo  = send through Brevo (https://www.brevo.com), needs BREVO_API_KEY
 //   smtp   = send through a mail server such as Gmail, needs SMTP_HOST,
 //            SMTP_USER and SMTP_PASS. Uses the nodemailer package.
-// Resend and Brevo are plain HTTPS calls with fetch. Keys live only in
+//   relay  = hand the email to our .NET app, which sends it over SMTP.
+//            Needs MAIL_RELAY_URL and MAIL_RELAY_KEY (see AOS26-dev-setup.md)
+// Resend, Brevo and relay are plain HTTPS calls with fetch. Keys live only in
 // environment variables (Render's Environment page), never in code.
 // The adapters are built by emailAdapters(), which takes the settings, fetch
 // and SMTP's createTransport as arguments (D-73, ticket #58), so a test can
@@ -108,6 +110,25 @@ export function emailAdapters({
         // e.g. "Invalid login" when the App Password is wrong.
         throw new Error(`SMTP refused the email: ${err.message}`, { cause: err });
       }
+    },
+
+    // Relay: POST the email to the .NET app, which may use the SMTP ports.
+    // The sender address is set there, so MAIL_FROM isn't used.
+    async relay({ to, subject, text }) {
+      const url = need(settings.relayUrl, 'MAIL_RELAY_URL');
+      // Emails carry first passwords and reset links, so never send them unencrypted.
+      if (!url.startsWith('https://')) {
+        throw new Error('Email not sent: MAIL_RELAY_URL must start with https://.');
+      }
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'x-mail-key': need(settings.relayKey, 'MAIL_RELAY_KEY'),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ to, subject, text }),
+      });
+      if (!res.ok) throw await failure('The mail relay', res);
     },
   };
 }

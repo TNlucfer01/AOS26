@@ -36,7 +36,7 @@ services:
         value: https://aos26-web.onrender.com
       # Set these on Render's Environment page. A value written here would
       # replace the live one each time this file changes, and stop the emails.
-      - key: MAIL_PROVIDER # smtp; empty or "log" = printed in the Logs page, not sent
+      - key: MAIL_PROVIDER # smtp or relay; empty or "log" = printed in the Logs page, not sent
         sync: false
       - key: MAIL_FROM # e.g. Abacus Online <login@your-domain.in>
         sync: false
@@ -47,6 +47,11 @@ services:
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS
+        sync: false
+      # Only for MAIL_PROVIDER=relay. On a service that runs already, add them by hand.
+      - key: MAIL_RELAY_URL # the .NET app, like https://their-app.com/send-email
+        sync: false
+      - key: MAIL_RELAY_KEY # the same long random key as in the .NET app
         sync: false
       # Render asks for these two only when the service is first made. On a
       # service that runs already, add them by hand: aos26-api > Environment.

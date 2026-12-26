@@ -4,7 +4,7 @@
 //   ready    = is a real provider set up, so a message really goes?
 //   notReady = the words the message log shows when it isn't
 //   send     = hands one message to the provider; throws when it refuses
-// The adapters (email: log, Resend, Brevo, SMTP; WhatsApp: none, Meta) stay in
+// The adapters (email: log, Resend, Brevo, SMTP, Relay; WhatsApp: none, Meta) stay in
 // mail.service.js and whatsapp.service.js. The transport is chosen from the
 // settings each time a message goes, so changing a setting needs no restart.
 // Tests swap a channel for the in-memory transport with useTransports().

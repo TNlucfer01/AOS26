@@ -45,6 +45,7 @@ export const config = {
   //   log = print in the server log, send nothing (default for local work)
   //   resend / brevo = really send, using that service's API key below.
   //   smtp = really send through a mail server (e.g. Gmail), settings below.
+  //   relay = really send through our .NET app, settings below.
   mailProvider: process.env.MAIL_PROVIDER || 'log',
   mail: {
     // Who the email comes from, e.g. "Markitech <login@markitech.in>".
@@ -52,6 +53,8 @@ export const config = {
     from: process.env.MAIL_FROM || '',
     resendApiKey: process.env.RESEND_API_KEY || '',
     brevoApiKey: process.env.BREVO_API_KEY || '',
+    relayUrl: process.env.MAIL_RELAY_URL || '',
+    relayKey: process.env.MAIL_RELAY_KEY || '',
     smtp: {
       host: process.env.SMTP_HOST || '',
       // 587 = start plain, then switch to encryption (STARTTLS). 465 = encrypted from the start.

@@ -267,6 +267,19 @@ test('Brevo adapter: sender is split into name and address', async () => {
   });
 });
 
+test('Relay adapter: posts the email with the shared key, over https only', async () => {
+  const { fetch, calls } = fakeFetch();
+  const settings = { relayUrl: 'https://relay.example.com/send-email', relayKey: 'test-key' };
+  await emailAdapters({ settings, fetch }).relay(message);
+  assert.equal(calls[0].url, 'https://relay.example.com/send-email');
+  assert.equal(calls[0].headers['x-mail-key'], 'test-key');
+  assert.deepEqual(calls[0].body, { to: 'owner@example.com', subject: 'Hi', text: 'Hello there' });
+
+  const plain = { ...settings, relayUrl: 'http://relay.example.com/send-email' };
+  await assert.rejects(emailAdapters({ settings: plain, fetch }).relay(message), /must start with https/);
+  assert.equal(calls.length, 1);
+});
+
 test('SMTP adapter: logs in with the settings and sends from MAIL_FROM', async () => {
   const sent = [];
   let options;

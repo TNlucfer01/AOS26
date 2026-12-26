@@ -194,6 +194,56 @@ migration before pushing.
   settings on Render's Environment page. The free plan blocks ports 25, 465 and 587,
   so Gmail times out there. Brevo's server (`smtp-relay.brevo.com`) works on port 2525.
 
+### Sending email through the .NET app
+
+Render's free plan blocks SMTP, so the API can hand each email to the .NET app
+over HTTPS, and that app sends it over SMTP.
+
+1. Add this to the .NET app's `Program.cs` (ASP.NET Core 6 or newer), before `app.Run()`:
+
+   ```csharp
+   app.MapPost("/send-email", async (HttpRequest request, MailRequest mail, IConfiguration config) =>
+   {
+       // Only our API knows this key. Without it, anyone could send spam from here.
+       var expected = System.Text.Encoding.UTF8.GetBytes(config["MAIL_RELAY_KEY"] ?? "");
+       var given = System.Text.Encoding.UTF8.GetBytes(request.Headers["x-mail-key"].ToString());
+       if (expected.Length == 0 ||
+           !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, given))
+           return Results.Unauthorized();
+
+       try
+       {
+           using var smtp = new System.Net.Mail.SmtpClient(config["SMTP_HOST"], 587)
+           {
+               EnableSsl = true,
+               Credentials = new System.Net.NetworkCredential(config["SMTP_USER"], config["SMTP_PASS"]),
+           };
+           using var message = new System.Net.Mail.MailMessage(
+               config["MAIL_FROM"]!, mail.To, mail.Subject, mail.Text);
+           await smtp.SendMailAsync(message);
+           return Results.Ok();
+       }
+       catch (Exception ex)
+       {
+           // Our message log shows this reason. Don't log mail.Text: it can hold a password.
+           return Results.Json(new { message = ex.Message }, statusCode: 502);
+       }
+   });
+   ```
+
+   And at the very bottom of the file, after `app.Run()`:
+
+   ```csharp
+   record MailRequest(string To, string Subject, string Text);
+   ```
+
+2. In the .NET app's environment, set `MAIL_RELAY_KEY`, `SMTP_HOST`, `SMTP_USER`,
+   `SMTP_PASS` and `MAIL_FROM`. For Gmail, the host is `smtp.gmail.com`, the
+   password is an App Password, and `MAIL_FROM` is the same address as `SMTP_USER`.
+3. On Render, set `MAIL_PROVIDER=relay`, `MAIL_RELAY_URL=https://<their app>/send-email`
+   and the same `MAIL_RELAY_KEY`. Make the key with
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
 ## 6. Packages and assessment credits (M05)
 
 - The Packages page shows the 3 packages and the add-ons as data tables.
