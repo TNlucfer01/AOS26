@@ -231,7 +231,8 @@ export function LimitsTab({ academy, onAction, version }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex justify-end">
-        <RefreshButton loading={loading} disabled={badRange} onClick={reload} />
+        {/* The cards below come from the page's academy, so the page reloads too. */}
+        <RefreshButton loading={loading} disabled={badRange} onClick={() => onAction('reload')} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title="Students">
@@ -489,7 +490,7 @@ export function PaymentsTab({ academy, onChanged, say }) {
           Paid so far:{' '}
           <span className="font-semibold text-primary tabular-nums">{formatPaise(data.paidPaise)}</span>
         </p>
-        <RefreshButton loading={loading} onClick={reload} />
+        <RefreshButton loading={loading} onClick={onChanged} />
       </div>
       <PaymentsTable
         payments={data.payments}
@@ -506,11 +507,13 @@ export function PaymentsTab({ academy, onChanged, say }) {
 
 export function StudentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
+  // The student count comes from the page's academy, so the page reloads too.
+  const reloadAll = () => {
+    reload();
+    onChanged();
+  };
   const { start, dialogs } = useStudentActions({
-    reload: () => {
-      reload();
-      onChanged();
-    },
+    reload: reloadAll,
     say,
     academyId: academy.id,
   });
@@ -528,7 +531,7 @@ export function StudentsTab({ academy, onChanged, say }) {
           {full && ' The academy is full: raise the limit or change package to add more.'}
           {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
-        <RefreshButton loading={loading} onClick={reload} />
+        <RefreshButton loading={loading} onClick={reloadAll} />
         <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>

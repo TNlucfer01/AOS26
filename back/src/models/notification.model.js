@@ -13,8 +13,7 @@ const FAMILY_LOG_ROWS = 200;
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
-         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at,
-         n.body IS NOT NULL AS has_body
+         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at, n.body
     FROM notification_logs n
     LEFT JOIN students s ON s.id = n.student_id`;
 
@@ -163,10 +162,12 @@ export function messageOut(row) {
     channelWords: wordsFor(CHANNEL_WORDS, row.channel),
     recipient: row.recipient,
     subject: row.subject,
+    // null when it wasn't kept: a login (it holds a password) or a phone alert.
+    text: row.body ?? null,
     status: row.status, // sending | sent | failed
     // Can the owner press Resend? Only a failed message whose text was kept
     // (never a login: its password isn't stored).
-    canResend: row.status === 'failed' && row.has_body === true,
+    canResend: row.status === 'failed' && row.body != null,
     error: row.error,
     createdAt: row.created_at,
     sentAt: row.sent_at,
