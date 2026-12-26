@@ -192,12 +192,24 @@ test('GET /api/public/razorpay/callback settles a paid link via Razorpay and ret
     );
     assert.equal(res.status, 200);
     assert.match(res.text, /Payment completed/i);
+    assert.doesNotMatch(res.text, /aosacademy:/); // a website link never opens the app
     assert.deepEqual(recorded, {
       linkId: 'plink_TESTCB123',
       razorpayPaymentId: 'pay_TEST1',
       razorpayOrderId: 'order_TEST1',
       amountPaise: 10000,
     });
+
+    // Paid in the Academy app: an Android phone goes back to it, a computer has no app.
+    const appPage = (agent) =>
+      request(app)
+        .get('/api/public/razorpay/callback/app?razorpay_payment_link_id=plink_TESTCB123')
+        .set('User-Agent', agent);
+    const phone = await appPage('Mozilla/5.0 (Linux; Android 14) Chrome/130');
+    assert.match(phone.text, /Payment completed/i);
+    assert.match(phone.text, /http-equiv="refresh" content="0;url=aosacademy:\/\/payment"/);
+    assert.match(phone.text, /<a href="aosacademy:\/\/payment">/);
+    assert.doesNotMatch((await appPage('Mozilla/5.0 (Windows NT 10.0)')).text, /aosacademy:/);
   } finally {
     Object.assign(config.razorpay, keys);
     razorpay.fetch = fetchBefore;

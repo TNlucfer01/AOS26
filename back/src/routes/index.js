@@ -31,7 +31,7 @@ import { studentMessagesRouter } from './studentMessages.routes.js';
 import { studentPhoneRouter } from './studentPhone.routes.js';
 import { studentTestsRouter } from './studentTests.routes.js';
 import { overviewRouter, questionsRouter } from './questions.routes.js';
-import { razorpayCallback, razorpayWebhook } from '../controllers/payment.controller.js';
+import { razorpayAppCallback, razorpayCallback, razorpayWebhook } from '../controllers/payment.controller.js';
 import { settingsRouter } from './settings.routes.js';
 import {
   academyCompetitionsRouter,
@@ -47,6 +47,7 @@ export const publicRouter = Router();
 publicRouter.post('/razorpay/webhook', razorpayWebhook);
 // Razorpay redirects the browser here after a Payment Link is paid.
 publicRouter.get('/razorpay/callback', razorpayCallback);
+publicRouter.get('/razorpay/callback/app', razorpayAppCallback); // paid in the Academy app
 // An outside timer runs these. Trusted only through CRON_SECRET.
 publicRouter.post('/reminders/run', requireCronSecret, runReminders);
 publicRouter.post('/competitions/run', requireCronSecret, runCompetitions);

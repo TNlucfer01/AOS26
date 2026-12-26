@@ -47,11 +47,13 @@ async function keepLinkOrCancel(paymentId, link) {
  * `open` opens the waiting payment and returns its row; `what` is a line, or
  * a function that makes one from the row. Returns { payment, link } with the
  * link saved, or throws with no payment left waiting and no link left open.
+ * `fromApp`: the Academy app opens the link, so paying it goes back to the app.
  */
-export async function openWithPaymentLink({ open, academy, what }) {
+export async function openWithPaymentLink({ open, academy, what, fromApp = false }) {
   const payment = await open();
   try {
-    const link = await makePaymentLink(payment, academy, typeof what === 'function' ? what(payment) : what);
+    const line = typeof what === 'function' ? what(payment) : what;
+    const link = await makePaymentLink(payment, academy, line, { fromApp });
     return { payment, link };
   } catch (err) {
     // No link, so nothing can be paid: don't leave a payment waiting.
@@ -66,12 +68,13 @@ export async function openWithPaymentLink({ open, academy, what }) {
  * e.g. "Renew · Standard". If there is no link in the end, the payment keeps
  * waiting: the owner can try again or mark it paid by hand.
  */
-export async function makePaymentLink(payment, academy, what) {
+export async function makePaymentLink(payment, academy, what, { fromApp = false } = {}) {
   const link = await razorpay.createLink({
     paymentId: Number(payment.id),
     amountPaise: payment.amount_paise,
     description: `${academy.name}: ${what}`,
     academy: { name: academy.name, email: academy.email, phone: academy.phone },
+    fromApp,
   });
   await keepLinkOrCancel(payment.id, link);
   return link;

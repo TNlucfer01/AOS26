@@ -26,6 +26,7 @@ let linksRefused = false; // Razorpay is down for new links
 let whileMakingLink = null; // async (paymentId) => {}: what happens while Razorpay makes a link
 const cancelled = [];
 const references = []; // the reference_id of every link asked for
+const callbacks = []; // where each link goes after paying
 
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
@@ -60,6 +61,7 @@ async function setup() {
       return { ok: false, status: 500, json: async () => ({ error: { description: 'down' } }) };
     }
     references.push(JSON.parse(opts.body).reference_id);
+    callbacks.push(JSON.parse(opts.body).callback_url);
     await whileMakingLink?.(Number(JSON.parse(opts.body).notes.aos26_payment_id));
     linkNo += 1;
     return {
@@ -486,6 +488,9 @@ test('payment settlement on a real database', { skip }, async (t) => {
         const again = await buy();
         assert.ok(again.status < 300, JSON.stringify(again.body));
         assert.equal((await paymentsOf(A)).at(-1).status, 'pending');
+        // Only the first payment is made on the website; the app makes the others.
+        const page = name === 'first payment' ? /\/razorpay\/callback$/ : /\/razorpay\/callback\/app$/;
+        assert.match(callbacks.at(-1), page);
       },
     );
 
