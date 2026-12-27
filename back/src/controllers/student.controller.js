@@ -13,7 +13,7 @@
 // The student's username is their roll number (AB10001, ...).
 
 import { AppError } from '../utils/httpError.js';
-import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
+import { idParam, optionalText } from '../utils/validate.js';
 import { academyParam, choiceParam, levelParam, pageParams, searchParam } from '../utils/listParams.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
@@ -31,7 +31,8 @@ import {
 import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { sortParam } from '../utils/sort.js';
-import { LEVELS, levelName } from '../services/question.rules.js';
+import { levelName } from '../services/question.rules.js';
+import { studentInput } from '../services/student.input.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
 export { LEVELS, levelName } from '../services/question.rules.js';
@@ -57,40 +58,6 @@ export function studentOut(row) {
     statusWords: wordsFor(STUDENT_STATUS_WORDS, row.status),
     archivedAt: row.archived_at ?? null, // AD-21: when the student was archived
     createdAt: row.created_at,
-  };
-}
-
-function levelInput(value) {
-  if (!LEVELS.includes(value)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
-  return value;
-}
-
-// A person's name: English letters, spaces, dots, apostrophes and hyphens only
-// (so "R. K. Priya" and "D'Souza" are fine, "Priya123" is not). English only,
-// because the student's password starts with letters of the name (D-89).
-function personName(value, field, label) {
-  const text = requiredText(value, field, { label, max: 80 });
-  if (!/^[A-Za-z][A-Za-z .'-]*$/.test(text)) {
-    throw new AppError(
-      400,
-      'INVALID_NAME',
-      `${label} can only have English letters, spaces and . ' -`,
-      field,
-    );
-  }
-  return text;
-}
-
-// Every field is required (owner's rule, 12 Dec): nothing is optional.
-export function studentInput(b = {}) {
-  return {
-    name: personName(b.name, 'name', "Student's name"),
-    fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
-    motherName: personName(b.motherName, 'motherName', "Mother's name"),
-    parentPhone: mobileNumber(b.parentPhone, 'parentPhone'),
-    whatsapp: mobileNumber(b.whatsapp, 'whatsapp'),
-    email: email(b.email, 'email'),
-    level: levelInput(b.level),
   };
 }
 

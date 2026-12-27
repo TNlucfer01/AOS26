@@ -6,6 +6,17 @@
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
+//   POST /api/academy/students/approve       { studentIds }  up to 5         (#218)
+//     -> { results: [{ id, ok: true, student, username, sent }
+//                    | { id, ok: false, name, code, message, offers }] }
+//     The passwords are not sent back: each is made from the student's
+//     details (D-89), and a list of them on one screen is easily photographed.
+//   POST /api/academy/students/import/check  { file }  (#217, file = the .xlsx in base64)
+//     -> { ready: [{ row, name, levelName }], toFix: [{ row, name, reasons }],
+//          skipped: [{ row, name, reason }], places: { used, limit, free },
+//          refusal: null | { code, message, offers } }                       saves nothing
+//   POST /api/academy/students/import        { file }
+//     -> { added: [student], toFix, skipped }; a refusal is a 409 as above
 //   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
 //     each results row has attemptId, which opens Attempt review (#82)
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
@@ -45,9 +56,10 @@ import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
 import { tellFamilies } from '../models/levelMove.model.js';
-import { studentInput } from './student.controller.js';
+import { studentInput } from '../services/student.input.js';
 import {
   approveStudent as approve,
+  approveStudents as approveMany,
   archiveDecisions,
   archiveStudent as archive,
   deleteDecision,
@@ -55,12 +67,14 @@ import {
   removeStudent,
   unarchiveStudent as unarchive,
 } from '../services/student.lifecycle.js';
-import { asAcademy } from '../services/academy.standing.js';
+import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
+import { asAcademy, inAppWords } from '../services/academy.standing.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
 const MAX_ROWS = 500;
+const MAX_APPROVE = 5;
 
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -144,6 +158,43 @@ export async function approveStudent(req, res) {
   const before = await ownStudent(req);
   const { student, login } = await asAcademy(() => approve(Number(before.id), before), 'approve students');
   res.json({ student: studentRow(student), login });
+}
+
+/** Approve and send the login of a few waiting students in one call (#218). */
+export async function approveStudents(req, res) {
+  const ids = pickedIds(req.body?.studentIds, {
+    message: `Choose 1 to ${MAX_APPROVE} students.`,
+    field: 'studentIds',
+    max: MAX_APPROVE,
+  });
+  const results = await approveMany(academyOf(req), ids, (err) => inAppWords(err, 'approve students'));
+  res.json({
+    results: results.map(({ id, student, login, name, refusal }) =>
+      refusal
+        ? {
+            id,
+            ok: false,
+            name,
+            code: refusal.code,
+            message: refusal.message,
+            offers: refusal.details?.offers ?? [],
+          }
+        : { id, ok: true, student: studentRow(student), username: login.username, sent: login.sent },
+    ),
+  });
+}
+
+// ---- Student import (#217) ------------------------------------------------------
+
+/** What an Excel file would add, and which rows need fixing. Saves nothing. */
+export async function checkStudentImport(req, res) {
+  res.json(importCheckOut(await checkImport(academyOf(req), req.body?.file, 'academy')));
+}
+
+/** Adds the file's good rows, Waiting approval. */
+export async function addStudentImport(req, res) {
+  const { added, toFix, skipped } = await importStudents(academyOf(req), req.body?.file, 'academy');
+  res.status(201).json({ added: added.map(studentRow), toFix, skipped });
 }
 
 // ---- Student page (app ticket #10) ------------------------------------------------

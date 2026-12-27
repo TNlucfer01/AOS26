@@ -4,6 +4,9 @@
 //   GET  /api/academy/students
 //   POST /api/academy/students              (#9)
 //   POST /api/academy/students/:id/approve  (#9)
+//   POST /api/academy/students/approve      (#218)
+//   POST /api/academy/students/import/check (#217)
+//   POST /api/academy/students/import       (#217)
 //   GET  /api/academy/students/:id          (#10)
 //   PUT    /api/academy/students/:id        (#11)
 //   POST   /api/academy/students/:id/login  (#11)
@@ -20,6 +23,9 @@ export const academyStudentsRouter = Router();
 academyStudentsRouter.get('/students', academyStudentsController.listStudents);
 academyStudentsRouter.post('/students', academyStudentsController.addStudent);
 academyStudentsRouter.post('/students/level', academyStudentsController.changeLevel);
+academyStudentsRouter.post('/students/approve', academyStudentsController.approveStudents);
+academyStudentsRouter.post('/students/import/check', academyStudentsController.checkStudentImport);
+academyStudentsRouter.post('/students/import', academyStudentsController.addStudentImport);
 academyStudentsRouter.post('/students/:id/approve', academyStudentsController.approveStudent);
 academyStudentsRouter.get('/students/:id', academyStudentsController.getStudent);
 academyStudentsRouter.put('/students/:id', academyStudentsController.updateStudent);

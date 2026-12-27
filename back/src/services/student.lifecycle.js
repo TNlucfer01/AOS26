@@ -188,3 +188,30 @@ export async function approveStudent(id, before) {
   const student = await studentStore.approve(id, login);
   return { student, login: await sendNewLogin(student, login, ['email']) };
 }
+
+/**
+ * Approves several of an Academy's waiting Students, one after the other
+ * (#218). One that can't be approved doesn't stop the rest. Few at a time:
+ * making each password takes the free server a second or two, and the caller
+ * asks again for the next ones, so a phone that goes offline in the middle
+ * leaves the rest Waiting approval.
+ * `reword` puts a refusal in the caller's words. Returns, in the order asked,
+ * { id, student, login } or { id, name, refusal: AppError } for each.
+ */
+export async function approveStudents(academyId, ids, reword = (err) => err) {
+  const results = [];
+  for (const id of ids) {
+    const before = await studentStore.findById(id);
+    if (!before || Number(before.academy_id) !== Number(academyId)) {
+      results.push({ id, name: null, refusal: new AppError(404, 'NOT_FOUND', 'No such student.') });
+      continue;
+    }
+    try {
+      results.push({ id, ...(await approveStudent(id, before)) });
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      results.push({ id, name: before.name, refusal: reword(err) });
+    }
+  }
+  return results;
+}

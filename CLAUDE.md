@@ -51,6 +51,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/competition.lifecycle.js`, `competition.standing.js` | Every status move of a Competition; what may be done with it now, and why not. `competition.register.js` and `competition.messages.js` sit beside them |
 | `back/src/services/account.login.js` | One login flow for the owner, academy and student: lock, wrong tries, reset, change password |
 | `back/src/services/student.lifecycle.js` | Student lifecycle (D-72): approve and delete, each with the reason the website shows. `canDelete` is the one delete rule |
+| `back/src/services/student.input.js`, `student.import.js` | What a student's details must look like, for the forms and the Excel import alike; what an import adds, skips and refuses (D-90) |
+| `back/src/services/xlsx.reader.js` | Reads an uploaded `.xlsx` on its own thread with its own memory limit, so a bad file can't stop the API. Any new upload of a file goes this way |
 | `back/src/services/student.access.js` | What a Student login may do now (student app #13): Archived, Login paused, and finishing a running test. The login and every student request ask here |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |

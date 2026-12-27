@@ -1960,6 +1960,152 @@
       ]
     }
   },
+  "students: check an import, no place left": {
+    "status": 200,
+    "body": {
+      "ready": [
+        {
+          "row": 2,
+          "name": "Farah",
+          "levelName": "Level 2"
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "places": {
+        "used": 6,
+        "limit": 1,
+        "free": 0
+      },
+      "refusal": {
+        "code": "STUDENT_LIMIT",
+        "message": "This file adds 1 student and you have no student places left. Buy an add-on or change your package, or import fewer students.",
+        "offers": ["buy_addon", "change_package"]
+      }
+    }
+  },
+  "students: check an import": {
+    "status": 200,
+    "body": {
+      "ready": [
+        {
+          "row": 2,
+          "name": "Farah",
+          "levelName": "Level 2"
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "places": {
+        "used": 6,
+        "limit": 100,
+        "free": 94
+      },
+      "refusal": null
+    }
+  },
+  "students: import": {
+    "status": 201,
+    "body": {
+      "added": [
+        {
+          "id": 7,
+          "name": "Farah",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "waiting_approval",
+          "statusWords": "Waiting approval",
+          "rollNo": "AB10007"
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ]
+    }
+  },
+  "students: import, not Excel": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "NOT_EXCEL",
+        "message": "This isn't an Excel .xlsx file. Open it in Excel, save it as .xlsx and try again.",
+        "field": "file"
+      }
+    }
+  },
+  "students: approve several": {
+    "status": 200,
+    "body": {
+      "results": [
+        {
+          "id": 7,
+          "ok": true,
+          "student": {
+            "id": 7,
+            "name": "Farah",
+            "level": 2,
+            "levelName": "Level 2",
+            "status": "active",
+            "statusWords": "Active",
+            "rollNo": "AB10007"
+          },
+          "username": "AB10007",
+          "sent": [
+            {
+              "channel": "email",
+              "to": "raj@test.local",
+              "status": "sent",
+              "error": null,
+              "words": "Email sent to raj@test.local."
+            }
+          ]
+        },
+        {
+          "id": 1,
+          "ok": false,
+          "name": "Anu Kumar",
+          "code": "INVALID_STATUS",
+          "message": "Cannot change student from active to active.",
+          "offers": []
+        }
+      ]
+    }
+  },
   "students: add, no place left": {
     "status": 409,
     "body": {
