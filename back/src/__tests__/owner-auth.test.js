@@ -219,6 +219,7 @@ const OURS = fromSite(config.corsOrigins[0]);
 const NOT_OURS = fromSite('https://not-ours.example');
 
 const cookieOf = (res) => res.headers['set-cookie'][0];
+const whoAmI = (headers) => request(app).get('/api/owner/auth/me').set(headers);
 
 test('a login from our website on another site gets a cookie that comes back from there', async () => {
   const res = await login(request(app)).set(OURS);
@@ -229,8 +230,7 @@ test('a login from our website on another site gets a cookie that comes back fro
   }
 
   const cookie = cookieOf(res).split(';')[0];
-  const me = await request(app).get('/api/owner/auth/me').set({ ...OURS, Cookie: cookie });
-  assert.equal(me.status, 200);
+  assert.equal((await whoAmI({ ...OURS, Cookie: cookie })).status, 200);
 
   // The browser only drops a cookie when it is cleared the way it was set.
   const out = await request(app).post('/api/owner/auth/logout').set(OURS);
@@ -244,10 +244,9 @@ test("a site that isn't ours can't use the login cookie, and never gets one it c
   assert.match(cookieOf(res), /SameSite=Lax/);
 
   const cookie = cookieOf(res).split(';')[0];
-  const me = await request(app).get('/api/owner/auth/me').set({ ...NOT_OURS, Cookie: cookie });
-  assert.equal(me.status, 401);
-  const noOrigin = { 'Sec-Fetch-Site': 'cross-site', Cookie: cookie }; // e.g. an <img> on their page
-  assert.equal((await request(app).get('/api/owner/auth/me').set(noOrigin)).status, 401);
+  assert.equal((await whoAmI({ ...NOT_OURS, Cookie: cookie })).status, 401);
+  // An <img> on their page sends no Origin.
+  assert.equal((await whoAmI({ 'Sec-Fetch-Site': 'cross-site', Cookie: cookie })).status, 401);
 });
 
 test('the website on the same address as the API keeps its cookie as it was', async () => {
@@ -257,5 +256,5 @@ test('the website on the same address as the API keeps its cookie as it was', as
   assert.doesNotMatch(cookieOf(res), /Partitioned/);
 
   const cookie = cookieOf(res).split(';')[0];
-  assert.equal((await request(app).get('/api/owner/auth/me').set({ ...same, Cookie: cookie })).status, 200);
+  assert.equal((await whoAmI({ ...same, Cookie: cookie })).status, 200);
 });
