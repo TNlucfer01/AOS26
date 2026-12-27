@@ -5,6 +5,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
+import { config } from '../config/env.js';
 import { ownerStore } from '../models/owner.model.js';
 import { MAX_WRONG_TRIES } from '../services/login.lock.js';
 import { sessionLookups } from '../services/session.service.js';
@@ -208,4 +209,52 @@ test('owner account phone accepts any 10-digit number and rejects <10 or >10 dig
     assert.equal(res.status, 200, good);
     assert.equal(res.body.owner.phone, good);
   }
+});
+
+// ---- The website's copy on another site (Firebase Hosting) ----
+
+// What a browser adds to a call from a page on another site.
+const fromSite = (origin) => ({ 'Sec-Fetch-Site': 'cross-site', Origin: origin });
+const OURS = fromSite(config.corsOrigins[0]);
+const NOT_OURS = fromSite('https://not-ours.example');
+
+const cookieOf = (res) => res.headers['set-cookie'][0];
+const whoAmI = (headers) => request(app).get('/api/owner/auth/me').set(headers);
+
+test('a login from our website on another site gets a cookie that comes back from there', async () => {
+  const res = await login(request(app)).set(OURS);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['access-control-allow-origin'], OURS.Origin);
+  for (const part of [/HttpOnly/, /Secure/, /SameSite=None/, /Partitioned/]) {
+    assert.match(cookieOf(res), part);
+  }
+
+  const cookie = cookieOf(res).split(';')[0];
+  assert.equal((await whoAmI({ ...OURS, Cookie: cookie })).status, 200);
+
+  // The browser only drops a cookie when it is cleared the way it was set.
+  const out = await request(app).post('/api/owner/auth/logout').set(OURS);
+  assert.match(cookieOf(out), /SameSite=None/);
+  assert.match(cookieOf(out), /Partitioned/);
+});
+
+test("a site that isn't ours can't use the login cookie, and never gets one it could use", async () => {
+  const res = await login(request(app)).set(NOT_OURS);
+  assert.equal(res.headers['access-control-allow-origin'], undefined);
+  assert.match(cookieOf(res), /SameSite=Lax/);
+
+  const cookie = cookieOf(res).split(';')[0];
+  assert.equal((await whoAmI({ ...NOT_OURS, Cookie: cookie })).status, 401);
+  // An <img> on their page sends no Origin.
+  assert.equal((await whoAmI({ 'Sec-Fetch-Site': 'cross-site', Cookie: cookie })).status, 401);
+});
+
+test('the website on the same address as the API keeps its cookie as it was', async () => {
+  const same = { 'Sec-Fetch-Site': 'same-origin', Origin: config.corsOrigins[0] };
+  const res = await login(request(app)).set(same);
+  assert.match(cookieOf(res), /SameSite=Lax/);
+  assert.doesNotMatch(cookieOf(res), /Partitioned/);
+
+  const cookie = cookieOf(res).split(';')[0];
+  assert.equal((await whoAmI({ ...same, Cookie: cookie })).status, 200);
 });

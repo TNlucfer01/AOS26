@@ -175,6 +175,25 @@ start command is `npm run db:migrate && npm start`. Why it's safe:
 `npm run db:migrate` from your PC against the Supabase string to test a
 migration before pushing.
 
+### A copy of the website on Firebase Hosting
+
+Firebase Hosting can't pass `/api` on to Render, so there the browser calls the
+API on its own address. That needs three things:
+
+1. Build with the API's address: `VITE_API_URL=https://aos26-api.onrender.com`
+   (in `front/.env`), then `npm run build` in `front/` and deploy `dist`. Leave
+   it empty again for `npm run dev`.
+2. In `firebase.json`, send every address to `/index.html` (a rewrite from
+   `**`), so a refresh on `/academies` works.
+3. Both Firebase addresses (`.firebaseapp.com` and `.web.app`) in `CORS_ORIGIN`
+   in `render.yaml`, each with `https://` and no `/` at the end.
+
+Good to know:
+- `APP_URL` stays the Render address: password reset links and the page after a
+  Razorpay payment use it, and that page is on the API.
+- The login there needs Chrome or Edge 114, Firefox 141 or Safari 26.2, or newer
+  (`cookieOptions` in `back/src/controllers/auth.controller.js` says why).
+
 ## 5. Login and password reset (M01)
 
 - Open the website: you get the login page. Log in with the owner email and

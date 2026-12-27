@@ -16,6 +16,7 @@
 
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
+import { callingSite } from '../utils/callingSite.js';
 import { AppError } from '../utils/httpError.js';
 import { isSessionCurrent } from '../services/session.service.js';
 
@@ -24,6 +25,9 @@ export const SESSION_COOKIE = 'aos26_session';
 function readToken(req) {
   const header = req.get('authorization') || '';
   if (header.startsWith('Bearer ')) return header.slice('Bearer '.length);
+  // A browser adds the cookie by itself, whichever page made the call. So a
+  // page on a site that isn't ours can't act as the owner with it.
+  if (callingSite(req) === 'other') return null;
   return req.cookies?.[SESSION_COOKIE] || null;
 }
 
