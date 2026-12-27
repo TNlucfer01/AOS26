@@ -17,6 +17,7 @@ import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
 import { formatCount, formatPaise } from '../../../lib/money.js';
 import { formatMark } from '../../../lib/format.js';
+import { sentToast } from '../../../lib/sentToast.js';
 import { AssessmentStatusBadge } from '../components/AssessmentStatusBadge.jsx';
 import { PaymentsTable } from '../../payments/components/PaymentsTable.jsx';
 import { usePaymentActions } from '../../payments/components/usePaymentActions.jsx';
@@ -565,9 +566,9 @@ export function MessagesTab({ academyId }) {
     setResending(m.id);
     try {
       const { sent } = await api(`/api/owner/messages/${m.id}/resend`, { method: 'POST', body: {} });
-      setToast(sent.words);
+      setToast(sentToast([sent]));
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     }
     setResending(null);
     reload();
@@ -600,7 +601,7 @@ export function MessagesTab({ academyId }) {
           onClose={() => setEditingMessage(null)}
           onDone={(sent) => {
             setEditingMessage(null);
-            setToast(sent.words);
+            setToast(sentToast([sent]));
             reload();
           }}
         />

@@ -97,6 +97,8 @@ export function CompetitionDetailPage() {
   };
 
   const registrations = regsRes.data?.registrations ?? [];
+  // Only students still in the list: one a filter hides is not marked paid by surprise.
+  const picked = registrations.filter((r) => !r.paid && selected.includes(r.id));
   const slotCounts = regsRes.data?.slotCounts ?? {};
   const results = resultsRes.data?.results ?? [];
 
@@ -104,7 +106,7 @@ export function CompetitionDetailPage() {
     {
       key: 'select',
       header:
-        selected.length > 0 ? (
+        picked.length > 0 ? (
           <button
             type="button"
             onClick={() => setSelected([])}
@@ -364,9 +366,9 @@ export function CompetitionDetailPage() {
             <Button variant="secondary" icon="refresh" onClick={refreshAll}>
               Refresh
             </Button>
-            {selected.length > 0 && (
-              <Button onClick={() => setDialog({ kind: 'markPaid', regIds: selected })}>
-                Mark paid ({selected.length})
+            {picked.length > 0 && (
+              <Button onClick={() => setDialog({ kind: 'markPaid', regs: picked })}>
+                Mark paid ({picked.length})
               </Button>
             )}
           </div>
@@ -449,7 +451,7 @@ export function CompetitionDetailPage() {
       {dialog?.kind === 'markPaid' && (
         <MarkRegistrationsPaidDialog
           competition={comp}
-          registrationIds={dialog.regIds}
+          registrations={dialog.regs}
           onClose={() => setDialog(null)}
           onSaved={(count) => {
             setDialog(null);

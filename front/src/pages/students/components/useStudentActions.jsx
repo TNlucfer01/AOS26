@@ -40,7 +40,7 @@ export function useStudentActions({ reload, say, academies, academyId, onDeleted
       reload();
       setOpen({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
-      say(err.message);
+      say(err);
     }
   }
 

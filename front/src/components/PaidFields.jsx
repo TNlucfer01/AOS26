@@ -63,7 +63,9 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
           A UPI screenshot or a photo of the cheque or cash receipt.
         </span>
         {(imageError || errors.proofImage) && (
-          <span className="text-xs text-danger">{imageError || errors.proofImage}</span>
+          <span data-refusal className="text-xs text-danger">
+            {imageError || errors.proofImage}
+          </span>
         )}
         {paid.proofImage && (
           <img

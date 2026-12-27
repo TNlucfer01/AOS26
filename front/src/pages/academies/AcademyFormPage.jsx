@@ -1,7 +1,7 @@
 // AOS26: Edit academy (M04): the contact details only. Limits change with a reason
 // on the academy's page, so every change is logged. Adding an academy is
 // AddAcademyDialog.jsx, on the Academies page.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
@@ -9,10 +9,12 @@ import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { api } from '../../api/client.js';
 import { academyErrorField, academyToBody } from './academyForm.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
+import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { LogoPicker } from '../../components/LogoPicker.jsx';
 
 function fromAcademy(a) {
@@ -46,6 +48,9 @@ export function AcademyFormPage() {
   const { errors, setErrors, problem, setProblem, saving, submit } = useFormSubmit({
     mapField: form ? academyErrorField(form) : undefined,
   });
+  const guard = useLeaveGuard();
+  const formRef = useRef(null);
+  const pressed = useShowRefusal(formRef, saving);
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
   useFillOnce(data, () => setForm(fromAcademy(data.academy)));
 
@@ -53,13 +58,16 @@ export function AcademyFormPage() {
 
   async function save(e) {
     e.preventDefault();
+    pressed();
     const [body, found] = academyToBody(form, { withPlan: false });
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
 
     const { ok, value } = await submit(() => api(`/api/owner/academies/${id}`, { method: 'PUT', body }));
-    if (ok) navigate(`/academies/${id}`, { state: { saved: `${value.academy.name} saved.` } });
+    if (!ok) return;
+    guard.saved();
+    navigate(`/academies/${id}`, { state: { saved: `${value.academy.name} saved.` } });
   }
 
   if (!form) {
@@ -81,8 +89,18 @@ export function AcademyFormPage() {
         title="Edit academy"
         subtitle={`Contact details for ${form.name}. Limits change from the academy's page, with a reason.`}
       />
-      <form onSubmit={save} noValidate className="flex max-w-3xl flex-col gap-6">
-        {problem && <Alert tone="danger" title={problem} />}
+      <form
+        ref={formRef}
+        onInput={guard.changed}
+        onSubmit={save}
+        noValidate
+        className="flex max-w-3xl flex-col gap-6"
+      >
+        {problem && (
+          <div data-refusal>
+            <Alert tone="danger" title={problem} />
+          </div>
+        )}
 
         <Section title="Academy">
           <TextField
@@ -100,7 +118,14 @@ export function AcademyFormPage() {
             maxLength={300}
             placeholder="Abacus classes for kids since 2015"
           />
-          <LogoPicker value={form.logo} onChange={(logo) => setForm({ ...form, logo })} error={errors.logo} />
+          <LogoPicker
+            value={form.logo}
+            onChange={(logo) => {
+              guard.changed(); // Remove is a button, so the form hears nothing
+              setForm({ ...form, logo });
+            }}
+            error={errors.logo}
+          />
         </Section>
 
         <Section title="Contact">
@@ -170,6 +195,7 @@ export function AcademyFormPage() {
           </Button>
         </div>
       </form>
+      {guard.question}
     </>
   );
 }

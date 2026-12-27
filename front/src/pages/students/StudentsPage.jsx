@@ -34,7 +34,7 @@ export function StudentsPage() {
     try {
       await download(`/api/owner/students/export.csv?${filters}`, 'aos26-students.csv');
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     }
   }
 

@@ -71,7 +71,7 @@ export function PaymentsPage() {
     try {
       await download(`/api/owner/payments/export.csv?${filters}`, 'aos26-payments.csv');
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     }
   }
 

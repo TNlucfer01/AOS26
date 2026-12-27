@@ -1,5 +1,6 @@
 // AOS26: opens every owner page once in a real Chrome and fails if one is broken:
 // a script error, a failed API call, "Couldn't load", "Page not found", or a page that never finishes.
+// Then it tries the forms' own behaviour (browser-forms.js).
 //
 //   npm run test:browser     (needs Google Chrome; set CHROME_PATH if it isn't found)
 //
@@ -9,6 +10,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { navItems } from '../front/src/components/navItems.js';
+import { checkForms } from './browser-forms.js';
 import { startDemoSite } from './demo-site.js';
 
 const EMAIL = 'owner@example.com';
@@ -82,6 +84,10 @@ async function main() {
   const academy = await id(`SELECT id FROM academies ORDER BY id LIMIT 1`);
   const draft = await id(`SELECT id FROM competitions WHERE status = 'draft' LIMIT 1`);
   const released = await id(`SELECT id FROM competitions WHERE status = 'results_released' LIMIT 1`);
+  const openComp = await id(
+    `SELECT competition_id AS id FROM registrations r JOIN competitions c ON c.id = r.competition_id
+      WHERE c.status = 'registration_open' AND NOT r.paid GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`,
+  );
   const pages = [
     ...navItems.map((item) => item.path),
     '/account',
@@ -135,6 +141,8 @@ async function main() {
         open.delete(params.requestId);
       if (method === 'Network.responseReceived' && params.response.status >= 400)
         problems.push(`${params.response.status} from ${new URL(params.response.url).pathname}`);
+      // "Leave this page?" would stop everything here: leave.
+      if (method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
     });
     for (const part of ['Page', 'Runtime', 'Network']) await send(`${part}.enable`);
 
@@ -149,9 +157,11 @@ async function main() {
       await run(`document.querySelector('input[type=${box}]').focus()`);
       await send('Input.insertText', { text });
     }
-    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' };
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', ...enter });
-    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter });
+    const press = async (key) => {
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    };
+    await press({ key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
     if (!(await waitFor(`location.pathname === '/' && !!document.querySelector('main h1')`)))
       throw new Error(`Login failed: ${await run('document.body.innerText')}`);
     console.log('ok   login');
@@ -190,7 +200,19 @@ async function main() {
       if (problems.length) failed += 1;
     }
     console.log(`${pages.length - failed} of ${pages.length} pages work.`);
-    return failed ? 1 : 0;
+
+    problems = [];
+    const wrong = await checkForms({
+      openPage: (page) => send('Page.navigate', { url: url + page }),
+      run,
+      waitFor,
+      type: (text) => send('Input.insertText', { text }),
+      pressEsc: () => press({ key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }),
+      pressTab: () => press({ key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }),
+      openCompetition: openComp,
+    });
+    problems.forEach((p) => console.log(`       ${p}`));
+    return failed || wrong || problems.length ? 1 : 0;
   } finally {
     if (browser) {
       const closed = new Promise((resolve) => browser.chrome.once('exit', resolve));

@@ -141,7 +141,9 @@
   --shadow-card: 0 1px 2px rgb(10 27 61 / 0.06), 0 1px 3px rgb(10 27 61 / 0.04);
   --shadow-raised: 0 4px 12px -2px rgb(10 27 61 / 0.08);
   --shadow-dialog: 0 20px 40px -8px rgb(10 27 61 / 0.18);
-  --focus-ring: 0 0 0 3px rgb(27 77 177 / 0.35);
+  --focus-ring: 0 0 0 3px rgb(27 77 177 / 0.35); /* the glow round a box that has a blue border */
+  --focus-line: var(--blue-600); /* the line round anything else: 7.7:1 on white */
+  --focus-line-on-dark: var(--gold-400); /* in the menu and on a dark message: 8.4:1 on navy */
 
   --control-height: 40px; /* minimum button/input height on the website */
   --sidebar-width: 240px;

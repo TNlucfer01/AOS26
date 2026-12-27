@@ -65,7 +65,7 @@ export function PackagesPage() {
       reload();
       setToast(`${saved.name} is offered again.`);
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     }
   }
 
