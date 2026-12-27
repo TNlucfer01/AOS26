@@ -126,6 +126,6 @@ export const config = {
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, '')) // browsers send it with no / at the end
     .filter(Boolean),
 };

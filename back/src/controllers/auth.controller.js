@@ -12,6 +12,7 @@
 // check, because you can't need a login to log in. Only /me checks the login.
 
 import { config } from '../config/env.js';
+import { callingSite } from '../utils/callingSite.js';
 import { AppError } from '../utils/httpError.js';
 import { signToken, SESSION_COOKIE } from '../middlewares/auth.js';
 import { ownerStore } from '../models/owner.model.js';
@@ -23,12 +24,21 @@ const SESSION_HOURS = 12;
 // The login cookie. httpOnly: page scripts can't read it. secure: only sent
 // over https in production. sameSite "lax": not sent when another site
 // posts to us, which blocks most cross-site request tricks.
-const cookieOptions = {
-  httpOnly: true,
-  secure: config.isProduction,
-  sameSite: 'lax',
-  path: '/',
-};
+//
+// The website's copy on Firebase Hosting calls us from another site, so a "lax"
+// cookie would never come back. It gets sameSite "none" with "partitioned": the
+// browser then keeps the cookie for that website only, and other sites that
+// call us don't send it. Needs Chrome or Edge 114, Firefox 141 or Safari 26.2.
+function cookieOptions(req) {
+  const fromFirebase = callingSite(req) === 'ours';
+  return {
+    httpOnly: true,
+    secure: config.isProduction || fromFirebase,
+    sameSite: fromFirebase ? 'none' : 'lax',
+    ...(fromFirebase && { partitioned: true }),
+    path: '/',
+  };
+}
 
 // The login flow itself (lock, wrong passwords, reset, change) is in
 // services/account.login.js.
@@ -54,9 +64,9 @@ const ownerLogin = accountLogin({
 });
 
 /** The login cookie for this owner. `iat` only after a password change. */
-function setLoginCookie(res, ownerId, iat) {
+function setLoginCookie(req, res, ownerId, iat) {
   const token = signToken({ sub: ownerId, role: 'owner', ...(iat && { iat }) }, `${SESSION_HOURS}h`);
-  res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: SESSION_HOURS * 60 * 60 * 1000 });
+  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(req), maxAge: SESSION_HOURS * 60 * 60 * 1000 });
 }
 
 // What the website is allowed to know about the owner. Never the hash.
@@ -72,12 +82,12 @@ function publicOwner(owner) {
 
 export async function login(req, res) {
   const owner = await ownerLogin.logIn(loginName(req.body?.email, 'email', 'email'), req.body?.password);
-  setLoginCookie(res, owner.id);
+  setLoginCookie(req, res, owner.id);
   res.json({ owner: publicOwner({ ...owner, last_login_at: new Date() }) });
 }
 
 export function logout(req, res) {
-  res.clearCookie(SESSION_COOKIE, cookieOptions);
+  res.clearCookie(SESSION_COOKIE, cookieOptions(req));
   res.json({ ok: true });
 }
 
@@ -100,7 +110,7 @@ export async function resetPassword(req, res) {
   await ownerLogin.resetPassword(req.body?.token, req.body?.password);
   // Every old login is now refused (password_changed_at), so clear this
   // browser's cookie too and send the owner to the login page.
-  res.clearCookie(SESSION_COOKIE, cookieOptions);
+  res.clearCookie(SESSION_COOKIE, cookieOptions(req));
   res.json({ ok: true });
 }
 
@@ -133,6 +143,6 @@ export async function updateAccount(req, res) {
 export async function changePassword(req, res) {
   const { currentPassword, newPassword } = req.body ?? {};
   const iat = await ownerLogin.changePassword(req.user.id, currentPassword, newPassword);
-  setLoginCookie(res, req.user.id, iat);
+  setLoginCookie(req, res, req.user.id, iat);
   res.json({ ok: true });
 }

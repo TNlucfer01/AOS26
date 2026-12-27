@@ -30,8 +30,10 @@ services:
         value: 'true'
       - key: JWT_SECRET # Render makes a long random value for you
         generateValue: true
-      - key: CORS_ORIGIN # the website address (only needed if it calls the API directly)
-        value: https://aos26-web.onrender.com
+      # The addresses the website may call the API from, with a comma between. The
+      # last two are its copy on Firebase Hosting, which has two addresses.
+      - key: CORS_ORIGIN
+        value: https://aos26-web.onrender.com,https://aos26-web.firebaseapp.com,https://aos26-web.web.app
       - key: APP_URL # the website address, used in the password reset link
         value: https://aos26-web.onrender.com
       # Set these on Render's Environment page. A value written here would
