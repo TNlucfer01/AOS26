@@ -203,3 +203,47 @@ test('approve several: each gets a login, and one refusal stops nobody else', { 
     assert.equal((await api.post('/students/approve', { studentIds })).status, 400);
   }
 });
+
+test('the Owner imports for the academy they chose, in the words of the website', { skip }, async () => {
+  await start();
+  const academyId = await world.academy({ student_limit: 2 });
+  const owner = world.asOwner(await world.owner());
+  const three = { academyId, ...file(kid('Priya R'), kid('Arun R'), kid('Zoya R')) };
+
+  const check = await owner.post('/students/import/check', three);
+  assert.equal(check.status, 200, JSON.stringify(check.body));
+  assert.equal(check.body.ready.length, 3);
+  assert.equal(check.body.refusal.code, 'STUDENT_LIMIT');
+  assert.match(check.body.refusal.message, /this academy has only 2 student places left/);
+  assert.deepEqual(check.body.refusal.offers, []);
+  assert.equal((await owner.post('/students/import', three)).status, 409);
+
+  const two = { academyId, ...file(kid('Priya R'), kid('Arun R')) };
+  const done = await owner.post('/students/import', two);
+  assert.equal(done.status, 201, JSON.stringify(done.body));
+  const [priya, arun] = done.body.added;
+  assert.deepEqual([priya.academyId, priya.status], [academyId, 'waiting_approval']);
+  const again = await owner.post('/students/import/check', two);
+  assert.equal(again.body.skipped[0].reason, `Already in this academy (${priya.rollNo}).`);
+
+  const stranger = await world.student(await world.academy(), { status: 'waiting_approval' });
+  const res = await owner.post('/students/approve', {
+    academyId,
+    studentIds: [priya.id, arun.id, stranger],
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(
+    res.body.results.map((r) => [r.id, r.ok]),
+    [
+      [priya.id, true],
+      [arun.id, true],
+      [stranger, false],
+    ],
+  );
+
+  for (const path of ['/students/import/check', '/students/import', '/students/approve']) {
+    const missing = await owner.post(path, { file: two.file, studentIds: [priya.id] });
+    assert.equal(missing.status, 400, path);
+    assert.equal(missing.body.error.field, 'academyId', path);
+  }
+});

@@ -44,6 +44,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
 | `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses |
 | `front/src/pages/payments/components/usePaymentActions.jsx`, `front/src/pages/students/components/useStudentActions.jsx` | Every dialog and message for a payment or a student, for any page that lists them |
+| `front/src/pages/students/import/` | The website's Import from Excel (D-90): the rows as one table, and `approveAll.js`, which sends many logins a few in each call |
 | `front/src/lib/paid.js` | How something was paid (date, method, proof): the boxes' checks and the body for the API |
 | `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
 | `back/src/services/competition.attempt.js` | Competition attempt (D-71): start, answer, submit, auto-submit and a student's result, clock passed in. The deadline rule lives here in JS and SQL side by side |

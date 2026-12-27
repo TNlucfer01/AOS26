@@ -90,6 +90,7 @@ async function main() {
     `/academies/${academy}/edit`,
     `/academies/${attempt.academy_id}/assessments/${attempt.id}`,
     '/questions/0',
+    `/students/import?academyId=${academy}`,
     `/students/${await id(`SELECT id FROM students ORDER BY id LIMIT 1`)}`,
     `/payments/${await id(`SELECT id FROM payments WHERE status = 'paid' ORDER BY id LIMIT 1`)}/receipt`,
     '/competitions/new',

@@ -221,3 +221,25 @@ export async function approveStudents(academyId, ids, reword = (err) => err) {
   }
   return results;
 }
+
+/** Making a login is slow on purpose, so one call approves only a few students. */
+export const MAX_APPROVE = 5;
+
+/**
+ * What approveStudents gave, as the API sends it; `studentOut` makes the student.
+ * The passwords are left out: each is made from the student's details (D-89),
+ * and a list of them on one screen is easily photographed.
+ */
+export const approvalsOut = (results, studentOut) =>
+  results.map(({ id, student, login, name, refusal }) =>
+    refusal
+      ? {
+          id,
+          ok: false,
+          name,
+          code: refusal.code,
+          message: refusal.message,
+          offers: refusal.details?.offers ?? [],
+        }
+      : { id, ok: true, student: studentOut(student), username: login.username, sent: login.sent },
+  );

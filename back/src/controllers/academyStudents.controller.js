@@ -9,8 +9,7 @@
 //   POST /api/academy/students/approve       { studentIds }  up to 5         (#218)
 //     -> { results: [{ id, ok: true, student, username, sent }
 //                    | { id, ok: false, name, code, message, offers }] }
-//     The passwords are not sent back: each is made from the student's
-//     details (D-89), and a list of them on one screen is easily photographed.
+//     The passwords are not sent back (services/student.lifecycle.js says why).
 //   POST /api/academy/students/import/check  { file }  (#217, file = the .xlsx in base64)
 //     -> { ready: [{ row, name, levelName }], toFix: [{ row, name, reasons }],
 //          skipped: [{ row, name, reason }], places: { used, limit, free },
@@ -58,6 +57,8 @@ import { academyStudentStore } from '../models/academyStudent.model.js';
 import { tellFamilies } from '../models/levelMove.model.js';
 import { studentInput } from '../services/student.input.js';
 import {
+  MAX_APPROVE,
+  approvalsOut,
   approveStudent as approve,
   approveStudents as approveMany,
   archiveDecisions,
@@ -74,7 +75,6 @@ import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
 const MAX_ROWS = 500;
-const MAX_APPROVE = 5;
 
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -168,20 +168,7 @@ export async function approveStudents(req, res) {
     max: MAX_APPROVE,
   });
   const results = await approveMany(academyOf(req), ids, (err) => inAppWords(err, 'approve students'));
-  res.json({
-    results: results.map(({ id, student, login, name, refusal }) =>
-      refusal
-        ? {
-            id,
-            ok: false,
-            name,
-            code: refusal.code,
-            message: refusal.message,
-            offers: refusal.details?.offers ?? [],
-          }
-        : { id, ok: true, student: studentRow(student), username: login.username, sent: login.sent },
-    ),
-  });
+  res.json({ results: approvalsOut(results, studentRow) });
 }
 
 // ---- Student import (#217) ------------------------------------------------------

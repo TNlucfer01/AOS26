@@ -26,7 +26,7 @@ export function Select({ label, prefix, options, hint, error, id, className = ''
         {...selectProps}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}
