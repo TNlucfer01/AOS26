@@ -206,6 +206,12 @@ export async function approveStudents(academyId, ids, reword = (err) => err) {
       results.push({ id, name: null, refusal: new AppError(404, 'NOT_FOUND', 'No such student.') });
       continue;
     }
+    // Asked again after a lost answer: they have their login.
+    if (before.status === 'active') {
+      const refusal = new AppError(409, 'ALREADY_APPROVED', `${before.name} is already approved.`);
+      results.push({ id, name: before.name, refusal });
+      continue;
+    }
     try {
       results.push({ id, ...(await approveStudent(id, before)) });
     } catch (err) {

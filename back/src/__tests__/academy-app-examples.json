@@ -2099,8 +2099,8 @@
           "id": 1,
           "ok": false,
           "name": "Anu Kumar",
-          "code": "INVALID_STATUS",
-          "message": "Cannot change student from active to active.",
+          "code": "ALREADY_APPROVED",
+          "message": "Anu Kumar is already approved.",
           "offers": []
         }
       ]

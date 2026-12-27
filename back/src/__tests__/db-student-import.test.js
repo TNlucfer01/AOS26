@@ -178,7 +178,7 @@ test('approve several: each gets a login, and one refusal stops nobody else', { 
   assert.equal(one.sent[0].status, 'sent');
   assert.equal(two.ok, false);
   assert.equal(two.name, 'Zoya');
-  assert.equal(two.code, 'INVALID_STATUS');
+  assert.equal(two.code, 'ALREADY_APPROVED');
   assert.deepEqual(three, {
     id: stranger,
     ok: false,
