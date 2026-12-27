@@ -185,7 +185,7 @@ async function main() {
       if (text.includes("Couldn't load")) problems.push(`shows "Couldn't load"`);
       if (text.includes('Page not found')) problems.push('shows "Page not found"');
       const at = await run('location.pathname');
-      if (at !== page) problems.push(`went to ${at}`);
+      if (at !== page.split('?')[0]) problems.push(`went to ${at}`);
       console.log(`${problems.length ? 'FAIL' : 'ok  '} ${page}`);
       problems.forEach((p) => console.log(`       ${p}`));
       if (problems.length) failed += 1;
