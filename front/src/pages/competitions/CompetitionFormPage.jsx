@@ -1,5 +1,5 @@
 // AOS26: S-16 Create / edit competition (M10).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
@@ -9,11 +9,14 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { api } from '../../api/client.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
+import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { formatDate, todayInIndia, tomorrowInIndia } from '../../lib/dates.js';
-import { inputToPaise, paiseToInput } from '../../lib/money.js';
+import { paiseToInput } from '../../lib/money.js';
+import { competitionToBody } from './competitionForm.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${pad(h)}:00` }));
@@ -52,6 +55,9 @@ export function CompetitionFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const guard = useLeaveGuard();
+  const formRef = useRef(null);
+  const pressed = useShowRefusal(formRef, saving);
 
   const [form, setForm] = useState(emptyForm);
   // A new competition that was saved, but couldn't be opened: saved again, not twice.
@@ -74,24 +80,11 @@ export function CompetitionFormPage() {
   const fee = comp ? comp.actions.changeFee : { ok: true };
 
   async function submit(openNow) {
-    setErrors({});
+    pressed();
+    const [body, found] = competitionToBody(form);
+    setErrors(found);
     setProblem(null);
-    const feePaise = inputToPaise(form.feeRupees);
-    if (feePaise === null) {
-      setErrors({ feePerStudentPaise: 'Enter a valid fee in rupees (0 for free).' });
-      return;
-    }
-    const body = {
-      name: form.name,
-      description: form.description,
-      questionCount: Number(form.questionCount),
-      examDay: form.examDay,
-      fromHour: fromH,
-      toHour: toH,
-      timeLimitMinutes: Number(form.timeLimitMinutes),
-      seats: Number(form.seats),
-      feePerStudentPaise: feePaise,
-    };
+    if (Object.keys(found).length) return;
     await send(async () => {
       const savedId = id ?? draftId;
       const saved = savedId
@@ -99,6 +92,7 @@ export function CompetitionFormPage() {
         : await api('/api/owner/competitions', { method: 'POST', body });
       const compId = saved.competition.id;
       setDraftId(compId);
+      guard.saved();
       if (openNow && saved.competition.actions.deleteDraft.ok) {
         await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
       }
@@ -123,6 +117,8 @@ export function CompetitionFormPage() {
 
       <Card>
         <form
+          ref={formRef}
+          onInput={guard.changed}
           onSubmit={(e) => {
             e.preventDefault();
             submit(false);
@@ -130,7 +126,11 @@ export function CompetitionFormPage() {
           noValidate
           className="flex flex-col gap-4"
         >
-          {problem && <Alert tone="danger" title={problem} />}
+          {problem && (
+            <div data-refusal>
+              <Alert tone="danger" title={problem} />
+            </div>
+          )}
           {draftId && !saving && (
             <Alert tone="info" title="It is saved as a draft. Registration isn’t open yet." />
           )}
@@ -248,12 +248,16 @@ export function CompetitionFormPage() {
           busyLabel="Deleting…"
           danger
           send={() => api(`/api/owner/competitions/${id}`, { method: 'DELETE' })}
-          onDone={() => navigate('/competitions')}
+          onDone={() => {
+            guard.saved(); // nothing left to save
+            navigate('/competitions');
+          }}
           onClose={() => setDeleting(false)}
         >
           <p>The draft is removed for good. Nobody is registered yet.</p>
         </ConfirmDialog>
       )}
+      {guard.question}
     </div>
   );
 }

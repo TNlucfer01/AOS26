@@ -5,12 +5,17 @@
 //
 // While it saves, nothing can be pressed twice and the dialog can't close (not
 // with Cancel, the × or Esc), so nobody leaves without knowing if it worked.
-// A refusal shows at the top, and the dialog stays open to try again.
-import { useId } from 'react';
+// A refusal shows at the top, and the dialog stays open to try again. The first
+// box with a mistake gets the cursor, so a refusal is never off the screen.
+// Closing it asks first when something was typed.
+import { useEffect, useId, useRef, useState } from 'react';
 import { Alert } from './ui/Alert.jsx';
 import { Button } from './ui/Button.jsx';
 import { Dialog } from './ui/Dialog.jsx';
+import { DiscardQuestion } from './DiscardQuestion.jsx';
+import { isTypedBox } from '../lib/typedBox.js';
 import { useFormSubmit } from '../lib/useFormSubmit.js';
+import { useShowRefusal } from '../lib/useShowRefusal.js';
 
 /**
  * Goes with useFormSubmit: hand it `saving` and `problem` from there.
@@ -38,40 +43,80 @@ export function FormDialog({
   children,
 }) {
   const formId = useId();
+  const formRef = useRef(null);
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(null); // null: never asked, so nothing extra is drawn
+  const pressed = useShowRefusal(formRef, saving);
+
+  // Some of these stay on the page while closed: the next time starts fresh.
+  useEffect(() => {
+    if (!open) typed.current = false;
+  }, [open]);
+
   function submit(e) {
     e.preventDefault();
-    if (!saving && !disabled) onSubmit();
+    if (saving || disabled) return;
+    pressed();
+    onSubmit();
   }
+  function close() {
+    if (open && typed.current) setAsking(true);
+    else onClose();
+  }
+  function discard() {
+    typed.current = false;
+    setAsking(false);
+    onClose();
+  }
+
   return (
-    <Dialog
-      open={open}
-      title={title}
-      onClose={onClose}
-      size={size}
-      locked={saving}
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            {cancelLabel}
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            busy={saving}
-            busyLabel={busyLabel}
-            disabled={disabled}
-            variant={danger ? 'danger-solid' : 'primary'}
-          >
-            {label}
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
-        {problem && <Alert tone="danger" title={problem} />}
-        {children}
-      </form>
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        title={title}
+        onClose={close}
+        size={size}
+        locked={saving}
+        actions={
+          <>
+            <Button variant="secondary" onClick={close} disabled={saving}>
+              {cancelLabel}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              busy={saving}
+              busyLabel={busyLabel}
+              disabled={disabled}
+              variant={danger ? 'danger-solid' : 'primary'}
+            >
+              {label}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          ref={formRef}
+          onSubmit={submit}
+          onInput={(e) => {
+            if (isTypedBox(e.target)) typed.current = true;
+          }}
+          noValidate
+          className="flex flex-col gap-4"
+        >
+          {problem && (
+            <div data-refusal>
+              <Alert tone="danger" title={problem} />
+            </div>
+          )}
+          {children}
+        </form>
+      </Dialog>
+      {asking !== null && (
+        <DiscardQuestion open={asking} onKeep={() => setAsking(false)} onDiscard={discard} />
+      )}
+    </>
   );
 }
 

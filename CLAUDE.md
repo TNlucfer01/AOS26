@@ -42,7 +42,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/controllers/{plan,payment,limits}.controller.js` | An academy's plan; payments after they are opened; limits changed by hand (`services/limitUndo.js` says if one can be undone) |
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
-| `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses |
+| `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses. A form on its own page uses `useLeaveGuard.jsx` and `lib/useShowRefusal.js` for what `FormDialog` does by itself |
 | `front/src/pages/payments/components/usePaymentActions.jsx`, `front/src/pages/students/components/useStudentActions.jsx` | Every dialog and message for a payment or a student, for any page that lists them |
 | `front/src/pages/students/import/` | The website's Import from Excel (D-90): the rows as one table, and `approveAll.js`, which sends many logins a few in each call |
 | `front/src/lib/paid.js` | How something was paid (date, method, proof): the boxes' checks and the body for the API |

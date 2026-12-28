@@ -8,7 +8,7 @@ import { TextField } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
-import { checkPhone, phoneBox } from '../../../lib/validate.js';
+import { checkEmail, checkPhone, phoneBox } from '../../../lib/validate.js';
 
 const EMPTY = {
   academyId: '',
@@ -24,7 +24,6 @@ const EMPTY = {
 // English letters, spaces and . ' - only (so "R. K. Priya" is fine, "Priya123"
 // is not), the same as the server (D-89).
 const NAME = /^[A-Za-z][A-Za-z .'-]*$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function checkName(found, key, value, words) {
   if (!value.trim()) found[key] = `Enter the ${words}.`;
@@ -65,8 +64,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
     checkName(found, 'motherName', form.motherName, "mother's name");
     checkPhone(found, 'parentPhone', form.parentPhone);
     checkPhone(found, 'whatsapp', form.whatsapp);
-    if (!form.email.trim()) found.email = 'Enter an email.';
-    else if (!EMAIL.test(form.email.trim())) found.email = 'Enter an email like name@example.com.';
+    checkEmail(found, 'email', form.email);
     if (form.level === '') found.level = 'Choose a level.';
     setErrors(found);
     if (Object.keys(found).length) return;

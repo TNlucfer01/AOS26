@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPhone, phoneBox } from './validate.js';
+import { checkEmail, checkPhone, phoneBox } from './validate.js';
 
 test('checkPhone accepts any 10-digit number and formatted variants', () => {
   for (const value of ['9876543210', '0123456789', '5555555555', '98765 43210', '+91 98765-43210']) {
@@ -45,4 +45,15 @@ test('phoneBox never cuts a number that is too long, so checkPhone can refuse it
 test('phoneBox leaves a number starting with 91 alone while it is typed', () => {
   assert.equal(phoneBox('9198'), '9198');
   assert.equal(phoneBox('9198765432'), '9198765432');
+});
+
+test('checkEmail says whether it is missing or wrong', () => {
+  const said = (value) => {
+    const found = {};
+    checkEmail(found, 'email', value);
+    return found.email;
+  };
+  assert.equal(said(' '), 'Enter an email.');
+  assert.equal(said('asha@example'), 'Enter an email like name@example.com.');
+  assert.equal(said(' asha@example.com '), undefined);
 });

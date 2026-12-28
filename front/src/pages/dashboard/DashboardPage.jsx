@@ -16,6 +16,7 @@ import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
+import { sentToast } from '../../lib/sentToast.js';
 import { StatusBadge } from '../academies/components/StatusBadge.jsx';
 import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
 import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
@@ -56,9 +57,9 @@ export function DashboardPage() {
         method: 'POST',
         body: {},
       });
-      setToast(`${row.academyName}: ${sent.map((s) => s.words).join(' ')}`);
+      setToast(sentToast(sent, `${row.academyName}: `));
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     } finally {
       setReminding(null);
     }

@@ -30,6 +30,16 @@ test('Toast: nothing without a message, and it must be able to close', async () 
   assert.throws(() => draw(Toast, { message: 'Saved.' }), /needs onClose/);
 });
 
+test('Toast: a failure is an alert with its own Close, a message is not', async () => {
+  const Toast = await load('components/ui/Toast.jsx', 'Toast');
+  const onClose = () => {};
+  const failure = draw(Toast, { message: new Error('No internet.'), onClose });
+  assert.match(failure, /role="alert"/);
+  assert.match(failure, /No internet\./);
+  assert.match(failure, /aria-label="Close"/);
+  assert.match(draw(Toast, { message: 'Saved.', onClose }), /role="status"/);
+});
+
 test('Alert: known tones, a title or words, and its reason inside it', async () => {
   const Alert = await load('components/ui/Alert.jsx', 'Alert');
   assert.match(draw(Alert, { tone: 'warning', title: 'No' }, 'Because.'), /Because\./);

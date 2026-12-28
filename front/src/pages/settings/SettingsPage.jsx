@@ -50,7 +50,7 @@ export function SettingsPage() {
     } catch (err) {
       // Put the box back the way it was, and say why.
       setTicked((t) => ({ ...t, [trigger]: !enabled }));
-      setToast(err.message);
+      setToast(err);
     }
     setSaving(null);
   }
@@ -61,7 +61,7 @@ export function SettingsPage() {
       const { summary } = await api('/api/owner/settings/reminders/run', { method: 'POST', body: {} });
       setToast(checkSummary(summary));
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     }
     setChecking(false);
   }

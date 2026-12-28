@@ -17,7 +17,8 @@ export const fieldBox =
 export function FieldMessage({ id, error, hint }) {
   if (error) {
     return (
-      <p id={id} className="flex items-center gap-1 text-xs text-danger">
+      // data-refusal: what lib/showRefusal.js looks for.
+      <p id={id} data-refusal className="flex items-center gap-1 text-xs text-danger">
         <Icon name="alert" size={14} />
         {error}
       </p>

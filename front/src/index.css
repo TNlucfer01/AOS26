@@ -145,10 +145,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A clear focus ring for keyboard users, on everything that can be focused. */
+  /* A clear focus ring for keyboard users, on everything that can be focused.
+     An outline, not a shadow: a card's own shadow would take its place. */
   :focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
+    outline: 2px solid var(--focus-line);
+    outline-offset: 2px;
+  }
+  .bg-sidebar {
+    --focus-line: var(--focus-line-on-dark);
   }
 
   /* Tailwind's reset makes every button look like plain text; the pointer

@@ -25,7 +25,9 @@ function formatQuestion(type, numbers = []) {
   return numbers.map((n, i) => (i === 0 ? String(n) : n < 0 ? `− ${Math.abs(n)}` : `+ ${n}`)).join(' ');
 }
 
-export function MarkRegistrationsPaidDialog({ competition, registrationIds, onClose, onSaved }) {
+/** `registrations`: the ones to mark paid, each { id, studentName, academyName }. */
+export function MarkRegistrationsPaidDialog({ competition, registrations, onClose, onSaved }) {
+  const count = registrations.length;
   const [paid, setPaid] = useState(emptyPaid);
   const { errors, setErrors, problem, saving, submit } = useFormSubmit();
 
@@ -36,28 +38,40 @@ export function MarkRegistrationsPaidDialog({ competition, registrationIds, onCl
     await submit(async () => {
       await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
         method: 'POST',
-        body: { registrationIds, ...paidBody },
+        body: { registrationIds: registrations.map((r) => r.id), ...paidBody },
       });
-      onSaved(registrationIds.length);
+      onSaved(count);
     });
   }
 
   return (
     <FormDialog
-      title={`Mark ${registrationIds.length} registration${registrationIds.length === 1 ? '' : 's'} paid`}
+      title={`Mark ${count} registration${count === 1 ? '' : 's'} paid`}
       onClose={onClose}
-      label={`Mark paid (${formatPaise(competition.feePerStudentPaise * registrationIds.length)})`}
+      label={`Mark paid (${formatPaise(competition.feePerStudentPaise * count)})`}
       saving={saving}
       problem={problem}
       onSubmit={save}
     >
+      <ul
+        aria-label="Students to mark paid"
+        // A long list scrolls by itself, so the boxes below stay in reach.
+        tabIndex={0}
+        className="max-h-40 overflow-y-auto rounded-md border border-subtle bg-subtle px-3 py-2 text-sm"
+      >
+        {registrations.map((r) => (
+          <li key={r.id} className="py-0.5">
+            <span className="font-medium text-primary">{r.studentName}</span> · {r.academyName}
+          </li>
+        ))}
+      </ul>
       <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
     </FormDialog>
   );
 }
 
 export function RegisterStudentDialog({ competition, academies, onClose, onSaved }) {
-  const [academyId, setAcademyId] = useState(academies[0] ? String(academies[0].id) : '');
+  const [academyId, setAcademyId] = useState('');
   const [picked, setPicked] = useState('');
   const [slot, setSlot] = useState(competition.slots[0] ? String(competition.slots[0].hour) : '');
   const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
@@ -69,8 +83,14 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
   if (find) query.set('search', find);
   const { data, error, loading } = useApi(academyId ? `/api/owner/students?${query}` : null);
   const students = data?.students ?? [];
-  // The one picked, or the first of this academy.
-  const studentId = students.some((s) => String(s.id) === picked) ? picked : String(students[0]?.id ?? '');
+  // Only what the owner picked, and only while the list still shows it.
+  const studentId = students.some((s) => String(s.id) === picked) ? picked : '';
+  let choose = 'Choose…';
+  if (!academyId) choose = 'Choose the academy first';
+  else if (!students.length) {
+    if (loading) choose = 'Loading…';
+    else choose = find ? 'No active student found' : 'No active students in this academy';
+  }
 
   const save = () =>
     submit(async () => {
@@ -95,7 +115,10 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         label="Academy"
         value={academyId}
         onChange={(e) => setAcademyId(e.target.value)}
-        options={academies.map((a) => ({ value: String(a.id), label: a.name }))}
+        options={[
+          { value: '', label: 'Choose…' },
+          ...academies.map((a) => ({ value: String(a.id), label: a.name })),
+        ]}
       />
       <SearchField
         label="Find a student"
@@ -103,27 +126,17 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         className="w-full"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        // Enter here must not register the student shown below.
+        // Enter here must not register the student picked below.
         onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
       />
       <Select
         label="Student"
         value={studentId}
         onChange={(e) => setPicked(e.target.value)}
-        options={
-          students.length
-            ? students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` }))
-            : [
-                {
-                  value: '',
-                  label: loading
-                    ? 'Loading…'
-                    : find
-                      ? 'No active student found'
-                      : 'No active students in this academy',
-                },
-              ]
-        }
+        options={[
+          { value: '', label: choose },
+          ...students.map((s) => ({ value: String(s.id), label: `${s.name} (${s.rollNo})` })),
+        ]}
         hint={
           data && data.total > students.length
             ? `The first ${students.length} of ${data.total}. Search to find the others.`

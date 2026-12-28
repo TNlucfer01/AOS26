@@ -235,7 +235,14 @@ div.dt-button-collection .dt-button.dt-button-active {
 .aos-dt div.dt-container div.dt-length select.dt-input:focus {
   outline: none;
   border-color: var(--color-border-focus);
-  box-shadow: var(--focus-ring);
+  box-shadow:
+    0 0 0 1px var(--color-border-focus),
+    var(--focus-ring);
+}
+
+/* The table's frame cuts off what sticks out, so draw the focus ring inside. */
+.aos-dt :focus-visible {
+  outline-offset: -2px;
 }
 
 /* Top-right Search input */
@@ -267,7 +274,9 @@ div.dt-button-collection .dt-button.dt-button-active {
 .aos-dt div.dt-container div.dt-search input.dt-input:focus {
   outline: none;
   border-color: var(--color-border-focus);
-  box-shadow: var(--focus-ring);
+  box-shadow:
+    0 0 0 1px var(--color-border-focus),
+    var(--focus-ring);
 }
 
 /* Table header, body, footer */

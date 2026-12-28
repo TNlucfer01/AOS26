@@ -6,7 +6,7 @@
 // The list below has one tab per type (owner review, D-78): addition shows
 // each number in its own column, top to bottom like the sum on paper;
 // multiply and divide show the two numbers and the answer.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -20,11 +20,13 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
+import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
 import { TYPE_OPTIONS } from './questionText.js';
 
-function emptyForm(type = 'add_sub') {
-  return { type, numbers: ['', ''], answer: '' };
+/** `boxes`: how many numbers, so the next sum can be as long as the last one. */
+function emptyForm(type = 'add_sub', boxes = 2) {
+  return { type, numbers: Array(boxes).fill(''), answer: '' };
 }
 
 function fromQuestion(q) {
@@ -42,6 +44,16 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const allowDecimal = level === 8 && form.type === 'add_sub';
+  const formRef = useRef(null);
+  const firstNumber = useRef(null);
+  const pressed = useShowRefusal(formRef, saving);
+
+  // Edit is pressed in the list below, often far down: come up here.
+  useEffect(() => {
+    if (!editing) return;
+    formRef.current.scrollIntoView({ block: 'start' });
+    firstNumber.current.focus({ preventScroll: true });
+  }, [editing]);
 
   function setType(type) {
     // Multiply and divide take exactly 2 numbers.
@@ -53,14 +65,19 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
 
   async function save(e) {
     e.preventDefault();
+    pressed();
     const found = {};
     const validNum = allowDecimal ? isDecimal : isWhole;
     if (!form.numbers.every(validNum)) {
       found.numbers = allowDecimal
         ? 'Every box needs a number (up to 2 decimal places).'
         : 'Every box needs a whole number.';
+      found.wrongBox = form.numbers.findIndex((n) => !validNum(n));
     }
-    if (form.type === 'divide' && form.numbers[1]?.trim() === '0') found.numbers = "You can't divide by 0.";
+    if (form.type === 'divide' && form.numbers[1]?.trim() === '0') {
+      found.numbers = "You can't divide by 0.";
+      found.wrongBox = 1;
+    }
     if (!form.answer.trim()) found.answer = 'Enter the answer.';
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -71,8 +88,11 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
         ? await api(`/api/owner/questions/${editing.id}`, { method: 'PUT', body })
         : await api('/api/owner/questions', { method: 'POST', body });
       onSaved(d.question, Boolean(editing));
-      // Save & next: keep the type, clear the numbers.
-      if (!editing) setForm(emptyForm(form.type));
+      // Save & next: keep the type and the number of boxes, and start at the first one.
+      if (!editing) {
+        setForm(emptyForm(form.type, form.numbers.length));
+        firstNumber.current?.focus();
+      }
     } catch (err) {
       setErrors({ [err.field ?? 'answer']: err.message });
     } finally {
@@ -82,6 +102,7 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
 
   return (
     <form
+      ref={formRef}
       onSubmit={save}
       noValidate
       className="flex flex-col gap-4 rounded-lg border border-subtle bg-surface p-6"
@@ -115,7 +136,10 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
                 <span className="px-1 text-lg text-secondary">{form.type === 'multiply' ? '×' : '÷'}</span>
               )}
               <input
+                ref={i === 0 ? firstNumber : undefined}
                 aria-label={`Number ${i + 1}`}
+                aria-invalid={errors.numbers && i === (errors.wrongBox ?? 0) ? true : undefined}
+                aria-describedby={errors.numbers ? 'numbers-message' : undefined}
                 inputMode={allowDecimal ? 'decimal' : 'numeric'}
                 value={n}
                 onChange={(e) => setNumber(i, e.target.value)}
@@ -141,7 +165,11 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
             </Button>
           )}
         </div>
-        {errors.numbers && <p className="text-sm text-danger-strong">{errors.numbers}</p>}
+        {errors.numbers && (
+          <p id="numbers-message" className="text-sm text-danger-strong">
+            {errors.numbers}
+          </p>
+        )}
       </div>
       <TextField
         label="Answer"

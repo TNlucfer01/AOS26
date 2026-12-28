@@ -9,6 +9,15 @@ export function phoneBox(value) {
   return value.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** An email that is there and looks like one. Writes its message into `found[key]`. */
+export function checkEmail(found, key, value) {
+  const text = String(value ?? '').trim();
+  if (!text) found[key] = 'Enter an email.';
+  else if (!EMAIL.test(text)) found[key] = 'Enter an email like name@example.com.';
+}
+
 /**
  * Validates a 10-digit phone number (any starting digit 0-9).
  * Accepts spaces, dashes, parentheses, and a leading +91/91/0 before 10 digits.

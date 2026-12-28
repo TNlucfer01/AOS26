@@ -7,6 +7,7 @@ import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { TextField, FieldMessage, fieldBox } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
+import { sentToast } from '../../../lib/sentToast.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 
 const MAX_TEXT = 2000;
@@ -47,7 +48,7 @@ export function SendMessageDialog({ open, academyId, onClose, onDone }) {
         body: { channels, subject: email ? subject : undefined, text },
       });
       reset();
-      onDone(sent.map((s) => s.words).join(' '));
+      onDone(sentToast(sent));
     });
   }
 

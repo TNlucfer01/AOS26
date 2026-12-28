@@ -19,21 +19,50 @@ const widths = {
 /** `locked`: it can't be closed now (not with × or Esc), because something is being saved. */
 export function Dialog({ open, title, onClose, children, actions, size = 'md', locked = false }) {
   const ref = useRef(null);
+  const opener = useRef(null); // what had the cursor when it opened, e.g. the Edit button
   const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (open && !dialog.open) {
+      opener.current = document.activeElement;
+      dialog.showModal();
+    }
+    if (!open && dialog.open) {
+      opener.current = null; // close() puts the cursor back itself
+      dialog.close();
+    }
   }, [open]);
+
+  // Taken off the page while open: the browser forgets the cursor, so put it back.
+  useEffect(
+    () => () => {
+      if (opener.current && document.activeElement === document.body) {
+        opener.current.focus({ preventScroll: true });
+      }
+    },
+    [],
+  );
+
+  // Esc: the page decides if it closes (onClose may ask first), not the browser.
+  // A file box inside also sends "cancel", when no file was picked: not for us.
+  function escPressed(e) {
+    if (e.target !== e.currentTarget || !e.cancelable) return;
+    e.preventDefault();
+    if (!locked) onClose();
+  }
+  // The browser may close it anyway the second time. Still open for the page: show it again.
+  function closed() {
+    if (open) ref.current.showModal();
+    if (!open || !locked) onClose();
+  }
 
   return (
     <dialog
       ref={ref}
-      // Esc: the browser asks first with "cancel", and may close it anyway the second time.
-      onCancel={(e) => locked && e.preventDefault()}
-      onClose={() => (locked && open ? ref.current.showModal() : onClose())}
+      onCancel={escPressed}
+      onClose={closed}
       aria-labelledby={titleId}
       className={`m-auto max-h-[calc(100vh-48px)] bg-surface p-0 text-primary shadow-dialog backdrop:bg-overlay open:flex open:flex-col ${widths[size] ?? widths.md}`}
     >
