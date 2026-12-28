@@ -74,6 +74,20 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await run(`button('Cancel').click()`);
       await must(`!document.querySelector('dialog[open]')`, 'it asked with nothing typed');
     },
+    'Cancel pressed straight after Keep editing asks again': async () => {
+      await go('/academies/new', `dialog('Add academy') && !!box('Academy name')`);
+      await typeIn(`box('Academy name')`, 'Bright Abacus');
+      await run(`button('Cancel').click()`);
+      await must(`dialog('${QUESTION}')`, 'Cancel did not ask');
+      // The browser says a dialog closed a moment later. Cancel is pressed before
+      // that, and we look only once it has been said.
+      await run(`window.closeSaid = false;
+        front().addEventListener('close', () => setTimeout(() => (window.closeSaid = true), 200), { once: true });
+        button('Keep editing').click();
+        Promise.resolve().then(() => button('Cancel').click()); true`);
+      await must(`window.closeSaid`, 'the question never closed');
+      await must(`dialog('${QUESTION}')`, 'the question went away by itself');
+    },
     'Save & next keeps the number of boxes and starts at the first': async () => {
       const number = (n) => `document.querySelector('[aria-label="Number ${n}"]')`;
       await go('/questions/0', `!!button('Add number')`);
