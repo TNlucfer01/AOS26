@@ -587,6 +587,52 @@ test('payment settlement on a real database', { skip }, async (t) => {
     });
   }
 
+  // Pressing Pay again follows the same rules for everything the app can buy.
+  for (const [name, setUp] of Object.entries(linkedPurchases)) {
+    if (name === 'first payment') continue;
+    for (const inApp of [false, true]) {
+      const way = inApp ? 'order' : 'link';
+      await t.test(`${name}: Pay pressed twice at once gets one payment and one ${way}`, async () => {
+        const { A, buy } = await setUp((nextAcademy += 2));
+        const [first, second] = await Promise.all([buy({ inApp }), buy({ inApp })]);
+        assert.ok(first.status < 300, JSON.stringify(first.body));
+        assert.deepEqual(second.body, first.body);
+        assert.deepEqual((await buy({ inApp })).body, first.body, 'and the same one later');
+        assert.equal((await paymentsOf(A)).length, 1);
+      });
+    }
+
+    await t.test(`${name}: Pay again, but Razorpay has the money already, so it is settled`, async () => {
+      const { A, buy } = await setUp((nextAcademy += 2));
+      const { body } = await buy({ inApp: true });
+      paidOrders.set(body.checkout.order_id, body.amountPaise);
+      const again = await buy({ inApp: true });
+      assert.equal(again.status, 409, JSON.stringify(again.body));
+      assert.equal(again.body.error.code, 'ALREADY_PAID');
+      assert.deepEqual(
+        (await paymentsOf(A)).map((p) => p.status),
+        ['paid'],
+      );
+    });
+  }
+
+  await t.test('competition fee: other students on it get a new payment in its place', async () => {
+    const A = await makeAcademy((nextAcademy += 2));
+    const C = await openCompetition();
+    const [one, two] = await register(academyApi(A), C, await makeStudents(A, 2));
+    const pay = (registrationIds) => academyApi(A).post(`/competitions/${C}/pay`, { registrationIds });
+    const both = await pay([one, two]);
+    const only = await pay([one]);
+    assert.equal(only.status, 200, JSON.stringify(only.body));
+    assert.notEqual(only.body.paymentId, both.body.paymentId);
+    assert.deepEqual(
+      (await paymentsOf(A)).map((p) => p.status),
+      ['failed', 'pending'],
+    );
+    // One of these is on the waiting payment and one is on none.
+    assert.notEqual((await pay([one, two])).body.paymentId, only.body.paymentId);
+  });
+
   await t.test('an order paid already is not cancelled by the owner, but settled', async () => {
     const { A } = await onBigPackage((nextAcademy += 2));
     const body = { months: 1, expectedAmountPaise: 118000, inApp: true };

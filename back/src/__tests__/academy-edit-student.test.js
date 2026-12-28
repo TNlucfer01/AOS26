@@ -87,7 +87,6 @@ Object.assign(studentStore, {
       parent_phone: s.parentPhone,
       whatsapp: s.whatsapp,
       email: s.email,
-      level: s.level,
     });
     return { ...students.get(id) };
   },

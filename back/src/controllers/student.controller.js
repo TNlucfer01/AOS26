@@ -46,7 +46,7 @@ import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { sortParam } from '../utils/sort.js';
 import { levelName } from '../services/question.rules.js';
-import { studentInput } from '../services/student.input.js';
+import { levelCorrectionInput, studentEditInput, studentInput } from '../services/student.input.js';
 import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
@@ -217,9 +217,11 @@ export async function approveStudents(req, res) {
 export async function updateStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   await studentOr404(id);
-  const input = studentInput(req.body);
+  const input = studentEditInput(req.body);
+  const correction = levelCorrectionInput(req.body);
   const note = optionalText(req.body?.levelNote, 'levelNote', { max: 300 });
-  res.json({ student: studentOut(await studentStore.update(id, input, note)) });
+  const student = await studentStore.update(id, input, correction && { ...correction, note });
+  res.json({ student: studentOut(student) });
 }
 
 export async function deleteStudent(req, res) {

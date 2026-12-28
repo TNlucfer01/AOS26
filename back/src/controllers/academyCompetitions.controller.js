@@ -7,11 +7,10 @@ import { AppError } from '../utils/httpError.js';
 import { dateToIstDayHour } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
 import { levelParam, pickedIds } from '../utils/listParams.js';
-import { inTransaction } from '../config/db.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyStore } from '../models/academy.model.js';
-import { competitionStore, lockCompetition } from '../models/competition.model.js';
-import { openCompetitionFee, waitingFeePayments } from '../models/competitionPayment.model.js';
+import { competitionStore } from '../models/competition.model.js';
+import { waitingFeePayments } from '../models/competitionPayment.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
 import { assertCompetitionCan, competitionCan } from '../services/competition.standing.js';
 import {
@@ -23,8 +22,8 @@ import {
 } from '../services/competition.rules.js';
 import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
-import { openWithPaymentLink, payLinkOut, settleFromRazorpay } from '../services/paymentLink.service.js';
-import { razorpayReady } from '../services/razorpay.service.js';
+import { payCompetitionFee } from '../services/academyPay.service.js';
+import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionOr404 } from './competitionOr404.js';
@@ -214,45 +213,9 @@ export async function academyPayRegistrations(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   assertCompetitionCan(comp, 'pay');
-  if (!razorpayReady()) {
-    throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  }
   const regIds = pickedIds(req.body?.registrationIds, { message: 'Pick at least one unpaid registration.' });
-
-  // Paying again replaces the older waiting payment for these students. If
-  // its link was already paid on Razorpay, settle that one instead, so the
-  // academy isn't charged twice.
-  let settled = false;
-  for (const old of await waitingFeePayments(academyId, regIds)) {
-    if (await settleFromRazorpay(old)) settled = true;
-  }
-  if (settled) {
-    throw new AppError(
-      409,
-      'ALREADY_PAID',
-      'These students were already paid for on Razorpay. Refresh to see it.',
-    );
-  }
-
   const academy = await academyStore.findById(academyId);
-  const what = `${comp.name} (${regIds.length} ${regIds.length === 1 ? 'student' : 'students'})`;
-  const { payment, link } = await openWithPaymentLink({
-    open: async () => {
-      const { paymentId, amountPaise, oldLinkIds } = await inTransaction(async (client) => {
-        // Asked again with the row locked: it may have closed while Razorpay answered.
-        const locked = await lockCompetition(client, id);
-        assertCompetitionCan(locked, 'pay');
-        return openCompetitionFee(client, { academyId, comp: locked, regIds });
-      });
-      await cancelRazorpayLinks(oldLinkIds);
-      return { id: paymentId, amount_paise: amountPaise };
-    },
-    academy,
-    what,
-    fromApp: true,
-    inApp: req.body.inApp === true,
-  });
-  res.json(payLinkOut({ paymentId: payment.id, amountPaise: payment.amount_paise, link, academy, what }));
+  res.json(await payCompetitionFee(academy, comp, regIds, { inApp: req.body.inApp === true }));
 }
 
 export async function academyResults(req, res) {

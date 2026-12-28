@@ -174,22 +174,20 @@ test(
     assert.equal(noPaper.body.error.code, 'LEVEL_WITHOUT_QUESTIONS');
     assert.match(noPaper.body.error.message, /Only students in Level 2 can be added\.$/);
 
-    // Past the end time, before the clock has closed it: too late to add.
+    // Past the end time, before the timer has run: too late to add, and closed
+    // at once. Nobody started, so every held credit came back.
     await query(`UPDATE assessments SET ends_at = now() - interval '1 minute' WHERE id = $1`, [id]);
     const late = await api(A).post(`/assessments/${id}/students`, { studentIds: await makeStudents(A, 1) });
     assert.equal(late.status, 409, JSON.stringify(late.body));
     assert.equal(late.body.error.code, 'NOT_RUNNING');
-    assert.equal(await creditsLeft(A), 9);
-    await query(`UPDATE assessments SET ends_at = now() + interval '1 day' WHERE id = $1`, [id]);
+    assert.equal(await creditsLeft(A), 10);
 
-    assert.equal((await api(A).post(`/assessments/${id}/close`, {})).status, 200);
     const later = await makeStudents(A, 1);
     const closed = await api(A).post(`/assessments/${id}/students`, { studentIds: later });
     assert.equal(closed.status, 409, JSON.stringify(closed.body));
     assert.equal(closed.body.error.code, 'NOT_RUNNING');
     const gone = await api(A).delete(`/assessments/${id}/students/${ids[0]}`);
     assert.equal(gone.body.error.code, 'NOT_RUNNING');
-    // Closed with nobody started: every held credit came back.
     assert.equal(await creditsLeft(A), 10);
   },
 );

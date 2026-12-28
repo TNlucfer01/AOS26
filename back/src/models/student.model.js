@@ -12,6 +12,7 @@ import { listFilter } from '../utils/listFilter.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { levelName } from '../services/question.rules.js';
 import { dropNotStartedAttempt } from './assessmentPlace.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { moveLevels } from './levelMove.model.js';
@@ -269,17 +270,28 @@ export const studentStore = {
   },
 
   /**
-   * Edit a student. The Level goes through moveLevels, so who moved when is
-   * in the Level history. On the website that is a correction, not a
-   * Promotion (D-86); the Academy app's edit never changes the Level.
+   * Edit a student's details. Their Level stays as it is, unless the Owner
+   * corrects it (D-86): correction = { from, to, note }. It is refused, and
+   * nothing is saved, when the student is no longer in the Level `from`, so a
+   * form opened before a Promotion can't undo it. The move goes through
+   * moveLevels, so it is in the Level history.
    */
-  async update(id, s, ownerNote = null) {
+  async update(id, s, correction = null) {
     await inTransaction(async (client) => {
       const { rows } = await client.query(
         `SELECT id, name, academy_id, level FROM students WHERE id = $1 FOR UPDATE`,
         [id],
       );
       if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+      const level = Number(rows[0].level);
+      if (correction && (correction.from ?? level) !== level) {
+        throw new AppError(
+          409,
+          'LEVEL_CHANGED',
+          `${rows[0].name} is now in ${levelName(level)}. Refresh the page and try again.`,
+          'level',
+        );
+      }
       await client.query(
         `UPDATE students
             SET name = $2, father_name = $3, mother_name = $4, parent_phone = $5, whatsapp = $6,
@@ -287,11 +299,12 @@ export const studentStore = {
           WHERE id = $1`,
         [id, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email],
       );
+      if (!correction) return;
       await moveLevels(client, 'ownerEdit', {
         academyId: rows[0].academy_id,
         pick: () => rows,
-        toLevel: () => s.level,
-        reason: ownerNote ?? 'Changed by Markitech',
+        toLevel: () => correction.to,
+        reason: correction.note ?? 'Changed by Markitech',
       });
     });
     return this.findById(id);

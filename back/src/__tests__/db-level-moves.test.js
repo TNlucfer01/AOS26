@@ -116,3 +116,59 @@ test('Change level leaves those already there as they are', { skip }, async () =
   assert.deepEqual([res.status, res.body.changed], [200, 1]);
   assert.equal((await whatHappened(five)).history, null);
 });
+
+/** The details as the website's Edit form had them when it was opened. */
+async function openEdit(studentId) {
+  const { student } = (await owner.get(`/students/${studentId}`)).body;
+  const { level, ...details } = student;
+  return { level, details };
+}
+
+test('an Edit form opened before a Promotion does not undo it', { skip }, async () => {
+  const academy = await world.academy();
+  const student = await world.student(academy); // Level 2
+  const { details } = await openEdit(student);
+  assert.equal((await promote(academy, [student])).status, 200);
+
+  const saved = await owner.put(`/students/${student}`, { ...details, parentPhone: '9876500001' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual([saved.body.student.parentPhone, saved.body.student.level], ['9876500001', 3]);
+  assert.deepEqual((await whatHappened(student)).history, [[2, 3, 'Term 1']]);
+});
+
+test('correcting a Level that has changed since is refused, and saves nothing', { skip }, async () => {
+  const academy = await world.academy();
+  const student = await world.student(academy); // Level 2
+  const { level, details } = await openEdit(student);
+  assert.equal((await promote(academy, [student])).status, 200);
+
+  const correction = { ...details, parentPhone: '9876500002', level: 1, fromLevel: level };
+  const refused = await owner.put(`/students/${student}`, correction);
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.deepEqual([refused.body.error.code, refused.body.error.field], ['LEVEL_CHANGED', 'level']);
+  assert.match(refused.body.error.message, /is now in Level 3/);
+  const now = await openEdit(student);
+  assert.deepEqual([now.level, now.details.parentPhone], [3, details.parentPhone]);
+
+  const again = await owner.put(`/students/${student}`, { ...correction, fromLevel: 3 });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal((await whatHappened(student)).level, 1);
+});
+
+test("a Promotion in the middle of the Academy app's edit is kept", { skip }, async (t) => {
+  const { studentStore } = await import('../models/student.model.js');
+  const academy = await world.academy();
+  const student = await world.student(academy); // Level 2
+  const { details } = await openEdit(student);
+  const findById = studentStore.findById;
+  let promoted = null;
+  t.mock.method(studentStore, 'findById', async function (id) {
+    const row = await findById.call(this, id);
+    promoted ??= promote(academy, [student]); // just after the edit read the student
+    assert.equal((await promoted).status, 200);
+    return row;
+  });
+  const saved = await world.asAcademy(academy).put(`/students/${student}`, details);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual((await whatHappened(student)).history, [[2, 3, 'Term 1']]);
+});

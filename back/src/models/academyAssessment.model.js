@@ -5,7 +5,7 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { autoSubmitExpired, HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { assessmentRunning, autoSubmitExpired, HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { creditsHeldSql } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
@@ -265,6 +265,7 @@ export const academyAssessmentStore = {
     return inTransaction(async (client) => {
       await lockAcademyFor(client, academyId);
       const t = await lockAssessment(client, academyId, id);
+      // Not assertRunning: the clock closes it here once its end time has passed.
       if (t.status !== 'sent') throw notRunning(t.status);
       const notStarted = (
         await client.query(
@@ -289,18 +290,15 @@ export const academyAssessmentStore = {
   },
 
   /** Moves the end time of a running assessment (app #19). */
-  async moveEnd(academyId, id, endsAt) {
-    const { rows } = await query(
-      `UPDATE assessments SET ends_at = $3 WHERE id = $1 AND academy_id = $2 AND status = 'sent' RETURNING id`,
-      [id, academyId, endsAt],
-    );
-    if (!rows[0]) {
-      const t = (
-        await query(`SELECT status FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-      throw notRunning(t.status);
-    }
+  async moveEnd(academyId, id, endsAt, now = new Date()) {
+    await inTransaction(async (client) => {
+      assertRunning(await lockAssessment(client, academyId, id), now);
+      await client.query(`UPDATE assessments SET ends_at = $3 WHERE id = $1 AND academy_id = $2`, [
+        id,
+        academyId,
+        endsAt,
+      ]);
+    });
   },
 
   /**
@@ -317,15 +315,7 @@ export const academyAssessmentStore = {
         action: 'sendAssessment',
       });
       const t = await lockAssessment(client, academyId, id);
-      if (t.status !== 'sent') throw notRunning(t.status);
-      // Past the end, the clock closes it within a minute: too late to add.
-      if (!t.ends_at || new Date(t.ends_at) <= now) {
-        throw new AppError(
-          409,
-          'NOT_RUNNING',
-          'The end time has passed, so students can no longer be added.',
-        );
-      }
+      assertRunning(t, now);
 
       const students = (await pickStudents(client, { academyId, studentIds, invalid: notYourActive() })).sort(
         (a, b) => Number(a.level) - Number(b.level) || Number(a.id) - Number(b.id),
@@ -391,11 +381,10 @@ export const academyAssessmentStore = {
    * and only if they haven't started. Their attempt goes and their held
    * credit comes back. Returns { creditsReturned }.
    */
-  async removeStudent(academyId, id, studentId) {
+  async removeStudent(academyId, id, studentId, now = new Date()) {
     return inTransaction(async (client) => {
       await lockAcademyFor(client, academyId);
-      const t = await lockAssessment(client, academyId, id);
-      if (t.status !== 'sent') throw notRunning(t.status);
+      assertRunning(await lockAssessment(client, academyId, id), now);
       const at = (
         await client.query(
           `SELECT id, status FROM attempts
@@ -539,8 +528,13 @@ export const academyAssessmentStore = {
  * The one NOT_RUNNING refusal (409) for a step that needs a running
  * assessment: "Send it first" for a draft, `closedWords` for a closed one.
  */
-export function notRunning(status, closedWords = 'This assessment has already closed.') {
+function notRunning(status, closedWords = 'This assessment has already closed.') {
   return new AppError(409, 'NOT_RUNNING', status === 'draft' ? 'Send the assessment first.' : closedWords);
+}
+
+/** Refuses a step that needs a running assessment, also when only its end time has passed. */
+export function assertRunning(t, now, closedWords) {
+  if (!assessmentRunning(t, now)) throw notRunning(t.status, closedWords);
 }
 
 /** Locks this academy's assessment for a change, or 404. Call after locking the academy row. */

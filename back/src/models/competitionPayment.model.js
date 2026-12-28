@@ -64,13 +64,14 @@ export async function releaseRegistrationPayments(client, regIds, reason) {
 
 /**
  * The academy's waiting payments that any of these registrations is on.
- * Paying again replaces them, so they are checked with Razorpay first.
+ * `picked` is how many of these registrations each payment is for.
  */
 export async function waitingFeePayments(academyId, regIds) {
   const { rows } = await query(
-    `SELECT DISTINCT p.*
+    `SELECT p.*, count(*)::int AS picked
        FROM registrations r JOIN payments p ON p.id = r.payment_id
-      WHERE r.academy_id = $1 AND r.id = ANY($2::bigint[]) AND NOT r.paid AND p.status = 'pending'`,
+      WHERE r.academy_id = $1 AND r.id = ANY($2::bigint[]) AND NOT r.paid AND p.status = 'pending'
+      GROUP BY p.id ORDER BY p.id`,
     [academyId, regIds],
   );
   return rows;

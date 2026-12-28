@@ -216,7 +216,7 @@ test("another academy's token can't close or move this academy's assessment", { 
 
 test('one assessment that cannot be closed does not stop the others', { skip }, async (t) => {
   const A = await makeAcademy(6, 10);
-  const end = new Date(Date.now() - 60_000);
+  const end = new Date(Date.now() + 60_000);
   const bad = await sent(A, 1, end);
   const good = await sent(A, 1, end);
   const close = store.close;
@@ -225,7 +225,7 @@ test('one assessment that cannot be closed does not stop the others', { skip }, 
     if (id === Number(bad.id)) throw new Error('broken');
     return close.call(this, academyId, id, ...rest);
   });
-  await store.tick(new Date());
+  await store.tick(end);
   const { rows } = await query(`SELECT status FROM assessments WHERE id = ANY($1) ORDER BY id`, [
     [bad.id, good.id],
   ]);

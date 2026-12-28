@@ -21,8 +21,10 @@
 
 import { Router } from 'express';
 import * as assessments from '../controllers/academyAssessments.controller.js';
+import { assessmentsUpToDate } from '../middlewares/assessmentsUpToDate.js';
 
 export const academyAssessmentsRouter = Router();
+academyAssessmentsRouter.use(['/assessments', '/attempts'], assessmentsUpToDate);
 
 academyAssessmentsRouter.get('/assessments', assessments.listAssessments);
 academyAssessmentsRouter.get('/assessments/new', assessments.newAssessmentForm);

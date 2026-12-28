@@ -119,6 +119,7 @@ academyAssessmentStore.find = async (academyId, id) => {
   return t && { ...t, levels: [2], student_count: t.students.length, took_count: 0 };
 };
 Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();
