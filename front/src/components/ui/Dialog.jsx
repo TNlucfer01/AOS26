@@ -20,6 +20,9 @@ const widths = {
 export function Dialog({ open, title, onClose, children, actions, size = 'md', locked = false }) {
   const ref = useRef(null);
   const opener = useRef(null); // what had the cursor when it opened, e.g. the Edit button
+  // We closed it ourselves. The browser says so a moment later, when it may be
+  // opening again: that late word must not close it.
+  const closedHere = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -31,6 +34,7 @@ export function Dialog({ open, title, onClose, children, actions, size = 'md', l
     }
     if (!open && dialog.open) {
       opener.current = null; // close() puts the cursor back itself
+      closedHere.current = true;
       dialog.close();
     }
   }, [open]);
@@ -54,6 +58,10 @@ export function Dialog({ open, title, onClose, children, actions, size = 'md', l
   }
   // The browser may close it anyway the second time. Still open for the page: show it again.
   function closed() {
+    if (closedHere.current) {
+      closedHere.current = false;
+      return;
+    }
     if (open) ref.current.showModal();
     if (!open || !locked) onClose();
   }
