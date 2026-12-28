@@ -18,7 +18,6 @@ import { academyHomeStore } from '../models/academyHome.model.js';
 import { academyStore } from '../models/academy.model.js';
 import { creditHistoryStore } from '../models/creditHistory.model.js';
 import { packageStore } from '../models/package.model.js';
-import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
 import { homeSummary } from '../services/academy.home.js';
 import { assertCan } from '../services/academy.standing.js';
@@ -36,8 +35,7 @@ import {
   overLimitWarning,
   renewPurchase,
 } from '../services/plan.purchase.js';
-import { isOrder, razorpayReady } from '../services/razorpay.service.js';
-import { openWithPaymentLink, payLinkOut } from '../services/paymentLink.service.js';
+import { payForPlan } from '../services/academyPay.service.js';
 import { PLAN_MONTHS } from '../utils/paymentInput.js';
 import { creditReasonWords, paymentWords } from '../services/words.js';
 
@@ -176,80 +174,6 @@ export async function renewQuote(req, res) {
   });
 }
 
-// shortcut: one server process only (Render runs one); with more, take turns in the database.
-const openingFor = new Map(); // academy id -> the payment it is opening now
-
-/**
- * Opens one payment at a time for each academy, so pressing Pay twice at once
- * finds the first payment with its link, not one still being made.
- */
-async function inTurn(academyId, open) {
-  const before = openingFor.get(academyId);
-  const mine = (async () => {
-    await before?.catch(() => {});
-    return open();
-  })();
-  openingFor.set(academyId, mine);
-  try {
-    return await mine;
-  } finally {
-    if (openingFor.get(academyId) === mine) openingFor.delete(academyId);
-  }
-}
-
-/** What the app opens to pay, then the Waiting / Paid screen follows the payment. */
-async function openPayLink(academy, p, inApp) {
-  const { payment, link } = await openWithPaymentLink({
-    open: async () => planStore.findPayment(await planStore.createPayment(p)),
-    academy,
-    what: paymentWords,
-    fromApp: true,
-    inApp,
-  });
-  return payLinkOut({
-    paymentId: payment.id,
-    amountPaise: payment.amount_paise,
-    link,
-    academy,
-    what: paymentWords(payment),
-  });
-}
-
-/**
- * The same link or order again for a payment still waiting, or null when this
- * app can't open it: an older app doesn't know Razorpay's checkout.
- */
-async function payLinkAgain(academy, waiting, inApp) {
-  if (!waiting?.razorpay_link_url && !(inApp && isOrder(waiting?.razorpay_link_id))) return null;
-  return payLinkOut({
-    paymentId: waiting.id,
-    amountPaise: waiting.amount_paise,
-    link: { id: waiting.razorpay_link_id, url: waiting.razorpay_link_url },
-    academy,
-    what: paymentWords(await planStore.findPayment(waiting.id)),
-  });
-}
-
-/**
- * Opens a plan payment. When one is already waiting, the same purchase gets
- * its link again (pressing Pay twice), and anything else is refused in words.
- */
-async function openPlanPayment(academy, p, inApp, samePurchase) {
-  try {
-    return await openPayLink(academy, p, inApp);
-  } catch (err) {
-    if (!(err instanceof AppError) || err.code !== 'PENDING_EXISTS') throw err;
-    const waiting = await paymentStore.waitingPlan(Number(academy.id));
-    const again = waiting && samePurchase(waiting) && (await payLinkAgain(academy, waiting, inApp));
-    if (again) return again;
-    throw new AppError(
-      409,
-      'PENDING_EXISTS',
-      'You already have a renewal or package change waiting for payment. Pay that one, or ask Markitech to cancel it.',
-    );
-  }
-}
-
 export async function renew(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
@@ -262,20 +186,7 @@ export async function renew(req, res) {
     months: b.months,
     expectedAmountPaise: b.expectedAmountPaise,
   });
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await inTurn(academyId, () =>
-    openPlanPayment(
-      academy,
-      { ...purchase, ownerId: null },
-      b.inApp === true,
-      (w) =>
-        w.purpose === 'renew' &&
-        Number(w.months) === purchase.months &&
-        Number(w.package_id) === Number(pkg.id) &&
-        Number(w.amount_paise) === purchase.amountPaise,
-    ),
-  );
-  res.status(201).json(link);
+  res.status(201).json(await payForPlan(academy, purchase, { inApp: b.inApp === true }));
 }
 
 // ---- change package and add-ons (#24) ------------------------------------------
@@ -345,18 +256,7 @@ export async function changePackageNow(req, res) {
     res.status(201).json({ paymentId: Number(paymentId), url: null, amountPaise: 0, applied: true });
     return;
   }
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await inTurn(academyId, () =>
-    openPlanPayment(
-      academy,
-      { ...purchase, ownerId: null },
-      b.inApp === true,
-      (w) =>
-        ['upgrade', 'downgrade'].includes(w.purpose) &&
-        Number(w.package_id) === Number(to.id) &&
-        Number(w.amount_paise) === purchase.amountPaise,
-    ),
-  );
+  const link = await payForPlan(academy, purchase, { inApp: b.inApp === true });
   res.status(201).json({ ...link, applied: false });
 }
 
@@ -387,13 +287,5 @@ export async function buyAddon(req, res) {
   const addon = Number.isInteger(id) ? await packageStore.findAddon(id) : undefined;
   // Refuses an add-on that isn't on offer, or a price that changed.
   const purchase = addonPurchase({ academyId, addon, expectedAmountPaise: b.expectedAmountPaise });
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  // Pressing Pay twice for the same add-on gets the same link.
-  const link = await inTurn(academyId, async () => {
-    const waiting = await paymentStore.waitingAddon(academyId, addon.id);
-    const same = waiting && Number(waiting.amount_paise) === purchase.amountPaise;
-    const again = same && (await payLinkAgain(academy, waiting, b.inApp === true));
-    return again || openPayLink(academy, { ...purchase, ownerId: null }, b.inApp === true);
-  });
-  res.status(201).json(link);
+  res.status(201).json(await payForPlan(academy, purchase, { inApp: b.inApp === true }));
 }

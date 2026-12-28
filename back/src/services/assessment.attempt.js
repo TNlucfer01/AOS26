@@ -83,6 +83,11 @@ const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test 
 
 // ---- an Attempt's life -----------------------------------------------------
 
+/** Is this assessment running at `now`? Past its end it is not, even before the clock closes it. */
+export function assessmentRunning({ status, ends_at: endsAt }, now) {
+  return status === 'sent' && (!endsAt || new Date(endsAt) > now);
+}
+
 /**
  * Starts the student's Attempt, or opens it again: the same Attempt, its
  * deadline and the answers so far. The questions come without right answers.
@@ -95,7 +100,7 @@ export async function startAttempt({ studentId, attemptId, phoneKey, takeOver, n
     const at = await lockAttempt(client, studentId, attemptId);
     if (HANDED_IN.includes(at.status)) throw alreadyHandedIn();
     if (at.status === 'assigned') {
-      if (at.assessment_status !== 'sent' || (at.ends_at && new Date(at.ends_at) <= now)) {
+      if (!assessmentRunning({ status: at.assessment_status, ends_at: at.ends_at }, now)) {
         throw new AppError(409, 'TEST_ENDED', 'This test has ended.');
       }
       at.started_at = now;

@@ -4,7 +4,7 @@
 // review: the paper inside one handed-in attempt (AD-22, app #82).
 
 import { academyOf } from '../middlewares/auth.js';
-import { academyAssessmentStore, notRunning } from '../models/academyAssessment.model.js';
+import { academyAssessmentStore, assertRunning } from '../models/academyAssessment.model.js';
 import { archivedRefusal } from '../models/student.model.js';
 import {
   assessmentReminderMessage,
@@ -256,8 +256,7 @@ export async function remindNotTaken(req, res) {
   const found = await academyAssessmentStore.results(academyId, id);
   if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
   const t = found.assessment;
-  if (t.status !== 'sent')
-    throw notRunning(t.status, 'This assessment has closed, so there is nothing to remind.');
+  assertRunning(t, req.now, 'This assessment has closed, so there is nothing to remind.');
   const notTaken = found.attempts.filter((a) => !HANDED_IN.includes(a.status));
   // Each press is its own key, so the academy can remind again later.
   const messages = await messageParents(
@@ -276,12 +275,11 @@ export async function remindNotTaken(req, res) {
 
 // ---- End time and Close early (app #19, AD-12) ------------------------------
 
-/** The academy's running assessment, or 404 / 409 NOT_RUNNING. */
-async function runningAssessment(academyId, id) {
+/** 404 when it isn't this academy's, 409 NOT_RUNNING when it isn't running. */
+async function assertRunningNow(academyId, id, now) {
   const row = await academyAssessmentStore.find(academyId, id);
   if (!row) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-  if (row.status !== 'sent') throw notRunning(row.status);
-  return row;
+  assertRunning(row, now);
 }
 
 /**
@@ -292,7 +290,7 @@ async function runningAssessment(academyId, id) {
 export async function closeAssessment(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
-  await runningAssessment(academyId, id);
+  await assertRunningNow(academyId, id, req.now);
   const { creditsReturned } = await academyAssessmentStore.close(academyId, id);
   res.json({ assessment: await assessmentNow(academyId, id), creditsReturned });
 }
@@ -310,7 +308,7 @@ export async function addStudents(req, res) {
   const { studentIds, error } = validateAddedStudents(req.body?.studentIds);
   if (error) throw new AppError(400, 'INVALID', error, 'studentIds');
   const { assessment, academyName, students } = await asAcademy(
-    () => academyAssessmentStore.addStudents(academyId, id, studentIds),
+    () => academyAssessmentStore.addStudents(academyId, id, studentIds, req.now),
     'send assessments',
   );
   const messages = await messageParents(students, {
@@ -331,7 +329,7 @@ export async function removeStudent(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
   const studentId = idParam(req.params.studentId, 'student');
-  const { creditsReturned } = await academyAssessmentStore.removeStudent(academyId, id, studentId);
+  const { creditsReturned } = await academyAssessmentStore.removeStudent(academyId, id, studentId, req.now);
   res.json({ assessment: await assessmentNow(academyId, id), creditsReturned });
 }
 
@@ -339,9 +337,9 @@ export async function removeStudent(req, res) {
 export async function moveEndTime(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
-  await runningAssessment(academyId, id);
-  const { endsAt, error } = validateNewEnd(req.body?.endsAt);
+  await assertRunningNow(academyId, id, req.now);
+  const { endsAt, error } = validateNewEnd(req.body?.endsAt, req.now);
   if (error) throw new AppError(400, 'INVALID', error, 'endsAt');
-  await academyAssessmentStore.moveEnd(academyId, id, endsAt);
+  await academyAssessmentStore.moveEnd(academyId, id, endsAt, req.now);
   res.json({ assessment: await assessmentNow(academyId, id) });
 }

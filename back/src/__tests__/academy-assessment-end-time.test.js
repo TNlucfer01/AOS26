@@ -41,6 +41,7 @@ academyAssessmentStore.moveEnd = async (academyId, id, endsAt) => {
   moved.push([academyId, id, endsAt.toISOString()]);
   rows[id].ends_at = endsAt.toISOString();
 };
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

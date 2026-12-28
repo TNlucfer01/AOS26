@@ -40,7 +40,23 @@ export const STUDENT_CHECKS = {
   level: levelInput,
 };
 
-/** The details of one Student from a form. Throws at the first one that is wrong. */
+/** The details of one new Student from a form. Throws at the first one that is wrong. */
 export function studentInput(b = {}) {
   return Object.fromEntries(Object.entries(STUDENT_CHECKS).map(([field, check]) => [field, check(b[field])]));
+}
+
+/** The details an edit saves: all but the Level, which only a Level move changes. */
+export function studentEditInput(b = {}) {
+  const { level: _level, ...checks } = STUDENT_CHECKS;
+  return Object.fromEntries(Object.entries(checks).map(([field, check]) => [field, check(b[field])]));
+}
+
+/**
+ * The Owner's correction of a Level, or null when the edit has none. `from` is
+ * the Level the form showed: the correction is refused if it changed since.
+ * A website page from before this sends no `fromLevel`, and isn't checked.
+ */
+export function levelCorrectionInput(b = {}) {
+  if (b.level === undefined) return null;
+  return { to: levelInput(b.level), from: b.fromLevel === undefined ? null : levelInput(b.fromLevel) };
 }

@@ -39,6 +39,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/models/credits.model.js` | The only code that changes Assessment Credits (D-85) |
 | `back/src/models/levelMove.model.js` | The only code that changes a student's Level, and what each kind of move does (D-86) |
 | `back/src/services/paymentLink.service.js` | Payment links: `openWithPaymentLink` opens a payment together with its link, so neither is left alone |
+| `back/src/services/academyPay.service.js` | An Academy paying online in its app, for a plan purchase or Competition fees: what pressing Pay again does, and what the app opens |
 | `back/src/controllers/{plan,payment,limits}.controller.js` | An academy's plan; payments after they are opened; limits changed by hand (`services/limitUndo.js` says if one can be undone) |
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
@@ -49,6 +50,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
 | `back/src/services/competition.attempt.js` | Competition attempt (D-71): start, answer, submit, auto-submit and a student's result, clock passed in. The deadline rule lives here in JS and SQL side by side |
 | `back/src/services/assessment.attempt.js`, `answering.js` | Assessment Attempt, and how an answer is saved in an Assessment or a Competition |
+| `assessmentRunning` in `assessment.attempt.js`, `back/src/middlewares/assessmentsUpToDate.js` | Whether an Assessment is running now (status and end time together); each request first closes what is due |
 | `back/src/services/competition.lifecycle.js`, `competition.standing.js` | Every status move of a Competition; what may be done with it now, and why not. `competition.register.js` and `competition.messages.js` sit beside them |
 | `back/src/services/account.login.js` | One login flow for the owner, academy and student: lock, wrong tries, reset, change password |
 | `back/src/services/student.lifecycle.js` | Student lifecycle (D-72): approve and delete, each with the reason the website shows. `canDelete` is the one delete rule |

@@ -55,7 +55,7 @@ import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
 import { tellFamilies } from '../models/levelMove.model.js';
-import { studentInput } from '../services/student.input.js';
+import { studentEditInput, studentInput } from '../services/student.input.js';
 import {
   MAX_APPROVE,
   approvalsOut,
@@ -261,13 +261,12 @@ export async function getStudent(req, res) {
 // ---- Edit, Send login again, Delete (app ticket #11) --------------------------------
 
 /**
- * Edit the details. The level stays as it is: changing it is its own action
- * with a reason (#12).
+ * Edit the details. A level sent with them is left out: changing it is its own
+ * action with a reason (#12).
  */
 export async function updateStudent(req, res) {
   const before = await ownStudent(req);
-  const input = studentInput({ ...req.body, level: Number(before.level) });
-  const student = await studentStore.update(Number(before.id), input);
+  const student = await studentStore.update(Number(before.id), studentEditInput(req.body));
   res.json({ student: studentDetail(student) });
 }
 

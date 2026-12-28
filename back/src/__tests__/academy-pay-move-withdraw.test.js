@@ -8,6 +8,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { signToken } from '../middlewares/auth.js';
+import { academyStore } from '../models/academy.model.js';
 import { competitionStore } from '../models/competition.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { clock } from '../routes/competitions.routes.js';
@@ -87,6 +88,7 @@ competitionStore.withdrawRegistration = async (competitionId, regId, academyId) 
 };
 paymentStore.findForAcademy = async (id, academyId) =>
   payments.find((p) => p.id === id && p.academy_id === academyId);
+academyStore.findById = async (id) => ({ id });
 clock.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

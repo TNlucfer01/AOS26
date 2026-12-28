@@ -41,7 +41,7 @@ beforeEach(() => {
         public_code: 'AST-ABC',
         name: 'Weekly 14',
         status: 'sent',
-        ends_at: '2026-12-18T14:30:00.000Z',
+        ends_at: '2099-12-18T14:30:00.000Z',
         time_limit_minutes: 10,
         academy_name: 'Sri Abacus',
       },
@@ -74,6 +74,7 @@ academyAssessmentStore.results = async (academyId, id) => {
   return d && d.academyId === academyId ? d : null;
 };
 Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

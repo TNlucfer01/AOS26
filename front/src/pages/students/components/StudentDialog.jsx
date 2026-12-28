@@ -9,6 +9,7 @@ import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LEVEL_OPTIONS } from '../../../lib/levels.js';
 import { checkEmail, checkPhone, phoneBox } from '../../../lib/validate.js';
+import { studentToBody } from './studentForm.js';
 
 const EMPTY = {
   academyId: '',
@@ -69,15 +70,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
     setErrors(found);
     if (Object.keys(found).length) return;
 
-    const body = {
-      name: form.name,
-      fatherName: form.fatherName,
-      motherName: form.motherName,
-      parentPhone: form.parentPhone,
-      whatsapp: form.whatsapp,
-      email: form.email,
-      level: Number(form.level),
-    };
+    const body = studentToBody(form, student);
     await submit(async () => {
       if (student) {
         const d = await api(`/api/owner/students/${student.id}`, {
@@ -88,7 +81,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
       } else {
         const d = await api('/api/owner/students', {
           method: 'POST',
-          body: { ...body, academyId: Number(form.academyId) },
+          body,
         });
         onSaved(d.student);
       }
