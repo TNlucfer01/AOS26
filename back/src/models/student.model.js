@@ -106,13 +106,15 @@ export function archivedRefusal(rows) {
   );
 }
 
+const noAcademy = () => new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
+
 /** Locks the academy row, then checks its plan is running (D-26) and there is a free seat. */
 async function assertSeat(client, academyId) {
   const a = await lockAcademyFor(client, academyId, {
     action: 'addStudent',
     field: 'academyId',
     columns: ['a.student_limit'],
-    missing: () => new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId'),
+    missing: noAcademy,
   });
   // Counted only once the lock is ours: counted in the locking query, it would
   // miss a student added while that query waited, and give the last place twice.
@@ -128,6 +130,55 @@ async function assertSeat(client, academyId) {
       'academyId',
     );
   }
+}
+
+/**
+ * Adds these students, Waiting approval and with no password yet, and returns
+ * their ids. The caller has locked the academy and checked there is room.
+ */
+async function insertStudents(client, academyId, students) {
+  const column = (field) => students.map((s) => s[field]);
+  // roll_no must be filled in on insert; it becomes AB + (10000 + id) right
+  // after, once the id is known. It is also the login username.
+  const { rows } = await client.query(
+    `INSERT INTO students (academy_id, name, father_name, mother_name, parent_phone, whatsapp,
+                           email, level, roll_no, status)
+     SELECT $1::bigint, t.name, t.father_name, t.mother_name, t.parent_phone, t.whatsapp, t.email, t.level,
+            'new-' || gen_random_uuid(), 'waiting_approval'
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::smallint[])
+              WITH ORDINALITY
+              AS t(name, father_name, mother_name, parent_phone, whatsapp, email, level, place)
+      ORDER BY t.place
+     RETURNING id`,
+    [
+      academyId,
+      column('name'),
+      column('fatherName'),
+      column('motherName'),
+      column('parentPhone'),
+      column('whatsapp'),
+      column('email'),
+      column('level'),
+    ],
+  );
+  const ids = rows.map((r) => r.id);
+  await client.query(
+    `UPDATE students SET roll_no = 'AB' || (10000 + id), login_username = 'AB' || (10000 + id)
+      WHERE id = ANY($1::bigint[])`,
+    [ids],
+  );
+  return ids;
+}
+
+/** What the Student import needs to know about the academy (services/student.import.js). */
+async function importFactsOf(academy, academyId, run) {
+  const { rows } = await run(
+    `SELECT name, coalesce(parent_phone, '') AS parent_phone, roll_no, status
+       FROM students WHERE academy_id = $1`,
+    [academyId],
+  );
+  // Archived students hold no place (AD-21), as holdsSeatSql says.
+  return { academy, students: rows, used: rows.filter((r) => r.status !== 'archived').length };
 }
 
 export const studentStore = {
@@ -180,23 +231,41 @@ export const studentStore = {
   async create(s) {
     const id = await inTransaction(async (client) => {
       await assertSeat(client, s.academyId);
-      // roll_no must be filled in on insert; it becomes AB + (10000 + id)
-      // right after, once the id is known. It is also the login username.
-      const { rows } = await client.query(
-        `INSERT INTO students (academy_id, name, father_name, mother_name, parent_phone, whatsapp,
-                               email, level, roll_no, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'new-' || gen_random_uuid(), 'waiting_approval')
-         RETURNING id`,
-        [s.academyId, s.name, s.fatherName, s.motherName, s.parentPhone, s.whatsapp, s.email, s.level],
-      );
-      await client.query(
-        `UPDATE students SET roll_no = 'AB' || (10000 + id), login_username = 'AB' || (10000 + id)
-          WHERE id = $1`,
-        [rows[0].id],
-      );
-      return rows[0].id;
+      return (await insertStudents(client, s.academyId, [s]))[0];
     });
     return this.findById(id);
+  },
+
+  /**
+   * The academy's plan, student limit and students, for checking an import.
+   * Locks nothing: addMany asks again with the academy locked.
+   */
+  async importFacts(academyId) {
+    const { rows } = await query(
+      `SELECT name, status, plan_ends_at, login_paused_at, student_limit FROM academies WHERE id = $1`,
+      [academyId],
+    );
+    if (!rows[0]) throw noAcademy();
+    return importFactsOf(rows[0], academyId, query);
+  },
+
+  /**
+   * Adds many students at once (Student import, #217): with the academy
+   * locked, `choose(facts)` gives the ones to add or throws why not, and all of
+   * them are saved or none. Returns the new students in the order given.
+   */
+  async addMany(academyId, choose) {
+    const ids = await inTransaction(async (client) => {
+      const academy = await lockAcademyFor(client, academyId, {
+        columns: ['a.student_limit'],
+        missing: noAcademy,
+      });
+      const facts = await importFactsOf(academy, academyId, (sql, p) => client.query(sql, p));
+      const students = choose(facts);
+      return students.length ? insertStudents(client, academyId, students) : [];
+    });
+    if (!ids.length) return [];
+    return (await query(`${LIST_SQL} WHERE s.id = ANY($1::bigint[]) ORDER BY s.id`, [ids])).rows;
   },
 
   /**

@@ -46,6 +46,10 @@ _Avoid_: Pending student, unapproved
 A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
 _Avoid_: Deleted student, inactive student, removed student
 
+**Student import**:
+Adding many **Students** to one **Academy** from an Excel file, by the **Academy** or the **Owner**. Good rows are added together as **Waiting approval**; rows with mistakes are listed to fix, and students already there are skipped (D-90).
+_Avoid_: Bulk upload, mass add
+
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
 _Avoid_: Exam code, access code, competition login

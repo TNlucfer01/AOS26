@@ -25,6 +25,7 @@ import { QuestionBankPage } from './pages/questions/QuestionBankPage.jsx';
 import { QuestionLevelPage } from './pages/questions/QuestionLevelPage.jsx';
 import { AllAssessmentsPage } from './pages/assessments/AllAssessmentsPage.jsx';
 import { StudentsPage } from './pages/students/StudentsPage.jsx';
+import { ImportStudentsPage } from './pages/students/ImportStudentsPage.jsx';
 import { StudentPortfolioPage } from './pages/students/StudentPortfolioPage.jsx';
 import { SettingsPage } from './pages/settings/SettingsPage.jsx';
 import { AccountPage } from './pages/account/AccountPage.jsx';
@@ -90,6 +91,11 @@ export const router = createBrowserRouter([
           },
           { path: 'questions/:level', element: <QuestionLevelPage />, handle: { crumb: 'Level' } },
           { path: 'academies/:id', element: <AcademyDetailPage />, handle: { crumb: 'Academy' } },
+          {
+            path: 'students/import',
+            element: <ImportStudentsPage />,
+            handle: { crumb: 'Import from Excel' },
+          },
           { path: 'students/:id', element: <StudentPortfolioPage />, handle: { crumb: 'Student' } },
           {
             path: 'academies/:id/assessments/:assessmentId',

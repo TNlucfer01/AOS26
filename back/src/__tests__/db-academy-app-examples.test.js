@@ -14,6 +14,7 @@ import { randomInt } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import request from 'supertest';
 import { skip, testWorld } from './helpers/world.js';
+import { xlsxFile } from './helpers/xlsx.js';
 
 const file = new URL('./academy-app-examples.json', import.meta.url);
 const DAY = 864e5;
@@ -238,6 +239,29 @@ async function login() {
   await keep('profile: logo', api.get('/profile/logo'));
 }
 
+async function imports() {
+  const row = (name, phone, level) => [name, 'Raj', 'Devi', phone, '', 'raj@test.local', level];
+  const book = xlsxFile([
+    ["Student's name", "Father's name", "Mother's name", 'Parent phone', 'WhatsApp', 'Email', 'Level'],
+    row('Farah', 9876500003, 'Level 2'),
+    row('Gita', '98765', ''),
+    row('Farah', 9876500003, 'Level 2'),
+  ]);
+  const body = { file: book.toString('base64') };
+  await world.query('UPDATE academies SET student_limit = 1 WHERE id = $1', [academyId]);
+  await keep('students: check an import, no place left', api.post('/students/import/check', body));
+  await world.query('UPDATE academies SET student_limit = 100 WHERE id = $1', [academyId]);
+  await keep('students: check an import', api.post('/students/import/check', body));
+  const { added } = await keep('students: import', api.post('/students/import', body));
+  const notAStudent = { file: Buffer.from('Name,Level').toString('base64') };
+  await keep('students: import, not Excel', api.post('/students/import', notAStudent));
+  const [asha] = (await api.get('/students?status=active')).body.students;
+  await keep(
+    'students: approve several',
+    api.post('/students/approve', { studentIds: [added[0].id, asha.id] }),
+  );
+}
+
 /** What the app is told when it may not do something, with the ways out it offers. */
 async function refusals([asha, bala]) {
   await world.query('UPDATE academies SET student_limit = 1 WHERE id = $1', [academyId]);
@@ -289,6 +313,7 @@ test('the real server answers like the examples of the Academy app', { skip }, a
   await keep('promote', api.post('/promote', { studentIds: [students[0]], reason: 'Term 1' }));
   await keep('students: one', api.get(`/students/${students[0]}`)); // with results, a Level change and a certificate
   await keep('messages: sent', api.get('/promote/messages'));
+  await imports();
   await refusals(students);
   const passwords = { currentPassword: PASSWORD, newPassword: 'second-password' };
   await keep('login: change password', api.post('/auth/change-password', passwords));
