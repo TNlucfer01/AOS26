@@ -188,3 +188,58 @@ export async function approveStudent(id, before) {
   const student = await studentStore.approve(id, login);
   return { student, login: await sendNewLogin(student, login, ['email']) };
 }
+
+/**
+ * Approves several of an Academy's waiting Students, one after the other
+ * (#218). One that can't be approved doesn't stop the rest. Few at a time:
+ * making each password takes the free server a second or two, and the caller
+ * asks again for the next ones, so a phone that goes offline in the middle
+ * leaves the rest Waiting approval.
+ * `reword` puts a refusal in the caller's words. Returns, in the order asked,
+ * { id, student, login } or { id, name, refusal: AppError } for each.
+ */
+export async function approveStudents(academyId, ids, reword = (err) => err) {
+  const results = [];
+  for (const id of ids) {
+    const before = await studentStore.findById(id);
+    if (!before || Number(before.academy_id) !== Number(academyId)) {
+      results.push({ id, name: null, refusal: new AppError(404, 'NOT_FOUND', 'No such student.') });
+      continue;
+    }
+    // Asked again after a lost answer: they have their login.
+    if (before.status === 'active') {
+      const refusal = new AppError(409, 'ALREADY_APPROVED', `${before.name} is already approved.`);
+      results.push({ id, name: before.name, refusal });
+      continue;
+    }
+    try {
+      results.push({ id, ...(await approveStudent(id, before)) });
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      results.push({ id, name: before.name, refusal: reword(err) });
+    }
+  }
+  return results;
+}
+
+/** Making a login is slow on purpose, so one call approves only a few students. */
+export const MAX_APPROVE = 5;
+
+/**
+ * What approveStudents gave, as the API sends it; `studentOut` makes the student.
+ * The passwords are left out: each is made from the student's details (D-89),
+ * and a list of them on one screen is easily photographed.
+ */
+export const approvalsOut = (results, studentOut) =>
+  results.map(({ id, student, login, name, refusal }) =>
+    refusal
+      ? {
+          id,
+          ok: false,
+          name,
+          code: refusal.code,
+          message: refusal.message,
+          offers: refusal.details?.offers ?? [],
+        }
+      : { id, ok: true, student: studentOut(student), username: login.username, sent: login.sent },
+  );

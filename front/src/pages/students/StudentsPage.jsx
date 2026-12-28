@@ -2,6 +2,7 @@
 // The owner can add, edit, send a new login, open a student's portfolio, and
 // delete a student for good (agreed with Aathi on 12 Dec: hard delete).
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Select } from '../../components/ui/Select.jsx';
@@ -21,6 +22,7 @@ export function StudentsPage() {
   });
   const { academyId, level, status } = values;
   const [toast, setToast] = useState(null);
+  const navigate = useNavigate();
 
   const { academies, options: academyOptions } = useAcademyNames();
   // Students can only be added to an academy whose plan is running.
@@ -47,6 +49,13 @@ export function StudentsPage() {
           <>
             <Button variant="secondary" icon="download" onClick={exportCsv}>
               Export CSV
+            </Button>
+            <Button
+              variant="secondary"
+              icon="upload"
+              onClick={() => navigate(`/students/import${academyId ? `?academyId=${academyId}` : ''}`)}
+            >
+              Import from Excel
             </Button>
             <Button icon="plus" onClick={() => start('add')}>
               Add student

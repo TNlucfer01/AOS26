@@ -44,6 +44,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
 | `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses. A form on its own page uses `useLeaveGuard.jsx` and `lib/useShowRefusal.js` for what `FormDialog` does by itself |
 | `front/src/pages/payments/components/usePaymentActions.jsx`, `front/src/pages/students/components/useStudentActions.jsx` | Every dialog and message for a payment or a student, for any page that lists them |
+| `front/src/pages/students/import/` | The website's Import from Excel (D-90): the rows as one table, and `approveAll.js`, which sends many logins a few in each call |
 | `front/src/lib/paid.js` | How something was paid (date, method, proof): the boxes' checks and the body for the API |
 | `back/src/services/academy.standing.js` | Academy standing (D-70): what state an academy is in and what it may do now. Every check and the API's `standing` / `actions` come from here |
 | `back/src/services/competition.attempt.js` | Competition attempt (D-71): start, answer, submit, auto-submit and a student's result, clock passed in. The deadline rule lives here in JS and SQL side by side |
@@ -51,6 +52,8 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/competition.lifecycle.js`, `competition.standing.js` | Every status move of a Competition; what may be done with it now, and why not. `competition.register.js` and `competition.messages.js` sit beside them |
 | `back/src/services/account.login.js` | One login flow for the owner, academy and student: lock, wrong tries, reset, change password |
 | `back/src/services/student.lifecycle.js` | Student lifecycle (D-72): approve and delete, each with the reason the website shows. `canDelete` is the one delete rule |
+| `back/src/services/student.input.js`, `student.import.js` | What a student's details must look like, for the forms and the Excel import alike; what an import adds, skips and refuses (D-90) |
+| `back/src/services/xlsx.reader.js` | Reads an uploaded `.xlsx` on its own thread with its own memory limit, so a bad file can't stop the API. Any new upload of a file goes this way |
 | `back/src/services/student.access.js` | What a Student login may do now (student app #13): Archived, Login paused, and finishing a running test. The login and every student request ask here |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |

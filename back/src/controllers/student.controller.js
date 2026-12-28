@@ -4,6 +4,10 @@
 //   GET    /api/owner/students?search=&academyId=&level=&page=   the Students table
 //   GET    /api/owner/students/export.csv                        the same as CSV
 //   POST   /api/owner/students                                   Add student
+//   POST   /api/owner/students/import/check  { academyId, file }  what an Excel file would add (D-90); saves nothing
+//   POST   /api/owner/students/import        { academyId, file }  -> { added, toFix, skipped }
+//   POST   /api/owner/students/approve       { academyId, studentIds }  up to 5 -> { results }
+//     the answers are the ones of the Academy app (academyStudents.controller.js), in the website's words
 //   GET    /api/owner/students/:id                               S-14 portfolio: student, results, level history, messages
 //   PUT    /api/owner/students/:id                               Edit student
 //   DELETE /api/owner/students/:id                               Delete (a real delete, 12 Dec)
@@ -13,14 +17,24 @@
 // The student's username is their roll number (AB10001, ...).
 
 import { AppError } from '../utils/httpError.js';
-import { email, idParam, mobileNumber, optionalText, requiredText } from '../utils/validate.js';
-import { academyParam, choiceParam, levelParam, pageParams, searchParam } from '../utils/listParams.js';
+import { idParam, optionalText } from '../utils/validate.js';
+import {
+  academyParam,
+  choiceParam,
+  levelParam,
+  pageParams,
+  pickedIds,
+  searchParam,
+} from '../utils/listParams.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import {
+  MAX_APPROVE,
+  approvalsOut,
   approveStudent as approve,
+  approveStudents as approveMany,
   archiveDecisions,
   archiveStudent as archive,
   unarchiveStudent as unarchive,
@@ -31,7 +45,9 @@ import {
 import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { sortParam } from '../utils/sort.js';
-import { LEVELS, levelName } from '../services/question.rules.js';
+import { levelName } from '../services/question.rules.js';
+import { studentInput } from '../services/student.input.js';
+import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
 export { LEVELS, levelName } from '../services/question.rules.js';
@@ -57,40 +73,6 @@ export function studentOut(row) {
     statusWords: wordsFor(STUDENT_STATUS_WORDS, row.status),
     archivedAt: row.archived_at ?? null, // AD-21: when the student was archived
     createdAt: row.created_at,
-  };
-}
-
-function levelInput(value) {
-  if (!LEVELS.includes(value)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
-  return value;
-}
-
-// A person's name: English letters, spaces, dots, apostrophes and hyphens only
-// (so "R. K. Priya" and "D'Souza" are fine, "Priya123" is not). English only,
-// because the student's password starts with letters of the name (D-89).
-function personName(value, field, label) {
-  const text = requiredText(value, field, { label, max: 80 });
-  if (!/^[A-Za-z][A-Za-z .'-]*$/.test(text)) {
-    throw new AppError(
-      400,
-      'INVALID_NAME',
-      `${label} can only have English letters, spaces and . ' -`,
-      field,
-    );
-  }
-  return text;
-}
-
-// Every field is required (owner's rule, 12 Dec): nothing is optional.
-export function studentInput(b = {}) {
-  return {
-    name: personName(b.name, 'name', "Student's name"),
-    fatherName: personName(b.fatherName, 'fatherName', "Father's name"),
-    motherName: personName(b.motherName, 'motherName', "Mother's name"),
-    parentPhone: mobileNumber(b.parentPhone, 'parentPhone'),
-    whatsapp: mobileNumber(b.whatsapp, 'whatsapp'),
-    email: email(b.email, 'email'),
-    level: levelInput(b.level),
   };
 }
 
@@ -195,14 +177,41 @@ export async function getStudent(req, res) {
   });
 }
 
+/** The academy picked in a form. */
+function pickedAcademy(body) {
+  const academyId = body?.academyId;
+  if (!Number.isInteger(academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
+  return academyId;
+}
+
 export async function createStudent(req, res) {
-  const b = req.body ?? {};
-  if (!Number.isInteger(b.academyId)) throw new AppError(400, 'REQUIRED', 'Choose an academy.', 'academyId');
-  const input = studentInput(b);
-  const student = await studentStore.create({ ...input, academyId: b.academyId });
+  const academyId = pickedAcademy(req.body);
+  const student = await studentStore.create({ ...studentInput(req.body), academyId });
   // Newly created students start in waiting_approval with no password yet;
   // approving them activates them and generates + emails their login.
   res.status(201).json({ student: studentOut(student) });
+}
+
+/** What an Excel file would add to an academy, and which rows need fixing (D-90). Saves nothing. */
+export async function checkStudentImport(req, res) {
+  res.json(importCheckOut(await checkImport(pickedAcademy(req.body), req.body.file, 'owner')));
+}
+
+/** Adds the file's good rows, Waiting approval. */
+export async function addStudentImport(req, res) {
+  const { added, toFix, skipped } = await importStudents(pickedAcademy(req.body), req.body.file, 'owner');
+  res.status(201).json({ added: added.map(studentOut), toFix, skipped });
+}
+
+/** Approve and send the login of a few waiting students of one academy in one call. */
+export async function approveStudents(req, res) {
+  const academyId = pickedAcademy(req.body);
+  const ids = pickedIds(req.body.studentIds, {
+    message: `Choose 1 to ${MAX_APPROVE} students.`,
+    field: 'studentIds',
+    max: MAX_APPROVE,
+  });
+  res.json({ results: approvalsOut(await approveMany(academyId, ids), studentOut) });
 }
 
 export async function updateStudent(req, res) {

@@ -1,7 +1,7 @@
 // AOS26: the academy page's tabs (agreed with Aathi on 12 Dec):
 // Limits and usage, Assessments, Payments, Students, Emails and history.
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { ProgressBar } from '../../../components/ui/ProgressBar.jsx';
@@ -507,6 +507,7 @@ export function PaymentsTab({ academy, onChanged, say }) {
 // ---- Students -----------------------------------------------------------------------
 
 export function StudentsTab({ academy, onChanged, say }) {
+  const navigate = useNavigate();
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
   // The student count comes from the page's academy, so the page reloads too.
   const reloadAll = () => {
@@ -533,6 +534,14 @@ export function StudentsTab({ academy, onChanged, say }) {
           {!full && !canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reloadAll} />
+        <Button
+          variant="secondary"
+          icon="upload"
+          disabled={full || !canAdd.ok}
+          onClick={() => navigate(`/students/import?academyId=${academy.id}`)}
+        >
+          Import from Excel
+        </Button>
         <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>
