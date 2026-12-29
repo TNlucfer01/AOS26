@@ -100,7 +100,7 @@ export async function startAttempt({ competitionId, studentId, body = {}, now = 
     // A submitted paper is final (FL-12): don't hand it back, even inside the slot.
     if (before && before.status !== 'started') throw submitted();
     if (reg.competition_status !== 'exam_live' || now < slotStart || now >= slotEnd) {
-      throw new AppError(403, 'NOT_YOUR_SLOT', 'Your slot is not open now.');
+      throw new AppError(403, 'NOT_YOUR_SLOT', 'Your exam is not open now.');
     }
     if (before && body.takeOver === false) answers.assertHolds(before, phoneKey);
     // ON CONFLICT: two quick taps on Start make one attempt, not an error.

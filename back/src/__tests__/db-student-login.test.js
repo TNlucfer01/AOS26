@@ -182,10 +182,7 @@ test('an Archived student is told so at login and on a logged-in phone', { skip 
   for (const res of [await login(RAVI), await get('/auth/me', token)]) {
     assert.equal(res.status, 403);
     assert.equal(res.body.error.code, 'STUDENT_ARCHIVED');
-    assert.equal(
-      res.body.error.message,
-      'Your academy has archived this login. Please contact your academy.',
-    );
+    assert.equal(res.body.error.message, 'Your academy has closed this login. Please contact your academy.');
   }
   // Only after the right password, so a stranger never learns the roll number exists.
   assert.equal((await login(RAVI, 'not the password')).body.error.code, 'WRONG_LOGIN');

@@ -79,7 +79,7 @@ function whenOnTimer(secondsLeft, at, now) {
 
 export const noSuchTest = () => new AppError(404, 'NOT_FOUND', 'No such test.');
 const notStarted = () => new AppError(409, 'NOT_STARTED', 'Start the test first.');
-const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test is already handed in.');
+const alreadyHandedIn = () => new AppError(409, 'ALREADY_HANDED_IN', 'This test is already submitted.');
 
 // ---- an Attempt's life -----------------------------------------------------
 

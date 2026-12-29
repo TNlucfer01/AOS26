@@ -169,7 +169,7 @@
     "body": {
       "error": {
         "code": "TEST_MOVED",
-        "message": "This test moved to another phone.",
+        "message": "This test was opened on another phone.",
         "field": null
       }
     }
@@ -202,7 +202,7 @@
     "body": {
       "error": {
         "code": "ALREADY_HANDED_IN",
-        "message": "This test is already handed in.",
+        "message": "This test is already submitted.",
         "field": null
       }
     }
@@ -281,7 +281,7 @@
     "body": {
       "error": {
         "code": "NOT_YOUR_SLOT",
-        "message": "Your slot is not open now.",
+        "message": "Your exam is not open now.",
         "field": null
       }
     }
@@ -373,7 +373,7 @@
     "body": {
       "error": {
         "code": "TEST_MOVED",
-        "message": "This exam moved to another phone.",
+        "message": "This exam was opened on another phone.",
         "field": null
       }
     }

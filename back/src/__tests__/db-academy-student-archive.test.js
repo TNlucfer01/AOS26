@@ -365,7 +365,7 @@ test("an Archived student's login is refused with the family's message", { skip 
   assert.equal(refused.body.error.code, 'STUDENT_ARCHIVED');
   assert.equal(
     refused.body.error.message,
-    'Your academy has archived this login. Please contact your academy.',
+    'Your academy has closed this login. Please contact your academy.',
   );
 
   assert.equal((await as(academy).post(`/students/${ravi}/unarchive`)).status, 200);

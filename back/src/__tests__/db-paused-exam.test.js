@@ -15,7 +15,7 @@ const RAVI = `PE${stamp}2`;
 const DAY = '2034-01-20';
 const at = (hhmm, day = DAY) => new Date(`${day}T${hhmm}:00+05:30`);
 const setClock = (...when) => mock.timers.setTime(at(...when).getTime());
-const ONLY = "Your academy's login is paused. Today it opens only for your exam.";
+const ONLY = "Your academy's login is stopped for now. Today you can only take your exam.";
 
 let app;
 let query;

@@ -21,7 +21,7 @@ export function studentAccess({ status, login_paused_at: paused, inside = [], ex
     return {
       ok: false,
       code: 'STUDENT_ARCHIVED',
-      reason: 'Your academy has archived this login. Please contact your academy.',
+      reason: 'Your academy has closed this login. Please contact your academy.',
     };
   }
   if (status !== 'active') {
@@ -37,7 +37,7 @@ export function studentAccess({ status, login_paused_at: paused, inside = [], ex
   return {
     ok: false,
     code: 'LOGIN_PAUSED',
-    reason: "Your academy's login is paused. Please contact your academy.",
+    reason: "Your academy's login is stopped for now. Please contact your academy.",
   };
 }
 
@@ -50,10 +50,10 @@ export function assertAccess(access) {
 /** Why the rest is shut, in the words the app shows; null when nothing is. */
 export function limitedWords(limitedTo) {
   if (limitedTo === null) return null;
-  const paused = "Your academy's login is paused.";
+  const paused = "Your academy's login is stopped for now.";
   if (!limitedTo.exams.length) return `${paused} You can only finish the test you started.`;
   // Also true before the Slot opens and after the exam is handed in.
-  return `${paused} Today it opens only for your exam${limitedTo.tests.length ? ' and the test you started' : ''}.`;
+  return `${paused} Today you can only take your exam${limitedTo.tests.length ? ' and finish the test you started' : ''}.`;
 }
 
 /** Throws if a student with a limited login asks for anything else. */

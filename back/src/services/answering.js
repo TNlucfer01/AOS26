@@ -35,7 +35,7 @@ export function answering({ tables: t, word }) {
     /** Refuses a phone that no longer holds the Attempt. Ask this first, so it always learns that. */
     assertHolds(attempt, phoneKey) {
       if (attempt.phone_key !== phoneKey) {
-        throw new AppError(409, 'TEST_MOVED', `This ${word} moved to another phone.`);
+        throw new AppError(409, 'TEST_MOVED', `This ${word} was opened on another phone.`);
       }
     },
 
