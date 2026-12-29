@@ -106,6 +106,23 @@ export const notificationStore = {
     ).rows.map((r) => Number(r.id));
   },
 
+  /**
+   * Messages of the last `days` days that didn't arrive, newest first, with the
+   * academy's name (the Dashboard's card, D-93). One sent again since is not here:
+   * Resend changes the same row.
+   */
+  async listFailed(days) {
+    const { rows } = await query(
+      `SELECT x.*, a.name AS academy_name FROM (${LIST_SQL}) x
+         LEFT JOIN academies a ON a.id = x.academy_id
+        WHERE x.status = 'failed' AND x.created_at >= now() - make_interval(days => $1)
+        ORDER BY x.created_at DESC, x.id DESC
+        LIMIT 200`,
+      [days],
+    );
+    return rows;
+  },
+
   /** Everything sent to an academy or its students, newest first. */
   async listForAcademy(academyId) {
     return (

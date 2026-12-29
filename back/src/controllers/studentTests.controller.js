@@ -10,6 +10,7 @@
 //        -> { results: [{ ok, error? }] }, one for each answer in the same order
 //        (all that wait on the phone, 100 at most, student app #58)
 //   POST /api/student/tests/:id/hand-in { phoneKey, secondsLeft? } -> { marks }
+//   GET  /api/student/month -> { month } (this month in Progress, for a parent, D-94)
 //   GET  /api/student/tests/:id -> { marks, rightAnswers: { open, expectedAt }, questions }
 //        (a handed-in test, student app #12)
 //
@@ -29,7 +30,9 @@ import { studentOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { studentAttemptStore } from '../models/studentAttempt.model.js';
+import { sumTypesOut, sumTypeStore } from '../models/sumTypes.model.js';
 import { limitedWords } from '../services/student.access.js';
+import { monthReport, monthStarts } from '../services/student.month.js';
 import { isAnswer, levelName } from '../services/question.rules.js';
 import { questionResult } from '../services/academy.assessment.js';
 import {
@@ -216,4 +219,15 @@ export async function reviewTest(req, res) {
       ...(answersOpen && { rightAnswer: Number(q.answer) }),
     })),
   });
+}
+
+/** How the student did since the 1st, for a parent to read in a few seconds (D-94). */
+export async function thisMonth(req, res) {
+  const studentId = studentOf(req);
+  const [tests, changes, { rows }] = await Promise.all([
+    studentAttemptStore.listForStudent(studentId),
+    studentStore.levelHistory(studentId),
+    sumTypeStore.forStudent(studentId, { since: monthStarts(req.now).thisMonth }),
+  ]);
+  res.json({ month: monthReport({ tests, types: sumTypesOut(rows), changes, now: req.now }) });
 }

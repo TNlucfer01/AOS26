@@ -135,6 +135,8 @@ Add/Sub numbers go in rows (each row can be + or âˆ’), e.g.:  [ 45 ] [+ 12 ] [âˆ
 
 **Keyboard:** Tab moves box to box, Enter saves, the type stays selected, the cursor jumps back to the first number.
 
+**Questions to check (D-93):** a card above the list, only when there are some: the questions at least half of the students got wrong or skipped, with how many tried them, and Edit.
+
 ## Data
 
 | Entity | Key fields | Created by | Owned by | Lifecycle |

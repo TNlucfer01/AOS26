@@ -22,6 +22,7 @@ import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
+import { QuestionsToCheck } from './QuestionsToCheck.jsx';
 import { TYPE_OPTIONS } from './questionText.js';
 
 /** `boxes`: how many numbers, so the next sum can be as long as the last one. */
@@ -200,6 +201,7 @@ export function QuestionLevelPage() {
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
+  const [version, setVersion] = useState(0); // goes up when a question changes
 
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
@@ -213,6 +215,7 @@ export function QuestionLevelPage() {
     try {
       const d = await api(`/api/owner/questions/${q.id}`, { method: 'DELETE' });
       reload();
+      setVersion((n) => n + 1);
       setToast({ message: 'Question deleted.', undo: d.question });
     } catch (err) {
       setProblem(err.message);
@@ -304,10 +307,12 @@ export function QuestionLevelPage() {
           onSaved={(q, wasEdit) => {
             reload();
             if (wasEdit) setEditing(null);
+            if (wasEdit) setVersion((n) => n + 1);
             setToast({ message: wasEdit ? 'Question saved.' : 'Question added.' });
           }}
         />
         {problem && <Alert tone="danger" title={problem} />}
+        <QuestionsToCheck level={level} version={version} onEdit={setEditing} />
         <Tabs
           label="Question types"
           tabs={TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }))}

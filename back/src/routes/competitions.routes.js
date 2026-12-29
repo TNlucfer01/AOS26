@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import * as academy from '../controllers/academyCompetitions.controller.js';
 import * as owner from '../controllers/competition.controller.js';
+import * as insight from '../controllers/insight.controller.js';
 import * as student from '../controllers/studentCompetitions.controller.js';
 import { tickCompetitions } from '../services/competition.lifecycle.js';
 
@@ -32,6 +33,8 @@ ownerCompetitionsRouter.post('/competitions/:id/registrations', owner.registerSt
 ownerCompetitionsRouter.post('/competitions/:id/registrations/mark-paid', owner.markRegistrationsPaid);
 ownerCompetitionsRouter.delete('/competitions/:id/registrations/:regId', owner.withdrawRegistrationOwner);
 ownerCompetitionsRouter.get('/competitions/:id/registrations/:regId/paper', owner.getRegistrationPaper);
+ownerCompetitionsRouter.get('/competitions/:id/not-entered', insight.listNotEntered);
+ownerCompetitionsRouter.post('/competitions/:id/not-entered/:academyId/remind', insight.remindToEnter);
 ownerCompetitionsRouter.get('/competitions/:id/results', owner.listResultsOwner);
 ownerCompetitionsRouter.put('/competitions/:id/release', owner.releaseResults);
 ownerCompetitionsRouter.post('/competitions/:id/certificates', owner.printCertificates);
@@ -40,6 +43,7 @@ export const academyCompetitionsRouter = Router();
 academyCompetitionsRouter.use('/competitions', upToDate);
 academyCompetitionsRouter.get('/competitions', academy.listAcademyCompetitions);
 academyCompetitionsRouter.get('/competitions/:id/registrations', academy.academyRegistrations);
+academyCompetitionsRouter.get('/competitions/:id/exam-day', academy.academyExamDay);
 academyCompetitionsRouter.get('/competitions/:id/students', academy.academyStudentsToRegister);
 academyCompetitionsRouter.post('/competitions/:id/registrations', academy.academyRegisterStudents);
 academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', academy.academyMoveSlot);
