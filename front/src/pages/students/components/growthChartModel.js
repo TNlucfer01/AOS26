@@ -1,6 +1,6 @@
 // AOS26: pure data & interaction helpers for the Student portfolio GrowthChart.
 import { formatDate, formatDayMonth } from '../../../lib/dates.js';
-import { formatDuration, formatMark } from '../../../lib/format.js';
+import { formatDuration, formatMark, formatPercent } from '../../../lib/format.js';
 import { levelName } from '../../../lib/levels.js';
 
 /**
@@ -14,11 +14,10 @@ export function buildBarSeries(results) {
     name: r.name,
     shortDateLabel: formatDayMonth(r.takenAt),
     fullDateLabel: formatDate(r.takenAt),
-    levelsLabel: (r.levels ?? []).map(levelName).join(', ') || '—',
+    levelLabel: levelName(r.level),
     scoreLabel: formatMark(r.score, r.outOf),
     accuracyPercent: r.accuracyPercent ?? null,
-    accuracyLabel:
-      r.accuracyPercent === null || r.accuracyPercent === undefined ? '—' : `${r.accuracyPercent}%`,
+    accuracyLabel: formatPercent(r.accuracyPercent),
     timeTakenSeconds: r.timeTakenSeconds ?? null,
     timeMinutes:
       r.timeTakenSeconds === null || r.timeTakenSeconds === undefined ? null : r.timeTakenSeconds / 60,

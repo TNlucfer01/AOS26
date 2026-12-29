@@ -16,7 +16,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
-import { formatDuration, formatMark } from '../../lib/format.js';
+import { formatDuration, formatMark, formatPercent } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
 import { GrowthChart } from './components/GrowthChart.jsx';
 import { useStudentActions } from './components/useStudentActions.jsx';
@@ -41,10 +41,10 @@ const testColumns = [
     ),
   },
   {
-    key: 'levels',
-    header: 'Levels',
-    sortValue: (r) => (r.levels ?? [])[0],
-    render: (r) => (r.levels ?? []).map(levelName).join(', ') || '—',
+    key: 'level', // the one they sat, not every level the test was sent to
+    header: 'Level',
+    sortValue: (r) => r.level,
+    render: (r) => levelName(r.level),
   },
   {
     key: 'marks',
@@ -58,9 +58,7 @@ const testColumns = [
     header: 'Accuracy',
     sortValue: (r) => r.accuracyPercent,
     align: 'right',
-    render: (r) => (
-      <span className="tabular-nums">{r.accuracyPercent === null ? '—' : `${r.accuracyPercent}%`}</span>
-    ),
+    render: (r) => <span className="tabular-nums">{formatPercent(r.accuracyPercent)}</span>,
   },
   {
     key: 'time',

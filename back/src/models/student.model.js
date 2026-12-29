@@ -355,7 +355,7 @@ export const studentStore = {
   async results(id) {
     return (
       await query(
-        `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code, t.levels,
+        `SELECT at.id, at.assessment_id, t.name AS assessment_name, t.public_code,
                 at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent, at.time_taken_seconds,
                 coalesce(at.submitted_at, at.started_at, at.created_at) AS taken_at,
                 ${levelSatSql('at', 's')} AS level, ${paperLengthSql('at', 's')} AS out_of
