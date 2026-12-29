@@ -1,7 +1,8 @@
 // AOS26: the checks on "how it was paid", for every form that asks it (card 29).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyPaid, methodText, paidToBody } from './paid.js';
+import { PAID_BY_WORDS, emptyPaid, methodText, paidToBody } from './paid.js';
+import { PAID_BY_WORDS as SERVER_WORDS, paidWithWords } from '../../../back/src/services/words.js';
 import { planToBody, planToLinkBody } from '../pages/academies/plan.js';
 
 const paid = { ...emptyPaid(), paidOn: '2026-12-01', paidBy: 'upi', reference: 'UPI-1' };
@@ -34,4 +35,13 @@ test('an unpaid payment never says it was paid by hand', () => {
   assert.equal(methodText({ method: 'manual', status: 'failed', paidBy: null }), '—');
   assert.equal(methodText({ method: 'manual', status: 'paid', paidBy: 'upi' }), 'By hand · UPI');
   assert.equal(methodText({ method: 'razorpay', status: 'failed' }), 'Razorpay');
+});
+
+test('the server says how a payment was paid in the same words, on the receipt (D-91)', () => {
+  assert.deepEqual(PAID_BY_WORDS, SERVER_WORDS);
+  const ways = [{ method: 'razorpay' }, { method: 'manual' }, { method: 'manual', paidBy: 'cheque' }];
+  for (const p of ways) {
+    const onReceipt = paidWithWords({ method: p.method, paid_by: p.paidBy });
+    assert.equal(onReceipt, methodText({ ...p, status: 'paid' }));
+  }
 });

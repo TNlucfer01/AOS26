@@ -102,6 +102,21 @@ export function paymentWords(row) {
   return what ? `${PURPOSE_WORDS[row.purpose]} · ${what}` : PURPOSE_WORDS[row.purpose];
 }
 
+/** How a payment made by hand came in; the same words as front/src/lib/paid.js. */
+export const PAID_BY_WORDS = {
+  upi: 'UPI',
+  cash: 'Cash',
+  bank_transfer: 'Bank transfer',
+  cheque: 'Cheque',
+  other: 'Other',
+};
+
+/** How a paid payment was paid: "Razorpay", "By hand · UPI". */
+export function paidWithWords(row) {
+  if (row.method === 'razorpay') return 'Razorpay';
+  return row.paid_by ? `By hand · ${PAID_BY_WORDS[row.paid_by]}` : 'By hand';
+}
+
 const CREDIT_REASON_WORDS = {
   plan_grant: 'Plan started',
   plan_ended: 'Plan ended',

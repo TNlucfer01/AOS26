@@ -135,6 +135,10 @@ _Avoid_: Manual override, exception
 A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner**, via a **Payment link**, or on Razorpay's checkout in the Academy app.
 _Avoid_: Transaction, invoice
 
+**Receipt**:
+The proof of one paid **Payment**, numbered `MT-R-` and the payment's number. The **Owner** prints it on the website; the **Academy** downloads it as a PDF in its app.
+_Avoid_: Invoice, bill
+
 **Payment link**:
 A Razorpay-hosted page for paying one waiting **Payment** in full, opened by the **Academy** from the website, WhatsApp, email or the Academy app. The **Payment** counts as paid only when Razorpay tells us so.
 _Avoid_: Checkout (that is paying inside the Academy app, with no link to send: ADR AOS26-0002), pay page

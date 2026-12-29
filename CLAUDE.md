@@ -58,6 +58,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/xlsx.reader.js` | Reads an uploaded `.xlsx` on its own thread with its own memory limit, so a bad file can't stop the API. Any new upload of a file goes this way |
 | `back/src/services/student.access.js` | What a Student login may do now (student app #13): Archived, Login paused, and finishing a running test. The login and every student request ask here |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
+| `back/src/services/receipt.pdf.js`, `receipt.link.js` | The receipt PDF an Academy downloads, and the 10-minute address its browser gets it from (D-91). `front/src/pages/payments/ReceiptPage.jsx` is the owner's printed one: change the two together |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |
 | `back/src/services/plan.purchase.js` | The Plan purchase: whether a renewal, Package change now or Add-on may be bought, for the owner website and the Academy app alike. Returns the payment to open; `audience` picks the wording |
 | `back/src/services/attempt.result.js` | One Attempt's result (D-83), as SQL: level sat, own paper length, accuracy. Every page that shows a mark uses it |
