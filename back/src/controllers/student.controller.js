@@ -145,7 +145,7 @@ export async function getStudent(req, res) {
       assessmentId: Number(r.assessment_id),
       name: r.assessment_name,
       code: r.public_code,
-      levels: r.levels,
+      level: Number(r.level), // the level of the paper they sat (D-83)
       takenAt: r.taken_at,
       score: r.score,
       outOf: Number(r.out_of),

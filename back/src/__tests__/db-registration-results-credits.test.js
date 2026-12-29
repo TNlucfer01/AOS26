@@ -217,7 +217,7 @@ test(
     const page = (await owner('get', `/academies/${academyId}/assessments/${T}`)).body;
     assert.equal(page.assessment.outOf, null, 'the two papers have no shared total');
     const row = page.students.find((s) => s.id === short);
-    assert.deepEqual([row.level, row.score, row.outOf], [3, 1, 2]);
+    assert.deepEqual([row.level, row.score, row.outOf, row.accuracyPercent], [3, 1, 2, 50]);
     assert.equal(page.students.find((s) => s.id === long).outOf, 4);
 
     const portfolio = (await owner('get', `/students/${short}`)).body.results[0];

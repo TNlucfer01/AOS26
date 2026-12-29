@@ -1,17 +1,139 @@
-// AOS26: one assessment an academy ran, and the students who wrote it:
-// name, marks and time taken (owner's spec, 11 Dec call).
+// AOS26: one assessment an academy ran, for the owner, who only looks: how it
+// went overall and in each level, every student who took it with their rank,
+// marks, accuracy and time, and who hasn't taken it (owner's ask, 29 Dec).
 // Each student's answers and time per question are already stored; the
-// screen to show them is planned for version 2, so rows don't open yet.
+// screen to show them is planned for version 2, so a name opens the student.
 import { Link, useLocation, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
+import { Card } from '../../components/ui/Card.jsx';
+import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useApi } from '../../lib/useApi.js';
-import { formatDate } from '../../lib/dates.js';
-import { formatDuration, formatMark } from '../../lib/format.js';
+import { formatDate, formatDateTime } from '../../lib/dates.js';
+import { formatDuration, formatMark, formatPercent } from '../../lib/format.js';
 import { levelName } from '../../lib/levels.js';
 import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
+
+const numbers = (text) => <span className="tabular-nums">{text}</span>;
+
+/** The student's name, which opens their page, with a small line under it. */
+function StudentName({ student, under }) {
+  return (
+    <div className="flex flex-col">
+      <Link to={`/students/${student.id}`} className="font-semibold text-brand hover:underline">
+        {student.name}
+      </Link>
+      <span className="text-xs text-secondary">{under}</span>
+    </div>
+  );
+}
+
+const levelColumns = [
+  { key: 'level', header: 'Level', sortValue: (r) => r.level, render: (r) => levelName(r.level) },
+  {
+    key: 'took',
+    header: 'Took it',
+    sortValue: (r) => r.took,
+    align: 'right',
+    render: (r) => numbers(`${r.took} of ${r.assigned}`),
+  },
+  {
+    key: 'average',
+    header: 'Average',
+    sortValue: (r) => r.average,
+    align: 'right',
+    render: (r) => numbers(formatMark(r.average, r.outOf)),
+  },
+  {
+    key: 'best',
+    header: 'Best',
+    sortValue: (r) => r.best,
+    align: 'right',
+    render: (r) => numbers(formatMark(r.best, r.outOf)),
+  },
+  {
+    key: 'accuracy',
+    header: 'Accuracy',
+    sortValue: (r) => r.averageAccuracyPercent,
+    align: 'right',
+    render: (r) => numbers(formatPercent(r.averageAccuracyPercent)),
+  },
+  {
+    key: 'time',
+    header: 'Average time',
+    sortValue: (r) => r.averageTimeSeconds,
+    align: 'right',
+    render: (r) => numbers(formatDuration(r.averageTimeSeconds)),
+  },
+];
+
+const studentColumns = [
+  {
+    key: 'name',
+    header: 'Student',
+    sortValue: (r) => r.name,
+    render: (r) => <StudentName student={r} under={`${r.rollNo} · ${levelName(r.level)}`} />,
+  },
+  {
+    key: 'rank',
+    header: 'Rank in level',
+    sortValue: (r) => r.rank,
+    align: 'right',
+    render: (r) => numbers(r.rank ?? '—'),
+  },
+  {
+    key: 'marks',
+    header: 'Marks',
+    sortValue: (r) => r.score,
+    align: 'right',
+    render: (r) => numbers(formatMark(r.score, r.outOf)),
+  },
+  {
+    key: 'accuracy',
+    header: 'Accuracy',
+    sortValue: (r) => r.accuracyPercent,
+    align: 'right',
+    render: (r) => numbers(formatPercent(r.accuracyPercent)),
+  },
+  {
+    key: 'time',
+    header: 'Time taken',
+    sortValue: (r) => r.timeTakenSeconds,
+    align: 'right',
+    render: (r) => (
+      <div className="flex flex-col items-end">
+        {numbers(formatDuration(r.timeTakenSeconds))}
+        {r.autoSubmitted && <span className="text-xs text-secondary">Time ran out</span>}
+      </div>
+    ),
+  },
+  {
+    key: 'handedIn',
+    header: 'Handed in',
+    sortValue: (r) => r.submittedAt,
+    align: 'right',
+    render: (r) => numbers(formatDateTime(r.submittedAt) || '—'),
+  },
+];
+
+const notTakenColumns = [
+  {
+    key: 'name',
+    header: 'Student',
+    sortValue: (r) => r.name,
+    render: (r) => <StudentName student={r} under={r.rollNo} />,
+  },
+  { key: 'level', header: 'Level', sortValue: (r) => r.levelName, render: (r) => r.levelName },
+  { key: 'state', header: 'Status', sortValue: (r) => r.stateWords, render: (r) => r.stateWords },
+];
+
+/** "Closed 26 Dec 2026, 6:00 pm", or when it will end. */
+function endWords({ status, closedAt, endsAt }) {
+  if (status === 'closed') return closedAt && `Closed ${formatDateTime(closedAt)}`;
+  return endsAt && `Ends ${formatDateTime(endsAt)}`;
+}
 
 export function AssessmentResultsPage() {
   const { id, assessmentId } = useParams();
@@ -43,40 +165,13 @@ export function AssessmentResultsPage() {
     return <Loading what="results" />;
   }
 
-  const { assessment: a, students } = data;
-  const columns = [
-    {
-      key: 'name',
-      header: 'Student',
-      sortValue: (r) => r.name,
-      render: (s) => (
-        <div className="flex flex-col">
-          <span className="font-semibold">{s.name}</span>
-          <span className="text-xs text-secondary">
-            {s.rollNo} · {levelName(s.level)}
-          </span>
-        </div>
-      ),
-    },
-    {
-      key: 'marks',
-      header: 'Marks',
-      sortValue: (r) => r.score,
-      align: 'right',
-      render: (s) => <span className="tabular-nums">{formatMark(s.score, s.outOf)}</span>,
-    },
-    {
-      key: 'time',
-      header: 'Time taken',
-      sortValue: (r) => r.timeTakenSeconds,
-      align: 'right',
-      render: (s) => (
-        <div className="flex flex-col items-end">
-          <span className="tabular-nums">{formatDuration(s.timeTakenSeconds)}</span>
-          {s.autoSubmitted && <span className="text-xs text-secondary">Time ran out</span>}
-        </div>
-      ),
-    },
+  const { academy, assessment: a, summary, levels, students, notTaken } = data;
+  const facts = [
+    a.code,
+    academy.name,
+    `Sent ${formatDate(a.sentAt)}`,
+    `${a.timeLimitMinutes} minute${a.timeLimitMinutes === 1 ? '' : 's'}`,
+    endWords(a),
   ];
 
   return (
@@ -84,19 +179,50 @@ export function AssessmentResultsPage() {
       {back}
       <PageHeader
         title={a.name}
-        subtitle={`${a.code} · ${formatDate(a.sentAt)} · ${a.studentsTook} of ${a.studentsAssigned} students took it · average ${formatMark(a.averageScore, a.outOf)}`}
+        subtitle={facts.filter(Boolean).join(' · ')}
         actions={<AssessmentStatusBadge status={a.status} />}
       />
-      <Table
-        caption={`Students who wrote ${a.name}`}
-        columns={columns}
-        rows={students}
-        empty={{
-          icon: 'users',
-          title: 'No one has written it yet',
-          message: 'Students show here as soon as they hand it in.',
-        }}
-      />
+      <div className="flex flex-col gap-6">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Took it" value={`${summary.took} of ${summary.assigned}`} />
+          <StatCard label="Average marks" value={summary.averageWords ?? '—'} />
+          <StatCard label="Best marks" value={summary.bestWords ?? '—'} />
+          <StatCard label="Average time" value={formatDuration(summary.averageTimeSeconds)} />
+        </div>
+
+        <Card title="By level">
+          <Table
+            caption={`Results of ${a.name} by level`}
+            columns={levelColumns}
+            rows={levels}
+            rowKey="level"
+            empty={{ icon: 'users', title: 'It has no students' }}
+          />
+        </Card>
+
+        <Card title={`Students who took it (${students.length})`}>
+          <Table
+            caption={`Students who took ${a.name}`}
+            columns={studentColumns}
+            rows={students}
+            empty={{
+              icon: 'users',
+              title: 'No one has taken it yet',
+              message: 'Students show here as soon as they hand it in.',
+            }}
+          />
+        </Card>
+
+        {notTaken.length > 0 && (
+          <Card title={`Students who haven’t taken it (${notTaken.length})`}>
+            <Table
+              caption={`Students who haven’t taken ${a.name}`}
+              columns={notTakenColumns}
+              rows={notTaken}
+            />
+          </Card>
+        )}
+      </div>
     </>
   );
 }

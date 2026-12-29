@@ -109,6 +109,12 @@ test('an old Attempt has the same Level and marks on every page', { skip }, asyn
     assert.equal(page.status, 200, JSON.stringify(page.body));
     const [mark] = page.body.results;
     assert.deepEqual([mark.level, mark.outOf], expected, `${why}: Academy's student page`);
+
+    const portfolio = await asOwner.get(`/students/${id}`);
+    assert.equal(portfolio.status, 200, JSON.stringify(portfolio.body));
+    const [taken] = portfolio.body.results;
+    assert.deepEqual([taken.level, taken.outOf], expected, `${why}: Owner's student page`);
+    assert.equal('levels' in taken, false, 'not every level the test was sent to');
   }
 
   const home = await asAcademy.get('/home/activity');

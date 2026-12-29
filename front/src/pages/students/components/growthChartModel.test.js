@@ -12,7 +12,7 @@ test('buildBarSeries maps test results with formatted annotation fields', () => 
     {
       name: 'Week 1 Speed Test',
       takenAt: '2026-12-05T10:30:00Z',
-      levels: [0, 1],
+      level: 0,
       score: 18,
       outOf: 20,
       accuracyPercent: 90,
@@ -27,7 +27,7 @@ test('buildBarSeries maps test results with formatted annotation fields', () => 
     name: 'Week 1 Speed Test',
     shortDateLabel: '5 Dec',
     fullDateLabel: '5 Dec 2026',
-    levelsLabel: 'Pre-level, Level 1',
+    levelLabel: 'Pre-level',
     scoreLabel: '18/20',
     accuracyPercent: 90,
     accuracyLabel: '90%',
@@ -38,12 +38,12 @@ test('buildBarSeries maps test results with formatted annotation fields', () => 
   });
 });
 
-test('buildBarSeries handles null metrics and empty levels gracefully', () => {
+test('buildBarSeries handles null metrics gracefully', () => {
   const [item] = buildBarSeries([
     {
       name: 'Unmarked Competition',
       takenAt: '2026-12-10T09:00:00Z',
-      levels: [],
+      level: 3,
       score: null,
       outOf: 30,
       accuracyPercent: null,
@@ -52,7 +52,7 @@ test('buildBarSeries handles null metrics and empty levels gracefully', () => {
     },
   ]);
 
-  assert.equal(item.levelsLabel, '—');
+  assert.equal(item.levelLabel, 'Level 3');
   assert.equal(item.scoreLabel, '—');
   assert.equal(item.accuracyPercent, null);
   assert.equal(item.accuracyLabel, '—');
@@ -66,7 +66,7 @@ test('computeChartScale rounds timeMax up to the next 5 minutes', () => {
     {
       name: 'T1',
       takenAt: '2026-12-01T00:00:00Z',
-      levels: [1],
+      level: 1,
       score: 10,
       outOf: 10,
       accuracyPercent: 100,
@@ -75,7 +75,7 @@ test('computeChartScale rounds timeMax up to the next 5 minutes', () => {
     {
       name: 'T2',
       takenAt: '2026-12-02T00:00:00Z',
-      levels: [1],
+      level: 1,
       score: 8,
       outOf: 10,
       accuracyPercent: 80,
@@ -88,7 +88,7 @@ test('computeChartScale rounds timeMax up to the next 5 minutes', () => {
     {
       name: 'T3',
       takenAt: '2026-12-03T00:00:00Z',
-      levels: [1],
+      level: 1,
       score: 5,
       outOf: 10,
       accuracyPercent: 50,

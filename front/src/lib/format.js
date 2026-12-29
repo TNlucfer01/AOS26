@@ -9,6 +9,11 @@ export function formatDuration(totalSeconds) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
+/** 92 -> "92%". Not worked out yet -> "—". */
+export function formatPercent(value) {
+  return value === null || value === undefined ? '—' : `${value}%`;
+}
+
 /** 16.5 out of 20 -> "16.5/20". No mark yet -> "—". No shared total (papers differ) -> "16.5". */
 export function formatMark(score, outOf) {
   if (score === null || score === undefined) return '—';

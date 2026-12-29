@@ -316,6 +316,8 @@ const TESTS = [
       sent_at: '2026-12-01T04:30:00Z',
       closed_at: '2026-12-02T04:30:00Z',
       levels: [1, 2],
+      time_limit_minutes: 10,
+      ends_at: '2026-12-02T04:30:00Z',
       out_of: '20',
       students_took: '2',
       students_assigned: '3',
@@ -332,9 +334,10 @@ Object.assign(assessmentStore, {
   async find(academyId, id) {
     return TESTS.find((t) => t.academy === academyId && t.row.id === id)?.row;
   },
-  async studentsWhoTook() {
+  async attempts() {
     return [
       {
+        id: 51,
         student_id: 5,
         name: 'Anu',
         roll_no: 'R5',
@@ -342,9 +345,11 @@ Object.assign(assessmentStore, {
         status: 'submitted',
         score: 18,
         out_of: 20,
+        accuracy_percent: '90.00',
         time_taken_seconds: 540,
       },
       {
+        id: 61,
         student_id: 6,
         name: 'Bala',
         roll_no: 'R6',
@@ -352,8 +357,10 @@ Object.assign(assessmentStore, {
         status: 'auto_submitted',
         score: 15,
         out_of: 30,
+        accuracy_percent: '50.00',
         time_taken_seconds: 600,
       },
+      { id: 71, student_id: 7, name: 'Chitra', roll_no: 'R7', level: 2, status: 'assigned', out_of: 20 },
     ];
   },
 });
@@ -371,17 +378,39 @@ test('Assessments tab lists what the academy ran, without who made it', async ()
   assert.equal('createdBy' in a || 'created_by' in a, false); // stored, not shown
 });
 
-test('one assessment shows the students who wrote it', async () => {
+test("one assessment shows its results: who took it, each level, and who hasn't", async () => {
   await asOwner(request(app).post('/api/owner/academies').send(sri));
   const res = await asOwner(request(app).get('/api/owner/academies/1/assessments/10'));
   assert.equal(res.status, 200);
   assert.deepEqual(
-    res.body.students.map((s) => [s.name, s.score, s.outOf, s.timeTakenSeconds, s.autoSubmitted]),
+    res.body.students.map((s) => [
+      s.name,
+      s.level,
+      s.rank,
+      s.score,
+      s.outOf,
+      s.accuracyPercent,
+      s.timeTakenSeconds,
+      s.autoSubmitted,
+    ]),
     [
-      ['Anu', 18, 20, 540, false],
-      ['Bala', 15, 30, 600, true],
+      ['Bala', 1, 1, 15, 30, 50, 600, true],
+      ['Anu', 2, 1, 18, 20, 90, 540, false],
     ],
   );
+  assert.equal(res.body.assessment.timeLimitMinutes, 10);
+  assert.deepEqual([res.body.summary.took, res.body.summary.assigned], [2, 3]);
+  assert.equal(res.body.summary.averageTimeSeconds, 570);
+  assert.deepEqual(
+    res.body.levels.map((l) => [l.level, l.took, l.assigned]),
+    [
+      [1, 1, 1],
+      [2, 1, 2],
+    ],
+  );
+  assert.deepEqual(res.body.notTaken, [
+    { id: 7, name: 'Chitra', rollNo: 'R7', levelName: 'Level 2', stateWords: 'Missed' },
+  ]);
 });
 
 test("another academy's assessment is not found", async () => {

@@ -88,6 +88,7 @@ View only: no edit or delete anywhere.
 +----------------+-----------------------------------------------------+
 ```
 **No tests:** graph area says "No tests yet" (not an empty chart).
+**Level:** the one the student sat that test at, never every level it was sent to (D-83, D-92).
 
 ## Data
 
