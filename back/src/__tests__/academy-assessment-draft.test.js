@@ -153,8 +153,8 @@ academyAssessmentStore.saveDraft = async (academyId, id, d) => {
   assertCan(academies[academyId], 'makeAssessment');
   if (id != null) {
     const a = own(academyId, id);
-    if (!a) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-    if (a.status !== 'draft') throw new AppError(409, 'NOT_DRAFT', 'This assessment has been sent.');
+    if (!a) throw new AppError(404, 'NOT_FOUND', 'No such test.');
+    if (a.status !== 'draft') throw new AppError(409, 'NOT_DRAFT', 'This test has been sent.');
   }
   const row = {
     id: id ?? 50 + assessments.length,
@@ -261,7 +261,7 @@ test("with an expired plan, the server's reason comes with Renew", async () => {
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(res.body.error.code, 'NOT_ACTIVE');
   assert.deepEqual(res.body.error.offers, ['renew']);
-  assert.match(res.body.error.message, /can't make assessments/);
+  assert.match(res.body.error.message, /can't make tests/);
 });
 
 test('the list shows drafts, running and closed, only for this academy', async () => {
@@ -270,7 +270,7 @@ test('the list shows drafts, running and closed, only for this academy', async (
   assert.deepEqual(
     res.body.assessments.map((a) => [a.name, a.statusWords]),
     [
-      ['Weekly 13', 'Closed'],
+      ['Weekly 13', 'Ended'],
       ['Weekly 14', 'Draft'],
     ],
   );
@@ -282,7 +282,7 @@ test('the list sends a count for each status chip, for this academy only (#125)'
   assert.deepEqual(res.body.statusChoices, [
     { value: 'sent', words: 'Running', count: 0 },
     { value: 'draft', words: 'Drafts', count: 1 },
-    { value: 'closed', words: 'Closed', count: 1 },
+    { value: 'closed', words: 'Ended', count: 1 },
   ]);
   // The rows are still there as before, so an older app keeps working.
   assert.equal(res.body.assessments.length, 2);
@@ -297,7 +297,7 @@ test('an academy with no assessments gets each status with count 0 (#125)', asyn
     [
       ['Running', 0],
       ['Drafts', 0],
-      ['Closed', 0],
+      ['Ended', 0],
     ],
   );
 });

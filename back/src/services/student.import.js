@@ -148,7 +148,7 @@ function limitRefusal({ adding, free }, audience) {
     ? new AppError(
         409,
         'STUDENT_LIMIT',
-        `${file} and you have ${left}. Buy an add-on or change your package, or import fewer students.`,
+        `${file} and you have ${left}. Buy extras or change your package, or import fewer students.`,
         null,
         { offers: ['buy_addon', 'change_package'] },
       )
@@ -191,7 +191,7 @@ export function planImport(
     const already = saved.get(key);
     if (already) {
       const where = audience === 'academy' ? 'your academy' : 'this academy';
-      const archived = already.status === 'archived' ? ', archived' : '';
+      const archived = already.status === 'archived' ? ', inactive' : '';
       skipped.push({ row: good.row, name, reason: `Already in ${where} (${already.roll_no}${archived}).` });
     } else if (inFile.has(key)) {
       skipped.push({ row: good.row, name, reason: `The same student as row ${inFile.get(key)}.` });

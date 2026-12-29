@@ -65,7 +65,7 @@ test("lists the academy's own students with name, level and the server's status 
   assert.deepEqual(res.body.statusChoices, [
     { value: 'waiting_approval', words: 'Waiting approval', count: 1 },
     { value: 'active', words: 'Active', count: 2 },
-    { value: 'archived', words: 'Archived', count: 0 },
+    { value: 'archived', words: 'Inactive', count: 0 },
   ]);
   assert.equal(res.body.levelChoices.length, 9);
   assert.deepEqual(res.body.levelChoices[0], { value: 0, words: 'Pre-level', count: 0 });

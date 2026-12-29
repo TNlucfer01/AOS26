@@ -60,7 +60,7 @@ export async function remindAcademy(req, res) {
   const subject = `Your Abacus Online plan ${ended ? 'ended' : 'ends'} on ${ends}`;
   const text =
     `${academy.name}'s Abacus Online plan ${ended ? 'ended' : 'ends'} on ${ends}. ` +
-    'Please renew to keep running assessments.';
+    'Please renew to keep running tests.';
   // The code is from when Remind went by WhatsApp; it reads "Renewal reminder".
   const message = { trigger: 'manual_whatsapp', academyId: id, subject };
   const sent = [

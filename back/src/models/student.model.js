@@ -101,7 +101,7 @@ export function archivedRefusal(rows) {
   return new AppError(
     409,
     'STUDENT_ARCHIVED',
-    `${who} archived. Unarchive them first to pick them.`,
+    `${who} inactive. Make them active first to pick them.`,
     'studentIds',
     { studentIds: sorted.map((r) => Number(r.id)) },
   );

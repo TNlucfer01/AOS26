@@ -106,7 +106,7 @@ test('an Archived student is refused by name and nobody moves (AD-21)', async ()
   const res = await post(1, { studentIds: [1, 4], toLevel: 3, reason: 'Term 1' });
   assert.equal(res.status, 409);
   assert.equal(res.body.error.code, 'STUDENT_ARCHIVED');
-  assert.equal(res.body.error.message, 'Ravi M. is archived. Unarchive them first to pick them.');
+  assert.equal(res.body.error.message, 'Ravi M. is inactive. Make them active first to pick them.');
   assert.equal(promotions.length, 0);
   assert.equal(students.get(1).level, 0, 'nothing changed');
 });

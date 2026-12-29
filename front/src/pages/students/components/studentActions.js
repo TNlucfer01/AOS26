@@ -6,7 +6,9 @@
 export function studentDone(kind, student) {
   if (kind === 'deleted') return `${student.name} deleted.`;
   if (kind === 'archive') {
-    return student.status === 'archived' ? `${student.name} is archived.` : `${student.name} is back.`;
+    return student.status === 'archived'
+      ? `${student.name} is now inactive.`
+      : `${student.name} is active again.`;
   }
   return `${student.name} saved.`;
 }

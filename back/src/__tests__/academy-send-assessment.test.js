@@ -95,8 +95,8 @@ academyAssessmentStore.send = async (academyId, id) => {
   const academy = academies[academyId];
   assertCan(academy, 'sendAssessment');
   const t = assessments.find((a) => a.id === id && a.academy_id === academyId);
-  if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-  if (t.status !== 'draft') throw new AppError(409, 'NOT_DRAFT', 'This assessment has already been sent.');
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'No such test.');
+  if (t.status !== 'draft') throw new AppError(409, 'NOT_DRAFT', 'This test has already been sent.');
   const held = assessments
     .filter((a) => a.academy_id === academyId && a.status === 'sent')
     .reduce((n, a) => n + a.credits_held, 0);
@@ -166,7 +166,7 @@ test('Send refuses when credits are short, with the number missing and the ways 
   assert.equal(res.body.error.code, 'CREDITS_SHORT');
   assert.deepEqual([res.body.error.needed, res.body.error.have, res.body.error.missing], [4, 3, 1]);
   assert.deepEqual(res.body.error.offers, ['remove_students', 'buy_addon']);
-  assert.equal(res.body.error.message, 'You need 4 credits and have 3. Remove 1 student or buy an add-on.');
+  assert.equal(res.body.error.message, 'You need 4 credits and have 3. Remove 1 student or buy extras.');
   assert.equal(inApp.sent.length, 2, 'nobody was messaged for Weekly 15');
 });
 
@@ -182,7 +182,7 @@ test("with an expired plan, the server's reason comes with Renew", async () => {
   assert.equal(res.status, 409);
   assert.equal(res.body.error.code, 'NOT_ACTIVE');
   assert.deepEqual(res.body.error.offers, ['renew']);
-  assert.match(res.body.error.message, /can't send assessments/);
+  assert.match(res.body.error.message, /can't send tests/);
 });
 
 test("tenant isolation: another academy can't send this academy's draft", async () => {

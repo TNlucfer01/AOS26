@@ -57,7 +57,7 @@ test('Close early closes a running assessment and says how many credits came bac
   assert.deepEqual(closed, [[1, 1]]);
   assert.equal(res.body.creditsReturned, 1);
   assert.equal(res.body.assessment.status, 'closed');
-  assert.equal(res.body.assessment.statusWords, 'Closed');
+  assert.equal(res.body.assessment.statusWords, 'Ended');
 });
 
 test('Close early only works while it is running', async () => {

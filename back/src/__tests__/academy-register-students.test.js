@@ -140,7 +140,7 @@ test('register saves every entry with its slot, unpaid, and says what Pay would 
   assert.equal(res.body.count, 2);
   assert.equal(res.body.free, false);
   assert.equal(res.body.totalPaise, 30000, 'fee x count');
-  assert.equal(res.body.unpaidNote, 'Unpaid entries are removed when the first slot opens.');
+  assert.equal(res.body.unpaidNote, 'Unpaid students are removed when the first exam starts.');
   assert.deepEqual(
     registrations.filter((r) => r.competition_id === 1).map((r) => [r.student_id, r.slot, r.paid]),
     [

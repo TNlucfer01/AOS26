@@ -177,7 +177,7 @@ test('my registrations: only this academy, with paid or unpaid and the slot', as
     ],
   );
   assert.equal(res.body.competition.myCount, 2);
-  assert.equal(res.body.unpaidNote, 'Unpaid entries are removed when the first slot opens.');
+  assert.equal(res.body.unpaidNote, 'Unpaid students are removed when the first exam starts.');
 });
 
 test("tenant isolation: another academy's token sees only its own entries", async () => {

@@ -277,7 +277,7 @@ test('the message log shows what was sent to families, with its words', async ()
       studentId: 1,
       studentName: 'Asha',
       trigger: 'assessment_sent',
-      triggerWords: 'Assessment sent',
+      triggerWords: 'Test sent',
       channel: 'whatsapp',
       channelWords: 'WhatsApp',
       recipient: '+919800000001',

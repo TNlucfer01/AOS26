@@ -48,9 +48,9 @@ const RULES = {
       : no('IN_PAST', 'Exam must open in the future before opening registration.');
   },
   register: (c) => (isOpen(c) ? YES : no('NOT_OPEN', 'Registration is not open for this competition.')),
-  move: whileOpen("Registration has closed, so the slot can't be changed now."),
-  withdraw: whileOpen("Registration has closed, so entries can't be withdrawn now."),
-  pay: whileOpen('Registration has closed, so entries can no longer be paid for.'),
+  move: whileOpen("Registration has closed, so the exam time can't be changed now."),
+  withdraw: whileOpen("Registration has closed, so students can't be removed now."),
+  pay: whileOpen('Registration has closed, so you can no longer pay for students.'),
   viewPapers: (c) =>
     isDraft(c) || isOpen(c) ? no('NOT_DRAWN', 'The papers are drawn when registration closes.') : YES,
   releaseResults: (c) => {
