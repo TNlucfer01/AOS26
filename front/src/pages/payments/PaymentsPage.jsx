@@ -12,7 +12,6 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { download } from '../../api/client.js';
-import { useApi } from '../../lib/useApi.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatPaise } from '../../lib/money.js';
@@ -20,6 +19,7 @@ import { PaymentsTable } from './components/PaymentsTable.jsx';
 import { usePaymentActions } from './components/usePaymentActions.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
 import { RevenueChart } from './components/RevenueChart.jsx';
+import { useRevenue } from './components/useRevenue.js';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -50,14 +50,11 @@ export function PaymentsPage() {
     table,
   } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
   const { academyId, status, method, purpose } = values;
-  const [range, setRange] = useState('30d');
   const [recording, setRecording] = useState(false);
   const [toast, setToast] = useState(null);
   const { academies, options: academyOptions } = useAcademyNames();
 
-  const revQuery = new URLSearchParams({ range });
-  if (academyId) revQuery.set('academyId', academyId);
-  const revenue = useApi(`/api/owner/payments/revenue?${revQuery}`, { keepOld: true });
+  const revenue = useRevenue(academyId);
 
   // Refresh reloads both the table and the revenue chart/summary cards.
   const reload = () => {
@@ -103,13 +100,7 @@ export function PaymentsPage() {
         )}
         {/* One row: a long, low chart, and the 30-day total in a narrow card on the right. */}
         <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-          <RevenueChart
-            range={range}
-            onRangeChange={setRange}
-            data={revenue.data}
-            error={revenue.error}
-            reload={revenue.reload}
-          />
+          <RevenueChart {...revenue} />
           {data && (
             <StatCard
               label="Received in the last 30 days"

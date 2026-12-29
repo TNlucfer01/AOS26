@@ -1,8 +1,9 @@
 // AOS26: S-01 Dashboard (M03). What needs the owner today: plans that end in
 // the next 14 days (or have ended), the payments still waiting (each one
-// named, with Mark as paid), money this month, and how many academies and
-// students there are. Renew opens the academy with its Renew dialog open. "Remind" sends
-// an email and a Phone alert, and the page says what happened to each.
+// named, with Mark as paid), money this month and the revenue chart, and how
+// many academies and students there are. Renew opens the academy with its Renew
+// dialog open. "Remind" sends an email and a Phone alert, and the page says
+// what happened to each.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
@@ -19,7 +20,9 @@ import { formatCount, formatPaise } from '../../lib/money.js';
 import { sentToast } from '../../lib/sentToast.js';
 import { StatusBadge } from '../academies/components/StatusBadge.jsx';
 import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
+import { RevenueChart } from '../payments/components/RevenueChart.jsx';
 import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
+import { useRevenue } from '../payments/components/useRevenue.js';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
 function WaitingPayments({ onChanged, say }) {
@@ -47,8 +50,15 @@ function WaitingPayments({ onChanged, say }) {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { data, error, reload } = useApi('/api/owner/dashboard');
+  const revenue = useRevenue();
   const [reminding, setReminding] = useState(null);
   const [toast, setToast] = useState(null);
+
+  // A payment marked paid changes the cards and the chart.
+  function reloadMoney() {
+    reload();
+    revenue.reload();
+  }
 
   async function remind(row) {
     setReminding(row.academyId);
@@ -161,7 +171,8 @@ export function DashboardPage() {
             to="/students"
           />
         </div>
-        {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} say={setToast} />}
+        <RevenueChart {...revenue} />
+        {data.paymentsPending > 0 && <WaitingPayments onChanged={reloadMoney} say={setToast} />}
         <Card title="Renewals due">
           <Table
             caption="Renewals due"
