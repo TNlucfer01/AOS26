@@ -67,7 +67,7 @@ test('a paid payment gives an address, and a browser with no login downloads the
   const file = await request(app).get(res.body.path).responseType('blob');
   assert.equal(file.status, 200);
   assert.equal(file.headers['content-type'], 'application/pdf');
-  assert.equal(file.headers['content-disposition'], 'attachment; filename="MT-R-000042.pdf"');
+  assert.equal(file.headers['content-disposition'], 'attachment; filename=MT-R-000042.pdf');
   assert.equal(file.headers['cache-control'], 'no-store');
   assert.equal(file.body.subarray(0, 5).toString(), '%PDF-');
 });
