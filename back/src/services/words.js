@@ -64,6 +64,13 @@ export const ASSESSMENT_STATUS_WORDS = {
   closed: 'Closed',
 };
 
+/** Why a student sent an assessment has no marks for it (the Owner's results page). */
+export const NOT_TAKEN_WORDS = {
+  started: 'Taking it now',
+  not_started: 'Not started',
+  missed: 'Missed',
+};
+
 /** The Academy app's Assessments chips, in their order (#125, app #137). */
 export const ASSESSMENT_CHIP_WORDS = {
   sent: 'Running',

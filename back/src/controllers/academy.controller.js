@@ -9,8 +9,8 @@
 //                                               first payment by payment link, emailed
 //   GET  /api/owner/academies/:id/assessments   Assessments tab: all it has run
 //   GET  /api/owner/academies/:id/assessments/:assessmentId
-//                                               one assessment and the students
-//                                               who wrote it (name, marks, time)
+//                                               one assessment's results: summary, levels,
+//                                               students (rank, marks, accuracy, time), notTaken
 //   GET  /api/owner/academies/export.csv        the Academies table as CSV
 //   GET  /api/owner/academies/names             id + name for pick lists
 //   POST /api/owner/academies/:id/new-login     Reset password / Send login
@@ -57,6 +57,7 @@ import {
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
 import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
+import { ownerResults } from '../services/assessment.results.js';
 
 export { PLAN_MONTHS };
 
@@ -359,24 +360,17 @@ export async function getAssessment(req, res) {
   const academy = await academyOr404(id);
   const assessment = await assessmentStore.find(id, assessmentId);
   if (!assessment) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-  const students = await assessmentStore.studentsWhoTook(id, assessmentId);
+  const attempts = await assessmentStore.attempts(id, assessmentId);
   res.json({
     academy: { id: Number(academy.id), name: academy.name },
-    assessment: assessmentOut(assessment),
-    // Each student's answers and time per question are stored too; the
-    // screen that shows them is planned for version 2.
-    students: students.map((s) => ({
-      id: Number(s.student_id),
-      name: s.name,
-      rollNo: s.roll_no,
-      level: s.level, // the level of the paper they sat
-      score: s.score,
-      outOf: Number(s.out_of),
-      timeTakenSeconds: s.time_taken_seconds,
-      submittedAt: s.submitted_at,
-      // auto_submitted = time ran out and the app handed it in
-      autoSubmitted: s.status === 'auto_submitted',
-    })),
+    assessment: {
+      ...assessmentOut(assessment),
+      timeLimitMinutes: Number(assessment.time_limit_minutes),
+      endsAt: assessment.ends_at,
+    },
+    // summary, levels, students and notTaken. Each student's answers and time per
+    // question are stored too; the screen that shows them is planned for version 2.
+    ...ownerResults(attempts, { closed: assessment.status === 'closed' }),
   });
 }
 

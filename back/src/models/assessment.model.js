@@ -5,13 +5,19 @@
 import { query } from '../config/db.js';
 import { listFilter } from '../utils/listFilter.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
-import { levelSatSql, paperLengthSql, sharedPaperLengthSql } from '../services/attempt.result.js';
+import {
+  accuracySql,
+  levelSatSql,
+  paperLengthSql,
+  sharedPaperLengthSql,
+} from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
 // out_of: questions per paper, null when the levels' papers differ in length.
 const ASSESSMENT_SQL = `
   SELECT t.id, t.public_code, t.name, t.status, t.sent_at, t.closed_at, t.levels,
+         t.time_limit_minutes, t.ends_at,
          ${sharedPaperLengthSql('t')} AS out_of,
          count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
@@ -78,17 +84,16 @@ export const assessmentStore = {
     return rows[0];
   },
 
-  /** The students who wrote it, best mark first, then the quickest. */
-  async studentsWhoTook(academyId, assessmentId) {
+  /** Every student it was sent to, with their marks if they took it (services/assessment.results.js). */
+  async attempts(academyId, assessmentId) {
     const { rows } = await query(
-      `SELECT s.id AS student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level,
-              ${paperLengthSql('at', 's')} AS out_of,
+      `SELECT at.id, at.student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level,
+              ${paperLengthSql('at', 's')} AS out_of, ${accuracySql('at', 's')} AS accuracy_percent,
               at.status, at.score, at.time_taken_seconds, at.submitted_at
          FROM attempts at
          JOIN students s ON s.id = at.student_id
         WHERE at.academy_id = $1 AND at.assessment_id = $2
-          AND at.status IN ${HANDED_IN_SQL}
-        ORDER BY at.score DESC NULLS LAST, at.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
+        ORDER BY lower(s.name), s.id`,
       [academyId, assessmentId],
     );
     return rows;

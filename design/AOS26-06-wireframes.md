@@ -193,7 +193,7 @@ Success                              Failed
 | Send failed | Row shows "Couldn't send · Try again" |
 | Loading | Grey blocks where numbers will appear |
 
-**Notes:** expired rows sort to the top. Clicking an academy name opens S-07.
+**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92).
 
 ---
 
@@ -439,6 +439,7 @@ View only: no edit or delete anywhere.
 +----------------+-----------------------------------------------------+
 ```
 **No tests:** graph area says "No tests yet" (not an empty chart).
+**Level:** the one the student sat that test at, never every level it was sent to (D-83, D-92).
 
 ---
 
