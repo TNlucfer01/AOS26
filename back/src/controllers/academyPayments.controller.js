@@ -24,7 +24,7 @@ export async function getPayment(req, res) {
   res.json({ payment: academyPaymentOut(row) });
 }
 
-/** GET /api/academy/payments/:id/receipt: where the phone's browser gets this payment's receipt. */
+/** GET /api/academy/payments/:id/receipt: the address where the app gets this payment's receipt. */
 export async function getReceipt(req, res) {
   const id = idParam(req.params.id, 'payment');
   const row = await paymentStore.findForAcademy(id, academyOf(req));
@@ -39,9 +39,9 @@ export async function getReceipt(req, res) {
 const LINK_ENDED = 'This link has ended. Go back to the Abacus Online app and tap Download receipt again.';
 
 /**
- * GET /api/public/receipts/:file?pass=...: the PDF itself, for a browser with no
- * login. The pass says which receipt; the file name is only for people. A person
- * reads what goes wrong here, so it is said in plain text.
+ * GET /api/public/receipts/:file?pass=...: the PDF itself, with no login.
+ * The pass says which receipt; the file name is only for people. A browser can
+ * open the address too, so what goes wrong is said in plain text.
  */
 export async function downloadReceipt(req, res) {
   res.set('Cache-Control', 'no-store');
