@@ -2,8 +2,9 @@
 // Opens in its own tab without the sidebar, so it prints on one clean page.
 // The "Print" button calls the browser's print window, where the owner can
 // also choose "Save as PDF" to email it to the academy.
-// Why no PDF library: the browser already prints and saves PDFs well, and
-// it keeps the API free of extra packages.
+// Why no PDF here: the browser already prints and saves PDFs well. The Academy
+// app's receipt is a PDF from the server (back/src/services/receipt.pdf.js)
+// that says the same: change the two together.
 import { useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { GstPriceBreakdown } from '../../components/GstPriceBreakdown.jsx';

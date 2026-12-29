@@ -222,6 +222,19 @@ async function plan() {
   );
 }
 
+/** Its receipt, and the PDF a browser gets at the address (D-91). */
+async function receipt() {
+  const { rows } = await world.query(
+    `UPDATE payments SET status = 'paid', paid_at = now()
+      WHERE academy_id = $1 AND purpose = 'competition_fee' RETURNING id`,
+    [academyId],
+  );
+  const { path } = await keep('payments: receipt', api.get(`/payments/${rows[0].id}/receipt`));
+  const pdf = await request(world.app).get(path).responseType('blob');
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
+}
+
 async function login() {
   const auth = (path, body) => request(world.app).post(`/api/academy/auth/${path}`).send(body);
   await keep('login: wrong password', auth('login', { email, password: 'not-this-one' }));
@@ -310,6 +323,7 @@ test('the real server answers like the examples of the Academy app', { skip }, a
   await keep('promote: list', api.get('/promote'));
   await competitions(students);
   await plan();
+  await receipt();
   await keep('promote', api.post('/promote', { studentIds: [students[0]], reason: 'Term 1' }));
   await keep('students: one', api.get(`/students/${students[0]}`)); // with results, a Level change and a certificate
   await keep('messages: sent', api.get('/promote/messages'));

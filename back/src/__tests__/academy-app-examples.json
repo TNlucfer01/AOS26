@@ -1698,6 +1698,13 @@
       "amountPaise": 59000
     }
   },
+  "payments: receipt": {
+    "status": 200,
+    "body": {
+      "receiptNo": "MT-R-000001",
+      "path": "/api/public/receipts/MT-R-000001.pdf?pass=a-receipt-pass"
+    }
+  },
   "promote": {
     "status": 200,
     "body": {

@@ -2,8 +2,8 @@
 //
 // Four route groups from M00, one per role, so a permission mistake is easy
 // to spot. Each module adds its routes to the right group:
-//   /api/public   Razorpay webhook, the reminder timer and the import template (no login). There is no public
-//                 sign-up: the owner adds academies (M04).
+//   /api/public   Razorpay webhook, the reminder timer, the import template and receipt downloads (no
+//                 login). There is no public sign-up: the owner adds academies (M04).
 //   /api/owner    Markitech owner (website)                       M01, M03-M10
 //   /api/academy  Academy app (login on /api/academy/auth, app ticket #3)
 //   /api/student  Student app (login on /api/student/auth, student app #3)
@@ -32,6 +32,7 @@ import { studentPhoneRouter } from './studentPhone.routes.js';
 import { studentTestsRouter } from './studentTests.routes.js';
 import { overviewRouter, questionsRouter } from './questions.routes.js';
 import { razorpayAppCallback, razorpayCallback, razorpayWebhook } from '../controllers/payment.controller.js';
+import { downloadReceipt } from '../controllers/academyPayments.controller.js';
 import { sendImportTemplate } from '../controllers/studentImport.controller.js';
 import { settingsRouter } from './settings.routes.js';
 import {
@@ -51,6 +52,8 @@ publicRouter.get('/razorpay/callback', razorpayCallback);
 publicRouter.get('/razorpay/callback/app', razorpayAppCallback); // paid in the Academy app
 // The Student import's Excel template (#217): headings and a made-up example.
 publicRouter.get('/student-import-template.xlsx', sendImportTemplate);
+// A receipt PDF (D-91). Trusted only through the pass in its address.
+publicRouter.get('/receipts/:file', downloadReceipt);
 // An outside timer runs these. Trusted only through CRON_SECRET.
 publicRouter.post('/reminders/run', requireCronSecret, runReminders);
 publicRouter.post('/competitions/run', requireCronSecret, runCompetitions);
