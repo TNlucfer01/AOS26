@@ -35,6 +35,13 @@
             "status": "sent",
             "error": null,
             "words": "Email sent to kavin-aex43667544@test.local."
+          },
+          {
+            "channel": "whatsapp",
+            "to": "9876500001",
+            "status": "sent",
+            "error": null,
+            "words": "WhatsApp sent to 9876500001."
           }
         ]
       }
@@ -194,6 +201,13 @@
             "status": "sent",
             "error": null,
             "words": "Email sent to kavin-aex43667544@test.local."
+          },
+          {
+            "channel": "whatsapp",
+            "to": "9876500001",
+            "status": "sent",
+            "error": null,
+            "words": "WhatsApp sent to 9876500001."
           }
         ]
       }
@@ -1779,6 +1793,7 @@
         "code": "NOT_ARCHIVED",
         "reason": "This student is not inactive."
       },
+      "loginChannels": ["email", "whatsapp"],
       "levelHistory": [
         {
           "fromLevelName": "Level 2",
@@ -1794,7 +1809,7 @@
     "body": {
       "data": [
         {
-          "id": 9,
+          "id": 11,
           "studentId": 1,
           "studentName": "Anu Kumar",
           "trigger": "promotion",
@@ -1813,7 +1828,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 8,
+          "id": 10,
           "studentId": 3,
           "studentName": "Anu Kumar",
           "trigger": "assessment_reminder",
@@ -1832,7 +1847,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 7,
+          "id": 9,
           "studentId": 2,
           "studentName": "Anu Kumar",
           "trigger": "assessment_reminder",
@@ -1851,7 +1866,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 6,
+          "id": 8,
           "studentId": 4,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
@@ -1870,7 +1885,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 5,
+          "id": 7,
           "studentId": 3,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
@@ -1889,7 +1904,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 4,
+          "id": 6,
           "studentId": 2,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
@@ -1908,7 +1923,7 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 3,
+          "id": 5,
           "studentId": 1,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
@@ -1927,7 +1942,26 @@
           "seenWords": "Not seen"
         },
         {
-          "id": 2,
+          "id": 4,
+          "studentId": 5,
+          "studentName": "Kavin R",
+          "trigger": "login_details",
+          "triggerWords": "Login details",
+          "channel": "whatsapp",
+          "channelWords": "WhatsApp",
+          "recipient": "9876500001",
+          "subject": null,
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:48.392Z",
+          "sentAt": "2026-12-24T19:41:48.393Z",
+          "about": null,
+          "text": null,
+          "seenAt": null,
+          "seenWords": null
+        },
+        {
+          "id": 3,
           "studentId": 5,
           "studentName": "Kavin R",
           "trigger": "login_details",
@@ -1940,6 +1974,25 @@
           "error": null,
           "createdAt": "2026-12-24T19:41:48.392Z",
           "sentAt": "2026-12-24T19:41:48.393Z",
+          "about": null,
+          "text": null,
+          "seenAt": null,
+          "seenWords": null
+        },
+        {
+          "id": 2,
+          "studentId": 5,
+          "studentName": "Kavin R",
+          "trigger": "login_details",
+          "triggerWords": "Login details",
+          "channel": "whatsapp",
+          "channelWords": "WhatsApp",
+          "recipient": "9876500001",
+          "subject": null,
+          "status": "sent",
+          "error": null,
+          "createdAt": "2026-12-24T19:41:48.042Z",
+          "sentAt": "2026-12-24T19:41:48.044Z",
           "about": null,
           "text": null,
           "seenAt": null,
@@ -2099,6 +2152,13 @@
               "status": "sent",
               "error": null,
               "words": "Email sent to raj@test.local."
+            },
+            {
+              "channel": "whatsapp",
+              "to": "9876500003",
+              "status": "sent",
+              "error": null,
+              "words": "WhatsApp sent to 9876500003."
             }
           ]
         },
