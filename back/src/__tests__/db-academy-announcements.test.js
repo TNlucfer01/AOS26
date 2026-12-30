@@ -44,7 +44,7 @@ test('an announcement reaches all families or one Level, and is logged', { skip 
   const listed = (await api.get('/promote/messages')).body.data;
   assert.deepEqual(
     listed.map((m) => [m.triggerWords, m.channelWords, m.status]),
-    Array(3).fill(['Announcement', 'In-app', 'sent']),
+    Array(3).fill(['Announcement', 'Student app', 'sent']),
   );
 
   const { messages } = (await world.asStudent(academy, asha).get('/messages')).body;

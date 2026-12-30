@@ -406,7 +406,7 @@ test('announcements are listed with the other messages, in their words (#129)', 
     const row = res.body.data[0];
     assert.deepEqual(
       [row.triggerWords, row.about, row.channelWords],
-      ['Announcement', 'All families', 'In-app'],
+      ['Announcement', 'All families', 'Student app'],
     );
   } finally {
     notificationStore.familyMessages = before;
