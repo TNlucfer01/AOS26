@@ -66,6 +66,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/models/insight.model.js` | What could become a problem for the Owner (D-94): quiet academies, renewals kept and lost, academies not entered yet, questions to check |
 | `back/src/services/academy.today.js` | What the Academy app points at today (D-95): students to check on, tests that end today, today's exams, the exam day list |
 | `back/src/services/family.reminders.js` | The Reminders a family gets by itself (D-95): before an exam, and before an Assessment ends. The minute clocks call it |
+| `back/src/models/studentGroup.model.js`, `back/src/services/student.groups.js` | An Academy's student groups and how each one is doing (D-96) |
 | `front/src/pages/payments/components/useRevenue.js` | What the revenue chart shows, for the Payments page and the Dashboard |
 | `back/src/services/words.js` | The words for every code the API sends in a row (D-74). Pages show `statusWords`, `triggerWords`, `name`; the website keeps only badge colours |
 | `back/src/services/messageResult.js` | What happened to a message, with its words (D-87). Every route that sends one answers with it |
