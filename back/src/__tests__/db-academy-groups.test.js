@@ -143,7 +143,11 @@ test('how a group is doing, and deleting it keeps its students and their tests',
 });
 
 test('an inactive student is refused by name, and leaves the lists', { skip }, async () => {
-  const gone = await world.student(academyId, { name: 'Gone', status: 'archived' });
+  const gone = await world.student(academyId, {
+    name: 'Gone',
+    status: 'archived',
+    archived_at: daysAgo(1),
+  });
   const error = await refused(
     api.post('/groups', { name: 'With Gone', studentIds: [gone] }),
     409,
