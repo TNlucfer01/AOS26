@@ -28,7 +28,7 @@ import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionOr404 } from './competitionOr404.js';
 
-const UNPAID_NOTE = 'Unpaid entries are removed when the first slot opens.';
+const UNPAID_NOTE = 'Unpaid students are removed when the first exam starts.';
 
 /**
  * One competition as the Academy app sees it (app #13): date, fee, seats

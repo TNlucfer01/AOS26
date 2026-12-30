@@ -118,7 +118,7 @@ async function openCompetition() {
 function assertArchivedRefusal(res, studentId, name) {
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(res.body.error.code, 'STUDENT_ARCHIVED');
-  assert.equal(res.body.error.message, `${name} is archived. Unarchive them first to pick them.`);
+  assert.equal(res.body.error.message, `${name} is inactive. Make them active first to pick them.`);
   assert.deepEqual(res.body.error.studentIds, [studentId]);
 }
 

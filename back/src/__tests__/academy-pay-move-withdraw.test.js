@@ -82,7 +82,7 @@ competitionStore.withdrawRegistration = async (competitionId, regId, academyId) 
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
   );
   if (!r) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-  if (r.paid) throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
+  if (r.paid) throw new AppError(409, 'ALREADY_PAID', "A student you have paid for can't be removed.");
   registrations = registrations.filter((x) => x !== r);
   return [];
 };
@@ -118,10 +118,10 @@ test('move slot refuses a slot outside the competition', async () => {
 test('after registration closes, move and withdraw explain why not', async () => {
   const moved = await move(1, 2, 4, 10);
   assert.equal(moved.status, 409);
-  assert.equal(moved.body.error.message, "Registration has closed, so the slot can't be changed now.");
+  assert.equal(moved.body.error.message, "Registration has closed, so the exam time can't be changed now.");
   const gone = await withdraw(1, 2, 4);
   assert.equal(gone.status, 409);
-  assert.equal(gone.body.error.message, "Registration has closed, so entries can't be withdrawn now.");
+  assert.equal(gone.body.error.message, "Registration has closed, so students can't be removed now.");
 });
 
 test('withdraw removes an unpaid entry', async () => {
@@ -149,7 +149,7 @@ test('pay is refused in words after registration closes', async () => {
     registrationIds: [4],
   });
   assert.equal(res.status, 409);
-  assert.equal(res.body.error.message, 'Registration has closed, so entries can no longer be paid for.');
+  assert.equal(res.body.error.message, 'Registration has closed, so you can no longer pay for students.');
 });
 
 test('pay says so when online payment is not set up', async () => {

@@ -129,13 +129,9 @@ export const academyAssessmentStore = {
           `SELECT status FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`,
           [id, academyId],
         );
-        if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+        if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such test.');
         if (rows[0].status !== 'draft') {
-          throw new AppError(
-            409,
-            'NOT_DRAFT',
-            'This assessment has been sent, so it can no longer be changed.',
-          );
+          throw new AppError(409, 'NOT_DRAFT', 'This test has been sent, so it can no longer be changed.');
         }
         await client.query(
           `UPDATE assessments SET name = $3, levels = $4, time_limit_minutes = $5, question_counts = $6,
@@ -181,8 +177,7 @@ export const academyAssessmentStore = {
         action: 'sendAssessment',
       });
       const t = await lockAssessment(client, academyId, id);
-      if (t.status !== 'draft')
-        throw new AppError(409, 'NOT_DRAFT', 'This assessment has already been sent.');
+      if (t.status !== 'draft') throw new AppError(409, 'NOT_DRAFT', 'This test has already been sent.');
       if (!t.ends_at || new Date(t.ends_at) <= now) {
         throw new AppError(400, 'INVALID', 'The end time has passed. Choose a new end time first.', 'endsAt');
       }
@@ -209,7 +204,7 @@ export const academyAssessmentStore = {
           throw new AppError(
             409,
             'LEVEL_WITHOUT_QUESTIONS',
-            `A student is now in ${levelName(level)}, which has no questions in this assessment. Open the draft and set them.`,
+            `A student is now in ${levelName(level)}, which has no questions in this test. Open the draft and set them.`,
             `countsByLevel.${level}`,
           );
         }
@@ -392,7 +387,7 @@ export const academyAssessmentStore = {
           [id, academyId, studentId],
         )
       ).rows[0];
-      if (!at) throw new AppError(404, 'NOT_FOUND', 'This student is not in the assessment.');
+      if (!at) throw new AppError(404, 'NOT_FOUND', 'This student is not in the test.');
       if (at.status !== 'assigned') {
         throw new AppError(
           409,
@@ -528,8 +523,8 @@ export const academyAssessmentStore = {
  * The one NOT_RUNNING refusal (409) for a step that needs a running
  * assessment: "Send it first" for a draft, `closedWords` for a closed one.
  */
-function notRunning(status, closedWords = 'This assessment has already closed.') {
-  return new AppError(409, 'NOT_RUNNING', status === 'draft' ? 'Send the assessment first.' : closedWords);
+function notRunning(status, closedWords = 'This test has already closed.') {
+  return new AppError(409, 'NOT_RUNNING', status === 'draft' ? 'Send the test first.' : closedWords);
 }
 
 /** Refuses a step that needs a running assessment, also when only its end time has passed. */
@@ -545,7 +540,7 @@ async function lockAssessment(client, academyId, id) {
       academyId,
     ])
   ).rows[0];
-  if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   return t;
 }
 

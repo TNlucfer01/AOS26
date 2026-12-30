@@ -155,7 +155,7 @@ test('the same name and parent phone is skipped; a brother or sister is not', ()
   assert.deepEqual(plan.skipped, [
     { row: 3, name: 'priya  r', reason: 'The same student as row 2.' },
     { row: 4, name: 'Arun R', reason: 'Already in your academy (AB10042).' },
-    { row: 5, name: 'Old Boy', reason: 'Already in your academy (AB10001, archived).' },
+    { row: 5, name: 'Old Boy', reason: 'Already in your academy (AB10001, inactive).' },
   ]);
   assert.deepEqual(plan.places, { used: 1, limit: 3, free: 2 });
   assert.equal(plan.refusal, null); // exactly fits

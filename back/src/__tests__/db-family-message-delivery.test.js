@@ -123,7 +123,7 @@ test('each message says channel, destination, result, reason and when it was see
   assert.equal(byId[whatsapp].status, 'failed');
   assert.equal(byId[whatsapp].error, 'number not on WhatsApp');
 
-  assert.equal(byId[inApp].channelWords, 'In-app');
+  assert.equal(byId[inApp].channelWords, 'Student app');
   assert.equal(byId[inApp].seenAt, '2026-12-19T05:00:00.000Z');
   assert.equal(byId[inApp].seenWords, 'Seen');
   assert.ok(!JSON.stringify(res.body).includes('"null"'), 'no "null" text anywhere');

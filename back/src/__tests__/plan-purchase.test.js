@@ -94,7 +94,7 @@ test('students who do not fit are refused, now and again under the lock, in word
     {
       code: 'STUDENTS_DONT_FIT',
       message:
-        'Bright Kids has 60 students and Basic allows 50. Pick a bigger package, or archive students first.',
+        'Bright Kids has 60 students and Basic allows 50. Pick a bigger package, or make students inactive first.',
     },
   );
   assert.match(refusal(() => change(60, 'academy')).message, /^You have 60 students and Basic allows 50\./);

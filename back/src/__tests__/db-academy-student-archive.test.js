@@ -83,7 +83,7 @@ test('archive a student with nothing in progress, then unarchive them', { skip }
   const archived = await api.post(`/students/${ravi}/archive`);
   assert.equal(archived.status, 200, JSON.stringify(archived.body));
   assert.equal(archived.body.student.status, 'archived');
-  assert.equal(archived.body.student.statusWords, 'Archived');
+  assert.equal(archived.body.student.statusWords, 'Inactive');
   assert.ok(archived.body.student.archivedAt);
 
   const page = await api.get(`/students/${ravi}`);
@@ -110,12 +110,12 @@ test('Students hides Archived students unless the Archived chip is on', { skip }
   assert.deepEqual(all.body.students.map((s) => s.name).sort(), ['Asha', 'Devi']);
   assert.equal(all.body.allCount, 2, 'the title counts students who hold a place');
   const chip = all.body.statusChoices.find((c) => c.value === 'archived');
-  assert.deepEqual(chip, { value: 'archived', words: 'Archived', count: 1 });
+  assert.deepEqual(chip, { value: 'archived', words: 'Inactive', count: 1 });
 
   const archived = await api.get('/students?status=archived');
   assert.deepEqual(
     archived.body.students.map((s) => [s.name, s.statusWords]),
-    [['Ravi M.', 'Archived']],
+    [['Ravi M.', 'Inactive']],
   );
   // Search still finds only what the chip shows.
   assert.equal((await api.get('/students?search=Ravi')).body.students.length, 0);
@@ -160,14 +160,14 @@ test('unarchive is refused at the student limit, with the server reason and ways
   assert.deepEqual(page.body.canUnarchive, {
     ok: false,
     code: 'STUDENT_LIMIT',
-    reason: "You're at 1 of 1 students. Archive someone or buy an add-on first.",
+    reason: "You're at 1 of 1 students. Make someone inactive or buy extras first.",
   });
   const refused = await api.post(`/students/${ravi}/unarchive`);
   assert.equal(refused.status, 409);
   assert.equal(refused.body.error.code, 'STUDENT_LIMIT');
   assert.equal(
     refused.body.error.message,
-    "You're at 1 of 1 students. Archive someone or buy an add-on first.",
+    "You're at 1 of 1 students. Make someone inactive or buy extras first.",
   );
   assert.deepEqual(refused.body.error.offers, ['buy_addon', 'change_package']);
   assert.equal((await api.get(`/students/${ravi}`)).body.student.status, 'archived');
@@ -276,7 +276,7 @@ test("archive withdraws unpaid entries and waits for a paid place's results (#93
   assert.equal(page.body.canArchive.code, 'STUDENT_IN_PROGRESS');
   assert.equal(
     page.body.canArchive.reason,
-    `Ravi K. has a paid place in ${running.name}. You can archive them after its results are out.`,
+    `Ravi K. has a paid place in ${running.name}. You can make them inactive after its results are out.`,
   );
   const refused = await api.post(`/students/${ravi}/archive`);
   assert.equal(refused.status, 409);

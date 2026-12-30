@@ -11,7 +11,7 @@ import { AssessmentsTable } from '../academies/detail/tabs.jsx';
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'sent', label: 'Open' },
-  { value: 'closed', label: 'Closed' },
+  { value: 'closed', label: 'Ended' },
 ];
 
 export function AllAssessmentsPage() {

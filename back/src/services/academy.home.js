@@ -28,11 +28,11 @@ export function homeSummary(row, now = new Date()) {
   let planWarning = null;
   if (plan === 'active' && ends && daysLeft <= WARN_DAYS) {
     const when = daysLeft <= 1 ? 'tomorrow' : `in ${daysLeft} days`;
-    planWarning = `Your plan ends ${when}, on ${dayWords(ends)}. Renew to keep adding students and sending assessments.`;
+    planWarning = `Your plan ends ${when}, on ${dayWords(ends)}. Renew to keep adding students and sending tests.`;
   }
   const expiredMessage =
     plan === 'expired'
-      ? `Your plan ended${ends ? ` on ${dayWords(ends)}` : ''}. Renew to add students and send assessments again.`
+      ? `Your plan ended${ends ? ` on ${dayWords(ends)}` : ''}. Renew to add students and send tests again.`
       : null;
 
   const creditsTotal = Number(row.credits_total ?? 0);

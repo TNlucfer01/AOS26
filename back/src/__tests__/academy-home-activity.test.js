@@ -123,7 +123,7 @@ test("recent assessments: running first, with took count, average and the server
   assert.equal(recentAssessments[0].took, 2);
   assert.equal(recentAssessments[0].assigned, 8);
   assert.equal(recentAssessments[0].averageScore, 18.5);
-  assert.equal(recentAssessments[1].statusWords, 'Closed');
+  assert.equal(recentAssessments[1].statusWords, 'Ended');
   assert.equal(recentAssessments[1].averageScore, null);
 });
 
