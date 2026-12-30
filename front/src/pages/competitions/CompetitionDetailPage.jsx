@@ -22,6 +22,7 @@ import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
 import { COMP_STATUS_TONE } from './competitionStatus.js';
+import { NotEnteredCard } from './NotEnteredCard.jsx';
 import {
   MarkRegistrationsPaidDialog,
   OpenRegistrationDialog,
@@ -325,6 +326,9 @@ export function CompetitionDetailPage() {
         />
         <StatCard label="Received" value={formatPaise(comp.receivedPaise)} />
       </div>
+
+      {/* Asked again after each entry, so an academy leaves it once it has entered. */}
+      {actions.register.ok && <NotEnteredCard key={comp.seatsUsed} competitionId={id} say={setToast} />}
 
       {!isPostExam ? (
         <div className="flex flex-col gap-4">

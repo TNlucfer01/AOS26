@@ -5,8 +5,9 @@ import * as studentTests from '../controllers/studentTests.controller.js';
 import { assessmentsUpToDate } from '../middlewares/assessmentsUpToDate.js';
 
 export const studentTestsRouter = Router();
-studentTestsRouter.use('/tests', assessmentsUpToDate);
+studentTestsRouter.use(['/tests', '/month'], assessmentsUpToDate);
 studentTestsRouter.get('/tests', studentTests.listTests);
+studentTestsRouter.get('/month', studentTests.thisMonth);
 studentTestsRouter.get('/tests/:id', studentTests.reviewTest);
 studentTestsRouter.post('/tests/:id/start', studentTests.startTest);
 studentTestsRouter.put('/tests/:id/answers/:questionId', studentTests.saveAnswer);

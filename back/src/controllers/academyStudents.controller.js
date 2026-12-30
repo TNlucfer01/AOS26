@@ -55,6 +55,7 @@ import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
 import { idParam } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
+import { sumTypesOut, sumTypeStore } from '../models/sumTypes.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
 import { tellFamilies } from '../models/levelMove.model.js';
 import { studentEditInput, studentInput } from '../services/student.input.js';
@@ -259,6 +260,16 @@ export async function getStudent(req, res) {
       changedAt: new Date(h.created_at).toISOString(),
     })),
   });
+}
+
+/** How many of the latest tests "Strong and weak sums" looks at. */
+const SUM_TESTS = 5;
+
+/** Accuracy for each type of sum over the student's latest tests (D-95). */
+export async function getStudentSums(req, res) {
+  const student = await ownStudent(req);
+  const { tests, rows } = await sumTypeStore.forStudent(Number(student.id), { last: SUM_TESTS });
+  res.json({ sums: { tests, types: sumTypesOut(rows) } });
 }
 
 // ---- Edit, Send login again, Delete (app ticket #11) --------------------------------

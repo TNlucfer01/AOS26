@@ -91,7 +91,7 @@ flowchart TD
 | Send failed | Row shows "Couldn't send · Try again" |
 | Loading | Grey blocks where numbers will appear |
 
-**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92).
+**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92). Last come three cards (D-94): renewals (renewed, not renewed, expected in the next 30 days), **Academies that have gone quiet** with Remind, and **Messages that didn't arrive** with the reason and Resend.
 
 ## API (Express, suggested)
 

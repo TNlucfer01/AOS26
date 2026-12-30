@@ -22,6 +22,7 @@ import { autoSubmitExpired } from './competition.attempt.js';
 import { sendResultAlerts, sendResultMessages, sendUnpaidAlerts } from './competition.messages.js';
 import { rankLevelAttempts } from './competition.rules.js';
 import { assertCompetitionCan } from './competition.standing.js';
+import { sendExamReminders } from './family.reminders.js';
 
 /**
  * Draft -> registration open, only if the exam is still ahead and every
@@ -245,7 +246,9 @@ export function startCompetitionTimer() {
       .then(sendResultAlerts)
       .catch((err) => console.error('Result alerts error:', err.message))
       .then(() => sendUnpaidAlerts())
-      .catch((err) => console.error('Unpaid entries alerts error:', err.message));
+      .catch((err) => console.error('Unpaid entries alerts error:', err.message))
+      .then(() => sendExamReminders())
+      .catch((err) => console.error('Exam reminders error:', err.message));
   const timer = setInterval(run, 60_000);
   timer.unref?.();
   return timer;

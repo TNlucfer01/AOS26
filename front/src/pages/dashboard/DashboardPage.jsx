@@ -3,7 +3,7 @@
 // named, with Mark as paid), money this month and the revenue chart, and how
 // many academies and students there are. Renew opens the academy with its Renew
 // dialog open. "Remind" sends an email and a Phone alert, and the page says
-// what happened to each.
+// what happened to each. Under them are the cards of InsightCards.jsx.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
@@ -23,6 +23,7 @@ import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
 import { RevenueChart } from '../payments/components/RevenueChart.jsx';
 import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
 import { useRevenue } from '../payments/components/useRevenue.js';
+import { InsightCards } from './InsightCards.jsx';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
 function WaitingPayments({ onChanged, say }) {
@@ -182,6 +183,7 @@ export function DashboardPage() {
             empty={{ icon: 'check', title: 'No renewals due', message: 'No plan ends in the next 14 days.' }}
           />
         </Card>
+        <InsightCards say={setToast} />
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>

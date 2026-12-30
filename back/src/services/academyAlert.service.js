@@ -18,7 +18,7 @@ export function isAlertTime(now) {
 /**
  * Sends one alert to every phone of the academy, with one row in the message log.
  * m = { trigger, academyId, subject, text, page, competitionId?, periodKey? }
- *   page       what pressing it opens: 'plan', 'competition' or 'competition_results'
+ *   page       what pressing it opens: 'home', 'plan', 'competition' or 'competition_results'
  *   periodKey  sent only once per key
  * Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
  */

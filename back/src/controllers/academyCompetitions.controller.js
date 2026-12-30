@@ -20,6 +20,8 @@ import {
   registrationEntries,
   slotsFromCompetition,
 } from '../services/competition.rules.js';
+import { EXAM_DAY_WORDS, examDayStatus } from '../services/academy.today.js';
+import { slotWindow } from '../services/competition.attempt.js';
 import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
 import { payCompetitionFee } from '../services/academyPay.service.js';
@@ -134,6 +136,40 @@ export async function academyRegistrations(req, res) {
     registrations: rows.map(academyRegistrationOut),
     unpaidNote: comp.status === 'registration_open' && rows.some((r) => !r.paid) ? UNPAID_NOTE : null,
   });
+}
+
+/**
+ * GET /api/academy/competitions/:id/exam-day (D-95): while the exam is on, where
+ * each of this academy's paid students is, Slot by Slot, with the parent's phone
+ * so the academy can call the ones who haven't started.
+ */
+export async function academyExamDay(req, res) {
+  const academyId = academyOf(req);
+  const comp = await forAcademy(idParam(req.params.id, 'competition'), academyId);
+  const live = comp.status === 'exam_live';
+  const rows = live ? await competitionStore.listRegistrations(comp.id, { academyId, paid: true }) : [];
+  const slots = new Map();
+  for (const r of rows.sort((a, b) => a.slot - b.slot || a.student_name.localeCompare(b.student_name))) {
+    const slot = Number(r.slot);
+    const window = slotWindow({ exam_opens_at: comp.exam_opens_at, slot });
+    if (!slots.has(slot)) {
+      slots.set(slot, {
+        slot,
+        slotLabel: formatSlot(slot),
+        open: req.now >= window.slotStart && req.now < window.slotEnd,
+        students: [],
+      });
+    }
+    const status = examDayStatus(r, window, req.now);
+    slots.get(slot).students.push({
+      studentId: Number(r.student_id),
+      name: r.student_name,
+      status,
+      statusWords: EXAM_DAY_WORDS[status],
+      parentPhone: r.parent_phone ?? r.student_whatsapp ?? null,
+    });
+  }
+  res.json({ examDay: { live, slots: [...slots.values()] } });
 }
 
 /**

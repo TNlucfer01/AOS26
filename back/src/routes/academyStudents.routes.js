@@ -8,6 +8,7 @@
 //   POST /api/academy/students/import/check (#217)
 //   POST /api/academy/students/import       (#217)
 //   GET  /api/academy/students/:id          (#10)
+//   GET  /api/academy/students/:id/sums     (D-95)
 //   PUT    /api/academy/students/:id        (#11)
 //   POST   /api/academy/students/:id/login  (#11)
 //   DELETE /api/academy/students/:id        (#11)
@@ -28,6 +29,7 @@ academyStudentsRouter.post('/students/import/check', academyStudentsController.c
 academyStudentsRouter.post('/students/import', academyStudentsController.addStudentImport);
 academyStudentsRouter.post('/students/:id/approve', academyStudentsController.approveStudent);
 academyStudentsRouter.get('/students/:id', academyStudentsController.getStudent);
+academyStudentsRouter.get('/students/:id/sums', academyStudentsController.getStudentSums);
 academyStudentsRouter.put('/students/:id', academyStudentsController.updateStudent);
 academyStudentsRouter.post('/students/:id/login', academyStudentsController.sendLoginAgain);
 academyStudentsRouter.delete('/students/:id', academyStudentsController.deleteStudent);

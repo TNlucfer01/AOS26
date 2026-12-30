@@ -193,7 +193,7 @@ Success                              Failed
 | Send failed | Row shows "Couldn't send · Try again" |
 | Loading | Grey blocks where numbers will appear |
 
-**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92).
+**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92). Last come three cards (D-94): renewals (renewed, not renewed, expected in the next 30 days), **Academies that have gone quiet** with Remind, and **Messages that didn't arrive** with the reason and Resend.
 
 ---
 
@@ -392,6 +392,8 @@ Add/Sub numbers go in rows (each row can be + or −), e.g.:  [ 45 ] [+ 12 ] [�
 
 **Keyboard:** Tab moves box to box, Enter saves, the type stays selected, the cursor jumps back to the first number.
 
+**Questions to check (D-94):** a card above the list, only when there are some: the questions at least half of the students got wrong or skipped, with how many tried them, and Edit.
+
 ---
 
 ## S-13 · Students (US-15)
@@ -535,6 +537,8 @@ View only: no edit or delete anywhere.
 |                |  Ravi M.   Kids Math    L1     14:00  ○ Unpaid      |
 +----------------+-----------------------------------------------------+
 ```
+
+**Not entered yet (D-94):** while registration is open, a card above the students says how many academies have entered nobody and how many seats are left. Show opens the list, with Remind on each.
 
 **B. After the exam (marked, results not released)**
 

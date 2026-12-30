@@ -5,3 +5,14 @@ export const TYPE_OPTIONS = [
   { value: 'multiply', label: 'Multiply' },
   { value: 'divide', label: 'Divide' },
 ];
+
+const SIGNS = { multiply: ' × ', divide: ' ÷ ' };
+
+/** A question on one line: "12 − 5 + 3" or "12 × 4". */
+export function questionText({ type, numbers }) {
+  if (SIGNS[type]) return numbers.join(SIGNS[type]);
+  return numbers
+    .map((n, i) => (i === 0 ? String(n) : `${n < 0 ? '−' : '+'} ${Math.abs(n)}`))
+    .join(' ')
+    .replace(/^-/, '−');
+}
