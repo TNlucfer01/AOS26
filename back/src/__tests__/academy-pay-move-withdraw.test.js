@@ -8,10 +8,13 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { signToken } from '../middlewares/auth.js';
+import { academyStore } from '../models/academy.model.js';
 import { competitionStore } from '../models/competition.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { clock } from '../routes/competitions.routes.js';
 import { academyPaymentState } from '../services/academy.payment.js';
+import { assertSlot } from '../services/competition.rules.js';
+import { assertCompetitionCan } from '../services/competition.standing.js';
 import { sessionLookups } from '../services/session.service.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -60,14 +63,21 @@ beforeEach(() => {
 // The same rules as the SQL in models/competition.model.js and payment.model.js.
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
 competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
+  const comp = competitions.find((c) => c.id === competitionId);
+  assertCompetitionCan(comp, 'move');
+  assertSlot(comp, slot);
   const r = registrations.find(
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
   );
-  if (!r) return false;
+  if (!r) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
   r.slot = slot;
-  return true;
+  return { comp, toTell: null };
 };
 competitionStore.withdrawRegistration = async (competitionId, regId, academyId) => {
+  assertCompetitionCan(
+    competitions.find((c) => c.id === competitionId),
+    'withdraw',
+  );
   const r = registrations.find(
     (x) => x.id === regId && x.competition_id === competitionId && x.academy_id === academyId,
   );
@@ -78,6 +88,7 @@ competitionStore.withdrawRegistration = async (competitionId, regId, academyId) 
 };
 paymentStore.findForAcademy = async (id, academyId) =>
   payments.find((p) => p.id === id && p.academy_id === academyId);
+academyStore.findById = async (id) => ({ id });
 clock.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

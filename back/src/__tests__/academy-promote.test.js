@@ -118,7 +118,7 @@ academyPromoteStore.announcementAudience = async (academyId, level) => {
   );
 };
 let lastMessageSearch;
-academyPromoteStore.familyMessages = async (academyId, f = {}) => {
+notificationStore.familyMessages = async (academyId, f = {}) => {
   lastMessageSearch = f.search;
   return academyId === 1
     ? [
@@ -129,6 +129,8 @@ academyPromoteStore.familyMessages = async (academyId, f = {}) => {
           trigger: 'assessment_sent',
           channel: 'whatsapp',
           recipient: '+919800000001',
+          subject: 'Weekly 13',
+          body: 'Asha has a new test, Weekly 13.',
           status: 'sent',
           created_at: new Date('2026-12-02T05:00:00Z'),
           sent_at: new Date('2026-12-02T05:00:05Z'),
@@ -234,10 +236,7 @@ test('promote tells each family in-app only, about the new level and the certifi
   assert.equal(mail.sent.length, 0, 'no email');
   assert.equal(whatsapp.sent.length, 0, 'no WhatsApp');
   assert.equal(inApp.sent.length, 2);
-  assert.match(
-    inApp.sent[0].text,
-    /^Asha has moved up to Level 1\. The certificate is in the Student app\.$/,
-  );
+  assert.match(inApp.sent[0].text, /^Asha has moved up to Level 1\.$/);
 });
 
 test('a student at Level 8 stops the promote and nothing changes', async () => {
@@ -290,6 +289,8 @@ test('the message log shows what was sent to families, with its words', async ()
       channelWords: 'WhatsApp',
       recipient: '+919800000001',
       about: null,
+      subject: 'Weekly 13', // the detail view shows the text the family got
+      text: 'Asha has a new test, Weekly 13.',
       status: 'sent',
       error: null, // #116: the reason only when it failed
       seenAt: null,
@@ -344,7 +345,10 @@ test('an announcement can go to one level only (#129)', async () => {
   const res = await announce(1, { text: 'Level 3 test on Monday.', level: 3 });
   assert.equal(res.status, 201, JSON.stringify(res.body));
   assert.deepEqual(res.body, { sent: 1, about: 'Level 3' });
-  assert.deepEqual(inApp.sent.map((m) => m.studentId), [2]);
+  assert.deepEqual(
+    inApp.sent.map((m) => m.studentId),
+    [2],
+  );
 });
 
 test('the text is required and at most 500 characters (#129)', async () => {
@@ -382,8 +386,8 @@ test('an expired plan cannot send an announcement (#129, D-26)', async () => {
 });
 
 test('announcements are listed with the other messages, in their words (#129)', async () => {
-  const before = academyPromoteStore.familyMessages;
-  academyPromoteStore.familyMessages = async () => [
+  const before = notificationStore.familyMessages;
+  notificationStore.familyMessages = async () => [
     {
       id: 7,
       student_id: 1,
@@ -400,11 +404,8 @@ test('announcements are listed with the other messages, in their words (#129)', 
   try {
     const res = await get(1, '/api/academy/promote/messages');
     const row = res.body.data[0];
-    assert.deepEqual(
-      [row.triggerWords, row.about, row.channelWords],
-      ['Announcement', 'All families', 'In-app'],
-    );
+    assert.deepEqual([row.triggerWords, row.about], ['Announcement', 'All families']);
   } finally {
-    academyPromoteStore.familyMessages = before;
+    notificationStore.familyMessages = before;
   }
 });

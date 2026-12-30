@@ -6,6 +6,16 @@
 //   POST /api/academy/students  { name, fatherName, motherName, parentPhone, whatsapp, email,
 //                                 level, approve }  -> { student, login? }   (#9)
 //   POST /api/academy/students/:id/approve  -> { student, login }          (#9)
+//   POST /api/academy/students/approve       { studentIds }  up to 5         (#218)
+//     -> { results: [{ id, ok: true, student, username, sent }
+//                    | { id, ok: false, name, code, message, offers }] }
+//     The passwords are not sent back (services/student.lifecycle.js says why).
+//   POST /api/academy/students/import/check  { file }  (#217, file = the .xlsx in base64)
+//     -> { ready: [{ row, name, levelName }], toFix: [{ row, name, reasons }],
+//          skipped: [{ row, name, reason }], places: { used, limit, free },
+//          refusal: null | { code, message, offers } }                       saves nothing
+//   POST /api/academy/students/import        { file }
+//     -> { added: [student], toFix, skipped }; a refusal is a 409 as above
 //   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
 //     each results row has attemptId, which opens Attempt review (#82)
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
@@ -39,12 +49,18 @@
 // the title and the chips (A-07, "Students (82)", "Waiting 3") stay put.
 
 import { AppError } from '../utils/httpError.js';
+import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
+import { idParam } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
-import { studentInput } from './student.controller.js';
+import { tellFamilies } from '../models/levelMove.model.js';
+import { studentEditInput, studentInput } from '../services/student.input.js';
 import {
+  MAX_APPROVE,
+  approvalsOut,
   approveStudent as approve,
+  approveStudents as approveMany,
   archiveDecisions,
   archiveStudent as archive,
   deleteDecision,
@@ -52,18 +68,13 @@ import {
   removeStudent,
   unarchiveStudent as unarchive,
 } from '../services/student.lifecycle.js';
+import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
+import { asAcademy, inAppWords } from '../services/academy.standing.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
 const MAX_ROWS = 500;
-
-function levelFilter(raw) {
-  if (raw === undefined || raw === '') return undefined;
-  const n = Number(raw);
-  if (!isLevel(n)) throw new AppError(400, 'BAD_LEVEL', 'Choose Pre-level or a level from 1 to 8.', 'level');
-  return n;
-}
 
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -86,12 +97,12 @@ export function studentRow(s) {
 }
 
 export async function listStudents(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
+  const search = searchParam(req.query);
   const academyId = academyOf(req);
   const filter = {
     academyId,
     search: search || undefined,
-    level: levelFilter(req.query.level),
+    level: levelParam(req.query),
     status: statusFilter(req.query.status),
     hideArchived: true,
     limit: MAX_ROWS,
@@ -120,46 +131,10 @@ export async function listStudents(req, res) {
 
 // ---- Add and approve (app ticket #9) ------------------------------------------
 
-/**
- * The website's refusals speak to Markitech ("Raise the limit"); the app's
- * speak to the academy, and say which way out to offer.
- */
-export async function asAcademy(action, words) {
-  try {
-    return await action();
-  } catch (err) {
-    if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {
-      throw new AppError(
-        409,
-        'STUDENT_LIMIT',
-        'You have used all your student places. Buy an add-on or change your package to add more.',
-        null,
-        { offers: ['buy_addon', 'change_package'] },
-      );
-    }
-    if (err instanceof AppError && err.code === 'NOT_ACTIVE') {
-      throw new AppError(
-        409,
-        'NOT_ACTIVE',
-        `Your plan has ended, so you can't ${words}. Renew your plan to keep going.`,
-        null,
-        { offers: ['renew'] },
-      );
-    }
-    throw err;
-  }
-}
-
-function idParam(raw) {
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n <= 0) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-  return n;
-}
-
 /** The student, only if it belongs to the token's academy; else 404 (never "forbidden"). */
 export async function ownStudent(req) {
   const academyId = academyOf(req);
-  const student = await studentStore.findById(idParam(req.params.id));
+  const student = await studentStore.findById(idParam(req.params.id, 'student'));
   if (!student || Number(student.academy_id) !== academyId) {
     throw new AppError(404, 'NOT_FOUND', 'No such student.');
   }
@@ -185,6 +160,30 @@ export async function approveStudent(req, res) {
   res.json({ student: studentRow(student), login });
 }
 
+/** Approve and send the login of a few waiting students in one call (#218). */
+export async function approveStudents(req, res) {
+  const ids = pickedIds(req.body?.studentIds, {
+    message: `Choose 1 to ${MAX_APPROVE} students.`,
+    field: 'studentIds',
+    max: MAX_APPROVE,
+  });
+  const results = await approveMany(academyOf(req), ids, (err) => inAppWords(err, 'approve students'));
+  res.json({ results: approvalsOut(results, studentRow) });
+}
+
+// ---- Student import (#217) ------------------------------------------------------
+
+/** What an Excel file would add, and which rows need fixing. Saves nothing. */
+export async function checkStudentImport(req, res) {
+  res.json(importCheckOut(await checkImport(academyOf(req), req.body?.file, 'academy')));
+}
+
+/** Adds the file's good rows, Waiting approval. */
+export async function addStudentImport(req, res) {
+  const { added, toFix, skipped } = await importStudents(academyOf(req), req.body?.file, 'academy');
+  res.status(201).json({ added: added.map(studentRow), toFix, skipped });
+}
+
 // ---- Student page (app ticket #10) ------------------------------------------------
 
 /** Every detail the student page shows. Never the password hash. */
@@ -203,20 +202,6 @@ export function studentDetail(s) {
   };
 }
 
-/**
- * The level the student was in when they took a test: the last level change
- * before it, or (when every change came later) the level they changed from,
- * or the level they are in now when nothing ever changed.
- * @param history promotions, newest first
- */
-export function levelAt(takenAt, history, currentLevel) {
-  const when = new Date(takenAt).getTime();
-  const before = history.find((h) => new Date(h.created_at).getTime() <= when);
-  if (before) return Number(before.to_level);
-  const after = history.at(-1);
-  return after ? Number(after.from_level) : Number(currentLevel);
-}
-
 export async function getStudent(req, res) {
   const student = await ownStudent(req);
   const id = Number(student.id);
@@ -231,7 +216,7 @@ export async function getStudent(req, res) {
     student: studentDetail(student),
     // Oldest first, so the growth graph reads left to right.
     results: results.map((r) => {
-      const level = levelAt(r.taken_at, history, student.level);
+      const level = Number(r.level); // the Level of the paper they sat
       return {
         // Opens Attempt review (#82).
         attemptId: Number(r.id),
@@ -276,13 +261,12 @@ export async function getStudent(req, res) {
 // ---- Edit, Send login again, Delete (app ticket #11) --------------------------------
 
 /**
- * Edit the details. The level stays as it is: changing it is its own action
- * with a reason (#12), so every level change is a Promotion.
+ * Edit the details. A level sent with them is left out: changing it is its own
+ * action with a reason (#12).
  */
 export async function updateStudent(req, res) {
   const before = await ownStudent(req);
-  const input = studentInput({ ...req.body, level: Number(before.level) });
-  const student = await studentStore.update(Number(before.id), input);
+  const student = await studentStore.update(Number(before.id), studentEditInput(req.body));
   res.json({ student: studentDetail(student) });
 }
 
@@ -316,26 +300,28 @@ export async function deleteStudent(req, res) {
 // ---- Change level (app ticket #12) --------------------------------------------
 
 /**
- * One new level with one reason for one or many students, each saved as a
- * Promotion. The system never promotes on its own (D-6): only this does.
+ * One new level with one reason for one or many students, up or down, each
+ * saved in the Level history. The system never moves anyone on its own (D-6).
  */
 export async function changeLevel(req, res) {
   const academyId = academyOf(req);
   const b = req.body ?? {};
-  const ids = Array.isArray(b.studentIds) ? [...new Set(b.studentIds.map(Number))] : [];
-  if (ids.length === 0 || ids.length > MAX_ROWS || ids.some((n) => !Number.isInteger(n) || n <= 0)) {
-    throw new AppError(400, 'REQUIRED', 'Choose at least one student.', 'studentIds');
-  }
+  const ids = pickedIds(b.studentIds, {
+    message: 'Choose at least one student.',
+    field: 'studentIds',
+    max: MAX_ROWS,
+  });
   if (!isLevel(b.toLevel)) throw new AppError(400, 'REQUIRED', 'Choose the new level.', 'toLevel');
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why the level changes.', 'reason');
   if (reason.length > 300)
     throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
-  const changed = await asAcademy(
+  const moved = await asAcademy(
     () => academyStudentStore.changeLevel(academyId, ids, b.toLevel, reason),
     'change levels',
   );
-  res.json({ changed, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
+  await tellFamilies('changeLevel', academyId, moved);
+  res.json({ changed: moved.length, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
 }
 
 // ---- Archive and unarchive (app ticket #92, AD-21) ------------------------------

@@ -172,6 +172,7 @@ academyAssessmentStore.saveDraft = async (academyId, id, d) => {
   picks.set(row.id, d.studentIds);
   return row.id;
 };
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

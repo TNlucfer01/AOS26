@@ -3,17 +3,25 @@
 // so an assessment id from another academy finds nothing (multi-tenant rule).
 
 import { query } from '../config/db.js';
+import { listFilter } from '../utils/listFilter.js';
 import { orderBySql, textColumn } from '../utils/sort.js';
+import {
+  accuracySql,
+  levelSatSql,
+  paperLengthSql,
+  sharedPaperLengthSql,
+} from '../services/attempt.result.js';
+import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 
 // "Conducted" = sent to students (open now, or closed). Drafts are left out.
-// out_of: questions per paper. Every level gets the same number of each
-// type (question_counts), so it is the same for every student.
+// out_of: questions per paper, null when the levels' papers differ in length.
 const ASSESSMENT_SQL = `
   SELECT t.id, t.public_code, t.name, t.status, t.sent_at, t.closed_at, t.levels,
-         (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
-         count(at.id) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')) AS students_took,
+         t.time_limit_minutes, t.ends_at,
+         ${sharedPaperLengthSql('t')} AS out_of,
+         count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
-         round(avg(at.score) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')), 1) AS average_score
+         round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
     FROM assessments t
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id
    WHERE t.academy_id = $1 AND t.status <> 'draft'`;
@@ -22,10 +30,10 @@ const ASSESSMENT_SQL = `
 const ALL_SQL = `
   SELECT t.id, t.academy_id, a.name AS academy_name, t.public_code, t.name, t.status, t.sent_at,
          t.closed_at, t.levels,
-         (SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(t.question_counts)) AS out_of,
-         count(at.id) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')) AS students_took,
+         ${sharedPaperLengthSql('t')} AS out_of,
+         count(at.id) FILTER (WHERE at.status IN ${HANDED_IN_SQL}) AS students_took,
          count(at.id) AS students_assigned,
-         round(avg(at.score) FILTER (WHERE at.status IN ('submitted', 'auto_submitted')), 1) AS average_score
+         round(avg(at.score) FILTER (WHERE at.status IN ${HANDED_IN_SQL}), 1) AS average_score
     FROM assessments t
     JOIN academies a ON a.id = t.academy_id
     LEFT JOIN attempts at ON at.assessment_id = t.id AND at.academy_id = t.academy_id`;
@@ -44,30 +52,20 @@ const SORT_COLUMNS = {
 export const assessmentStore = {
   /** f = { search, academyId, status, sort, limit, offset } -> { rows, total } */
   async listAll(f = {}) {
-    const where = [`t.status <> 'draft'`];
-    const params = [];
-    const add = (sql, value) => {
-      params.push(value);
-      where.push(sql.replaceAll('?', `$${params.length}`));
-    };
-    if (f.search) {
-      add(
-        '(t.name ILIKE ? OR t.public_code ILIKE ? OR a.name ILIKE ?)',
-        `%${f.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`,
-      );
-    }
-    if (f.academyId) add('t.academy_id = ?', f.academyId);
-    if (f.status) add('t.status = ?', f.status);
-    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const filter = listFilter();
+    filter.add(`t.status <> 'draft'`);
+    filter.search(f.search, ['t.name', 't.public_code', 'a.name']);
+    filter.is('t.academy_id', f.academyId);
+    filter.is('t.status', f.status);
     const total = await query(
-      `SELECT count(*)::int AS n FROM assessments t JOIN academies a ON a.id = t.academy_id ${whereSql}`,
-      params,
+      `SELECT count(*)::int AS n FROM assessments t JOIN academies a ON a.id = t.academy_id ${filter.where()}`,
+      filter.params,
     );
     const { rows } = await query(
-      `${ALL_SQL} ${whereSql} GROUP BY t.id, a.name
+      `${ALL_SQL} ${filter.where()} GROUP BY t.id, a.name
         ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 't.sent_at DESC NULLS LAST, t.id DESC', 't.id DESC')}
         LIMIT ${f.limit ?? 25} OFFSET ${f.offset ?? 0}`,
-      params,
+      filter.params,
     );
     return { rows, total: total.rows[0].n };
   },
@@ -86,16 +84,16 @@ export const assessmentStore = {
     return rows[0];
   },
 
-  /** The students who wrote it, best mark first, then the quickest. */
-  async studentsWhoTook(academyId, assessmentId) {
+  /** Every student it was sent to, with their marks if they took it (services/assessment.results.js). */
+  async attempts(academyId, assessmentId) {
     const { rows } = await query(
-      `SELECT s.id AS student_id, s.name, s.roll_no, s.level,
+      `SELECT at.id, at.student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level,
+              ${paperLengthSql('at', 's')} AS out_of, ${accuracySql('at', 's')} AS accuracy_percent,
               at.status, at.score, at.time_taken_seconds, at.submitted_at
          FROM attempts at
          JOIN students s ON s.id = at.student_id
         WHERE at.academy_id = $1 AND at.assessment_id = $2
-          AND at.status IN ('submitted', 'auto_submitted')
-        ORDER BY at.score DESC NULLS LAST, at.time_taken_seconds ASC NULLS LAST, lower(s.name)`,
+        ORDER BY lower(s.name), s.id`,
       [academyId, assessmentId],
     );
     return rows;

@@ -59,6 +59,7 @@ academyAssessmentStore.removeStudent = async (academyId, id, studentId) => {
   return { creditsReturned: 1 };
 };
 Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

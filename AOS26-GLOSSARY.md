@@ -27,7 +27,7 @@ An **Academy** added without a first **Payment**, having no active **Subscriptio
 _Avoid_: Pending academy, unpaid academy
 
 **Login paused**:
-A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running.
+A temporary hold placed by the **Owner** with a reason that stops an **Academy** and its **Students** from logging in while their **Subscription** keeps running. A **Student** with a paid **Registration** can still log in to sit that exam on its day (SD-10).
 _Avoid_: Suspended, deactivated
 
 **Archived academy**:
@@ -45,6 +45,10 @@ _Avoid_: Pending student, unapproved
 **Archived student**:
 A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
 _Avoid_: Deleted student, inactive student, removed student
+
+**Student import**:
+Adding many **Students** to one **Academy** from an Excel file, by the **Academy** or the **Owner**. Good rows are added together as **Waiting approval**; rows with mistakes are listed to fix, and students already there are skipped (D-90).
+_Avoid_: Bulk upload, mass add
 
 **Student login**:
 The one username and password a student uses for everything in the Student app, including competitions.
@@ -67,7 +71,7 @@ A timed exam that Markitech runs for students from any academy; it always covers
 _Avoid_: Contest, event, olympiad
 
 **Registration**:
-One **Student** entered in one **Competition**, in one **Slot**, by their **Academy** (or by the **Owner** on the academy's behalf); it holds a **Seat**, and it is unpaid or paid.
+One **Student** entered in one **Competition**, in one **Slot**, by their **Academy** (or by the **Owner** on the academy's behalf); it holds a **Seat**, and it is unpaid or paid. The competition's hours can't be cut while it sits in a **Slot** they would drop (D-82).
 _Avoid_: Entry, enrolment, sign-up
 
 **Seat**:
@@ -115,6 +119,10 @@ _Avoid_: Membership, contract
 What a plan purchase (first plan, renewal, **Package** change or **Add-on**) costs and gives right now: base amount, 18% GST, total, and the credits and student places it adds. The server works it out; the website only shows it. Nothing is stored: a fixed-price purchase is priced again when it is saved, and refused with "The price changed, check it again." if it no longer matches what the owner was shown (D-76).
 _Avoid_: Estimate, price check
 
+**Plan purchase**:
+A renewal, a **Package** change now or an **Add-on**, bought by the **Academy** in its app or by the **Owner** for it. The same rules decide both: the price shown must still match the **Quote**, and the **Students** must fit a new **Package**. Only the wording and the way it is paid differ.
+_Avoid_: Order, checkout
+
 **Assessment Credits**:
 The quota of **Attempts** an **Academy** can use across its **Assessments**; granted by its **Package** and **Add-ons**, with one credit spent per student sitting and unused credits cleared on renewal.
 _Avoid_: Quota, tokens
@@ -124,12 +132,16 @@ A manual adjustment by the **Owner** to an **Academy**'s student limit, **Assess
 _Avoid_: Manual override, exception
 
 **Payment**:
-A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner** or via a **Payment link**.
+A record of money owed or received from an **Academy** (or for a **Competition**), settled either manually by the **Owner**, via a **Payment link**, or on Razorpay's checkout in the Academy app.
 _Avoid_: Transaction, invoice
+
+**Receipt**:
+The proof of one paid **Payment**, numbered `MT-R-` and the payment's number. The **Owner** prints it on the website; the **Academy** downloads it as a PDF in its app.
+_Avoid_: Invoice, bill
 
 **Payment link**:
 A Razorpay-hosted page for paying one waiting **Payment** in full, opened by the **Academy** from the website, WhatsApp, email or the Academy app. The **Payment** counts as paid only when Razorpay tells us so.
-_Avoid_: Checkout, pay page (those mean paying inside our own screens, which Abacus Online doesn't do yet)
+_Avoid_: Checkout (that is paying inside the Academy app, with no link to send: ADR AOS26-0002), pay page
 
 ## Questions, Assessments and Progress
 
@@ -146,20 +158,36 @@ A timed test created and sent by an **Academy** to its **Students**, spending on
 _Avoid_: Quiz, practice test
 
 **Attempt**:
-One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken.
+One **Student**'s sitting of an **Assessment** (or **Competition**), recording their score, accuracy, and time taken. It keeps the **Level** of the paper sat, and accuracy is right answers out of every question on that paper (D-83).
 _Avoid_: Submission, try
+
+**Missed**:
+An **Assessment** that ended before the **Student** started their **Attempt**; it has no marks. For a **Competition** the word is **Absent**.
+_Avoid_: Absent, not attempted
+
+**Skipped**:
+A **Question** the **Student** moved past without answering. They can come back to it until they hand in; left without an answer, it gets no mark (SD-5).
+_Avoid_: Missed question, blank, unanswered
+
+**Late answer**:
+An answer given in time but received by the server after the time ran out, because the phone had no internet. It counts for an **Assessment** if it arrives within 10 minutes, and never for a **Competition** (SD-6).
+_Avoid_: Offline answer, delayed submission
 
 **Attempt review**:
 One handed-in **Attempt** at an **Assessment** shown question by question: the sum, the answer given, the right answer, whether it was right, wrong or skipped (no answer), and the time spent, with totals by question type. An **Academy** sees only its own. It is the one place an **Academy** sees an **Assessment**'s questions, and only after the **Student** has handed in (AD-22, an exception to D-46).
 _Avoid_: Paper view, answer sheet, result detail
 
 **Promotion**:
-A recorded change in a **Student**'s **Level**, capturing who changed it and why.
+A recorded change in a **Student**'s **Level**, capturing who changed it and why. When the **Owner** edits the Level on the website it is a correction, not a Promotion: it shows in the Level history, with no certificate and no message to the family, even when the Level goes up (D-86).
 _Avoid_: Level-up, upgrade
 
 **Reminder**:
-An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or **Competition** exam details. It goes on a channel: Email, WhatsApp or in-app.
+An automatic or manual message sent for plan expiry, usage limits (`80%` or `100%`), login details, an **Assessment** (sent, or Remind), or a **Competition** (exam details, or its results are out). It goes on a channel: Email, WhatsApp, in-app or **Phone alert**. A plan or limit Reminder goes to the Academy by Email, WhatsApp and Phone alert; the Owner's Remind by Email and Phone alert.
 _Avoid_: Alert, notification
+
+**Phone alert**:
+What Android shows on a phone when there is news: for a family in the Student app, for an **Academy** in the Academy app (plan and limits, **Competition** registration opened, unpaid entries, results out). It is a bonus: the news itself is always in the app, also for whoever said no to alerts. A failed one is not sent again.
+_Avoid_: Push, notification
 
 **In-app Reminder** (the **Reminder**'s in-app channel):
 A **Reminder** to a **Student**'s family that goes to the family's inbox in the Student app instead of by Email or WhatsApp, and is pushed to their phone when the phone has registered for pushes. Assessment sent and Remind go in-app only; the **Student** login (and Send login again) still goes by Email and WhatsApp, so a family without the app can log in the first time. There is no Email fallback. Each one has a row in Messages sent, which shows it as **Seen** once the family opens it in the Student app, and **Not seen** until then. If the push can't go (no key, no phone registered), the message still waits in the inbox and the action that sent it never fails.

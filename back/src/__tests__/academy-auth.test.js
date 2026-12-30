@@ -9,7 +9,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../app.js';
 import { academyLoginStore } from '../models/academyLogin.model.js';
-import { MAX_WRONG_TRIES } from '../models/owner.model.js';
+import { MAX_WRONG_TRIES } from '../services/login.lock.js';
 import { sessionLookups } from '../services/session.service.js';
 import { hashPassword } from '../services/password.service.js';
 
@@ -66,8 +66,9 @@ Object.assign(academyLoginStore, {
     }
     return a.locked_until && a.locked_until > new Date() ? a.locked_until : null;
   },
-  async recordLogin(id) {
+  async recordLogin({ id }) {
     Object.assign(academies.get(id), { failed_logins: 0, locked_until: null });
+    return true;
   },
   async markitechWhatsapp() {
     return '+919876543210';

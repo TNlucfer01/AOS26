@@ -58,6 +58,24 @@ test('GET /api/owner/payments forwards purpose filter (packages, addons, competi
   assert.equal(lastListFilter.purpose, 'addons');
 });
 
+test("the payments CSV dates a payment by India's day, not UTC's", async () => {
+  planStore.listPayments = async () => ({
+    // "Paid on 1 December" is saved as midnight in India: still 30 November in UTC.
+    rows: [
+      {
+        academy_name: 'Bright',
+        purpose: 'renew',
+        amount_paise: 118000,
+        method: 'manual',
+        status: 'paid',
+        paid_at: new Date('2026-11-30T18:30:00Z'),
+      },
+    ],
+  });
+  const res = await get('/payments/export.csv');
+  assert.match(res.text.split('\n')[1], /^2026-12-01,Bright,/);
+});
+
 test('GET /api/owner/payments/revenue returns packagesPaise and addonsPaise scoped to range and academyId', async () => {
   const res = await get('/payments/revenue?range=7d&academyId=42');
   assert.equal(res.status, 200);
@@ -174,12 +192,24 @@ test('GET /api/public/razorpay/callback settles a paid link via Razorpay and ret
     );
     assert.equal(res.status, 200);
     assert.match(res.text, /Payment completed/i);
+    assert.doesNotMatch(res.text, /aosacademy:/); // a website link never opens the app
     assert.deepEqual(recorded, {
       linkId: 'plink_TESTCB123',
       razorpayPaymentId: 'pay_TEST1',
       razorpayOrderId: 'order_TEST1',
       amountPaise: 10000,
     });
+
+    // Paid in the Academy app: an Android phone goes back to it, a computer has no app.
+    const appPage = (agent) =>
+      request(app)
+        .get('/api/public/razorpay/callback/app?razorpay_payment_link_id=plink_TESTCB123')
+        .set('User-Agent', agent);
+    const phone = await appPage('Mozilla/5.0 (Linux; Android 14) Chrome/130');
+    assert.match(phone.text, /Payment completed/i);
+    assert.match(phone.text, /http-equiv="refresh" content="0;url=aosacademy:\/\/payment"/);
+    assert.match(phone.text, /<a href="aosacademy:\/\/payment">/);
+    assert.doesNotMatch((await appPage('Mozilla/5.0 (Windows NT 10.0)')).text, /aosacademy:/);
   } finally {
     Object.assign(config.razorpay, keys);
     razorpay.fetch = fetchBefore;

@@ -2,8 +2,7 @@
 //
 // The server sends the words with the code, and the website shows them as
 // they are, so the same code always reads the same on every page. Colours and
-// icons stay on the website; only the words live here. Payment purposes have
-// their own words in plan.controller.js (PURPOSE_WORDS), sent as `description`.
+// icons stay on the website; only the words live here.
 
 /** What a message in the message log was. Reminders use the Settings page's words. */
 export const TRIGGER_WORDS = {
@@ -17,6 +16,11 @@ export const TRIGGER_WORDS = {
   days_1: 'Plan ends in 1 day',
   expired: 'Plan expired',
   competition_exam_details: 'Competition exam details', // registration and slot, in-app (#99)
+  competition_results: 'Competition results', // they are out, in-app (student app #26)
+  // Phone alerts to an academy (Academy app #184).
+  competition_opened: 'Registration opened',
+  competition_unpaid: 'Unpaid entries',
+  competition_results_academy: 'Results out',
   assessment_sent: 'Assessment sent',
   assessment_reminder: 'Assessment reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app
@@ -41,6 +45,7 @@ export const CHANNEL_WORDS = {
   email: 'Email',
   whatsapp: 'WhatsApp',
   in_app: 'In-app',
+  phone_alert: 'Phone alert',
 };
 
 /** Has the family opened an in-app message in the Student app? (#98, #86 sets it) */
@@ -61,6 +66,13 @@ export const ASSESSMENT_STATUS_WORDS = {
   draft: 'Draft',
   sent: 'Running',
   closed: 'Closed',
+};
+
+/** Why a student sent an assessment has no marks for it (the Owner's results page). */
+export const NOT_TAKEN_WORDS = {
+  started: 'Taking it now',
+  not_started: 'Not started',
+  missed: 'Missed',
 };
 
 /** The Academy app's Assessments chips, in their order (#125, app #137). */
@@ -85,6 +97,56 @@ export const COMPETITION_STATUS_WORDS = {
   marked: 'Marked',
   results_released: 'Results out',
 };
+
+const PURPOSE_WORDS = {
+  new: 'New',
+  renew: 'Renew',
+  upgrade: 'Change package',
+  downgrade: 'Change package',
+  addon: 'Add-on',
+  competition_fee: 'Competition fee',
+};
+
+/** What a payment was for: "Renew · Standard", "Add-on · +500 credits", ... as on the Figma tables. */
+export function paymentWords(row) {
+  const what = row.addon_name ?? row.competition_name ?? row.package_name;
+  return what ? `${PURPOSE_WORDS[row.purpose]} · ${what}` : PURPOSE_WORDS[row.purpose];
+}
+
+/** How a payment made by hand came in; the same words as front/src/lib/paid.js. */
+export const PAID_BY_WORDS = {
+  upi: 'UPI',
+  cash: 'Cash',
+  bank_transfer: 'Bank transfer',
+  cheque: 'Cheque',
+  other: 'Other',
+};
+
+/** How a paid payment was paid: "Razorpay", "By hand · UPI". */
+export function paidWithWords(row) {
+  if (row.method === 'razorpay') return 'Razorpay';
+  return row.paid_by ? `By hand · ${PAID_BY_WORDS[row.paid_by]}` : 'By hand';
+}
+
+const CREDIT_REASON_WORDS = {
+  plan_grant: 'Plan started',
+  plan_ended: 'Plan ended',
+  top_up: 'Top-up add-on',
+  owner_change: 'Changed by owner',
+  assessment: 'Assessment',
+};
+
+/**
+ * Why the credits changed. An assessment row names its assessment (#140). A
+ * package change is saved as plan_grant too, so its payment tells them apart.
+ */
+export function creditReasonWords(row) {
+  if (row.reason === 'assessment' && row.assessment_name) return `Assessment: ${row.assessment_name}`;
+  if (row.reason === 'plan_grant' && ['upgrade', 'downgrade'].includes(row.payment_purpose)) {
+    return 'Package changed';
+  }
+  return CREDIT_REASON_WORDS[row.reason];
+}
 
 /** The words for a code, or the code itself if it has none yet. */
 export function wordsFor(map, code) {

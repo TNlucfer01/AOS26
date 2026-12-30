@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyHomeStore } from '../models/academyHome.model.js';
+import { creditHistoryStore } from '../models/creditHistory.model.js';
+import { planStore } from '../models/plan.model.js';
 import { sessionLookups } from '../services/session.service.js';
 
 const FUTURE = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
@@ -43,6 +45,7 @@ const HISTORY = {
       id: 8,
       change: -1,
       reason: 'assessment',
+      assessment_id: 4,
       assessment_name: 'Weekly 12',
       balance_after: 165,
       created_at: new Date('2026-12-10T05:00:00Z'),
@@ -91,10 +94,10 @@ const PAYMENTS = {
   2: [],
 };
 
-academyPlanViewStore.summaryRow = async (id) => ROWS[id];
-academyPlanViewStore.currentPackage = async (id) => PACKAGES[id];
-academyPlanViewStore.creditHistory = async (id) => HISTORY[id];
-academyPlanViewStore.payments = async (id) => PAYMENTS[id];
+academyHomeStore.summaryRow = async (id) => ROWS[id];
+planStore.currentPackage = async (id) => PACKAGES[id];
+creditHistoryStore.listForAcademy = async (id) => HISTORY[id];
+planStore.listPayments = async ({ academyId }) => ({ rows: PAYMENTS[academyId] });
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();
@@ -131,6 +134,7 @@ test('the credit history, newest first, with its words', async () => {
       reasonText: 'Assessment: Weekly 12',
       balanceAfter: 165,
       createdAt: '2026-12-10T05:00:00.000Z',
+      assessmentId: 4,
     },
     {
       id: 7,
@@ -138,6 +142,7 @@ test('the credit history, newest first, with its words', async () => {
       reasonText: 'Plan started',
       balanceAfter: 200,
       createdAt: '2026-12-01T05:00:00.000Z',
+      assessmentId: null,
     },
   ]);
 });

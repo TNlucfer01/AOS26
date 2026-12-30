@@ -9,20 +9,12 @@
 // * Expired: the end date, shown on a banner with Renew on every tab.
 
 import { creditsLeftOf } from './credits.js';
+import { dayWords } from '../utils/indiaTime.js';
 import { planState } from './academy.standing.js';
 import { levelName } from './question.rules.js';
 
 export const WARN_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function onDay(date) {
-  return new Date(date).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
-}
 
 /**
  * @param {object} row  academies row plus students_used
@@ -36,11 +28,11 @@ export function homeSummary(row, now = new Date()) {
   let planWarning = null;
   if (plan === 'active' && ends && daysLeft <= WARN_DAYS) {
     const when = daysLeft <= 1 ? 'tomorrow' : `in ${daysLeft} days`;
-    planWarning = `Your plan ends ${when}, on ${onDay(ends)}. Renew to keep adding students and sending assessments.`;
+    planWarning = `Your plan ends ${when}, on ${dayWords(ends)}. Renew to keep adding students and sending assessments.`;
   }
   const expiredMessage =
     plan === 'expired'
-      ? `Your plan ended${ends ? ` on ${onDay(ends)}` : ''}. Renew to add students and send assessments again.`
+      ? `Your plan ended${ends ? ` on ${dayWords(ends)}` : ''}. Renew to add students and send assessments again.`
       : null;
 
   const creditsTotal = Number(row.credits_total ?? 0);

@@ -32,13 +32,14 @@ export const config = {
   // password reset link: <appUrl>/reset-password?token=...
   appUrl: required('APP_URL', 'http://localhost:5173').replace(/\/+$/, ''),
 
-  // Where parents' messages send students to take an assessment (Academy app
-  // #17): <studentAppUrl>/assessments/<code>. The Student app isn't built
-  // yet; until STUDENT_APP_URL is set the link points under the website.
-  studentAppUrl: (
-    process.env.STUDENT_APP_URL ||
-    `${(process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '')}/student`
-  ).replace(/\/+$/, ''),
+  // The newest Student app (student app #15). Older apps show "A new version
+  // is ready" with a button to the download page. Change both when a release
+  // can be downloaded, never before. While one is empty, no app shows it.
+  // The Student login message carries downloadUrl too (student app #17).
+  studentApp: {
+    newestVersion: process.env.STUDENT_APP_VERSION || '', // like 1.2.0
+    downloadUrl: process.env.STUDENT_APP_DOWNLOAD_URL || '',
+  },
 
   // How emails are sent (see services/mail.service.js):
   //   log = print in the server log, send nothing (default for local work)
@@ -71,8 +72,11 @@ export const config = {
     apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
     // Approved template names in WhatsApp Manager. Empty = plain text.
     loginTemplate: process.env.WHATSAPP_TEMPLATE_LOGIN || '',
+    studentLoginTemplate: process.env.WHATSAPP_TEMPLATE_STUDENT_LOGIN || '',
     reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || '',
     usageTemplate: process.env.WHATSAPP_TEMPLATE_USAGE || '',
+    // Temporary: send this gap-free template (e.g. hello_world) for every message.
+    testTemplate: process.env.WHATSAPP_TEST_TEMPLATE || '',
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
     // Added in front of 10-digit numbers saved without a country code.
     countryCode: process.env.WHATSAPP_COUNTRY_CODE || '91',
@@ -87,11 +91,13 @@ export const config = {
     keyId: process.env.RAZORPAY_KEY_ID || '',
     keySecret: process.env.RAZORPAY_KEY_SECRET || '',
     // Set in Razorpay Dashboard > Webhooks for the address
-    // <API address>/api/public/razorpay/webhook (event: payment_link.paid).
+    // <API address>/api/public/razorpay/webhook (events: payment_link.paid
+    // and order.paid, for the Academy app's own checkout).
     webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   },
 
-  // In-app messages to families (Academy app #98, AD-20). Every in-app
+  // Phone alerts, to families and (Academy app #184) to academies; without this
+  // key academies get none. For families (Academy app #98, AD-20): every in-app
   // message is saved in the family's inbox; it is also pushed to their phone
   // through Firebase Cloud Messaging when this key is set and the phone has
   // registered a device token. FCM_SERVICE_ACCOUNT is the whole service
@@ -122,6 +128,6 @@ export const config = {
   // Comma-separate several, e.g. "http://localhost:5173,https://aos26-web.onrender.com".
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')
-    .map((s) => s.trim())
+    .map((s) => s.trim().replace(/\/+$/, '')) // browsers send it with no / at the end
     .filter(Boolean),
 };

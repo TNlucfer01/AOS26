@@ -1,8 +1,9 @@
 // AOS26: S-01 Dashboard (M03). What needs the owner today: plans that end in
 // the next 14 days (or have ended), the payments still waiting (each one
-// named, with Mark as paid), money this month, and how many academies and
-// students there are. Renew opens the academy with its Renew dialog open. "Remind" sends a WhatsApp reminder; WhatsApp isn't
-// connected yet, so the API logs it as not sent and the page says so.
+// named, with Mark as paid), money this month and the revenue chart, and how
+// many academies and students there are. Renew opens the academy with its Renew
+// dialog open. "Remind" sends an email and a Phone alert, and the page says
+// what happened to each.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
@@ -16,46 +17,32 @@ import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
+import { sentToast } from '../../lib/sentToast.js';
 import { StatusBadge } from '../academies/components/StatusBadge.jsx';
 import { PaymentsTable } from '../payments/components/PaymentsTable.jsx';
-import { MarkPaymentPaidDialog } from '../payments/components/MarkPaymentPaidDialog.jsx';
-import { RazorpayLinkDialog } from '../payments/components/RazorpayLinkDialog.jsx';
-import { PaymentDetailDialog } from '../payments/components/PaymentDetailDialog.jsx';
+import { RevenueChart } from '../payments/components/RevenueChart.jsx';
+import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
+import { useRevenue } from '../payments/components/useRevenue.js';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
-function WaitingPayments({ onChanged }) {
+function WaitingPayments({ onChanged, say }) {
   const { data, error, reload } = useApi('/api/owner/payments?status=pending');
-  const [marking, setMarking] = useState(null);
-  const [linking, setLinking] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
   if (error) return <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the waiting payments" />;
   if (data.payments.length === 0) return null;
 
-  function done() {
-    setMarking(null);
-    reload();
-    onChanged();
-  }
-
   return (
     <Card title="Payments waiting">
       <div className="flex flex-col gap-3">
-        <PaymentsTable
-          payments={data.payments}
-          onMarkPaid={setMarking}
-          onLink={setLinking}
-          onDetails={setViewing}
-        />
+        <PaymentsTable payments={data.payments} onAction={start} />
         {data.total > data.payments.length && (
           <Link to="/payments?status=pending" className="text-sm font-semibold text-brand hover:underline">
             See all {formatCount(data.total)} waiting payments
           </Link>
         )}
       </div>
-      {viewing && <PaymentDetailDialog paymentId={viewing.id} onClose={() => setViewing(null)} />}
-      {marking && <MarkPaymentPaidDialog payment={marking} onClose={() => setMarking(null)} onDone={done} />}
-      {linking && <RazorpayLinkDialog payment={linking} onClose={() => setLinking(null)} onDone={reload} />}
+      {dialogs}
     </Card>
   );
 }
@@ -63,8 +50,15 @@ function WaitingPayments({ onChanged }) {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { data, error, reload } = useApi('/api/owner/dashboard');
+  const revenue = useRevenue();
   const [reminding, setReminding] = useState(null);
   const [toast, setToast] = useState(null);
+
+  // A payment marked paid changes the cards and the chart.
+  function reloadMoney() {
+    reload();
+    revenue.reload();
+  }
 
   async function remind(row) {
     setReminding(row.academyId);
@@ -73,13 +67,9 @@ export function DashboardPage() {
         method: 'POST',
         body: {},
       });
-      setToast(
-        sent.status === 'sent'
-          ? `Reminder sent to ${row.academyName} on WhatsApp.`
-          : `Not sent: ${sent.error ?? 'WhatsApp is not connected yet.'} It is in ${row.academyName}'s message history.`,
-      );
+      setToast(sentToast(sent, `${row.academyName}: `));
     } catch (err) {
-      setToast(err.message);
+      setToast(err);
     } finally {
       setReminding(null);
     }
@@ -134,7 +124,7 @@ export function DashboardPage() {
       header: 'Status',
       sortValue: (r) => r.standingWords,
       render: (r) => (
-        <span className="flex flex-col gap-1">
+        <span className="flex flex-col items-start gap-1">
           <StatusBadge academy={r} />
           {r.renewalWaiting && <span className="text-xs text-secondary">Renewal waiting for payment</span>}
         </span>
@@ -146,12 +136,7 @@ export function DashboardPage() {
       align: 'right',
       render: (r) => (
         <div className="flex justify-end gap-1">
-          <Button
-            variant="tertiary"
-            icon="whatsapp"
-            busy={reminding === r.academyId}
-            onClick={() => remind(r)}
-          >
+          <Button variant="tertiary" busy={reminding === r.academyId} onClick={() => remind(r)}>
             Remind
           </Button>
           <Button variant="secondary" onClick={() => navigate(`/academies/${r.academyId}?dialog=renew`)}>
@@ -186,14 +171,17 @@ export function DashboardPage() {
             to="/students"
           />
         </div>
-        {data.paymentsPending > 0 && <WaitingPayments onChanged={reload} />}
-        <Table
-          caption="Renewals due"
-          columns={columns}
-          rows={data.renewalsDue}
-          rowKey="academyId"
-          empty={{ icon: 'check', title: 'No renewals due', message: 'No plan ends in the next 14 days.' }}
-        />
+        <RevenueChart {...revenue} />
+        {data.paymentsPending > 0 && <WaitingPayments onChanged={reloadMoney} say={setToast} />}
+        <Card title="Renewals due">
+          <Table
+            caption="Renewals due"
+            columns={columns}
+            rows={data.renewalsDue}
+            rowKey="academyId"
+            empty={{ icon: 'check', title: 'No renewals due', message: 'No plan ends in the next 14 days.' }}
+          />
+        </Card>
       </div>
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>

@@ -95,7 +95,7 @@ flowchart TD
   C -- No --> C1[No renewals due this week ✓] --> Z[End]
   C -- Yes --> D[Row: academy, package, days left or expired X days ago]
   D --> E{Action}
-  E -- Send WhatsApp reminder --> F{Sent OK?}
+  E -- Remind: email + Phone alert --> F{Sent OK?}
   F -- Yes --> F1[Sent ✓ + time. Logged in History] --> Z
   F -- No --> F2[Couldn't send. Try again] --> D
   E -- Open academy --> G[S-07 Academy detail]
@@ -109,7 +109,7 @@ flowchart TD
 | Empty: no renewals due | "No renewals due this week ✓" | Nothing to do |
 | No payments this month | "₹0 this month" (not a blank box) | — |
 | Reminder already sent today | Button shows "Sent today 9:14" but can still be clicked *(agreed, D-34)* | Avoids spamming by accident, still allows a second nudge |
-| WhatsApp API down | "Couldn't send. Try again" | Nothing logged as sent |
+| Email or Phone alert can't go | What happened to each, such as "Phone alert not sent: no phone gets its alerts yet." | The other one still goes (D-88) |
 
 ---
 
@@ -246,7 +246,7 @@ Runs once a day, plus whenever usage changes.
 ```mermaid
 flowchart TD
   A[Daily check + on every new student or assessment] --> B{Usage hits 80% of a limit?}
-  B -- Yes, not sent before --> B1[Send 80% alert: in-app + email + WhatsApp]
+  B -- Yes, not sent before --> B1[Send 80% alert: email + WhatsApp + Phone alert]
   A --> C{Usage hits 100%?}
   C -- Yes, not sent before --> C1[Send 100% alert. Block only new adds. Suggest upgrade or add-on]
   A --> D{Plan ends in 7, 3 or 1 days?}
@@ -289,7 +289,9 @@ flowchart TD
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
 | Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
 | Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
+| New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
+| Change the fee to ₹0 with unpaid entries | The entries show as Paid *(#206)* | Each family gets the exam details once. The fee is locked from then on |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
 
 ---

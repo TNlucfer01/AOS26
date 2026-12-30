@@ -4,73 +4,28 @@
 // (D-72), so the rules and the reasons are the same.
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
-import { test, after } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import { skip, testWorld } from './helpers/world.js';
 
-const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATABASE_URL to run';
-const stamp = (Date.now() % 1_000_000) + 19;
+let world;
+let owner;
 
-let app;
-let query;
-let pool;
-let ownerToken;
+before(async () => {
+  if (skip) return;
+  world = await testWorld('OAR');
+  owner = world.asOwner(await world.owner());
+});
 
-after(async () => pool?.end());
+after(async () => world?.close());
 
-async function setup() {
-  if (app) return;
-  ({ query, pool } = await import('../config/db.js'));
-  const { createApp } = await import('../app.js');
-  const { signToken } = await import('../middlewares/auth.js');
-  const { sessionLookups } = await import('../services/session.service.js');
-  const { memoryTransport, useTransports } = await import('../services/transport.js');
-  useTransports({ email: memoryTransport(), whatsapp: memoryTransport(), in_app: memoryTransport() });
-  const owner = (
-    await query(
-      `INSERT INTO owners (name, email, password_hash) VALUES ('Archive owner', $1, 'x') RETURNING id`,
-      [`archowner${stamp}@test.local`],
-    )
-  ).rows[0].id;
-  sessionLookups.owner = async (id) => (id === owner ? new Date('2026-01-01T00:00:00Z') : undefined);
-  ownerToken = signToken({ sub: owner, role: 'owner' });
-  app = createApp();
-}
-
-let academies = 0;
-async function makeAcademy(limit = 100) {
-  academies += 1;
-  const { rows } = await query(
-    `INSERT INTO academies (name, owner_name, phone, email, status, plan_ends_at, student_limit)
-     VALUES ($1, 'Ravi', $2, $3, 'active', now() + interval '30 days', $4) RETURNING id`,
-    [
-      `Owner Archive Academy ${stamp}-${academies}`,
-      `2${String(stamp * 10 + academies).padStart(9, '9')}`,
-      `oarch${stamp}${academies}@test.local`,
-      limit,
-    ],
-  );
-  return Number(rows[0].id);
-}
-
-let kids = 0;
-async function makeStudent(academyId, name, status = 'active') {
-  kids += 1;
-  const roll = `OA${stamp}${kids}`;
-  const { rows } = await query(
-    `INSERT INTO students (academy_id, name, level, roll_no, login_username, status, email)
-     VALUES ($1, $2, 1, $3, $3, $4, $5) RETURNING id`,
-    [academyId, name, roll, status, `${roll.toLowerCase()}@test.local`],
-  );
-  return Number(rows[0].id);
-}
-
-const asOwner = (req) => req.set('Authorization', `Bearer ${ownerToken}`);
-const get = (path) => asOwner(request(app).get(`/api/owner${path}`));
-const post = (path) => asOwner(request(app).post(`/api/owner${path}`));
+const makeAcademy = (limit = 100) => world.academy({ student_limit: limit });
+const makeStudent = (academyId, name, status = 'active') => world.student(academyId, { name, status });
+const get = (path) => owner.get(path);
+const post = (path) => owner.post(path);
 
 test('the Owner archives a student, finds them under Archived, and unarchives them', { skip }, async () => {
-  await setup();
   const A = await makeAcademy();
   const ravi = await makeStudent(A, 'Ravi O.');
 
@@ -103,7 +58,6 @@ test('the Owner archives a student, finds them under Archived, and unarchives th
 });
 
 test('the Owner gets the same refusals and reasons as the Academy app', { skip }, async () => {
-  await setup();
   const A = await makeAcademy(1);
   const ravi = await makeStudent(A, 'Ravi Q.');
   const devi = await makeStudent(await makeAcademy(), 'Devi Q.', 'waiting_approval');
@@ -128,14 +82,13 @@ test('the Owner gets the same refusals and reasons as the Academy app', { skip }
 });
 
 test("the archive routes are the Owner's only: an academy token is refused", { skip }, async () => {
-  await setup();
-  const { signToken } = await import('../middlewares/auth.js');
   const A = await makeAcademy();
   const ravi = await makeStudent(A, 'Ravi Z.');
-  const academyToken = signToken({ sub: String(A), role: 'academy', academyId: A }, null);
-  const res = await request(app)
+  const { signToken } = await import('../middlewares/auth.js');
+  const token = signToken({ sub: String(A), role: 'academy', academyId: A }, null);
+  const res = await request(world.app)
     .post(`/api/owner/students/${ravi}/archive`)
-    .set('Authorization', `Bearer ${academyToken}`);
+    .set('Authorization', `Bearer ${token}`);
   assert.ok([401, 403].includes(res.status), `got ${res.status}`);
   assert.equal((await get(`/students/${ravi}`)).body.student.status, 'active');
 });

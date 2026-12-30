@@ -4,7 +4,7 @@
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
-import { useApi } from '../../lib/useApi.js';
+import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { AssessmentsTable } from '../academies/detail/tabs.jsx';
 
@@ -15,10 +15,11 @@ const STATUS_OPTIONS = [
 ];
 
 export function AllAssessmentsPage() {
-  const { data, error, reload, search, setSearch, values, setFilter, setPage, setPageSize, sort, setSort } =
-    useListQuery('/api/owner/assessments', { filters: ['academyId', 'status'] });
+  const { data, error, reload, values, setFilter, table } = useListQuery('/api/owner/assessments', {
+    filters: ['academyId', 'status'],
+  });
   const { academyId, status } = values;
-  const names = useApi('/api/owner/academies/names');
+  const { options: academyOptions } = useAcademyNames();
 
   return (
     <>
@@ -29,10 +30,7 @@ export function AllAssessmentsPage() {
             prefix="Academy"
             value={academyId}
             onChange={(e) => setFilter('academyId', e.target.value)}
-            options={[
-              { value: '', label: 'All academies' },
-              ...(names.data?.academies ?? []).map((a) => ({ value: String(a.id), label: a.name })),
-            ]}
+            options={academyOptions}
           />
           <Select
             prefix="Status"
@@ -47,17 +45,7 @@ export function AllAssessmentsPage() {
           <AssessmentsTable
             assessments={data.assessments}
             showAcademy
-            sort={sort}
-            onSortChange={setSort}
-            server={{
-              page: data.page,
-              pageSize: data.pageSize,
-              total: data.total,
-              onPageChange: setPage,
-              onPageSizeChange: setPageSize,
-              search,
-              onSearchChange: setSearch,
-            }}
+            {...table}
             empty={{ icon: 'book', title: 'No assessments found', message: 'Try other filters.' }}
           />
         )}

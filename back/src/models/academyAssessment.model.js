@@ -5,12 +5,20 @@
 
 import crypto from 'node:crypto';
 import { inTransaction, query } from '../config/db.js';
-import { ATTEMPT_DEADLINE_SQL, closeCredits, creditsShort } from '../services/academy.assessment.js';
-import { assertCan } from '../services/academy.standing.js';
+import { assessmentRunning, autoSubmitExpired, HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { accuracySql, levelSatSql } from '../services/attempt.result.js';
+import { creditsHeldSql } from '../services/credits.js';
+import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
 import { AppError } from '../utils/httpError.js';
-import { useCredits } from './academyPlan.model.js';
-import { refuseArchived } from './student.model.js';
+import { assertCreditsLeft, holdCredits, settleHeld } from './credits.model.js';
+import { dropNotStartedAttempt } from './assessmentPlace.model.js';
+import { pickStudents } from './student.model.js';
+
+/** A picked id that isn't an active student of this academy (a draft, add after Send). */
+function notYourActive() {
+  return new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
+}
 
 function makeCode() {
   return `AST-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -25,7 +33,7 @@ const LIST_SQL = `
          END AS student_count,
          (SELECT count(*)::int FROM attempts at
            WHERE at.assessment_id = t.id AND at.academy_id = t.academy_id
-             AND at.status IN ('submitted', 'auto_submitted')) AS took_count
+             AND at.status IN ${HANDED_IN_SQL}) AS took_count
     FROM assessments t
    WHERE t.academy_id = $1`;
 
@@ -45,9 +53,7 @@ export const academyAssessmentStore = {
   async formFacts(academyId) {
     const academy = (
       await query(
-        `SELECT a.credits_total, a.credits_used,
-                (SELECT coalesce(sum(t.credits_held), 0)::int FROM assessments t
-                  WHERE t.academy_id = a.id AND t.status = 'sent') AS credits_held
+        `SELECT a.credits_total, a.credits_used, ${creditsHeldSql('a')} AS credits_held
            FROM academies a WHERE a.id = $1`,
         [academyId],
       )
@@ -97,20 +103,8 @@ export const academyAssessmentStore = {
    */
   async saveDraft(academyId, id, d, createdBy) {
     return inTransaction(async (client) => {
-      const academy = await client.query(
-        `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1 FOR SHARE`,
-        [academyId],
-      );
-      assertCan(academy.rows[0], 'makeAssessment');
-      await refuseArchived(client, academyId, d.studentIds);
-      const ok = await client.query(
-        `SELECT count(*)::int AS n FROM students
-          WHERE academy_id = $1 AND status = 'active' AND id = ANY($2::bigint[])`,
-        [academyId, d.studentIds],
-      );
-      if (ok.rows[0].n !== d.studentIds.length) {
-        throw new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
-      }
+      await lockAcademyFor(client, academyId, { action: 'makeAssessment', lock: 'share' });
+      await pickStudents(client, { academyId, studentIds: d.studentIds, invalid: notYourActive() });
       let assessmentId = id;
       if (id == null) {
         const made = await client.query(
@@ -183,21 +177,10 @@ export const academyAssessmentStore = {
    */
   async send(academyId, id, now = new Date()) {
     return inTransaction(async (client) => {
-      const academy = (
-        await client.query(
-          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
-             FROM academies WHERE id = $1 FOR UPDATE`,
-          [academyId],
-        )
-      ).rows[0];
-      assertCan(academy, 'sendAssessment');
-      const t = (
-        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
-          id,
-          academyId,
-        ])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      const academy = await lockAcademyFor(client, academyId, {
+        action: 'sendAssessment',
+      });
+      const t = await lockAssessment(client, academyId, id);
       if (t.status !== 'draft')
         throw new AppError(409, 'NOT_DRAFT', 'This assessment has already been sent.');
       if (!t.ends_at || new Date(t.ends_at) <= now) {
@@ -215,7 +198,7 @@ export const academyAssessmentStore = {
       ).rows;
       if (!students.length) throw new AppError(400, 'INVALID', 'Pick at least one student.', 'studentIds');
 
-      await assertCreditsFor(client, academyId, academy, students.length);
+      await assertCreditsLeft(client, academyId, students.length);
 
       // A student may have changed level since the draft: every level needs counts.
       const counts = t.counts_by_level ?? {};
@@ -249,7 +232,7 @@ export const academyAssessmentStore = {
             throw new AppError(
               409,
               'BANK_SHORT',
-              `${levelName(level)} has only ${picked.rowCount} ${type === 'add_sub' ? 'add and subtract' : type} questions. Lower the count and send again.`,
+              `${levelName(level)} has only ${picked.rowCount} ${type === 'add_sub' ? 'add and subtract' : type} question${picked.rowCount === 1 ? '' : 's'}. Lower the count and send again.`,
               `countsByLevel.${level}.${type === 'add_sub' ? 'addSub' : type}`,
             );
           }
@@ -257,18 +240,13 @@ export const academyAssessmentStore = {
         }
       }
 
-      // Each attempt keeps the level of the paper it got (#18).
-      await client.query(
-        `INSERT INTO attempts (assessment_id, student_id, academy_id, level)
-         SELECT $1::bigint, x.student_id, $3::bigint, x.level
-           FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
-        [id, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
-      );
+      await insertAttempts(client, { assessmentId: id, academyId, students });
+      await holdCredits(client, { academyId, assessmentId: id, count: students.length });
       const sent = (
         await client.query(
-          `UPDATE assessments SET status = 'sent', sent_at = $3, levels = $4, credits_held = $5
+          `UPDATE assessments SET status = 'sent', sent_at = $3, levels = $4
             WHERE id = $1 AND academy_id = $2 RETURNING *`,
-          [id, academyId, now, levels, students.length],
+          [id, academyId, now, levels],
         )
       ).rows[0];
       return { assessment: sent, academyName: academy.name, students };
@@ -279,20 +257,15 @@ export const academyAssessmentStore = {
    * Close (app #19): at the end time, or by Close early. In one transaction:
    * lock the academy (its credits) and the assessment, refuse unless it is
    * running, give back the credits of students who never started and spend
-   * the rest (closeCredits), then mark it closed. A student who started
+   * the rest (settleHeld), then mark it closed. A student who started
    * keeps their full minutes and is auto-submitted by the clock afterwards.
    * Returns { creditsReturned }.
    */
   async close(academyId, id, now = new Date()) {
     return inTransaction(async (client) => {
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
-      const t = (
-        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
-          id,
-          academyId,
-        ])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+      await lockAcademyFor(client, academyId);
+      const t = await lockAssessment(client, academyId, id);
+      // Not assertRunning: the clock closes it here once its end time has passed.
       if (t.status !== 'sent') throw notRunning(t.status);
       const notStarted = (
         await client.query(
@@ -301,10 +274,14 @@ export const academyAssessmentStore = {
           [id, academyId],
         )
       ).rows[0].n;
-      const { returned, used } = closeCredits({ held: t.credits_held, notStarted });
-      await useCredits(client, { academyId, count: used, assessmentId: Number(id) });
+      const returned = await settleHeld(client, {
+        academyId,
+        assessmentId: Number(id),
+        held: t.credits_held,
+        notStarted,
+      });
       await client.query(
-        `UPDATE assessments SET status = 'closed', closed_at = $3, credits_held = 0
+        `UPDATE assessments SET status = 'closed', closed_at = $3
           WHERE id = $1 AND academy_id = $2`,
         [id, academyId, now],
       );
@@ -313,18 +290,15 @@ export const academyAssessmentStore = {
   },
 
   /** Moves the end time of a running assessment (app #19). */
-  async moveEnd(academyId, id, endsAt) {
-    const { rows } = await query(
-      `UPDATE assessments SET ends_at = $3 WHERE id = $1 AND academy_id = $2 AND status = 'sent' RETURNING id`,
-      [id, academyId, endsAt],
-    );
-    if (!rows[0]) {
-      const t = (
-        await query(`SELECT status FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-      throw notRunning(t.status);
-    }
+  async moveEnd(academyId, id, endsAt, now = new Date()) {
+    await inTransaction(async (client) => {
+      assertRunning(await lockAssessment(client, academyId, id), now);
+      await client.query(`UPDATE assessments SET ends_at = $3 WHERE id = $1 AND academy_id = $2`, [
+        id,
+        academyId,
+        endsAt,
+      ]);
+    });
   },
 
   /**
@@ -337,44 +311,15 @@ export const academyAssessmentStore = {
    */
   async addStudents(academyId, id, studentIds, now = new Date()) {
     return inTransaction(async (client) => {
-      const academy = (
-        await client.query(
-          `SELECT name, status, plan_ends_at, login_paused_at, credits_total, credits_used
-             FROM academies WHERE id = $1 FOR UPDATE`,
-          [academyId],
-        )
-      ).rows[0];
-      assertCan(academy, 'sendAssessment');
-      const t = (
-        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
-          id,
-          academyId,
-        ])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-      if (t.status !== 'sent') throw notRunning(t.status);
-      // Past the end, the clock closes it within a minute: too late to add.
-      if (!t.ends_at || new Date(t.ends_at) <= now) {
-        throw new AppError(
-          409,
-          'NOT_RUNNING',
-          'The end time has passed, so students can no longer be added.',
-        );
-      }
+      const academy = await lockAcademyFor(client, academyId, {
+        action: 'sendAssessment',
+      });
+      const t = await lockAssessment(client, academyId, id);
+      assertRunning(t, now);
 
-      await refuseArchived(client, academyId, studentIds);
-      const students = (
-        await client.query(
-          `SELECT s.id, s.name, s.level, s.email, s.whatsapp, s.parent_phone
-             FROM students s
-            WHERE s.academy_id = $1 AND s.status = 'active' AND s.id = ANY($2::bigint[])
-            ORDER BY s.level, s.id`,
-          [academyId, studentIds],
-        )
-      ).rows;
-      if (students.length !== studentIds.length) {
-        throw new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
-      }
+      const students = (await pickStudents(client, { academyId, studentIds, invalid: notYourActive() })).sort(
+        (a, b) => Number(a.level) - Number(b.level) || Number(a.id) - Number(b.id),
+      );
       const already = (
         await client.query(
           `SELECT count(*)::int AS n FROM attempts
@@ -413,14 +358,9 @@ export const academyAssessmentStore = {
         );
       }
 
-      await assertCreditsFor(client, academyId, academy, students.length);
+      await assertCreditsLeft(client, academyId, students.length);
 
-      await client.query(
-        `INSERT INTO attempts (assessment_id, student_id, academy_id, level)
-         SELECT $1::bigint, x.student_id, $3::bigint, x.level
-           FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
-        [id, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
-      );
+      await insertAttempts(client, { assessmentId: id, academyId, students });
       // Kept in step with the attempts, so the assessment page lists them.
       await client.query(
         `INSERT INTO assessment_students (assessment_id, student_id, academy_id)
@@ -428,12 +368,9 @@ export const academyAssessmentStore = {
          ON CONFLICT DO NOTHING`,
         [id, students.map((s) => s.id), academyId],
       );
+      await holdCredits(client, { academyId, assessmentId: id, count: students.length });
       const updated = (
-        await client.query(
-          `UPDATE assessments SET credits_held = credits_held + $3
-            WHERE id = $1 AND academy_id = $2 RETURNING *`,
-          [id, academyId, students.length],
-        )
+        await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
       ).rows[0];
       return { assessment: updated, academyName: academy.name, students };
     });
@@ -444,17 +381,10 @@ export const academyAssessmentStore = {
    * and only if they haven't started. Their attempt goes and their held
    * credit comes back. Returns { creditsReturned }.
    */
-  async removeStudent(academyId, id, studentId) {
+  async removeStudent(academyId, id, studentId, now = new Date()) {
     return inTransaction(async (client) => {
-      await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
-      const t = (
-        await client.query(`SELECT status FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
-          id,
-          academyId,
-        ])
-      ).rows[0];
-      if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-      if (t.status !== 'sent') throw notRunning(t.status);
+      await lockAcademyFor(client, academyId);
+      assertRunning(await lockAssessment(client, academyId, id), now);
       const at = (
         await client.query(
           `SELECT id, status FROM attempts
@@ -470,16 +400,13 @@ export const academyAssessmentStore = {
           'This student has started, so they can no longer be removed.',
         );
       }
-      await client.query(`DELETE FROM attempts WHERE id = $1`, [at.id]);
-      await client.query(
-        `DELETE FROM assessment_students WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3`,
-        [id, academyId, studentId],
-      );
-      await client.query(
-        `UPDATE assessments SET credits_held = greatest(credits_held - 1, 0) WHERE id = $1 AND academy_id = $2`,
-        [id, academyId],
-      );
-      return { creditsReturned: 1 };
+      const creditsReturned = await dropNotStartedAttempt(client, {
+        attemptId: at.id,
+        assessmentId: id,
+        academyId,
+        studentId,
+      });
+      return { creditsReturned };
     });
   },
 
@@ -487,8 +414,7 @@ export const academyAssessmentStore = {
    * The assessment clock (app #19, AD-12), safe to run again and again:
    *  1. Close every running assessment whose end time has come (close()).
    *  2. Hand in every started attempt whose minutes are up
-   *     (ATTEMPT_DEADLINE_SQL), marked from its saved answers, whether the
-   *     assessment is still running or closed while they were in it.
+   *     (services/assessment.attempt.js).
    * Returns how many it closed and handed in.
    */
   async tick(now = new Date()) {
@@ -504,23 +430,14 @@ export const academyAssessmentStore = {
         await this.close(Number(t.academy_id), Number(t.id), new Date(t.ends_at ?? now));
         closed += 1;
       } catch (err) {
-        // Closed by Close early in the meantime: nothing to do.
-        if (err?.code !== 'NOT_RUNNING') throw err;
+        // NOT_RUNNING: closed by Close early in the meantime. Any other error is
+        // this assessment's own: the rest must still close and be handed in.
+        if (err?.code !== 'NOT_RUNNING') {
+          console.error(`Assessment ${t.id} could not be closed:`, err.message);
+        }
       }
     }
-    const handedIn = await query(
-      `UPDATE attempts at
-          SET status = 'auto_submitted',
-              submitted_at = ${ATTEMPT_DEADLINE_SQL},
-              time_taken_seconds = t.time_limit_minutes::int * 60,
-              score = (SELECT count(*)::int FROM answers a WHERE a.attempt_id = at.id AND a.is_correct)
-         FROM assessments t
-        WHERE t.id = at.assessment_id
-          AND at.status = 'started'
-          AND ${ATTEMPT_DEADLINE_SQL} <= $1`,
-      [now],
-    );
-    return { closed, handedIn: handedIn.rowCount ?? 0 };
+    return { closed, handedIn: await autoSubmitExpired(now) };
   },
 
   /**
@@ -534,12 +451,12 @@ export const academyAssessmentStore = {
     const attempt = (
       await query(
         `SELECT at.id, at.assessment_id, t.name AS assessment_name, at.student_id, s.name AS student_name,
-                coalesce(at.level, s.level) AS level, at.status, at.score, at.accuracy_percent,
+                ${levelSatSql('at', 's')} AS level, at.status, at.score, ${accuracySql('at', 's')} AS accuracy_percent,
                 at.time_taken_seconds
            FROM attempts at
            JOIN assessments t ON t.id = at.assessment_id AND t.academy_id = at.academy_id
            JOIN students s ON s.id = at.student_id
-          WHERE at.id = $1 AND at.academy_id = $2 AND at.status IN ('submitted', 'auto_submitted')`,
+          WHERE at.id = $1 AND at.academy_id = $2 AND at.status IN ${HANDED_IN_SQL}`,
         [attemptId, academyId],
       )
     ).rows[0];
@@ -559,7 +476,7 @@ export const academyAssessmentStore = {
         `SELECT at.id, at.score, at.time_taken_seconds
            FROM attempts at JOIN students s ON s.id = at.student_id
           WHERE at.assessment_id = $1 AND at.academy_id = $2
-            AND coalesce(at.level, s.level) = $3 AND at.status IN ('submitted', 'auto_submitted')`,
+            AND ${levelSatSql('at', 's')} = $3 AND at.status IN ${HANDED_IN_SQL}`,
         [attempt.assessment_id, academyId, attempt.level],
       )
     ).rows;
@@ -574,7 +491,7 @@ export const academyAssessmentStore = {
   async results(academyId, id) {
     const t = (
       await query(
-        `SELECT t.id, t.public_code, t.name, t.status, t.ends_at, t.time_limit_minutes, t.levels,
+        `SELECT t.id, t.public_code, t.name, t.status, t.ends_at, t.closed_at, t.time_limit_minutes, t.levels,
                 a.name AS academy_name
            FROM assessments t JOIN academies a ON a.id = t.academy_id
           WHERE t.id = $1 AND t.academy_id = $2`,
@@ -584,8 +501,9 @@ export const academyAssessmentStore = {
     if (!t) return null;
     const attempts = (
       await query(
-        `SELECT at.id, at.student_id, s.name, s.roll_no, coalesce(at.level, s.level) AS level, at.status, at.score,
-                at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone
+        `SELECT at.id, at.student_id, s.name, s.roll_no, ${levelSatSql('at', 's')} AS level, at.status, at.score,
+                at.time_taken_seconds, at.submitted_at, s.email, s.whatsapp, s.parent_phone,
+                s.status AS student_status
            FROM attempts at JOIN students s ON s.id = at.student_id
           WHERE at.assessment_id = $1 AND at.academy_id = $2
           ORDER BY lower(s.name), s.id`,
@@ -607,35 +525,39 @@ export const academyAssessmentStore = {
 };
 
 /**
- * Refuses (409 CREDITS_SHORT, with how many are missing) when the academy's
- * credits left (total - used - held by running assessments) are fewer than
- * `needed`. Used by Send and Add students (app #17, #20); call it inside the
- * transaction after locking the academy row, so two calls count one by one.
+ * The one NOT_RUNNING refusal (409) for a step that needs a running
+ * assessment: "Send it first" for a draft, `closedWords` for a closed one.
  */
-async function assertCreditsFor(client, academyId, academy, needed) {
-  const held = (
-    await client.query(
-      `SELECT coalesce(sum(credits_held), 0)::int AS n FROM assessments
-        WHERE academy_id = $1 AND status = 'sent'`,
-      [academyId],
-    )
-  ).rows[0].n;
-  const have = Math.max(0, Number(academy.credits_total) - Number(academy.credits_used) - held);
-  const short = creditsShort(needed, have);
-  if (short) {
-    throw new AppError(409, 'CREDITS_SHORT', short.message, null, {
-      needed: short.needed,
-      have: short.have,
-      missing: short.missing,
-      offers: ['remove_students', 'buy_addon'],
-    });
-  }
+function notRunning(status, closedWords = 'This assessment has already closed.') {
+  return new AppError(409, 'NOT_RUNNING', status === 'draft' ? 'Send the assessment first.' : closedWords);
 }
 
-function notRunning(status) {
-  return new AppError(
-    409,
-    'NOT_RUNNING',
-    status === 'draft' ? 'Send the assessment first.' : 'This assessment has already closed.',
+/** Refuses a step that needs a running assessment, also when only its end time has passed. */
+export function assertRunning(t, now, closedWords) {
+  if (!assessmentRunning(t, now)) throw notRunning(t.status, closedWords);
+}
+
+/** Locks this academy's assessment for a change, or 404. Call after locking the academy row. */
+async function lockAssessment(client, academyId, id) {
+  const t = (
+    await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2 FOR UPDATE`, [
+      id,
+      academyId,
+    ])
+  ).rows[0];
+  if (!t) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  return t;
+}
+
+/**
+ * Makes one attempt per student (Send and add after Send). Each attempt
+ * keeps the level of the paper it got (#18).
+ */
+async function insertAttempts(client, { assessmentId, academyId, students }) {
+  await client.query(
+    `INSERT INTO attempts (assessment_id, student_id, academy_id, level)
+     SELECT $1::bigint, x.student_id, $3::bigint, x.level
+       FROM unnest($2::bigint[], $4::smallint[]) AS x (student_id, level)`,
+    [assessmentId, students.map((s) => s.id), academyId, students.map((s) => Number(s.level))],
   );
 }

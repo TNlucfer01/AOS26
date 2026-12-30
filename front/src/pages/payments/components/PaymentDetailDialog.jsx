@@ -23,19 +23,21 @@ function Row({ label, children }) {
   );
 }
 
+/** `onClose(status)` gets the payment's status as it is now, once loaded. */
 export function PaymentDetailDialog({ paymentId, onClose }) {
   const { data, error, reload } = useApi(`/api/owner/payments/${paymentId}`);
   const p = data?.payment;
   const paid = p?.status === 'paid';
+  const close = () => onClose(p?.status);
 
   return (
     <Dialog
       open
       title="Payment details"
-      onClose={onClose}
+      onClose={close}
       actions={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={close}>
             Close
           </Button>
           {paid && (

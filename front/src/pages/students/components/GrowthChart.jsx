@@ -203,7 +203,7 @@ export function GrowthChart({ results }) {
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
             <div>
               <dt className="text-xs text-secondary">Level</dt>
-              <dd className="font-medium text-primary">{pinned.levelsLabel}</dd>
+              <dd className="font-medium text-primary">{pinned.levelLabel}</dd>
             </div>
             <div>
               <dt className="text-xs text-secondary">Score</dt>

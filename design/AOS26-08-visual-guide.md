@@ -6,6 +6,8 @@ AOS26
 >
 > **Status (2026-12-11):** draft with **placeholders**. Markitech's real logo and brand colours come from Aathi's supervisor; fonts per app are still to be confirmed. Swap the placeholder values and re-run the contrast check.
 
+> **Update (2026-12-23, SD-13):** the Student app uses the same blue theme as the Academy app, not the orange below.
+
 ## Decisions
 
 | ID | Decision |

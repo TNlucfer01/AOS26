@@ -10,7 +10,9 @@
 //   exception: Attempt review (AD-22) shows the paper inside one attempt that
 //   has been handed in (attemptReview below).
 
+import { HANDED_IN } from './assessment.attempt.js';
 import { rankLevelAttempts } from './competition.rules.js';
+import { dayTimeWords } from '../utils/indiaTime.js';
 import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
 import { QUESTION_TYPE_WORDS, wordsFor } from './words.js';
 
@@ -167,48 +169,34 @@ export function creditsShort(needed, have) {
     needed,
     have,
     missing: needed - have,
-    message: `You need ${needed} credits and have ${have}. Remove ${needed - have} ${
+    message: `You need ${needed} credit${needed === 1 ? '' : 's'} and have ${have}. Remove ${needed - have} ${
       needed - have === 1 ? 'student' : 'students'
     } or buy an add-on.`,
   };
 }
 
-/** "18 Dec, 8:00 pm" in India time, for messages to parents. */
-export function istDayTime(value) {
-  const d = new Date(new Date(value).getTime() + 5.5 * 3600e3);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const h = d.getUTCHours();
-  const hour12 = h % 12 === 0 ? 12 : h % 12;
-  const min = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${d.getUTCDate()} ${months[d.getUTCMonth()]}, ${hour12}:${min} ${h < 12 ? 'am' : 'pm'}`;
-}
-
-/** The message each parent gets at Send: test name, end time, Student app link. */
-export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes, link }) {
+/** The message each parent gets at Send. They read it in the Student app, which has its own button to the test. */
+export function assessmentSentMessage({ studentName, academyName, assessmentName, endsAt, minutes }) {
   return {
     subject: `${assessmentName}: a test for ${studentName}`,
     text:
       `Hello,\n\n` +
-      `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minutes).\n` +
-      `Please take it before ${istDayTime(endsAt)}.\n\n` +
-      `Open it in the Student app: ${link}\n\n` +
+      `${academyName} has sent ${studentName} a test: ${assessmentName} (${minutes} minute${minutes === 1 ? '' : 's'}).\n` +
+      `Please take it before ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };
 }
 
 /** The Remind message for parents whose child hasn't taken it yet (#18). */
-export function assessmentReminderMessage({ studentName, academyName, assessmentName, endsAt, link }) {
+export function assessmentReminderMessage({ studentName, academyName, assessmentName, endsAt }) {
   return {
     subject: `Reminder: ${assessmentName} for ${studentName}`,
     text:
       `Hello,\n\n` +
-      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${istDayTime(endsAt)}.\n\n` +
-      `Open it in the Student app: ${link}\n\n` +
+      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };
 }
-
-const TOOK = new Set(['submitted', 'auto_submitted']);
 
 /**
  * Results grouped by level (app #18): within each level sorted by marks,
@@ -218,7 +206,7 @@ const TOOK = new Set(['submitted', 'auto_submitted']);
  * attempts: [{ id, student_id, name, level, status, score, time_taken_seconds }]
  */
 export function resultsByLevel(attempts, outOfByLevel = {}) {
-  const took = attempts.filter((a) => TOOK.has(a.status));
+  const took = attempts.filter((a) => HANDED_IN.includes(a.status));
   const levels = [...new Set(took.map((a) => Number(a.level)))].sort((a, b) => a - b);
   const groups = levels.map((level) => {
     const rows = took
@@ -230,6 +218,7 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         studentId: Number(a.student_id),
         name: a.name,
         rollNo: a.roll_no ?? null,
+        archived: a.student_status === 'archived',
       }))
       .sort(
         (a, b) =>
@@ -253,13 +242,15 @@ export function resultsByLevel(attempts, outOfByLevel = {}) {
         rollNo: r.rollNo,
         score: r.score,
         outOf,
+        // An archived student can't be promoted from this screen.
+        archived: r.archived,
         marksWords: `${r.score ?? 0}/${outOf}`,
         timeTakenSeconds: r.timeTakenSeconds,
       })),
     };
   });
   const notTaken = attempts
-    .filter((a) => !TOOK.has(a.status))
+    .filter((a) => !HANDED_IN.includes(a.status))
     .map((a) => ({
       studentId: Number(a.student_id),
       name: a.name,
@@ -375,7 +366,7 @@ export function attemptReview({ attempt: a, questions, levelAttempts }) {
   };
 }
 
-// ---- End time, Close early and auto-submit (app #19, AD-12) ----------------
+// ---- End time and Close early (app #19, AD-12) ------------------------------
 
 /**
  * When an assessment closes (at its end time or by Close early), what
@@ -387,19 +378,6 @@ export function closeCredits({ held, notStarted }) {
   const returned = Math.min(h, Math.max(0, Number(notStarted ?? 0)));
   return { returned, used: h - returned };
 }
-
-/**
- * When a started attempt is handed in automatically: start + the time limit.
- * The end time does not cut it short (AD-12): a student who started before
- * the end keeps their full minutes. ATTEMPT_DEADLINE_SQL is the same rule
- * for the clock's bulk auto-submit; keep the two in step.
- */
-export function attemptDeadline({ startedAt, minutes }) {
-  return new Date(new Date(startedAt).getTime() + Number(minutes) * 60_000);
-}
-
-/** attemptDeadline as SQL. Needs `at` (attempts) and `t` (assessments) in the query. */
-export const ATTEMPT_DEADLINE_SQL = `(at.started_at + make_interval(mins => t.time_limit_minutes::int))`;
 
 // ---- Add or remove students after Send (app #20, AD-14) --------------------
 

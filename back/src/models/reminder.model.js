@@ -2,6 +2,7 @@
 // academies the reminder check looks at.
 
 import { query } from '../config/db.js';
+import { creditsHeldSql } from '../services/credits.js';
 import { REMINDER_WHEN, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 import { holdsSeatSql } from './student.model.js';
 
@@ -35,7 +36,7 @@ export const reminderStore = {
     return (
       await query(
         `SELECT a.id, a.name, a.owner_name, a.email, a.phone, a.whatsapp, a.plan_ends_at,
-                a.student_limit, a.credits_total, a.credits_used,
+                a.student_limit, a.credits_total, a.credits_used, ${creditsHeldSql('a')} AS credits_held,
                 (SELECT count(*)::int FROM students s
                   WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS student_count
            FROM academies a

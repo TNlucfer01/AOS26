@@ -17,7 +17,7 @@
 //
 // Keys come from environment variables only (config/env.js).
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -32,6 +32,14 @@ export const DEMO_LINK_PREFIX = 'plink_DEMO';
 
 export function isDemoLink(linkId) {
   return typeof linkId === 'string' && linkId.startsWith(DEMO_LINK_PREFIX);
+}
+
+/**
+ * Paid on Razorpay's checkout inside the Academy app, not on a link's page:
+ * its order id (order_...) is kept where a link's id would be.
+ */
+export function isOrder(linkId) {
+  return typeof linkId === 'string' && linkId.startsWith('order_');
 }
 
 export function razorpayReady() {
@@ -57,6 +65,7 @@ async function call(path, body, method = 'POST') {
     res = await razorpay.fetch(`${API}${path}`, {
       method,
       headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20_000), // the apps give up after 60 seconds
       ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
     });
   } catch {
@@ -76,7 +85,8 @@ export const razorpay = {
 
   /**
    * A payment link for one waiting payment.
-   * p = { paymentId, amountPaise, description, academy: { name, email, phone } }
+   * p = { paymentId, amountPaise, description, academy: { name, email, phone }, fromApp? }
+   * fromApp: made in the Academy app, so the page after paying goes back to it.
    * Returns { id: 'plink_...', url }.
    */
   async createLink(p) {
@@ -85,13 +95,18 @@ export const razorpay = {
       currency: 'INR',
       accept_partial: false,
       description: p.description.slice(0, 2048),
-      reference_id: `aos26-payment-${p.paymentId}`,
+      // Razorpay takes each reference_id once per account, and two databases on
+      // one account reach the same payment id, so a random part is added.
+      reference_id: `aos26-payment-${p.paymentId}-${randomBytes(4).toString('hex')}`,
       customer: { name: p.academy.name, email: p.academy.email, contact: `+91${p.academy.phone}` },
       // We email the link ourselves (and the owner can copy it), so Razorpay doesn't.
       notify: { sms: false, email: false },
       reminder_enable: false,
       ...(config.appUrl
-        ? { callback_url: `${config.appUrl}/api/public/razorpay/callback`, callback_method: 'get' }
+        ? {
+            callback_url: `${config.appUrl}/api/public/razorpay/callback${p.fromApp ? '/app' : ''}`,
+            callback_method: 'get',
+          }
         : {}),
       notes: { aos26_payment_id: String(p.paymentId) },
     });
@@ -99,12 +114,43 @@ export const razorpay = {
   },
 
   /**
+   * An order for one waiting payment, paid on Razorpay's checkout inside the
+   * Academy app. Returns { id: 'order_...', url: null }: there is no page to send.
+   */
+  async createOrder(p) {
+    const data = await call('/orders', {
+      amount: p.amountPaise,
+      currency: 'INR',
+      receipt: `aos26-payment-${p.paymentId}`,
+      // Take the money at once; without this the account's setting decides.
+      payment: {
+        capture: 'automatic',
+        capture_options: {
+          automatic_expiry_period: 12,
+          manual_expiry_period: 7200,
+          refund_speed: 'normal',
+        },
+      },
+      notes: { aos26_payment_id: String(p.paymentId) },
+    });
+    return { id: data.id, url: null };
+  },
+
+  /**
    * Cancels a link, e.g. when the owner marks the payment paid by hand.
    * A demo link was never made on Razorpay, so it counts as cancelled
    * without asking Razorpay (which may not even be set up).
+   * Razorpay can't cancel an order. An unpaid one counts as cancelled, and if
+   * it is paid later recordRazorpayPaid flags it for the owner.
    */
   async cancelLink(linkId) {
     if (isDemoLink(linkId)) return { id: linkId, status: 'cancelled' };
+    if (isOrder(linkId)) {
+      if ((await this.fetchLink(linkId)).status === 'paid') {
+        throw new AppError(409, 'ORDER_PAID', 'Razorpay: this order is already paid.');
+      }
+      return { id: linkId, status: 'cancelled' };
+    }
     return call(`/payment_links/${encodeURIComponent(linkId)}/cancel`);
   },
 
@@ -115,6 +161,16 @@ export const razorpay = {
    */
   async fetchLink(linkId) {
     if (isDemoLink(linkId)) return null;
+    if (isOrder(linkId)) {
+      const { items = [] } = await call(`/orders/${encodeURIComponent(linkId)}/payments`, null, 'GET');
+      const taken = items.find((p) => p.status === 'captured');
+      return {
+        status: taken ? 'paid' : 'created',
+        amountPaise: taken?.amount ?? 0,
+        paymentId: taken?.id ?? null,
+        orderId: linkId,
+      };
+    }
     const data = await call(`/payment_links/${encodeURIComponent(linkId)}`, null, 'GET');
     const payments = Array.isArray(data.payments) ? data.payments : [];
     const paid = payments.find((p) => p.status === 'captured') ?? payments[0];

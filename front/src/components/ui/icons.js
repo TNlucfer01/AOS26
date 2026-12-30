@@ -27,6 +27,7 @@ import {
   Link,
   Lock,
   LogOut,
+  Menu,
   MessageCircle,
   Package,
   Pencil,
@@ -59,6 +60,8 @@ export const icons = {
   'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,
+  // Not in the Figma frame: opens the menu on a phone.
+  menu: Menu,
   'panel-close': PanelLeftClose,
   'panel-open': PanelLeftOpen,
   plus: Plus,

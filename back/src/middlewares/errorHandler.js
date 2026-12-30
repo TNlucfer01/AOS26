@@ -22,6 +22,16 @@ export function errorHandler(err, req, res, next) {
     });
   }
 
+  // Postgres can't hold a value that was sent: a number too big (22003), one
+  // it can't read (22P02, e.g. 1e30) or text with a zero byte (22021). That is
+  // a bad request, not our bug.
+  if (['22003', '22P02', '22021'].includes(err.code)) {
+    res.locals.errorCode = 'INVALID';
+    return res.status(400).json({
+      error: { code: 'INVALID', message: 'Something you sent is not valid.', field: null },
+    });
+  }
+
   // Anything else is a bug: log the details, but never send them to the browser.
   console.error(err);
   res.locals.errorCode = 'SERVER_ERROR';

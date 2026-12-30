@@ -8,7 +8,8 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { attemptDeadline, closeCredits } from '../services/academy.assessment.js';
+import { closeCredits } from '../services/academy.assessment.js';
+import { attemptDeadline } from '../services/assessment.attempt.js';
 import { sessionLookups } from '../services/session.service.js';
 
 let rows;
@@ -40,6 +41,7 @@ academyAssessmentStore.moveEnd = async (academyId, id, endsAt) => {
   moved.push([academyId, id, endsAt.toISOString()]);
   rows[id].ends_at = endsAt.toISOString();
 };
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();

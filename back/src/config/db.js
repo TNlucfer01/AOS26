@@ -20,7 +20,9 @@ export let pool = config.databaseUrl
       // connection encrypted but skip the certificate-name check. To verify
       // fully, download Supabase's CA cert and pass it as `ca` here.
       ssl: config.databaseSsl ? { rejectUnauthorized: false } : false,
-      max: 5,
+      // Supabase's Session pooler allows 15 on the free plan. The rest are for
+      // migrations, a new server starting beside the old one, and our own tools.
+      max: 10,
     })
   : null;
 

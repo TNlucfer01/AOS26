@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { createApp } from '../app.js';
-import { academyResults, listResultsOwner, studentResults } from '../controllers/competition.controller.js';
+import { academyResults } from '../controllers/academyCompetitions.controller.js';
+import { listResultsOwner } from '../controllers/competition.controller.js';
 import { competitionStore } from '../models/competition.model.js';
 import {
   computeAttemptDeadline,
@@ -208,7 +209,7 @@ test('listResultsOwner forwards search, level, minMarks, and academyId and retur
 test('results_released visibility gate: Academy and Student see empty/null at marked, Academy sees results at results_released (#42)', async () => {
   const origFindById = competitionStore.findById;
   const origListResults = competitionStore.listResults;
-  const origListForAcademy = competitionStore.listForAcademy;
+  const origFindForAcademy = competitionStore.findForAcademy;
   let status = 'marked';
   try {
     competitionStore.findById = async (id) => ({
@@ -222,7 +223,7 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
       fee_per_student_paise: 0,
       seats: 10,
     });
-    competitionStore.listForAcademy = async () => [];
+    competitionStore.findForAcademy = competitionStore.findById;
     competitionStore.listResults = async (_id, filters) => {
       assert.equal(filters.academyId, 5);
       return [
@@ -247,10 +248,6 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
     assert.deepEqual(acadMarked.out.body.results, []);
     assert.equal(acadMarked.out.body.competition.id, 7);
 
-    const studentMarked = mockRes();
-    await studentResults({ params: { id: '7' }, user: { id: 22 } }, studentMarked);
-    assert.deepEqual(studentMarked.out.body, { result: null });
-
     status = 'results_released';
     const acadReleased = mockRes();
     await academyResults({ params: { id: '7' }, user: { id: 'someone-else', academyId: 5 } }, acadReleased);
@@ -259,6 +256,6 @@ test('results_released visibility gate: Academy and Student see empty/null at ma
   } finally {
     competitionStore.findById = origFindById;
     competitionStore.listResults = origListResults;
-    competitionStore.listForAcademy = origListForAcademy;
+    competitionStore.findForAcademy = origFindForAcademy;
   }
 });

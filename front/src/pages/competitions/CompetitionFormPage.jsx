@@ -1,5 +1,5 @@
 // AOS26: S-16 Create / edit competition (M10).
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
@@ -7,11 +7,16 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { api } from '../../api/client.js';
+import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
-import { formatDate, todayInIndia } from '../../lib/dates.js';
-import { inputToPaise, paiseToInput } from '../../lib/money.js';
+import { useShowRefusal } from '../../lib/useShowRefusal.js';
+import { formatDate, todayInIndia, tomorrowInIndia } from '../../lib/dates.js';
+import { paiseToInput } from '../../lib/money.js';
+import { competitionToBody } from './competitionForm.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const HOURS = Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${pad(h)}:00` }));
@@ -21,12 +26,26 @@ function emptyForm() {
     name: '',
     description: '',
     questionCount: '100',
-    examDay: todayInIndia(),
+    examDay: tomorrowInIndia(), // today at 9 is refused once it is past 9
     fromHour: '9',
     toHour: '21',
     timeLimitMinutes: '15',
     seats: '200',
     feeRupees: '0',
+  };
+}
+
+function fromCompetition(c) {
+  return {
+    name: c.name,
+    description: c.description ?? '',
+    questionCount: String(c.questionCount),
+    examDay: c.examDay,
+    fromHour: String(c.fromHour),
+    toHour: String(c.toHour),
+    timeLimitMinutes: String(c.timeLimitMinutes),
+    seats: String(c.seats),
+    feeRupees: paiseToInput(c.feePerStudentPaise),
   };
 }
 
@@ -36,95 +55,50 @@ export function CompetitionFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const guard = useLeaveGuard();
+  const formRef = useRef(null);
+  const pressed = useShowRefusal(formRef, saving);
 
   const [form, setForm] = useState(emptyForm);
-  const [comp, setComp] = useState(null);
-  const [loading, setLoading] = useState(isEdit);
-  const [loadError, setLoadError] = useState(null);
+  // A new competition that was saved, but couldn't be opened: saved again, not twice.
+  const [draftId, setDraftId] = useState(null);
+  const [deleting, setDeleting] = useState(false); // asked to delete the draft
+  const { data, error: loadError, reload } = useApi(isEdit ? `/api/owner/competitions/${id}` : null);
+  const comp = data?.competition ?? null;
+  useFillOnce(data, () => setForm(fromCompetition(comp)));
 
-  useEffect(() => {
-    if (!isEdit) return;
-    let active = true;
-    api(`/api/owner/competitions/${id}`)
-      .then((d) => {
-        if (!active) return;
-        const c = d.competition;
-        setComp(c);
-        setForm({
-          name: c.name,
-          description: c.description ?? '',
-          questionCount: String(c.questionCount),
-          examDay: c.examDay,
-          fromHour: String(c.fromHour),
-          toHour: String(c.toHour),
-          timeLimitMinutes: String(c.timeLimitMinutes),
-          seats: String(c.seats),
-          feeRupees: paiseToInput(c.feePerStudentPaise),
-        });
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (active) {
-          setLoadError(err);
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [id, isEdit]);
-
-  if (loading) return <Loading what="the competition" />;
-  if (loadError) return <LoadFailed what="the competition" error={loadError} />;
+  if (loadError) return <LoadFailed what="the competition" error={loadError} onRetry={reload} />;
+  if (isEdit && !comp) return <Loading what="the competition" />;
+  if (comp && !comp.actions.edit.ok) return <Alert tone="warning" title={comp.actions.edit.reason} />;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const fromH = Number(form.fromHour);
   const toH = Number(form.toHour);
   const slotCount = Number.isInteger(fromH) && Number.isInteger(toH) && toH > fromH ? toH - fromH : 0;
-  const feeLocked = Boolean(comp && comp.paidCount > 0);
+  // A new competition has no answers from the server yet: everything is open.
+  const isDraft = !comp || comp.actions.deleteDraft.ok;
+  const fee = comp ? comp.actions.changeFee : { ok: true };
 
   async function submit(openNow) {
-    setErrors({});
+    pressed();
+    const [body, found] = competitionToBody(form);
+    setErrors(found);
     setProblem(null);
-    const feePaise = inputToPaise(form.feeRupees);
-    if (feePaise === null) {
-      setErrors({ feePerStudentPaise: 'Enter a valid fee in rupees (0 for free).' });
-      return;
-    }
-    const body = {
-      name: form.name,
-      description: form.description,
-      questionCount: Number(form.questionCount),
-      examDay: form.examDay,
-      fromHour: fromH,
-      toHour: toH,
-      timeLimitMinutes: Number(form.timeLimitMinutes),
-      seats: Number(form.seats),
-      feePerStudentPaise: feePaise,
-    };
+    if (Object.keys(found).length) return;
     await send(async () => {
-      const saved = isEdit
-        ? await api(`/api/owner/competitions/${id}`, { method: 'PUT', body })
+      const savedId = id ?? draftId;
+      const saved = savedId
+        ? await api(`/api/owner/competitions/${savedId}`, { method: 'PUT', body })
         : await api('/api/owner/competitions', { method: 'POST', body });
       const compId = saved.competition.id;
-      if (openNow && saved.competition.status === 'draft') {
+      setDraftId(compId);
+      guard.saved();
+      if (openNow && saved.competition.actions.deleteDraft.ok) {
         await api(`/api/owner/competitions/${compId}/open`, { method: 'POST' });
       }
       navigate(`/competitions/${compId}`);
     });
     setSaving(false);
-  }
-
-  async function removeDraft() {
-    if (!window.confirm(`Delete draft "${comp.name}"?`)) return;
-    setSaving(true);
-    try {
-      await api(`/api/owner/competitions/${id}`, { method: 'DELETE' });
-      navigate('/competitions');
-    } catch (err) {
-      setProblem(err.message);
-      setSaving(false);
-    }
   }
 
   return (
@@ -143,6 +117,8 @@ export function CompetitionFormPage() {
 
       <Card>
         <form
+          ref={formRef}
+          onInput={guard.changed}
           onSubmit={(e) => {
             e.preventDefault();
             submit(false);
@@ -150,7 +126,14 @@ export function CompetitionFormPage() {
           noValidate
           className="flex flex-col gap-4"
         >
-          {problem && <Alert tone="danger" title={problem} />}
+          {problem && (
+            <div data-refusal>
+              <Alert tone="danger" title={problem} />
+            </div>
+          )}
+          {draftId && !saving && (
+            <Alert tone="info" title="It is saved as a draft. Registration isn’t open yet." />
+          )}
           <TextField
             label="Name"
             value={form.name}
@@ -223,9 +206,9 @@ export function CompetitionFormPage() {
               inputMode="decimal"
               value={form.feeRupees}
               onChange={set('feeRupees')}
-              disabled={feeLocked}
+              disabled={!fee.ok}
               error={errors.feePerStudentPaise}
-              hint={feeLocked ? "Fee can't change after payments." : 'Enter 0 for a free competition.'}
+              hint={fee.ok ? 'Enter 0 for a free competition.' : fee.reason}
             />
           </div>
 
@@ -238,17 +221,17 @@ export function CompetitionFormPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>
-              {isEdit && comp?.status === 'draft' && (
-                <Button type="button" variant="danger" onClick={removeDraft} disabled={saving}>
+              {isEdit && isDraft && (
+                <Button type="button" variant="danger" onClick={() => setDeleting(true)} disabled={saving}>
                   Delete draft
                 </Button>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" variant="secondary" busy={saving}>
-                {isEdit && comp?.status !== 'draft' ? 'Save changes' : 'Save draft'}
+                {isDraft ? 'Save draft' : 'Save changes'}
               </Button>
-              {(!isEdit || comp?.status === 'draft') && (
+              {isDraft && (
                 <Button type="button" busy={saving} onClick={() => submit(true)}>
                   Open registration
                 </Button>
@@ -257,6 +240,24 @@ export function CompetitionFormPage() {
           </div>
         </form>
       </Card>
+
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${comp.name}?`}
+          label="Delete draft"
+          busyLabel="Deleting…"
+          danger
+          send={() => api(`/api/owner/competitions/${id}`, { method: 'DELETE' })}
+          onDone={() => {
+            guard.saved(); // nothing left to save
+            navigate('/competitions');
+          }}
+          onClose={() => setDeleting(false)}
+        >
+          <p>The draft is removed for good. Nobody is registered yet.</p>
+        </ConfirmDialog>
+      )}
+      {guard.question}
     </div>
   );
 }

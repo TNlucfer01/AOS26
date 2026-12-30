@@ -24,7 +24,16 @@ export const CHANNELS = ['email', 'whatsapp'];
 // go only here. It needs the student, not an address.
 export const IN_APP = 'in_app';
 
-const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp', in_app: 'In-app message' };
+// Phone alerts to an academy (Academy app #184). Send them with
+// sendAcademyAlert, which knows the phones (academyAlert.service.js).
+export const PHONE_ALERT = 'phone_alert';
+
+const CHANNEL_NAMES = {
+  email: 'Email',
+  whatsapp: 'WhatsApp',
+  in_app: 'In-app message',
+  phone_alert: 'Phone alert',
+};
 
 /** Runs a message-log write. If the log fails, the message still goes. */
 async function logStep(fn) {
@@ -73,7 +82,9 @@ export async function sendMessage(input) {
   if (!msg.to) {
     return { channel: msg.channel, to: null, status: 'skipped', error: 'No address saved for this.' };
   }
-  const keepText = !msg.secrets?.length;
+  // A failed Phone alert is not tried again, so its text isn't kept either: that
+  // leaves it out of the retry list (listToRetry) and of Resend.
+  const keepText = !msg.secrets?.length && msg.channel !== PHONE_ALERT;
   const logId = await logStep(() =>
     notificationStore.start({
       academyId: msg.academyId ?? null,

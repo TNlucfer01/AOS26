@@ -41,7 +41,7 @@ beforeEach(() => {
         public_code: 'AST-ABC',
         name: 'Weekly 14',
         status: 'sent',
-        ends_at: '2026-12-18T14:30:00.000Z',
+        ends_at: '2099-12-18T14:30:00.000Z',
         time_limit_minutes: 10,
         academy_name: 'Sri Abacus',
       },
@@ -74,6 +74,7 @@ academyAssessmentStore.results = async (academyId, id) => {
   return d && d.academyId === academyId ? d : null;
 };
 Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
 const app = createApp();
@@ -102,12 +103,19 @@ test('results group by level, sorted by marks then time, with Rank in Level N', 
     'a tie shares its rank',
   );
   assert.equal(l2.rows[0].rankWords, 'Rank 1 in Level 2');
+  assert.equal(l2.rows[0].archived, false);
   assert.deepEqual(
     l5.rows.map((r) => [r.rank, r.name, r.marksWords]),
     [[1, 'Karthik S.', '19/20']],
   );
   assert.equal(l2.rows[0].studentId, 101, 'a row opens the student page');
   assert.equal(l2.rows[0].attemptId, 1, 'a row opens Attempt review (#82)');
+});
+
+test('a row says when the student is archived now', async () => {
+  data[1].attempts[0].student_status = 'archived';
+  const res = await as(request(app).get('/api/academy/assessments/1/results'), 1);
+  assert.equal(res.body.levels[0].rows[0].archived, true);
 });
 
 test('Not taken yet lists the rest, at the bottom', async () => {
@@ -135,7 +143,7 @@ test("Remind messages in-app only the families of students who haven't taken it"
   assert.deepEqual([mail.sent, whatsapp.sent], [[], []], 'no email or WhatsApp any more');
   assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
   assert.match(inApp.sent[0].text, /Ravi M\. hasn't taken Weekly 14 yet/);
-  assert.match(inApp.sent[0].text, /AST-ABC/);
+  assert.doesNotMatch(inApp.sent[0].text, /https?:/);
 });
 
 test('Remind can be pressed again later', async () => {

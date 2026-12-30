@@ -46,8 +46,8 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     Number(
       (
         await query(
-          `INSERT INTO students (academy_id, name, level, roll_no, status, email)
-           VALUES ($1, $2, 1, $3, $4, $5) RETURNING id`,
+          `INSERT INTO students (academy_id, name, level, roll_no, status, email, parent_phone)
+           VALUES ($1, $2, 1, $3, $4, $5, '9876543210') RETURNING id`,
           [academyId, name, roll, status, `${roll.toLowerCase()}@test.local`],
         )
       ).rows[0].id,
@@ -62,6 +62,25 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     assert.equal(rows[0].login_username, login.username);
     assert.ok(rows[0].password_hash);
     await rejects(life.approveStudent(id, student), 'INVALID_STATUS');
+  });
+
+  await t.test('Send login only works on an active student, and changes nothing when refused', async () => {
+    const saved = async (id) =>
+      (await query(`SELECT login_username, password_hash FROM students WHERE id = $1`, [id])).rows[0];
+    const waiting = await addStudent(running, 'Meena', `LF${stamp}F`, 'waiting_approval');
+    const archived = await addStudent(running, 'Mala', `LF${stamp}G`, 'active');
+    await life.archiveStudent(archived);
+    for (const [id, code] of [
+      [waiting, 'NOT_APPROVED'],
+      [archived, 'STUDENT_ARCHIVED'],
+    ]) {
+      await rejects(life.giveNewLogin(await studentStore.findById(id), []), code);
+      assert.deepEqual(await saved(id), { login_username: null, password_hash: null });
+    }
+    const id = await addStudent(running, 'Nila', `LF${stamp}H`, 'active');
+    const login = await life.giveNewLogin(await studentStore.findById(id), []);
+    assert.ok(login.password);
+    assert.ok((await saved(id)).password_hash);
   });
 
   await t.test('approve keeps the student active with a login when the email fails', async () => {

@@ -5,12 +5,15 @@
 // academy page's "Emails and history" tab and the student page read it.
 
 import { query } from '../config/db.js';
+import { listFilter } from '../utils/listFilter.js';
 import { CHANNEL_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
+
+// The Academy app's Messages sent list shows the newest rows only.
+const FAMILY_LOG_ROWS = 200;
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
-         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at,
-         n.body IS NOT NULL AS has_body
+         n.recipient, n.subject, n.status, n.error, n.tries, n.created_at, n.sent_at, n.body
     FROM notification_logs n
     LEFT JOIN students s ON s.id = n.student_id`;
 
@@ -60,6 +63,11 @@ export const notificationStore = {
     );
   },
 
+  /** Takes back a row from start(): there was nobody to send it to. */
+  async remove(id) {
+    await query('DELETE FROM notification_logs WHERE id = $1', [id]);
+  },
+
   /** One message with everything needed to send it again. */
   async findById(id) {
     return (await query('SELECT * FROM notification_logs WHERE id = $1', [id])).rows[0];
@@ -80,17 +88,20 @@ export const notificationStore = {
   },
 
   /**
-   * Failed automatic reminders from the last 2 days that have had fewer than
-   * 3 tries. The reminder check tries them again (D-34: 3 tries).
+   * Failed automatic messages from the last 2 days that have had fewer than
+   * 3 tries. The reminder check tries them again (D-34: 3 tries), only on these
+   * channels: a try on one that isn't set up would be wasted.
    */
-  async listToRetry() {
+  async listToRetry(channels) {
     return (
       await query(
         `SELECT id FROM notification_logs
           WHERE status = 'failed' AND tries < 3 AND body IS NOT NULL
-            AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired')
-            AND created_at >= now() - interval '2 days'
+            AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired',
+                            'competition_results')
+            AND created_at >= now() - interval '2 days' AND channel = ANY($1)
           ORDER BY id`,
+        [channels],
       )
     ).rows.map((r) => Number(r.id));
   },
@@ -100,6 +111,36 @@ export const notificationStore = {
     return (
       await query(`${LIST_SQL} WHERE n.academy_id = $1 ORDER BY n.created_at DESC, n.id DESC`, [academyId])
     ).rows;
+  },
+
+  /**
+   * Messages sent to this academy's families (rows that name a student),
+   * newest first. An in-app row (#98) carries its inbox entry's seen_at.
+   * f = { search?, triggers?: string[], studentId? }
+   * search matches the student's name or what the message was about (the
+   * test name); triggers are the codes whose words match the search, worked
+   * out by the controller from the same words the rows show.
+   */
+  async familyMessages(academyId, f = {}) {
+    const filter = listFilter();
+    filter.is('n.academy_id', academyId);
+    filter.is('n.student_id', f.studentId);
+    if (f.search) {
+      const triggers = filter.place(f.triggers ?? []);
+      filter.search(f.search, ['s.name', 'n.about'], `n.trigger = ANY(${triggers}::text[])`);
+    }
+    const { rows } = await query(
+      `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
+              n.about, n.status, n.error, n.created_at, n.sent_at, i.seen_at, n.subject, n.body
+         FROM notification_logs n
+         JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
+         LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
+        ${filter.where()}
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT ${FAMILY_LOG_ROWS}`,
+      filter.params,
+    );
+    return rows;
   },
 
   async listForStudent(studentId) {
@@ -121,10 +162,12 @@ export function messageOut(row) {
     channelWords: wordsFor(CHANNEL_WORDS, row.channel),
     recipient: row.recipient,
     subject: row.subject,
+    // null when it wasn't kept: a login (it holds a password) or a phone alert.
+    text: row.body ?? null,
     status: row.status, // sending | sent | failed
     // Can the owner press Resend? Only a failed message whose text was kept
     // (never a login: its password isn't stored).
-    canResend: row.status === 'failed' && row.has_body === true,
+    canResend: row.status === 'failed' && row.body != null,
     error: row.error,
     createdAt: row.created_at,
     sentAt: row.sent_at,

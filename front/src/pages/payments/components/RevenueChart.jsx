@@ -1,8 +1,9 @@
-// AOS26: revenue chart on the Payments page (Figma S-09).
+// AOS26: revenue chart on the Payments page (Figma S-09) and the Dashboard
+// (owner's ask, 29 Dec). useRevenue.js loads what it shows.
 // Money received (paid payments) per day, or per month for long ranges.
 // Ranges: 7 days, 30 days (default), 3 months, 12 months. (Custom dates
 // were removed, owner's ask 12 Dec.)
-// It follows the page's Academy filter.
+// On Payments it follows the page's Academy filter; on the Dashboard it is every academy.
 //
 // How it's drawn: plain SVG, no chart library (nothing extra to install).
 // One series, so one colour (the brand blue) and no legend. Hovering or
@@ -162,7 +163,9 @@ function Bars({ data }) {
 
 export function RevenueChart({ range, onRangeChange, data, error, reload }) {
   return (
+    // min-w-0: without it the drawn chart holds the card open and it never shrinks.
     <Card
+      className="min-w-0"
       title="Revenue"
       actions={
         <div className="flex flex-wrap items-center gap-1">

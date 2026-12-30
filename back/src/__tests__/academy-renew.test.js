@@ -8,7 +8,10 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { config } from '../config/env.js';
 import { signToken } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyHomeStore } from '../models/academyHome.model.js';
+import { academyStore } from '../models/academy.model.js';
+import { packageStore } from '../models/package.model.js';
+import { planStore } from '../models/plan.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { razorpay } from '../services/razorpay.service.js';
 import { sessionLookups } from '../services/session.service.js';
@@ -76,10 +79,10 @@ beforeEach(() => {
   config.razorpay.keySecret = 'secret';
 });
 
-academyPlanViewStore.academy = async (id) => academies[id];
-academyPlanViewStore.summaryRow = async (id) => academies[id];
-academyPlanViewStore.findPackage = async (id) => PACKAGES[id];
-academyPlanViewStore.openPayment = async (p) => {
+academyStore.findById = async (id) => academies[id];
+academyHomeStore.summaryRow = async (id) => academies[id];
+packageStore.findPackage = async (id) => PACKAGES[id];
+planStore.createPayment = async (p) => {
   const pending = payments.find(
     (x) =>
       x.academy_id === p.academyId &&
@@ -103,11 +106,11 @@ academyPlanViewStore.openPayment = async (p) => {
   });
   return id;
 };
-academyPlanViewStore.findPayment = async (id) => payments.find((p) => p.id === id);
-academyPlanViewStore.linkNotMade = async (id) => {
+planStore.findPayment = async (id) => payments.find((p) => p.id === id);
+paymentStore.linkNotMade = async (id) => {
   payments.find((p) => p.id === id).status = 'failed';
 };
-academyPlanViewStore.pendingPlanPayment = async (academyId) =>
+paymentStore.waitingPlan = async (academyId) =>
   payments.find((p) => p.academy_id === academyId && p.status === 'pending');
 razorpay.createLink = async (p) => {
   links.push(p);
@@ -115,6 +118,7 @@ razorpay.createLink = async (p) => {
 };
 paymentStore.saveRazorpayLink = async (paymentId, link) => {
   payments.find((p) => p.id === paymentId).razorpay_link_url = link.url;
+  return true;
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
@@ -146,6 +150,25 @@ test('an early renewal warns that the credits left will end, and days carry over
   assert.equal(res.body.creditsLeft, 140, '200 - 50 used - 10 held');
   assert.equal(res.body.creditsWarning, 'Your 140 credits left will end when the new plan starts.');
   assert.ok(res.body.daysLeft >= 19 && res.body.daysLeft <= 20);
+});
+
+test('each choice says when the new plan would run: from today, with the days left added', async () => {
+  const before = Date.now();
+  const res = await quote(1);
+  const days = res.body.daysLeft;
+  for (const o of res.body.options) {
+    const starts = new Date(o.startsAt);
+    assert.ok(starts.getTime() >= before - 1000 && starts.getTime() <= Date.now() + 1000, 'starts now');
+    const ends = new Date(o.endsAt);
+    const months =
+      (ends.getUTCFullYear() - starts.getUTCFullYear()) * 12 + ends.getUTCMonth() - starts.getUTCMonth();
+    assert.ok(months >= o.months && months <= o.months + 1, `${o.months} months and ${days} days`);
+    assert.ok(ends.getTime() - starts.getTime() >= (o.months * 28 + days) * 864e5);
+  }
+  const ended = await quote(2);
+  const one = ended.body.options[0];
+  const span = new Date(one.endsAt).getTime() - new Date(one.startsAt).getTime();
+  assert.ok(span <= 31 * 864e5, 'no days carry over');
 });
 
 test('with an ended plan there is no credits warning and renew still works', async () => {

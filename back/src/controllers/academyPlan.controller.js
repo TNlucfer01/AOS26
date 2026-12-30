@@ -14,17 +14,32 @@
 
 import { AppError } from '../utils/httpError.js';
 import { academyOf } from '../middlewares/auth.js';
-import { academyPlanViewStore } from '../models/academyPlanView.model.js';
+import { academyHomeStore } from '../models/academyHome.model.js';
+import { academyStore } from '../models/academy.model.js';
+import { creditHistoryStore } from '../models/creditHistory.model.js';
+import { packageStore } from '../models/package.model.js';
+import { planStore } from '../models/plan.model.js';
 import { homeSummary } from '../services/academy.home.js';
 import { assertCan } from '../services/academy.standing.js';
-import { isUsablePackage, quoteAddon, quoteChange, quoteRenew } from '../services/plan.quote.js';
-import { razorpayReady } from '../services/razorpay.service.js';
-import { makePaymentLink } from '../services/paymentLink.service.js';
-import { PLAN_MONTHS, todayInIndia } from '../utils/paymentInput.js';
-import { wholeNumber } from '../utils/validate.js';
-import { REASON_WORDS, describe } from './plan.controller.js';
-import { asAcademy } from './academyStudents.controller.js';
+import {
+  isUsablePackage,
+  planEndsAfter,
+  quoteAddon,
+  quoteChange,
+  quoteRenew,
+} from '../services/plan.quote.js';
+import {
+  addonPurchase,
+  assertStarted,
+  changePurchase,
+  overLimitWarning,
+  renewPurchase,
+} from '../services/plan.purchase.js';
+import { payForPlan } from '../services/academyPay.service.js';
+import { PLAN_MONTHS } from '../utils/paymentInput.js';
+import { creditReasonWords, paymentWords } from '../services/words.js';
 
+const PAYMENT_ROWS = 100; // the newest ones
 const PAYMENT_STATUS_WORDS = { pending: 'Waiting for payment', paid: 'Paid', failed: 'Not paid' };
 
 const iso = (v) => (v ? new Date(v).toISOString() : null);
@@ -34,7 +49,7 @@ export function academyPaymentRow(row) {
   return {
     id: Number(row.id),
     purpose: row.purpose,
-    description: describe(row),
+    description: paymentWords(row),
     amountPaise: Number(row.amount_paise),
     status: row.status, // pending | paid | failed
     statusWords: PAYMENT_STATUS_WORDS[row.status] ?? row.status,
@@ -47,10 +62,9 @@ export function creditRow(h) {
   return {
     id: Number(h.id),
     change: Number(h.change),
-    reasonText:
-      h.reason === 'assessment' && h.assessment_name
-        ? `Assessment: ${h.assessment_name}`
-        : REASON_WORDS[h.reason],
+    reasonText: creditReasonWords(h),
+    // The test a row can open: null for other changes and for a deleted test.
+    assessmentId: h.assessment_id && h.assessment_name ? Number(h.assessment_id) : null,
     balanceAfter: Number(h.balance_after),
     createdAt: iso(h.created_at),
   };
@@ -58,11 +72,11 @@ export function creditRow(h) {
 
 export async function getPlan(req, res) {
   const academyId = academyOf(req);
-  const [row, pkg, history, payments] = await Promise.all([
-    academyPlanViewStore.summaryRow(academyId),
-    academyPlanViewStore.currentPackage(academyId),
-    academyPlanViewStore.creditHistory(academyId),
-    academyPlanViewStore.payments(academyId),
+  const [row, pkg, history, { rows: payments }] = await Promise.all([
+    academyHomeStore.summaryRow(academyId),
+    planStore.currentPackage(academyId),
+    creditHistoryStore.listForAcademy(academyId),
+    planStore.listPayments({ academyId, limit: PAYMENT_ROWS }),
   ]);
   if (!row) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   const summary = homeSummary(row);
@@ -90,7 +104,7 @@ export async function getPlan(req, res) {
 // ---- renew (#23) --------------------------------------------------------------
 
 async function academyOrSessionEnded(academyId) {
-  const academy = await academyPlanViewStore.academy(academyId);
+  const academy = await academyStore.findById(academyId);
   if (!academy) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has ended. Please log in again.');
   return academy;
 }
@@ -101,7 +115,7 @@ async function academyOrSessionEnded(academyId) {
  */
 async function renewalPackage(academy) {
   const id = academy.next_package_id ?? academy.package_id;
-  const pkg = id ? await academyPlanViewStore.findPackage(Number(id)) : undefined;
+  const pkg = id ? await packageStore.findPackage(Number(id)) : undefined;
   if (!pkg) throw new AppError(409, 'NOT_STARTED', "You don't have a plan to renew yet. Contact Markitech.");
   if (!isUsablePackage(pkg)) {
     throw new AppError(
@@ -115,7 +129,7 @@ async function renewalPackage(academy) {
 
 /** Credits left to spend now (held credits are already promised to running assessments). */
 async function creditsLeftNow(academyId) {
-  const row = await academyPlanViewStore.summaryRow(academyId);
+  const row = await academyHomeStore.summaryRow(academyId);
   return row ? homeSummary(row) : null;
 }
 
@@ -126,7 +140,11 @@ export function creditsEndWarning(summary) {
   return `Your ${n} ${n === 1 ? 'credit' : 'credits'} left will end when the new plan starts.`;
 }
 
-function renewOption(quote) {
+/**
+ * One renewal choice. startsAt and endsAt say when the new plan would run if
+ * paid now: it starts at once and the days left carry over (startPlan).
+ */
+function renewOption(quote, { now, daysLeft }) {
   return {
     months: quote.months,
     baseAmountPaise: quote.baseAmountPaise,
@@ -134,6 +152,8 @@ function renewOption(quote) {
     amountPaise: quote.amountPaise,
     credits: quote.credits,
     studentLimit: quote.studentLimit,
+    startsAt: now.toISOString(),
+    endsAt: planEndsAfter(now, quote.months, daysLeft).toISOString(),
   };
 }
 
@@ -142,53 +162,16 @@ export async function renewQuote(req, res) {
   const academy = await academyOrSessionEnded(academyId);
   const pkg = await renewalPackage(academy);
   const summary = await creditsLeftNow(academyId);
+  const daysLeft = summary?.daysLeft ?? 0;
+  const now = new Date();
   res.json({
     packageId: Number(pkg.id),
     packageName: pkg.name,
-    options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }))),
-    daysLeft: summary?.daysLeft ?? 0,
+    options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }), { now, daysLeft })),
+    daysLeft,
     creditsLeft: summary?.creditsLeft ?? 0,
     creditsWarning: creditsEndWarning(summary),
   });
-}
-
-/** A payment link the app opens, then the Waiting / Paid screen follows the payment. */
-async function payLinkFor(paymentId, academy) {
-  const payment = await academyPlanViewStore.findPayment(paymentId);
-  let link;
-  try {
-    link = await makePaymentLink(payment, academy, describe(payment));
-  } catch (err) {
-    // No link, so nothing can be paid: don't leave a payment waiting.
-    await academyPlanViewStore.linkNotMade(paymentId);
-    throw err;
-  }
-  return { paymentId: Number(paymentId), url: link.url, amountPaise: Number(payment.amount_paise) };
-}
-
-/**
- * Opens a plan payment. When one is already waiting, the same purchase gets
- * its link again (pressing Pay twice), and anything else is refused in words.
- */
-async function openPlanPayment(academy, p, samePurchase) {
-  try {
-    return await payLinkFor(await academyPlanViewStore.openPayment(p), academy);
-  } catch (err) {
-    if (!(err instanceof AppError) || err.code !== 'PENDING_EXISTS') throw err;
-    const waiting = await academyPlanViewStore.pendingPlanPayment(Number(academy.id));
-    if (waiting && waiting.razorpay_link_url && samePurchase(waiting)) {
-      return {
-        paymentId: Number(waiting.id),
-        url: waiting.razorpay_link_url,
-        amountPaise: Number(waiting.amount_paise),
-      };
-    }
-    throw new AppError(
-      409,
-      'PENDING_EXISTS',
-      'You already have a renewal or package change waiting for payment. Pay that one, or ask Markitech to cancel it.',
-    );
-  }
 }
 
 export async function renew(req, res) {
@@ -197,58 +180,19 @@ export async function renew(req, res) {
   assertCan(academy, 'renew'); // works with an ended plan too (D-26)
   const b = req.body ?? {};
   const pkg = await renewalPackage(academy);
-  const quote = quoteRenew({ pkg, months: b.months });
-  assertSamePrice(quote, b.expectedAmountPaise);
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await openPlanPayment(
-    academy,
-    {
-      academyId,
-      purpose: 'renew',
-      packageId: pkg.id,
-      months: quote.months,
-      baseAmountPaise: quote.baseAmountPaise,
-      gstPaise: quote.gstPaise,
-      amountPaise: quote.amountPaise,
-      ownerId: null,
-    },
-    (w) =>
-      w.purpose === 'renew' &&
-      Number(w.months) === quote.months &&
-      Number(w.package_id) === Number(pkg.id) &&
-      Number(w.amount_paise) === quote.amountPaise,
-  );
-  res.status(201).json(link);
-}
-
-/** The app sends the total it showed; a different Quote now is refused. */
-export function assertSamePrice(quote, expected) {
-  const shown = wholeNumber(expected, 'expectedAmountPaise', { label: 'Amount shown' });
-  if (shown !== quote.amountPaise) {
-    throw new AppError(409, 'PRICE_CHANGED', 'The price changed, check it again.', 'expectedAmountPaise');
-  }
+  const purchase = renewPurchase({
+    academyId,
+    pkg,
+    months: b.months,
+    expectedAmountPaise: b.expectedAmountPaise,
+  });
+  res.status(201).json(await payForPlan(academy, purchase, { inApp: b.inApp === true }));
 }
 
 // ---- change package and add-ons (#24) ------------------------------------------
 
-/**
- * "You have 40 students and Starter allows 10. ..." when the academy's
- * students don't fit a package. Changing to it now is refused (Figma D-23,
- * the same rule as on the owner website): adding students would stay
- * blocked until the academy had fewer than the new limit.
- */
-export function overLimitWarning(used, pkg) {
-  if (used <= pkg.student_limit) return null;
-  return (
-    `You have ${used} students and ${pkg.name} allows ${pkg.student_limit}. ` +
-    `Move to ${pkg.name} once you have ${pkg.student_limit} or fewer, or ask Markitech to change it at your next renewal.`
-  );
-}
-
 async function currentPackageOf(academyId) {
-  const from = await academyPlanViewStore.currentPackage(academyId);
-  if (!from) throw new AppError(409, 'NOT_STARTED', "You don't have a plan yet. Contact Markitech.");
-  return from;
+  return assertStarted(await planStore.currentPackage(academyId), 'academy');
 }
 
 function changeOption(pkg, from, days, used) {
@@ -275,9 +219,9 @@ export async function listChangePackages(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
   const from = await currentPackageOf(academyId);
-  const days = await academyPlanViewStore.daysLeft(academyId);
+  const days = await planStore.daysLeft(academyId);
   const used = Number(academy.students_used ?? 0);
-  const packages = (await academyPlanViewStore.listPackages()).filter(
+  const packages = (await packageStore.listPackages()).filter(
     (p) => isUsablePackage(p) || Number(p.id) === Number(from.id),
   );
   res.json({
@@ -291,51 +235,28 @@ export async function listChangePackages(req, res) {
 export async function changePackageNow(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
-  await asAcademy(async () => assertCan(academy, 'changePackageNow'), 'change package now');
+  assertCan(academy, 'changePackageNow', { audience: 'academy' });
   const b = req.body ?? {};
   const id = Number(b.packageId);
-  const to = Number.isInteger(id) ? await academyPlanViewStore.findPackage(id) : undefined;
+  const to = Number.isInteger(id) ? await packageStore.findPackage(id) : undefined;
   if (!to || !isUsablePackage(to)) throw new AppError(400, 'REQUIRED', 'Choose a package.', 'packageId');
   const from = await currentPackageOf(academyId);
-  if (Number(from.id) === Number(to.id)) {
-    throw new AppError(400, 'SAME', `You are already on ${to.name}.`, 'packageId');
-  }
-  const days = await academyPlanViewStore.daysLeft(academyId);
-  const used = Number(academy.students_used ?? 0);
-  const quote = quoteChange({ fromPackage: from, toPackage: to, days, studentsUsed: used });
-  const tooMany = (n) => new AppError(409, 'STUDENTS_DONT_FIT', overLimitWarning(n, to), 'packageId');
-  if (!quote.studentsFit) throw tooMany(used);
-  assertSamePrice(quote, b.expectedAmountPaise);
-  const p = {
+  const purchase = changePurchase({
     academyId,
-    purpose: quote.isUpgrade ? 'upgrade' : 'downgrade',
-    packageId: to.id,
-    baseAmountPaise: quote.baseAmountPaise,
-    gstPaise: quote.gstPaise,
-    amountPaise: quote.amountPaise,
-    creditsDelta: quote.credits,
-    ownerId: null,
-    // Checked again with the academy locked, so a student added meanwhile counts.
-    mustFit: { pkg: to, fail: tooMany },
-  };
+    academy,
+    from,
+    to,
+    days: await planStore.daysLeft(academyId),
+    expectedAmountPaise: b.expectedAmountPaise,
+    audience: 'academy',
+  });
   // Nothing to pay (a smaller package): it happens at once, with no refund.
-  if (quote.amountPaise === 0) {
-    const paymentId = await academyPlanViewStore.openPayment({
-      ...p,
-      paid: { paidOn: todayInIndia(), paidBy: null, reference: null, note: 'Nothing to pay.' },
-    });
+  if (purchase.paid) {
+    const paymentId = await planStore.createPayment({ ...purchase, ownerId: null });
     res.status(201).json({ paymentId: Number(paymentId), url: null, amountPaise: 0, applied: true });
     return;
   }
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  const link = await openPlanPayment(
-    academy,
-    p,
-    (w) =>
-      ['upgrade', 'downgrade'].includes(w.purpose) &&
-      Number(w.package_id) === Number(to.id) &&
-      Number(w.amount_paise) === quote.amountPaise,
-  );
+  const link = await payForPlan(academy, purchase, { inApp: b.inApp === true });
   res.status(201).json({ ...link, applied: false });
 }
 
@@ -353,38 +274,18 @@ function addonOption(addon) {
 }
 
 export async function listAddons(req, res) {
-  const addons = (await academyPlanViewStore.listAddons()).filter((a) => a.is_offered);
+  const addons = (await packageStore.listAddons()).filter((a) => a.is_offered);
   res.json({ addons: addons.map(addonOption) });
 }
 
 export async function buyAddon(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
-  await asAcademy(async () => assertCan(academy, 'buyAddon'), 'buy add-ons');
+  assertCan(academy, 'buyAddon', { audience: 'academy' });
   const b = req.body ?? {};
   const id = Number(b.addonId);
-  const addon = Number.isInteger(id) ? await academyPlanViewStore.findAddon(id) : undefined;
-  const quote = quoteAddon({ addon }); // refuses an add-on that isn't on offer
-  assertSamePrice(quote, b.expectedAmountPaise);
-  if (!razorpayReady()) throw new AppError(503, 'RAZORPAY_NOT_SET_UP', 'Online payment is not set up.');
-  // Pressing Pay twice for the same add-on gets the same link.
-  const waiting = await academyPlanViewStore.pendingAddonPayment(academyId, addon.id);
-  if (waiting?.razorpay_link_url && Number(waiting.amount_paise) === quote.amountPaise) {
-    res.status(201).json({
-      paymentId: Number(waiting.id),
-      url: waiting.razorpay_link_url,
-      amountPaise: Number(waiting.amount_paise),
-    });
-    return;
-  }
-  const paymentId = await academyPlanViewStore.openPayment({
-    academyId,
-    purpose: 'addon',
-    addonId: addon.id,
-    baseAmountPaise: quote.baseAmountPaise,
-    gstPaise: quote.gstPaise,
-    amountPaise: quote.amountPaise,
-    ownerId: null,
-  });
-  res.status(201).json(await payLinkFor(paymentId, academy));
+  const addon = Number.isInteger(id) ? await packageStore.findAddon(id) : undefined;
+  // Refuses an add-on that isn't on offer, or a price that changed.
+  const purchase = addonPurchase({ academyId, addon, expectedAmountPaise: b.expectedAmountPaise });
+  res.status(201).json(await payForPlan(academy, purchase, { inApp: b.inApp === true }));
 }

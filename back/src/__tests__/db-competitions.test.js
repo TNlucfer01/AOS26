@@ -6,7 +6,7 @@
 //   AOS26_DB_TEST=1 DATABASE_URL="postgres://postgres@localhost:5433/aos26dev?sslmode=disable" \
 //   DATABASE_SSL=false node --test src/__tests__/db-competitions.test.js
 
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 
@@ -24,10 +24,16 @@ let dateToIstDayHour;
 let istHourToDate;
 const stamp = Date.now() % 1_000_000;
 
+/** Half past 12 today in India: the tests make a Slot of "this hour", which can't be the day's last one. */
+const setClock = () => {
+  const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  mock.timers.enable({ apis: ['Date'], now: new Date(`${day}T12:30:00+05:30`) });
+};
+
 async function setup() {
   ({ query, pool } = await import('../config/db.js'));
   ({ LEVELS } = await import('../services/question.rules.js'));
-  ({ dateToIstDayHour, istHourToDate } = await import('../services/competition.rules.js'));
+  ({ dateToIstDayHour, istHourToDate } = await import('../utils/indiaTime.js'));
   const { createApp } = await import('../app.js');
   const { signToken } = await import('../middlewares/auth.js');
   const { sessionLookups } = await import('../services/session.service.js');
@@ -44,19 +50,23 @@ async function setup() {
   app = createApp();
 }
 
-/** An academy and one active student, made straight in the database. */
+/**
+ * An academy and one active student, made straight in the database. Their
+ * passwords are old: the database has the real time, so after half past 12 a
+ * new one would be later than a token made by setClock's clock, and refused.
+ */
 async function makeStudent() {
   const academy = (
     await query(
-      `INSERT INTO academies (name, owner_name, phone, email, status)
-       VALUES ($1, 'Ravi', $2, $3, 'active') RETURNING id`,
+      `INSERT INTO academies (name, owner_name, phone, email, status, password_changed_at)
+       VALUES ($1, 'Ravi', $2, $3, 'active', '2026-01-01') RETURNING id`,
       [`Comp Academy ${stamp}`, `8${String(stamp).padStart(9, '2')}`, `comp${stamp}@test.local`],
     )
   ).rows[0].id;
   const student = (
     await query(
-      `INSERT INTO students (academy_id, name, level, roll_no, status)
-       VALUES ($1, 'Meena', 1, $2, 'active') RETURNING id`,
+      `INSERT INTO students (academy_id, name, level, roll_no, status, password_changed_at)
+       VALUES ($1, 'Meena', 1, $2, 'active', '2026-01-01') RETURNING id`,
       [academy, `CMPT${stamp}`],
     )
   ).rows[0];
@@ -105,9 +115,13 @@ function form(extra = {}) {
   };
 }
 
-after(async () => pool?.end());
+after(async () => {
+  mock.timers.reset();
+  await pool?.end();
+});
 
 test('competition rules on a real database', { skip }, async (t) => {
+  setClock();
   await setup();
   await ensureOneQuestionPerLevel();
   const { academyId, studentId } = await makeStudent();
@@ -115,7 +129,7 @@ test('competition rules on a real database', { skip }, async (t) => {
   // The academy comes from academyId, not sub (#2), so sub is deliberately something else.
   const academyToken = signToken({ sub: `user-of-${academyId}`, role: 'academy', academyId });
   academyAuth = (req) => req.set('Authorization', `Bearer ${academyToken}`);
-  const studentToken = signToken({ sub: studentId, role: 'student' });
+  const studentToken = signToken({ sub: String(studentId), role: 'student', studentId });
   studentAuth = (req) => req.set('Authorization', `Bearer ${studentToken}`);
 
   const made = await owner.post('/competitions', form());
@@ -141,8 +155,18 @@ test('competition rules on a real database', { skip }, async (t) => {
       registrations: [{ studentId, slot: 10 }],
     });
     assert.equal(reg.status, 201, JSON.stringify(reg.body));
-    // Mark paid in SQL so no exam-details message is sent from a test.
-    await query(`UPDATE registrations SET paid = true WHERE competition_id = $1`, [C]);
+    const { id: registrationId } = (
+      await query(`SELECT id FROM registrations WHERE competition_id = $1`, [C])
+    ).rows[0];
+    const { config } = await import('../config/env.js');
+    config.fcm.serviceAccount = ''; // inbox only, no push
+    const paid = await owner.post(`/competitions/${C}/registrations/mark-paid`, {
+      registrationIds: [Number(registrationId)],
+      paidBy: 'cash',
+      paidOn: new Date().toISOString().slice(0, 10),
+    });
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    assert.equal(paid.body.paidCount, 1);
 
     // Move the exam to "now": the current IST hour becomes the only slot.
     const now = dateToIstDayHour(new Date());
@@ -153,17 +177,18 @@ test('competition rules on a real database', { skip }, async (t) => {
     ]);
     await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [C, now.hour]);
 
-    const started = await student.post(`/competitions/${C}/start`);
+    const started = await student.post(`/competitions/${C}/start`, { phoneKey: 'phone-a' });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.questions.length, 1);
 
     const live = (await owner.get(`/competitions/${C}`)).body.competition;
     assert.equal(live.status, 'exam_live');
-    assert.equal(live.liveSlotHour, now.hour);
+    const slot = `${String(now.hour).padStart(2, '0')}:00`;
+    assert.equal(live.statusLine, `Exam live · slot ${slot} · 1 still inside`);
     assert.equal(live.insideCount, 1);
 
-    assert.equal((await student.post(`/competitions/${C}/submit`)).status, 200);
-    const again = await student.post(`/competitions/${C}/start`);
+    assert.equal((await student.post(`/competitions/${C}/submit`, { phoneKey: 'phone-a' })).status, 200);
+    const again = await student.post(`/competitions/${C}/start`, { phoneKey: 'phone-a' });
     assert.equal(again.status, 409, JSON.stringify(again.body));
     assert.equal(again.body.error.code, 'SUBMITTED');
 
@@ -177,7 +202,7 @@ test('competition rules on a real database', { skip }, async (t) => {
   });
 
   await t.test('owner results search by name/rollNo and results_released visibility gate (#42)', async () => {
-    const { tickCompetitions } = await import('../services/competition.clock.js');
+    const { tickCompetitions } = await import('../services/competition.lifecycle.js');
     await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
 
     // At status = 'marked', Owner sees results and can filter by name, rollNo, level, minMarks, academyId.
@@ -216,9 +241,9 @@ test('competition rules on a real database', { skip }, async (t) => {
       topRank: null,
     });
 
-    const studentBefore = await student.get(`/competitions/${C}/result`);
-    assert.equal(studentBefore.status, 200);
-    assert.deepEqual(studentBefore.body, { result: null });
+    const seenByStudent = async () =>
+      (await student.get('/competitions')).body.competitions.find((c) => c.id === C);
+    assert.equal((await seenByStudent()).result, null);
 
     // Release results now -> Academy and Student endpoints return the results.
     const released = await owner.put(`/competitions/${C}/release`, { at: 'now' });
@@ -230,10 +255,29 @@ test('competition rules on a real database', { skip }, async (t) => {
     assert.equal(acadAfter.body.results.length, 1);
     assert.equal(acadAfter.body.results[0].studentName, 'Meena');
 
-    const studentAfter = await student.get(`/competitions/${C}/result`);
-    assert.equal(studentAfter.status, 200);
-    assert.ok(studentAfter.body.result);
-    assert.equal(studentAfter.body.result.level, 1);
+    // The Competitions card's line: how many sat and the best rank, from the same rows.
+    const list = await academy.get('/competitions');
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const card = list.body.competitions.find((c) => c.id === C);
+    assert.equal(card.mySatCount, acadAfter.body.summary.satCount);
+    assert.equal(card.registrationClosesAt, null);
+    assert.equal(card.resultsDueAt, null);
+    const best = acadAfter.body.results.find((r) => r.rankInLevel != null);
+    assert.deepEqual(
+      card.myBest,
+      best
+        ? {
+            studentName: best.studentName,
+            rank: best.rankInLevel,
+            level: best.level,
+            levelName: best.levelName,
+          }
+        : null,
+    );
+
+    const studentAfter = await seenByStudent();
+    assert.ok(studentAfter.result);
+    assert.equal(studentAfter.levelName, 'Level 1');
   });
 
   // ---- Short papers (D-79) -------------------------------------------------
@@ -341,20 +385,21 @@ test('competition rules on a real database', { skip }, async (t) => {
       );
       await query(`UPDATE registrations SET slot = $2 WHERE competition_id = $1`, [B, now.hour]);
 
-      const started = await student.post(`/competitions/${B}/start`);
+      const started = await student.post(`/competitions/${B}/start`, { phoneKey: 'phone-a' });
       assert.equal(started.status, 200, JSON.stringify(started.body));
       assert.equal(started.body.questions.length, level1, 'the paper has what the bank could give');
       assert.equal((await owner.get(`/competitions/${B}`)).body.competition.shortPapers, 1);
-      assert.equal((await student.post(`/competitions/${B}/submit`)).status, 200);
+      assert.equal((await student.post(`/competitions/${B}/submit`, { phoneKey: 'phone-a' })).status, 200);
 
-      const { tickCompetitions } = await import('../services/competition.clock.js');
+      const { tickCompetitions } = await import('../services/competition.lifecycle.js');
       await tickCompetitions(new Date(Date.now() + 2 * 3600e3));
       const results = await owner.get(`/competitions/${B}/results`);
       assert.equal(results.status, 200, JSON.stringify(results.body));
       assert.equal(results.body.results[0].outOf, level1);
 
       assert.equal((await owner.put(`/competitions/${B}/release`, { at: 'now' })).status, 200);
-      assert.equal((await student.get(`/competitions/${B}/result`)).body.result.outOf, level1);
+      const { competitions } = (await student.get('/competitions')).body;
+      assert.equal(competitions.find((c) => c.id === B).result.outOf, level1);
       assert.equal((await academy.get(`/competitions/${B}/results`)).body.results[0].outOf, level1);
     },
   );

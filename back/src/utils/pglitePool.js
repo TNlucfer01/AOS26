@@ -18,12 +18,22 @@ export async function createPglitePool() {
     const sql = await readFile(path.join(migrationsDir, file), 'utf8');
     await pg.exec(sql);
   }
-  const clientAdapter = {
-    query: (text, params) => pg.query(text, params),
-    release: () => {},
-  };
+  const client = { query: (text, params) => pg.query(text, params) };
+  // PGlite has only one connection, so it is lent to one borrower at a time.
+  // Shared, two transactions running at once would mix into one.
+  // shortcut: asking for a second client while holding one waits forever, set DATABASE_URL for a test that needs two.
+  let lastReleased = Promise.resolve();
   return {
-    connect: async () => clientAdapter,
+    connect: async () => {
+      const myTurn = lastReleased;
+      let release;
+      lastReleased = new Promise((resolve) => {
+        release = resolve;
+      });
+      await myTurn;
+      client.release = release;
+      return client;
+    },
     end: async () => pg.close(),
     on: () => {},
   };

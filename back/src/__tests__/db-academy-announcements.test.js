@@ -1,4 +1,4 @@
-// AOS26: announcements (#129) on a REAL Postgres: migration 023's trigger,
+// AOS26: announcements (#129) on a REAL Postgres: migration 029's trigger,
 // a send to all families or one level, each copy logged with the others, and
 // an expired academy refused. Skipped unless AOS26_DB_TEST=1.
 //

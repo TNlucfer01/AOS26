@@ -1,5 +1,6 @@
-// AOS26: push notifications to the Student app through Firebase Cloud
-// Messaging (FCM HTTP v1), for in-app messages (Academy app #98, AD-20).
+// AOS26: alerts on phones through Firebase Cloud Messaging (FCM HTTP v1): the
+// Student app's in-app messages (Academy app #98, AD-20) and the Academy app's
+// Phone alerts (Academy app #184).
 //
 // How it works, in two calls:
 //   1. Sign in as the service account: make a short JWT signed with its
@@ -10,12 +11,15 @@
 // No npm package is needed: Node's crypto signs the JWT (RS256).
 //
 // The key comes only from FCM_SERVICE_ACCOUNT (config/env.js). Without it
-// pushSender() returns null and in-app messages are saved in the inbox only.
+// pushSender() returns null: in-app messages are saved in the inbox only, and
+// academies get no alerts.
 
 import { createSign } from 'node:crypto';
 import { config } from '../config/env.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
+// Without it, a Google that never answers would hold up every reminder after it.
+const TIMEOUT_MS = 10_000;
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 
 /**
@@ -56,8 +60,10 @@ function signInJwt(account, nowSeconds) {
 
 /**
  * The FCM adapter: async ({ tokens, title, body, data? }) that pushes one
- * message to each device token and throws on a refusal. Takes the account,
- * fetch and the clock as arguments, so a test can check the requests.
+ * message to each device token. One phone's failure is logged and never stops
+ * the others. Returns { accepted, gone }: how many phones took it, and the tokens
+ * of phones that no longer exist. Throws only when the sign-in is refused. Takes the account, fetch and the clock as
+ * arguments, so a test can check the requests.
  */
 export function fcmAdapter({
   serviceAccount,
@@ -76,6 +82,7 @@ export function fcmAdapter({
         grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
         assertion: signInJwt(serviceAccount, Math.floor(now() / 1000)),
       }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`FCM sign-in refused (HTTP ${res.status})`);
     const json = await res.json();
@@ -87,16 +94,30 @@ export function fcmAdapter({
   return async function push({ tokens, title, body, data }) {
     const auth = await accessToken();
     const url = `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`;
-    for (const token of tokens) {
-      const message = { token, notification: { title, body } };
+    let accepted = 0;
+    const gone = [];
+    async function pushTo(token) {
+      // High: a sleeping phone gets it at once.
+      const message = { token, notification: { title, body }, android: { priority: 'high' } };
       if (data) message.data = data; // FCM data values must be strings
       const res = await fetch(url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${auth}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`FCM refused the push (HTTP ${res.status})`);
+      if (res.ok) {
+        accepted += 1;
+        return;
+      }
+      // Only this code means the phone is gone; a plain 404 can be a wrong project.
+      if ((await res.text()).includes('UNREGISTERED')) gone.push(token);
+      else console.error(`FCM refused the push (HTTP ${res.status})`);
     }
+    await Promise.all(
+      tokens.map((token) => pushTo(token).catch((err) => console.error('Push failed:', err.message))),
+    );
+    return { accepted, gone };
   };
 }
 

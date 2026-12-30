@@ -7,7 +7,7 @@ How the engineering skills should consume this repo's domain documentation when 
 ## Before exploring, read these
 
 - **`AOS26-GLOSSARY.md`** at the repo root: the agreed meaning of each domain word.
-- **`design/AOS26-00-overview.md`**: the design-phase decisions (D-1 to D-58), assumptions (A-n) and open questions (OQ-n). Treat each D-n like an ADR.
+- **`design/AOS26-00-overview.md`**: the decisions (D-n), assumptions (A-n) and open questions (OQ-n). Treat each D-n like an ADR.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. These hold decisions made after the design phase.
 - For detail on a feature, the step files in `design/` (`AOS26-01-problem.md` to `AOS26-10-test-plan.md`) and the generated `design/modules/` files.
 

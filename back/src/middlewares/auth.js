@@ -16,6 +16,7 @@
 
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
+import { callingSite } from '../utils/callingSite.js';
 import { AppError } from '../utils/httpError.js';
 import { isSessionCurrent } from '../services/session.service.js';
 
@@ -24,12 +25,15 @@ export const SESSION_COOKIE = 'aos26_session';
 function readToken(req) {
   const header = req.get('authorization') || '';
   if (header.startsWith('Bearer ')) return header.slice('Bearer '.length);
+  // A browser adds the cookie by itself, whichever page made the call. So a
+  // page on a site that isn't ours can't act as the owner with it.
+  if (callingSite(req) === 'other') return null;
   return req.cookies?.[SESSION_COOKIE] || null;
 }
 
 /**
  * Make a login token. The login route calls this after checking the password.
- * expiresIn = null makes a token with no expiry time (the Academy app, AD-1):
+ * expiresIn = null makes a token with no expiry time (the Academy app, AD-1, and the Student app):
  * it then ends only through the session check below.
  */
 export function signToken(payload, expiresIn = '12h') {
@@ -94,4 +98,16 @@ export function academyOf(req) {
 export function requireAcademy(req, res, next) {
   academyOf(req);
   next();
+}
+
+/**
+ * The student a request acts for: the token's studentId, never the body or
+ * URL, so a modified app can't read another student's data.
+ */
+export function studentOf(req) {
+  const studentId = Number(req.user?.studentId);
+  if (!Number.isInteger(studentId) || studentId <= 0) {
+    throw new AppError(403, 'FORBIDDEN', 'You do not have access to this page.');
+  }
+  return studentId;
 }

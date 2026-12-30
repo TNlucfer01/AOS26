@@ -9,6 +9,7 @@ import { signToken } from '../middlewares/auth.js';
 import { sessionLookups } from '../services/session.service.js';
 import { academyStore } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
+import { paymentStore } from '../models/payment.model.js';
 import { mailer } from '../services/mail.service.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { notificationStore } from '../models/notification.model.js';
@@ -68,12 +69,15 @@ function row(profile, id) {
   };
 }
 
+paymentStore.waitingFirst = async () => undefined;
+
 function start(academy, plan, login) {
+  const pkg = PACKAGES[plan.packageId];
   plansStarted.push({ plan, login });
   Object.assign(academy, {
     status: 'active',
-    student_limit: plan.studentLimit,
-    credits_total: plan.creditsPerMonth * plan.months,
+    student_limit: pkg.student_limit,
+    credits_total: pkg.credits_per_month * plan.months,
     login_username: login.username,
     package_id: plan.packageId,
     months: plan.months,
@@ -103,9 +107,6 @@ Object.assign(academyStore, {
     if (!a) return undefined;
     Object.assign(a, row(profile, id), { status: a.status });
     return { ...a };
-  },
-  async waitingFirstPayment() {
-    return undefined;
   },
   async recordFirstPayment(id, plan, login) {
     start(
@@ -162,7 +163,7 @@ test('Add academy marked as paid: plan, credits and login start', async () => {
 
   const { plan, login } = plansStarted[0];
   assert.equal(plan.ownerId, OWNER); // who marked it paid
-  assert.equal(plan.pricePerMonthPaise, 99900); // price copied (D-27)
+  assert.equal(plan.packageId, 1);
   assert.equal(login.username, 'office@sriabacus.in');
   assert.match(login.passwordHash, /^\$2[ab]\$12\$/); // only the hash is stored
 
@@ -315,6 +316,8 @@ const TESTS = [
       sent_at: '2026-12-01T04:30:00Z',
       closed_at: '2026-12-02T04:30:00Z',
       levels: [1, 2],
+      time_limit_minutes: 10,
+      ends_at: '2026-12-02T04:30:00Z',
       out_of: '20',
       students_took: '2',
       students_assigned: '3',
@@ -331,26 +334,33 @@ Object.assign(assessmentStore, {
   async find(academyId, id) {
     return TESTS.find((t) => t.academy === academyId && t.row.id === id)?.row;
   },
-  async studentsWhoTook() {
+  async attempts() {
     return [
       {
+        id: 51,
         student_id: 5,
         name: 'Anu',
         roll_no: 'R5',
         level: 2,
         status: 'submitted',
         score: 18,
+        out_of: 20,
+        accuracy_percent: '90.00',
         time_taken_seconds: 540,
       },
       {
+        id: 61,
         student_id: 6,
         name: 'Bala',
         roll_no: 'R6',
         level: 1,
         status: 'auto_submitted',
         score: 15,
+        out_of: 30,
+        accuracy_percent: '50.00',
         time_taken_seconds: 600,
       },
+      { id: 71, student_id: 7, name: 'Chitra', roll_no: 'R7', level: 2, status: 'assigned', out_of: 20 },
     ];
   },
 });
@@ -368,17 +378,39 @@ test('Assessments tab lists what the academy ran, without who made it', async ()
   assert.equal('createdBy' in a || 'created_by' in a, false); // stored, not shown
 });
 
-test('one assessment shows the students who wrote it', async () => {
+test("one assessment shows its results: who took it, each level, and who hasn't", async () => {
   await asOwner(request(app).post('/api/owner/academies').send(sri));
   const res = await asOwner(request(app).get('/api/owner/academies/1/assessments/10'));
   assert.equal(res.status, 200);
   assert.deepEqual(
-    res.body.students.map((s) => [s.name, s.score, s.timeTakenSeconds, s.autoSubmitted]),
+    res.body.students.map((s) => [
+      s.name,
+      s.level,
+      s.rank,
+      s.score,
+      s.outOf,
+      s.accuracyPercent,
+      s.timeTakenSeconds,
+      s.autoSubmitted,
+    ]),
     [
-      ['Anu', 18, 540, false],
-      ['Bala', 15, 600, true],
+      ['Bala', 1, 1, 15, 30, 50, 600, true],
+      ['Anu', 2, 1, 18, 20, 90, 540, false],
     ],
   );
+  assert.equal(res.body.assessment.timeLimitMinutes, 10);
+  assert.deepEqual([res.body.summary.took, res.body.summary.assigned], [2, 3]);
+  assert.equal(res.body.summary.averageTimeSeconds, 570);
+  assert.deepEqual(
+    res.body.levels.map((l) => [l.level, l.took, l.assigned]),
+    [
+      [1, 1, 1],
+      [2, 1, 2],
+    ],
+  );
+  assert.deepEqual(res.body.notTaken, [
+    { id: 7, name: 'Chitra', rollNo: 'R7', levelName: 'Level 2', stateWords: 'Missed' },
+  ]);
 });
 
 test("another academy's assessment is not found", async () => {

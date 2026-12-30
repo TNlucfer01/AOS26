@@ -1,25 +1,43 @@
-// AOS26: loads one API address and reloads it when the address changes or
-// reload() is called. Returns { data, error, loading, reload }.
-// Why "current": a slow, older answer must not replace a newer one.
+// AOS26: the one way a page or dialog loads data. It loads an API address, and
+// again when the address changes or reload() is called ("Try again").
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client.js';
-import { deriveApiState } from './apiState.js';
+import { deriveApiState, NOTHING_YET, startLoad } from './apiState.js';
 
-export function useApi(path) {
-  const [state, setState] = useState({ data: null, error: null, path: null, attempt: -1 });
+/**
+ * @param {string | null} path null while there is nothing to load yet
+ * @param {object} [options]
+ * @param {boolean} [options.keepOld] show the old data while another address
+ *   loads; for a table whose filter, sort or page changes
+ * @param {object} [options.body] for the few addresses that are read with POST
+ * @returns {{ data: object | null, error: string | null, loading: boolean, reload: () => void }}
+ *   data is never another address's, unless keepOld asks for it
+ */
+export function useApi(path, { keepOld = false, body } = {}) {
+  const [settled, setSettled] = useState(NOTHING_YET);
   const [attempt, setAttempt] = useState(0);
+  const sent = body ? JSON.stringify(body) : null;
+  const key = path && (sent ? `${path} ${sent}` : path);
 
   useEffect(() => {
     if (!path) return undefined;
-    let current = true;
-    api(path)
-      .then((data) => current && setState({ data, error: null, path, attempt }))
-      .catch((err) => current && setState((s) => ({ ...s, error: err.message, path, attempt })));
-    return () => {
-      current = false;
-    };
-  }, [path, attempt]);
+    const get = () => api(path, sent ? { method: 'POST', body: JSON.parse(sent) } : undefined);
+    return startLoad(get, { key, attempt }, setSettled);
+  }, [path, sent, key, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  return { ...deriveApiState(state, path, attempt), reload };
+  return { ...deriveApiState(settled, key, attempt, { keepOld }), reload };
+}
+
+/**
+ * For a form that starts from loaded data: calls fill(data) once for each new
+ * answer, before the form is drawn (React's "adjust state when a prop
+ * changes"), so what the owner typed is never overwritten by an effect.
+ */
+export function useFillOnce(data, fill) {
+  const [filled, setFilled] = useState(null);
+  if (data && data !== filled) {
+    setFilled(data);
+    fill(data);
+  }
 }

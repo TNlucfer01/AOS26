@@ -6,16 +6,14 @@
 
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 
-let running = false;
+let running = null;
 
 export async function tickAssessmentsSafely(now = new Date()) {
-  if (running) return { busy: true };
-  running = true;
-  try {
-    return await academyAssessmentStore.tick(now);
-  } finally {
-    running = false;
-  }
+  // Asked again while it runs: wait for that run, so the caller reads its result.
+  running ??= academyAssessmentStore.tick(now).finally(() => {
+    running = null;
+  });
+  return running;
 }
 
 export function startAssessmentTimer() {

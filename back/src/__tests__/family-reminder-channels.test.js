@@ -8,7 +8,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { notificationStore } from '../models/notification.model.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { sendLogin } from '../services/login.service.js';
 
 let logged;

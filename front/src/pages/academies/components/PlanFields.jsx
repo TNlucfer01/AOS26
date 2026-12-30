@@ -12,7 +12,7 @@ import { Select } from '../../../components/ui/Select.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { formatCount, formatPaise, inputToWhole, paiseToInput } from '../../../lib/money.js';
 import { useQuote } from '../../../lib/quote.js';
-import { planEndFromToday } from '../../../lib/dates.js';
+import { formatDate } from '../../../lib/dates.js';
 import { PLAN_MONTHS, isReady } from '../plan.js';
 
 export function PlanFields({ plan, setPlan, packages, errors, byLink = false }) {
@@ -62,7 +62,7 @@ export function PlanFields({ plan, setPlan, packages, errors, byLink = false }) 
       />
       {pkg && quote && (
         <div className="sm:col-span-2">
-          <Alert tone="info" title={`Ends on ${planEndFromToday(months)}`}>
+          <Alert tone="info" title={`Ends on ${formatDate(quote.endsAt)}`}>
             {pkg.name} gives {formatCount(quote.studentLimit)} students and {formatCount(quote.credits)}{' '}
             credits, all added at the start of the plan.
           </Alert>

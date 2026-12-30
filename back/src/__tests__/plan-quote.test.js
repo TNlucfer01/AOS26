@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   assertUsablePackage,
   isUsablePackage,
+  planEndsAfter,
   quoteAddon,
   quoteChange,
   quoteFirstPlan,
@@ -134,5 +135,17 @@ test('an add-on is its price + 18% GST, or a total typed when recorded by hand',
   assert.equal(
     codeOf(() => quoteAddon({ addon: { ...topUp, is_offered: false } })),
     'REQUIRED',
+  );
+});
+
+test('planEndsAfter: months first, then the days left, keeping to the last day of a short month', () => {
+  const at = (iso) => new Date(iso);
+  assert.equal(planEndsAfter(at('2027-01-10T06:00:00.000Z'), 3, 0).toISOString(), '2027-04-10T06:00:00.000Z');
+  assert.equal(planEndsAfter(at('2027-01-10T06:00:00.000Z'), 1, 5).toISOString(), '2027-02-15T06:00:00.000Z');
+  assert.equal(planEndsAfter(at('2027-01-31T06:00:00.000Z'), 1, 0).toISOString(), '2027-02-28T06:00:00.000Z');
+  assert.equal(planEndsAfter(at('2027-11-30T06:00:00.000Z'), 3, 0).toISOString(), '2028-02-29T06:00:00.000Z');
+  assert.equal(
+    planEndsAfter(at('2027-12-15T06:00:00.000Z'), 12, 20).toISOString(),
+    '2029-01-04T06:00:00.000Z',
   );
 });

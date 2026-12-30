@@ -1,8 +1,9 @@
 // AOS26: Archived students are left out of every student picker (Academy app
 // #94, AD-21) on a REAL Postgres, called the way the app calls the routes
-// (seam 1). The four pickers (New assessment step 2, add after Send, Promote,
-// Register students) never list an Archived student, and the server refuses
-// one if a picker that was out of date sends it anyway, naming the student.
+// (seam 1). The pickers (New assessment step 2, add after Send, Promote,
+// Change level, Register students) never list an Archived student, and the
+// server refuses one if a picker that was out of date sends it anyway, naming
+// the student. All of them go through one Student picker (pickStudents).
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
 import { test, after } from 'node:test';
@@ -195,6 +196,35 @@ test('Register students leaves Archived students out and refuses them', { skip }
   assert.equal(rows[0].n, 0, 'the refused request saved nothing');
 });
 
+test('Change level refuses an Archived student and moves nobody', { skip }, async () => {
+  await setup();
+  const A = await makeAcademy();
+  const asha = await makeStudent(A, 'Asha L.');
+  const ravi = await makeStudent(A, 'Ravi L.', 'archived');
+
+  assertArchivedRefusal(
+    await api(A).post('/students/level', { studentIds: [asha, ravi], toLevel: 3, reason: 'Term 1' }),
+    ravi,
+    'Ravi L.',
+  );
+  const { rows } = await query(`SELECT id, level FROM students WHERE id = ANY($1) ORDER BY id`, [
+    [asha, ravi],
+  ]);
+  assert.deepEqual(
+    rows.map((r) => Number(r.level)),
+    [1, 1],
+    'neither level changed',
+  );
+  const moved = await query(`SELECT count(*)::int AS n FROM promotions WHERE student_id = ANY($1)`, [
+    [asha, ravi],
+  ]);
+  assert.equal(moved.rows[0].n, 0);
+
+  const ok = await api(A).post('/students/level', { studentIds: [asha], toLevel: 3, reason: 'Term 1' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.changed, 1);
+});
+
 test("another academy's token can't pick or learn about the Archived student", { skip }, async () => {
   await setup();
   const A = await makeAcademy();
@@ -205,4 +235,6 @@ test("another academy's token can't pick or learn about the Archived student", {
   assert.notEqual(res.body.error.code, 'STUDENT_ARCHIVED', "B isn't told A's student is archived");
   const promote = await api(B).post('/promote', { studentIds: [ravi], reason: 'Not mine' });
   assert.equal(promote.status, 404);
+  const level = await api(B).post('/students/level', { studentIds: [ravi], toLevel: 2, reason: 'Not mine' });
+  assert.equal(level.status, 404);
 });

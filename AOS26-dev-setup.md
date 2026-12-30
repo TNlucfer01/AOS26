@@ -81,8 +81,8 @@ API and Database as Connected. http://localhost:5173/components shows every
 Figma component.
 
 Other commands: `npm test` (API + frontend unit tests), `npm run test:front` (frontend model/helper unit tests), `npm run lint` (finds code mistakes with zero warnings allowed), `npm run format` / `npm run format:check` (Prettier), `npm run setup:worktree` (links `node_modules` into a git worktree on Windows), and `npm run build` (builds the website).
-GitHub runs lint, formatting, docs/module checks, API + Postgres DB tests, frontend unit tests, and build on every push (`.github/workflows/AOS26-checks.yml`).
-Playwright is not installed in project dependencies; browser UI smoke checks are manual unless Playwright is installed separately.
+GitHub runs lint, formatting, docs/module checks, API + Postgres DB tests, frontend unit tests, build, and the browser test on every push (`.github/workflows/AOS26-checks.yml`).
+`npm run test:browser` builds the website, then logs in and opens every owner page once in your installed Chrome, on an in-memory demo database (never Supabase). It needs no extra package. It checks that pages load, and a few things every form does (`scripts/browser-forms.js`): the cursor goes to the first mistake, typed text is not lost, nobody is picked by default. Click through the other buttons by hand.
 
 ### Real-database tests
 
@@ -116,6 +116,9 @@ npm run db:seed-demo -- --reset   # DELETES all academies, students, payments an
 - Every demo login (academies use their email, students their roll number)
   uses the password in `DEMO_PASSWORD`, or `DemoPass123!` if it isn't set.
 - Demo emails are `@example.com` and phone numbers start with `90000` or `91000`.
+- `npm run db:student-passwords` counts the active students who can get the
+  password made from their details (D-89); add `-- --yes` to change them. They
+  are logged out on every phone, and their `DEMO_PASSWORD` stops working.
 - Ask before running `--reset` on Supabase: it replaces the live data.
 
 The seeder's own test deletes data too, so it has an extra switch and runs alone:
@@ -172,6 +175,25 @@ start command is `npm run db:migrate && npm start`. Why it's safe:
 `npm run db:migrate` from your PC against the Supabase string to test a
 migration before pushing.
 
+### A copy of the website on Firebase Hosting
+
+Firebase Hosting can't pass `/api` on to Render, so there the browser calls the
+API on its own address. That needs three things:
+
+1. Build with the API's address: `VITE_API_URL=https://aos26-api.onrender.com`
+   (in `front/.env`), then `npm run build` in `front/` and deploy `dist`. Leave
+   it empty again for `npm run dev`.
+2. In `firebase.json`, send every address to `/index.html` (a rewrite from
+   `**`), so a refresh on `/academies` works.
+3. Both Firebase addresses (`.firebaseapp.com` and `.web.app`) in `CORS_ORIGIN`
+   in `render.yaml`, each with `https://` and no `/` at the end.
+
+Good to know:
+- `APP_URL` stays the Render address: password reset links and the page after a
+  Razorpay payment use it, and that page is on the API.
+- The login there needs Chrome or Edge 114, Firefox 141 or Safari 26.2, or newer
+  (`cookieOptions` in `back/src/controllers/auth.controller.js` says why).
+
 ## 5. Login and password reset (M01)
 
 - Open the website: you get the login page. Log in with the owner email and
@@ -187,8 +209,9 @@ migration before pushing.
   password changes. No table of tokens is needed.
 - Setting a new password logs the owner out everywhere
   (`owners.password_changed_at`).
-- When the provider is chosen, add it in `back/src/services/mail.service.js` and set
-  `MAIL_PROVIDER` to its name. Nothing else changes.
+- To really send emails, set `MAIL_PROVIDER=smtp`, `MAIL_FROM` and the `SMTP_`
+  settings on Render's Environment page. The free plan blocks ports 25, 465 and 587,
+  so Gmail times out there. Brevo's server (`smtp-relay.brevo.com`) works on port 2525.
 
 ## 6. Packages and assessment credits (M05)
 

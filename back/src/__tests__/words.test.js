@@ -24,7 +24,7 @@ test('the message log and Settings use the same reminder words', () => {
   const row = { trigger: 'days_1', enabled: true, channels: ['email'], updated_at: null };
   assert.equal(reminderOut(row).name, 'Plan ends in 1 day');
   assert.equal(reminderOut(row).when, '1 day before the end date');
-  const msg = messageOut({ id: 1, student_id: null, trigger: 'expired', status: 'sent', has_body: true });
+  const msg = messageOut({ id: 1, student_id: null, trigger: 'expired', status: 'sent' });
   assert.equal(msg.triggerWords, 'Plan expired');
   assert.equal(reminderOut({ ...row, trigger: 'expired' }).name, msg.triggerWords);
 });

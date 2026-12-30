@@ -10,7 +10,8 @@
 import { query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { cancelPendingPayments, onPaid, openPayment } from './payment.model.js';
-import { sendCompetitionExamDetails } from '../services/competition.clock.js';
+import { competitionCan } from '../services/competition.standing.js';
+import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 
 const REG_WITH_STUDENT = `
   SELECT r.*, s.name AS student_name, s.email AS student_email,
@@ -25,7 +26,7 @@ onPaid('competition_fee', async (client, payment) => {
   const regs = (
     await client.query(`${REG_WITH_STUDENT} WHERE r.payment_id = $1 FOR UPDATE OF r`, [payment.id])
   ).rows;
-  if (!comp || !['draft', 'registration_open'].includes(comp.status) || !regs.length) {
+  if (!comp || !competitionCan(comp, 'pay').ok || !regs.length) {
     return {
       needsLook: 'Paid after registration closed or the registrations were removed. Nothing was added.',
     };
@@ -63,13 +64,14 @@ export async function releaseRegistrationPayments(client, regIds, reason) {
 
 /**
  * The academy's waiting payments that any of these registrations is on.
- * Paying again replaces them, so they are checked with Razorpay first.
+ * `picked` is how many of these registrations each payment is for.
  */
 export async function waitingFeePayments(academyId, regIds) {
   const { rows } = await query(
-    `SELECT DISTINCT p.*
+    `SELECT p.*, count(*)::int AS picked
        FROM registrations r JOIN payments p ON p.id = r.payment_id
-      WHERE r.academy_id = $1 AND r.id = ANY($2::bigint[]) AND NOT r.paid AND p.status = 'pending'`,
+      WHERE r.academy_id = $1 AND r.id = ANY($2::bigint[]) AND NOT r.paid AND p.status = 'pending'
+      GROUP BY p.id ORDER BY p.id`,
     [academyId, regIds],
   );
   return rows;

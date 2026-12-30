@@ -193,7 +193,7 @@ Success                              Failed
 | Send failed | Row shows "Couldn't send · Try again" |
 | Loading | Grey blocks where numbers will appear |
 
-**Notes:** expired rows sort to the top. Clicking an academy name opens S-07.
+**Notes:** expired rows sort to the top. Clicking an academy name opens S-07. Under the cards is the revenue chart of S-09 (7 days, 30 days, 3 months, 12 months), for every academy (D-92).
 
 ---
 
@@ -249,7 +249,7 @@ Tabs:
  Limits   → each limit with a bar: Students 84/100, Tests this month 12/30, End date
  Payments → table: date, amount, what for (package / add-on), Razorpay ID
  History  → list: "10 Dec · Limit students 100→120 · reason: festival offer"
-            "9 Dec · WhatsApp reminder sent ✓"  "8 Dec · 80% alert ✗ failed"
+            "9 Dec · Reminder emailed ✓"  "8 Dec · 80% alert ✗ failed"
 ```
 
 ### D-1 · Change limits (dialog)
@@ -439,6 +439,7 @@ View only: no edit or delete anywhere.
 +----------------+-----------------------------------------------------+
 ```
 **No tests:** graph area says "No tests yet" (not an empty chart).
+**Level:** the one the student sat that test at, never every level it was sent to (D-83, D-92).
 
 ---
 
@@ -500,6 +501,7 @@ View only: no edit or delete anywhere.
 |-------|-----------|
 | Wrong time order | Red message under the bad time; buttons still visible, save blocked |
 | Not enough questions | Under the questions box: "Only 12 questions in L8" |
+| New hours would drop a slot students are registered in | Under the From or To box: "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* |
 | Editing after payments | Fee box locked with "Fee can't change after payments" *(agreed, D-58)* |
 | Saving | "Opening…" and buttons disabled |
 

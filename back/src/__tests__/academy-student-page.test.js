@@ -9,7 +9,6 @@ import { signToken } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
 import { sessionLookups } from '../services/session.service.js';
-import { levelAt } from '../controllers/academyStudents.controller.js';
 
 const students = new Map([
   [
@@ -49,6 +48,7 @@ studentStore.results = async (id) =>
           accuracy_percent: '80.00',
           time_taken_seconds: 540,
           status: 'submitted',
+          level: 1,
         },
         {
           id: 32,
@@ -60,6 +60,7 @@ studentStore.results = async (id) =>
           accuracy_percent: '90.00',
           time_taken_seconds: 600,
           status: 'auto_submitted',
+          level: 2,
         },
       ]
     : [];
@@ -123,7 +124,7 @@ test('details, never the password hash', async () => {
   assert.equal(s.archivedAt, null);
 });
 
-test('marks history oldest first, with the level at the time, marks and time', async () => {
+test('marks history oldest first, with the level of the paper, marks and time', async () => {
   const { results } = (await get(1, 7)).body;
   assert.deepEqual(
     results.map((r) => [r.name, r.levelName, r.score, r.outOf, r.accuracyPercent, r.timeTakenSeconds]),
@@ -159,15 +160,4 @@ test("tenant isolation: another academy's student is not found", async () => {
   assert.equal(res.status, 404);
   assert.equal(res.body.student, undefined);
   assert.equal((await get(2, 7)).status, 404);
-});
-
-test('levelAt: before any change, after one, and with none', () => {
-  const history = [
-    { from_level: 1, to_level: 2, created_at: '2026-12-01T00:00:00Z' },
-    { from_level: 0, to_level: 1, created_at: '2026-10-01T00:00:00Z' },
-  ];
-  assert.equal(levelAt('2026-09-01T00:00:00Z', history, 2), 0);
-  assert.equal(levelAt('2026-11-01T00:00:00Z', history, 2), 1);
-  assert.equal(levelAt('2026-12-05T00:00:00Z', history, 2), 2);
-  assert.equal(levelAt('2026-12-05T00:00:00Z', [], 3), 3);
 });

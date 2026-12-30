@@ -15,7 +15,9 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
     setImageError(null);
     if (!file) return;
     try {
-      setPaid({ ...paid, proofImage: await shrinkImage(file) });
+      const proofImage = await shrinkImage(file);
+      // Onto what is in the boxes now: the owner may have typed while it loaded.
+      setPaid((now) => ({ ...now, proofImage }));
     } catch (err) {
       setImageError(err.message);
     }
@@ -61,7 +63,9 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
           A UPI screenshot or a photo of the cheque or cash receipt.
         </span>
         {(imageError || errors.proofImage) && (
-          <span className="text-xs text-danger">{imageError || errors.proofImage}</span>
+          <span data-refusal className="text-xs text-danger">
+            {imageError || errors.proofImage}
+          </span>
         )}
         {paid.proofImage && (
           <img

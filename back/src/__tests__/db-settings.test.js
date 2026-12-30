@@ -119,6 +119,7 @@ test('settings, account, messages, reminders and revenue on a real database', { 
     const log = await get(`/academies/${A}/messages`);
     const row = log.body.messages.find((m) => m.subject === 'Please fail');
     assert.equal(row.canResend, true);
+    assert.equal(row.text, 'Hello from Markitech', 'the owner can read what was sent');
     await query(`UPDATE notification_logs SET subject = 'Now works' WHERE id = $1`, [row.id]);
     const again = await post(`/messages/${row.id}/resend`);
     assert.equal(again.status, 200, JSON.stringify(again.body));

@@ -9,8 +9,8 @@
 //                                               first payment by payment link, emailed
 //   GET  /api/owner/academies/:id/assessments   Assessments tab: all it has run
 //   GET  /api/owner/academies/:id/assessments/:assessmentId
-//                                               one assessment and the students
-//                                               who wrote it (name, marks, time)
+//                                               one assessment's results: summary, levels,
+//                                               students (rank, marks, accuracy, time), notTaken
 //   GET  /api/owner/academies/export.csv        the Academies table as CSV
 //   GET  /api/owner/academies/names             id + name for pick lists
 //   POST /api/owner/academies/:id/new-login     Reset password / Send login
@@ -32,6 +32,7 @@
 import { AppError } from '../utils/httpError.js';
 import { quoteFirstPlan } from '../services/plan.quote.js';
 import { email, idParam, mobileNumber, optionalText, requiredText, wholeNumber } from '../utils/validate.js';
+import { choiceParam, searchParam } from '../utils/listParams.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
@@ -39,20 +40,24 @@ import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
 import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
+import { indiaDay } from '../utils/indiaTime.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { PLAN_MONTHS, paidInput } from '../utils/paymentInput.js';
 import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
-import { describe, paymentOut } from './plan.controller.js';
+import { paymentOut } from '../services/payment.view.js';
+import { academyOr404 } from './academyOr404.js';
+import { messageResultOut } from '../services/messageResult.js';
+import { paymentWords } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
-  emailOut,
   emailPaymentLink,
-  makePaymentLink,
+  openWithPaymentLink,
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
 import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
+import { ownerResults } from '../services/assessment.results.js';
 
 export { PLAN_MONTHS };
 
@@ -111,9 +116,6 @@ function pricedPlan({ pkg, packageId, b }) {
   return {
     packageId,
     months: quote.months,
-    pricePerMonthPaise: pkg.price_per_month_paise,
-    studentLimit: pkg.student_limit,
-    creditsPerMonth: pkg.credits_per_month,
     amountPaise: quote.amountPaise,
     baseAmountPaise: quote.baseAmountPaise,
     gstPaise: quote.gstPaise,
@@ -171,7 +173,7 @@ function loginOut(login, results) {
     username: login.username,
     password: login.password,
     emailed: results.some((r) => r.channel === 'email' && r.status === 'sent'),
-    sent: results.map((r) => ({ channel: r.channel, to: r.to, status: r.status, error: r.error ?? null })),
+    sent: results.map(messageResultOut),
   };
 }
 
@@ -234,10 +236,13 @@ function startChannels(body) {
 
 // ---- routes --------------------------------------------------------------
 
+const academyFilters = (q) => ({
+  search: searchParam(q),
+  status: choiceParam(q.status, STATUS_FILTER_NAMES),
+});
+
 export async function listAcademies(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
-  const rows = await academyStore.list({ search, status });
+  const rows = await academyStore.list(academyFilters(req.query));
   res.json({ academies: rows.map(academyOut) });
 }
 
@@ -276,15 +281,17 @@ export async function updateAcademy(req, res) {
 
 export async function recordFirstPayment(req, res) {
   const id = idParam(req.params.id, 'academy');
-  const existing = await academyStore.findById(id);
-  if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  const existing = await academyOr404(id);
   assertCan(existing, 'recordFirstPayment');
   const plan = await planInput(req.body, req.user.id);
   const channels = startChannels(req.body);
   // A first payment waiting with a payment link is the one marked paid:
   // cancel its link first, so it can't also be paid online.
-  const waiting = await academyStore.waitingFirstPayment(id);
-  if (waiting) await cancelLinkOrRefuse(waiting.razorpay_link_id);
+  const waiting = await paymentStore.waitingFirst(id);
+  if (waiting) {
+    await cancelLinkOrRefuse(waiting);
+    await paymentStore.clearRazorpayLink(waiting.id);
+  }
   const login = await newLogin({ email: existing.email });
   const academy = await academyStore.recordFirstPayment(id, plan, login);
   await planStarted(res, 200, academy, login, channels);
@@ -298,29 +305,22 @@ export async function recordFirstPayment(req, res) {
  */
 export async function sendFirstPaymentLink(req, res) {
   const id = idParam(req.params.id, 'academy');
-  const existing = await academyStore.findById(id);
-  if (!existing) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
+  const existing = await academyOr404(id);
   assertCan(existing, 'recordFirstPayment');
   assertRazorpayReady();
   const plan = pricedPlan(await planChoice(req.body));
   if (plan.amountPaise < 100) {
     throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.', 'amountPaise');
   }
-  const paymentId = await academyStore.openFirstPayment(id, plan);
-  const payment = await planStore.findPayment(paymentId);
-  const what = describe(payment);
-  let link;
-  try {
-    link = await makePaymentLink(payment, existing, what);
-  } catch (err) {
-    // No link, so nothing can be paid: don't leave a payment waiting.
-    await paymentStore.linkNotMade(paymentId);
-    throw err;
-  }
-  const email = await emailPaymentLink(existing, payment, { url: link.url, what });
+  const { payment, link } = await openWithPaymentLink({
+    open: async () => planStore.findPayment(await academyStore.openFirstPayment(id, plan)),
+    academy: existing,
+    what: paymentWords,
+  });
+  const email = await emailPaymentLink(existing, payment, { url: link.url, what: paymentWords(payment) });
   res.status(201).json({
-    payment: paymentOut(await planStore.findPayment(paymentId)),
-    email: emailOut(email),
+    payment: paymentOut(await planStore.findPayment(payment.id)),
+    email: messageResultOut(email),
   });
 }
 
@@ -337,19 +337,14 @@ export function assessmentOut(row) {
     sentAt: row.sent_at,
     closedAt: row.closed_at,
     levels: row.levels,
-    outOf: Number(row.out_of),
+    // null when the levels had papers of different lengths
+    outOf: row.out_of === null ? null : Number(row.out_of),
     studentsTook: Number(row.students_took),
     studentsAssigned: Number(row.students_assigned),
     averageScore: average,
     // Who made it is stored (created_by) but not sent: it is kept for a
     // future Reports tab (11 Dec call).
   };
-}
-
-async function academyOr404(id) {
-  const academy = await academyStore.findById(id);
-  if (!academy) throw new AppError(404, 'NOT_FOUND', 'No such academy.');
-  return academy;
 }
 
 export async function listAssessments(req, res) {
@@ -365,23 +360,17 @@ export async function getAssessment(req, res) {
   const academy = await academyOr404(id);
   const assessment = await assessmentStore.find(id, assessmentId);
   if (!assessment) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
-  const students = await assessmentStore.studentsWhoTook(id, assessmentId);
+  const attempts = await assessmentStore.attempts(id, assessmentId);
   res.json({
     academy: { id: Number(academy.id), name: academy.name },
-    assessment: assessmentOut(assessment),
-    // Each student's answers and time per question are stored too; the
-    // screen that shows them is planned for version 2.
-    students: students.map((s) => ({
-      id: Number(s.student_id),
-      name: s.name,
-      rollNo: s.roll_no,
-      level: s.level,
-      score: s.score,
-      timeTakenSeconds: s.time_taken_seconds,
-      submittedAt: s.submitted_at,
-      // auto_submitted = time ran out and the app handed it in
-      autoSubmitted: s.status === 'auto_submitted',
-    })),
+    assessment: {
+      ...assessmentOut(assessment),
+      timeLimitMinutes: Number(assessment.time_limit_minutes),
+      endsAt: assessment.ends_at,
+    },
+    // summary, levels, students and notTaken. Each student's answers and time per
+    // question are stored too; the screen that shows them is planned for version 2.
+    ...ownerResults(attempts, { closed: assessment.status === 'closed' }),
   });
 }
 
@@ -440,10 +429,8 @@ export async function academyNames(req, res) {
 }
 
 export async function exportAcademies(req, res) {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 80) : '';
-  const status = STATUS_FILTER_NAMES.includes(req.query.status) ? req.query.status : undefined;
-  const rows = await academyStore.list({ search, status });
-  const day = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+  const rows = await academyStore.list(academyFilters(req.query));
+  const day = (d) => (d ? indiaDay(d) : '');
   sendCsv(
     res,
     'aos26-academies.csv',

@@ -119,6 +119,8 @@ test('Send and Remind go in-app only, and Messages sent shows In-app · Not seen
     assert.equal(m.about, `Weekly ${stamp}`);
     assert.equal(m.seenAt, null);
     assert.equal(m.seenWords, 'Not seen');
+    // The detail view shows the text the family got.
+    assert.ok(m.text?.includes(`Weekly ${stamp}`), m.text);
   }
   assert.deepEqual(rows.map((m) => m.triggerWords).sort(), [
     'Assessment reminder',

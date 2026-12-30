@@ -5,7 +5,7 @@
 // dialogs (detail/dialogs.jsx); after each one the page reloads the academy.
 // ?dialog=renew (the Dashboard's Renew button) opens Renew plan straight away.
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
@@ -15,6 +15,7 @@ import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
+import { ActionButton } from '../../components/ActionButton.jsx';
 import { StatusBadge } from './components/StatusBadge.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
 import { AssessmentsTab, LimitsTab, MessagesTab, PaymentsTab, StudentsTab } from './detail/tabs.jsx';
@@ -60,12 +61,18 @@ function doneMessage(kind, academy, result) {
 export function AcademyDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
   // Opened from the Dashboard's Renew (?dialog=renew): start with the Renew dialog open.
   const [dialog, setDialog] = useState(() => (params.get('dialog') === 'renew' ? 'renew' : null));
-  const [toast, setToast] = useState(null);
+  // Starts with the message passed from Edit academy, e.g. "Sri Abacus saved."
+  const [toast, setToast] = useState(location.state?.saved ?? null);
+  // Forget that message once read, so a page refresh doesn't show it again.
+  useEffect(() => {
+    if (location.state?.saved) navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
   // Bumped after a change, so the tabs load their tables again.
   const [version, setVersion] = useState(0);
   const askedFor = params.get('dialog');
@@ -103,7 +110,9 @@ export function AcademyDetailPage() {
     };
   }
   const close = () => setDialog(null);
-  const started = academy.status !== 'pending_payment';
+  // What may be done now, and why not, is the server's answer (D-70).
+  const { actions } = academy;
+  const notPaidYet = actions.recordFirstPayment.ok;
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,14 +147,23 @@ export function AcademyDetailPage() {
           {academy.loginUsername && <p className="text-sm text-secondary">Login: {academy.loginUsername}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {started && (
+          {!notPaidYet && (
             <>
-              <Button variant="secondary" icon="lock" onClick={() => setDialog('login')}>
+              <ActionButton
+                action={actions.newLogin}
+                variant="secondary"
+                icon="lock"
+                onClick={() => setDialog('login')}
+              >
                 Send login
-              </Button>
-              <Button variant="secondary" onClick={() => setDialog('pause')}>
+              </ActionButton>
+              <ActionButton
+                action={actions.pauseLogin}
+                variant="secondary"
+                onClick={() => setDialog('pause')}
+              >
                 {academy.loginPausedAt ? 'Unpause login' : 'Pause login'}
-              </Button>
+              </ActionButton>
             </>
           )}
           <Button variant="secondary" onClick={() => setDialog('archive')}>
@@ -162,7 +180,7 @@ export function AcademyDetailPage() {
           {academy.loginPausedReason}
         </Alert>
       )}
-      {academy.status === 'expired' && (
+      {!notPaidYet && !actions.addStudent.ok && (
         <Alert tone="danger" title={`Expired on ${formatDate(academy.planEndsAt)} · read-only`}>
           The academy can see its data but can’t add students or send assessments until it renews.
         </Alert>
@@ -184,11 +202,13 @@ export function AcademyDetailPage() {
       />
       {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} version={version} />}
       {tab === 'assessments' && <AssessmentsTab academyId={academy.id} key={version} />}
-      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={changed} key={version} />}
-      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} />}
+      {tab === 'payments' && (
+        <PaymentsTab academy={academy} onChanged={changed} say={setToast} key={version} />
+      )}
+      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} say={setToast} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
 
-      {dialog === 'renew' && started && (
+      {dialog === 'renew' && actions.renew.ok && (
         <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />
       )}
       {dialog === 'change-package' && (
