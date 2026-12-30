@@ -16,7 +16,7 @@
 // results aren't out. Unarchive brings them back as Active, only while the academy
 // is under its limit. The academy (app) and the Owner (website) both use these.
 
-import { makeLogin, sendLogin, studentPassword } from './login.service.js';
+import { makeLogin, sendLogin, studentLoginChannels, studentPassword } from './login.service.js';
 import { messageResultOut } from './messageResult.js';
 import { studentStore } from '../models/student.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
@@ -179,14 +179,14 @@ export async function giveNewLogin(student, channels) {
 /**
  * Approves a waiting Student: the Academy's plan must be running (D-26, D-70).
  * The status and the new login are saved in one transaction, so an approved
- * Student always has a login. The email goes after; if it fails, the owner
- * sees it as not sent and can use Send login.
+ * Student always has a login. The message goes after (D-93); if it fails, the
+ * owner sees it as not sent and can use Send login.
  * Returns { student, login }.
  */
 export async function approveStudent(id, before) {
   const login = await makeLogin(before.roll_no, studentPassword(before));
   const student = await studentStore.approve(id, login);
-  return { student, login: await sendNewLogin(student, login, ['email']) };
+  return { student, login: await sendNewLogin(student, login, studentLoginChannels()) };
 }
 
 /**

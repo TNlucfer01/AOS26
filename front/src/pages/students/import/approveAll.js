@@ -51,6 +51,8 @@ export async function approveAll(
 
 function outcome(student, answer) {
   if (!hasLogin(answer)) return { student, approved: false, words: answer.message };
-  const failed = (answer.sent ?? []).find((s) => s.status !== 'sent');
-  return { student, approved: true, words: failed?.words ?? null };
+  // It may go by email and WhatsApp (D-93): one that arrived is enough.
+  const sent = answer.sent ?? [];
+  const arrived = sent.some((s) => s.status === 'sent');
+  return { student, approved: true, words: arrived ? null : sent.map((s) => s.words).join(' ') || null };
 }

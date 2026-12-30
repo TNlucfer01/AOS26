@@ -1,6 +1,6 @@
 // AOS26: Add student / Edit student. Every field is required (owner's rule,
 // 12 Dec). New students start in Waiting approval with no password yet;
-// approving them generates and emails their login.
+// approving them makes and sends their login.
 import { useState } from 'react';
 import { FormDialog } from '../../../components/FormDialog.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
@@ -166,7 +166,7 @@ export function StudentDialog({ student, academies, academyId, onClose, onSaved 
       </div>
       {!student && (
         <p className="text-xs text-secondary">
-          New students start in Waiting approval. Approve them to generate and email their login.
+          New students start in Waiting approval. Approve them to make and send their login.
         </p>
       )}
     </FormDialog>
