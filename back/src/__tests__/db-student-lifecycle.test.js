@@ -140,7 +140,7 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     );
     const decision = await life.deleteDecision(id);
     assert.equal(decision.ok, false);
-    assert.equal(decision.reason, 'Cannot delete this student because they have assessment attempts.');
+    assert.equal(decision.reason, 'Cannot delete this student because they have taken tests.');
     await rejects(life.removeStudent(id), 'STUDENT_HAS_HISTORY');
     const { rows } = await query(`SELECT id FROM students WHERE id = $1`, [id]);
     assert.equal(rows.length, 1);
@@ -196,7 +196,7 @@ test('canDelete names both kinds of history', { skip }, () => {
     assert.deepEqual(canDelete({ hasAttempts: false, hasRegistrations: false }), { ok: true });
     assert.equal(
       canDelete({ hasAttempts: true, hasRegistrations: true }).reason,
-      'Cannot delete this student because they have assessment attempts and competition registrations.',
+      'Cannot delete this student because they have taken tests and competition registrations.',
     );
   });
 });

@@ -103,7 +103,7 @@ export async function newAssessmentForm(req, res) {
 export async function getAssessment(req, res) {
   const id = idParam(req.params.id, 'assessment');
   const row = await academyAssessmentStore.find(academyOf(req), id);
-  if (!row) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   res.json({
     assessment: {
       ...assessmentOut(row),
@@ -138,7 +138,7 @@ export async function createDraft(req, res) {
   const draft = await checkedDraft(academyId, req.body);
   const id = await asAcademy(
     () => academyAssessmentStore.saveDraft(academyId, null, draft, req.user.id),
-    'make assessments',
+    'make tests',
   );
   res.status(201).json({ assessment: await assessmentNow(academyId, id, { withCounts: true }) });
 }
@@ -148,7 +148,7 @@ export async function updateDraft(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
   const draft = await checkedDraft(academyId, req.body);
-  await asAcademy(() => academyAssessmentStore.saveDraft(academyId, id, draft, null), 'make assessments');
+  await asAcademy(() => academyAssessmentStore.saveDraft(academyId, id, draft, null), 'make tests');
   res.json({ assessment: await assessmentNow(academyId, id, { withCounts: true }) });
 }
 
@@ -195,7 +195,7 @@ export async function sendAssessment(req, res) {
   const id = idParam(req.params.id, 'assessment');
   const { assessment, academyName, students } = await asAcademy(
     () => academyAssessmentStore.send(academyId, id),
-    'send assessments',
+    'send tests',
   );
   const messages = await messageParents(students, {
     assessment,
@@ -218,7 +218,7 @@ export async function sendAssessment(req, res) {
 export async function assessmentResults(req, res) {
   const id = idParam(req.params.id, 'assessment');
   const found = await academyAssessmentStore.results(academyOf(req), id);
-  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   const t = found.assessment;
   res.json({
     assessment: {
@@ -254,9 +254,9 @@ export async function remindNotTaken(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
   const found = await academyAssessmentStore.results(academyId, id);
-  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!found) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   const t = found.assessment;
-  assertRunning(t, req.now, 'This assessment has closed, so there is nothing to remind.');
+  assertRunning(t, req.now, 'This test has closed, so there is nothing to remind.');
   const notTaken = found.attempts.filter((a) => !HANDED_IN.includes(a.status));
   // Each press is its own key, so the academy can remind again later.
   const messages = await messageParents(
@@ -278,7 +278,7 @@ export async function remindNotTaken(req, res) {
 /** 404 when it isn't this academy's, 409 NOT_RUNNING when it isn't running. */
 async function assertRunningNow(academyId, id, now) {
   const row = await academyAssessmentStore.find(academyId, id);
-  if (!row) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   assertRunning(row, now);
 }
 
@@ -309,7 +309,7 @@ export async function addStudents(req, res) {
   if (error) throw new AppError(400, 'INVALID', error, 'studentIds');
   const { assessment, academyName, students } = await asAcademy(
     () => academyAssessmentStore.addStudents(academyId, id, studentIds, req.now),
-    'send assessments',
+    'send tests',
   );
   const messages = await messageParents(students, {
     assessment,

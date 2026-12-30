@@ -84,7 +84,7 @@ test('adding is refused when credits are short, and nothing changes', { skip }, 
   const res = await api(A).post(`/assessments/${id}/students`, { studentIds: added });
   assert.equal(res.status, 409, JSON.stringify(res.body));
   assert.equal(res.body.error.code, 'CREDITS_SHORT');
-  assert.equal(res.body.error.message, 'You need 3 credits and have 2. Remove 1 student or buy an add-on.');
+  assert.equal(res.body.error.message, 'You need 3 credits and have 2. Remove 1 student or buy extras.');
   assert.equal(await creditsLeft(A), 2);
   assert.equal((await api(A).get(`/assessments/${id}/results`)).body.assigned, 2);
   assert.equal(inApp.sent.length, before, 'no parent is messaged');

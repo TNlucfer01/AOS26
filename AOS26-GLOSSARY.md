@@ -44,7 +44,8 @@ _Avoid_: Pending student, unapproved
 
 **Archived student**:
 A **Student** their **Academy** (or the **Owner**) has put aside instead of deleting them (AD-21, app ADR AOS26-0002). They can't log in ("Your academy has archived this login. Please contact your academy."), don't count toward the student limit, show on Students only under the Archived chip, can't be picked for new **Assessments** or **Competitions**, and keep every attempt, **Promotion** and certificate. Unarchive brings them back as Active, only while the **Academy** is under its limit. Unlike an **Archived academy**, an Archived student really can't log in.
-_Avoid_: Deleted student, inactive student, removed student
+On screen: **Inactive** (Make inactive, Make active again) (app AD-33).
+_Avoid_: Deleted student, removed student
 
 **Student import**:
 Adding many **Students** to one **Academy** from an Excel file, by the **Academy** or the **Owner**. Good rows are added together as **Waiting approval**; rows with mistakes are listed to fix, and students already there are skipped (D-90).
@@ -80,6 +81,7 @@ _Avoid_: Spot, place
 
 **Slot**:
 A one-hour exam time inside a competition's day (for example 10:00 to 11:00); the academy picks a slot for each registration, and the student must sit the exam inside it.
+On screen: **Exam time** (app AD-33).
 _Avoid_: Session, batch, shift
 
 **Paper**:
@@ -96,6 +98,7 @@ _Avoid_: Exam session, try
 
 **Withdrawal**:
 An academy taking back an unpaid registration, which frees its seat.
+On screen: **Remove from competition** (app AD-33).
 _Avoid_: Cancellation, unregister
 
 ## Plans and Billing
@@ -155,6 +158,7 @@ _Avoid_: Question pool, library
 
 **Assessment**:
 A timed test created and sent by an **Academy** to its **Students**, spending one **Assessment Credit** for each **Student** who takes it.
+On screen: **Test** (app AD-33).
 _Avoid_: Quiz, practice test
 
 **Attempt**:

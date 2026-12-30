@@ -384,7 +384,7 @@ test('the day before the exam, only academies with unpaid entries are told, once
   await news.sendUnpaidAlerts(india(9, 2));
   await news.sendUnpaidAlerts(india(19, 2));
   assert.equal(unpaid(owesPhone).length, 1);
-  assert.match(unpaid(owesPhone)[0].notification.title, /^Cup .*: 2 unpaid entries$/);
+  assert.match(unpaid(owesPhone)[0].notification.title, /^Cup .*: 2 unpaid students$/);
   assert.equal(about(owesPhone, free, 'competition').length, 0, 'a fee of 0 counts as paid');
   assert.deepEqual([unpaid(paidPhone).length, unpaid(nonePhone).length], [0, 0]);
 });

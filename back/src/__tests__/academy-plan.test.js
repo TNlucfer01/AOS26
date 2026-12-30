@@ -131,7 +131,7 @@ test('the credit history, newest first, with its words', async () => {
     {
       id: 8,
       change: -1,
-      reasonText: 'Assessment: Weekly 12',
+      reasonText: 'Test: Weekly 12',
       balanceAfter: 165,
       createdAt: '2026-12-10T05:00:00.000Z',
       assessmentId: 4,

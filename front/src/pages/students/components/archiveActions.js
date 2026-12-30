@@ -5,8 +5,8 @@
 
 /** What archiving does, said in the confirm dialog (the app's A-07 words). */
 export const ARCHIVE_EXPLAIN =
-  "They can't log in, and one student place is freed. This also takes them out of tests they " +
-  "haven't started (the credit comes back) and withdraws unpaid competition entries. " +
+  "They can't log in, and one student place is freed. They leave tests they " +
+  "haven't started (the credits come back) and competitions that aren't paid for. " +
   'Their results and certificates are kept.';
 
 /**
@@ -19,14 +19,14 @@ export function archiveButton(student, canArchive, canUnarchive) {
   if (student.status === 'archived') {
     return {
       action: 'unarchive',
-      label: 'Unarchive',
+      label: 'Make active again',
       blockedReason: canUnarchive?.ok === false ? canUnarchive.reason : null,
     };
   }
   if (student.status === 'active') {
     return {
       action: 'archive',
-      label: 'Archive',
+      label: 'Make inactive',
       blockedReason: canArchive?.ok === false ? canArchive.reason : null,
     };
   }
@@ -35,5 +35,5 @@ export function archiveButton(student, canArchive, canUnarchive) {
 
 /** "Archived on 20 Dec 2026", for the banner on an Archived student's page. */
 export function archivedOnWords(archivedAt, formatDate) {
-  return archivedAt ? `Archived on ${formatDate(archivedAt)}` : 'Archived';
+  return archivedAt ? `Inactive since ${formatDate(archivedAt)}` : 'Inactive';
 }

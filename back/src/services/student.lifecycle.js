@@ -29,7 +29,7 @@ import { AppError } from '../utils/httpError.js';
  */
 export function canDelete({ hasAttempts, hasRegistrations }) {
   const reasons = [];
-  if (hasAttempts) reasons.push('assessment attempts');
+  if (hasAttempts) reasons.push('taken tests');
   if (hasRegistrations) reasons.push('competition registrations');
   if (reasons.length === 0) return { ok: true };
   return {
@@ -56,7 +56,7 @@ export async function removeStudent(id) {
  */
 export function canArchive({ name, status, paidCompetition }) {
   if (status === 'archived') {
-    return { ok: false, code: 'ALREADY_ARCHIVED', reason: `${name} is already archived.` };
+    return { ok: false, code: 'ALREADY_ARCHIVED', reason: `${name} is already inactive.` };
   }
   if (status !== 'active') {
     return {
@@ -71,7 +71,7 @@ export function canArchive({ name, status, paidCompetition }) {
     return {
       ok: false,
       code: 'STUDENT_IN_PROGRESS',
-      reason: `${name} has a paid place in ${paidCompetition}. You can archive them after its results are out.`,
+      reason: `${name} has a paid place in ${paidCompetition}. You can make them inactive after its results are out.`,
     };
   }
   return { ok: true };
@@ -85,13 +85,13 @@ export function canArchive({ name, status, paidCompetition }) {
  */
 export function canUnarchive({ status, used, limit }) {
   if (status !== 'archived') {
-    return { ok: false, code: 'NOT_ARCHIVED', reason: 'This student is not archived.' };
+    return { ok: false, code: 'NOT_ARCHIVED', reason: 'This student is not inactive.' };
   }
   if (used >= limit) {
     return {
       ok: false,
       code: 'STUDENT_LIMIT',
-      reason: `You're at ${used} of ${limit} students. Archive someone or buy an add-on first.`,
+      reason: `You're at ${used} of ${limit} students. Make someone inactive or buy extras first.`,
     };
   }
   return { ok: true };
@@ -155,7 +155,7 @@ export async function sendNewLogin(student, login, channels) {
  */
 export function canSendLogin({ name, status }) {
   if (status === 'archived') {
-    return { ok: false, code: 'STUDENT_ARCHIVED', reason: `${name} is archived. Unarchive them first.` };
+    return { ok: false, code: 'STUDENT_ARCHIVED', reason: `${name} is inactive. Make them active first.` };
   }
   if (status !== 'active') {
     return {

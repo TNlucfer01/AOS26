@@ -60,9 +60,9 @@ const CREDIT_REASONS = [
   { value: '', label: 'All reasons' },
   { value: 'plan_grant', label: 'Plan started or changed' },
   { value: 'plan_ended', label: 'Plan ended' },
-  { value: 'top_up', label: 'Top-up add-on' },
-  { value: 'owner_change', label: 'Changed by owner' },
-  { value: 'assessment', label: 'Assessment' },
+  { value: 'top_up', label: 'Extra credits bought' },
+  { value: 'owner_change', label: 'Changed by Markitech' },
+  { value: 'assessment', label: 'Test' },
 ];
 
 const LIMIT_FIELDS = {

@@ -177,7 +177,7 @@ test('delete needs the name typed exactly', async () => {
 test('the delete rule explains why it is blocked, and the page says so first', async () => {
   const page = await as(1)('get', '/students/2');
   assert.equal(page.body.canDelete.ok, false);
-  assert.match(page.body.canDelete.reason, /assessment attempts/);
+  assert.match(page.body.canDelete.reason, /taken tests/);
 
   const res = await as(1)('delete', '/students/2', { confirmName: 'Bala' });
   assert.equal(res.status, 409);

@@ -37,14 +37,14 @@ test('the Owner archives a student, finds them under Archived, and unarchives th
   const archived = await post(`/students/${ravi}/archive`);
   assert.equal(archived.status, 200, JSON.stringify(archived.body));
   assert.equal(archived.body.student.status, 'archived');
-  assert.equal(archived.body.student.statusWords, 'Archived');
+  assert.equal(archived.body.student.statusWords, 'Inactive');
   assert.ok(archived.body.student.archivedAt);
 
   const list = await get(`/students?status=archived&academyId=${A}`);
   assert.equal(list.status, 200, JSON.stringify(list.body));
   assert.deepEqual(
     list.body.students.map((s) => [s.id, s.statusWords]),
-    [[ravi, 'Archived']],
+    [[ravi, 'Inactive']],
   );
 
   const page = await get(`/students/${ravi}`);
@@ -75,7 +75,10 @@ test('the Owner gets the same refusals and reasons as the Academy app', { skip }
   const full = await post(`/students/${ravi}/unarchive`);
   assert.equal(full.status, 409, JSON.stringify(full.body));
   assert.equal(full.body.error.code, 'STUDENT_LIMIT');
-  assert.equal(full.body.error.message, "You're at 1 of 1 students. Archive someone or buy an add-on first.");
+  assert.equal(
+    full.body.error.message,
+    "You're at 1 of 1 students. Make someone inactive or buy extras first.",
+  );
   assert.equal((await get(`/students/${ravi}`)).body.student.status, 'archived');
 
   assert.equal((await post('/students/999999999/archive')).status, 404);

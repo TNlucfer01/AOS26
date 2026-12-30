@@ -72,7 +72,7 @@ export function validateDraft(
 ) {
   const errors = {};
   const name = typeof b.name === 'string' ? b.name.trim() : '';
-  if (!name) errors.name = 'Give the assessment a name.';
+  if (!name) errors.name = 'Give the test a name.';
   else if (name.length > 80) errors.name = 'Keep the name under 80 letters.';
 
   const minutes = b.timeLimitMinutes === undefined ? DEFAULT_TIME_LIMIT_MINUTES : Number(b.timeLimitMinutes);
@@ -171,7 +171,7 @@ export function creditsShort(needed, have) {
     missing: needed - have,
     message: `You need ${needed} credit${needed === 1 ? '' : 's'} and have ${have}. Remove ${needed - have} ${
       needed - have === 1 ? 'student' : 'students'
-    } or buy an add-on.`,
+    } or buy extras.`,
   };
 }
 
@@ -193,7 +193,7 @@ export function assessmentReminderMessage({ studentName, academyName, assessment
     subject: `Reminder: ${assessmentName} for ${studentName}`,
     text:
       `Hello,\n\n` +
-      `${studentName} hasn't taken ${assessmentName} yet. It closes at ${dayTimeWords(endsAt)}.\n\n` +
+      `${studentName} hasn't taken ${assessmentName} yet. It ends at ${dayTimeWords(endsAt)}.\n\n` +
       `${academyName}`,
   };
 }

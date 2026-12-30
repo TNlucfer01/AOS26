@@ -113,7 +113,7 @@ test('Send and Remind go in-app only, and Messages sent shows In-app · Not seen
   assert.equal(rows.length, 4);
   for (const m of rows) {
     assert.equal(m.channel, 'in_app');
-    assert.equal(m.channelWords, 'In-app');
+    assert.equal(m.channelWords, 'Student app');
     assert.equal(m.recipient, 'Student app');
     assert.equal(m.status, 'sent');
     assert.equal(m.about, `Weekly ${stamp}`);
@@ -123,10 +123,10 @@ test('Send and Remind go in-app only, and Messages sent shows In-app · Not seen
     assert.ok(m.text?.includes(`Weekly ${stamp}`), m.text);
   }
   assert.deepEqual(rows.map((m) => m.triggerWords).sort(), [
-    'Assessment reminder',
-    'Assessment reminder',
-    'Assessment sent',
-    'Assessment sent',
+    'Test reminder',
+    'Test reminder',
+    'Test sent',
+    'Test sent',
   ]);
 
   // One inbox entry per in-app message, linked to its log row and student.

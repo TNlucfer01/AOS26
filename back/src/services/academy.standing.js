@@ -57,10 +57,10 @@ function endedOn(academy) {
 const ACTIONS = {
   addStudent: { needs: 'running', words: 'add students' },
   approveStudent: { needs: 'running', words: 'approve students' },
-  buyAddon: { needs: 'running', words: 'buy add-ons' },
+  buyAddon: { needs: 'running', words: 'buy extras' },
   changePackageNow: { needs: 'running', words: 'change package now' },
-  sendAssessment: { needs: 'running', words: 'send assessments' },
-  makeAssessment: { needs: 'running', words: 'make assessments' }, // Academy app #16
+  sendAssessment: { needs: 'running', words: 'send tests' },
+  makeAssessment: { needs: 'running', words: 'make tests' }, // Academy app #16
   changeLevel: { needs: 'running', words: 'change levels' }, // Academy app #12
   renew: { needs: 'started', words: 'renew' },
   changeLimits: { needs: 'started', words: 'change its limits' },
@@ -167,7 +167,7 @@ export function inAppWords(err, words) {
     return new AppError(
       409,
       'STUDENT_LIMIT',
-      'You have used all your student places. Buy an add-on or change your package to add more.',
+      'You have used all your student places. Buy extras or change your package to add more.',
       null,
       { offers: ['buy_addon', 'change_package'] },
     );

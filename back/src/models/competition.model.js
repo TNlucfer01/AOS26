@@ -386,7 +386,7 @@ export const competitionStore = {
       );
       if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
       if (rows[0].paid) {
-        throw new AppError(409, 'ALREADY_PAID', 'Paid registrations cannot be withdrawn.');
+        throw new AppError(409, 'ALREADY_PAID', "A student you have paid for can't be removed.");
       }
       const linkIds = await releaseRegistrationPayments(
         client,

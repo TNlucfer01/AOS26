@@ -162,7 +162,7 @@ test('deleting a student with an assessment attempt is rejected with a clear err
 
   const res = await del(`/students/${studentId}`);
   assert.equal(res.status, 409, JSON.stringify(res.body));
-  assert.match(res.body.error.message, /attempt/i);
+  assert.match(res.body.error.message, /taken tests/);
 
   // Student still exists.
   assert.equal((await get(`/students/${studentId}`)).status, 200);
