@@ -160,9 +160,9 @@ test('the exam day list, slot by slot, while the exam is on', { skip }, async ()
   const list = () => get(world.asAcademy(academyId), `/competitions/${competitionId}/exam-day`);
   assert.deepEqual((await list()).examDay, { live: false, slots: [] });
 
-  // On since the start of today, so whatever the time is, the day's last slot is not over.
+  // On since the start of today: an exam opens and closes on one day in India.
   const today = indiaDay(new Date());
-  const lastSlot = 23;
+  const lastSlot = 22;
   await world.query(
     "UPDATE competitions SET status = 'exam_live', exam_opens_at = $2, exam_closes_at = $3 WHERE id = $1",
     [competitionId, istHourToDate(today, 0), new Date(istHourToDate(today, lastSlot).getTime() + 3600e3)],
@@ -175,10 +175,11 @@ test('the exam day list, slot by slot, while the exam is on', { skip }, async ()
   assert.equal(examDay.live, true);
   assert.deepEqual(
     examDay.slots.map((s) => [s.slotLabel, s.students.map((x) => x.name)]),
-    [['23:00–24:00', ['Anu']]], // Ravi has not paid
+    [['22:00–23:00', ['Anu']]], // Ravi has not paid
   );
   const [student] = examDay.slots[0].students;
-  assert.ok(['waiting', 'not_started'].includes(student.status));
+  // Which one depends on the time this runs; academy-today.test.js has the rule.
+  assert.ok(['waiting', 'not_started', 'absent'].includes(student.status));
   assert.match(student.parentPhone, /^9\d{9}$/);
   await world.query("UPDATE competitions SET status = 'marked' WHERE id = $1", [competitionId]);
 });
