@@ -47,6 +47,10 @@ A **Student** their **Academy** (or the **Owner**) has put aside instead of dele
 On screen: **Inactive** (Make inactive, Make active again) (app AD-33).
 _Avoid_: Deleted student, removed student
 
+**Student group**:
+Students an **Academy** teaches together, such as "Saturday 4 pm". It has a name and students, and a **Student** is in one group or none (D-95).
+_Avoid_: Batch, class, section, team
+
 **Student import**:
 Adding many **Students** to one **Academy** from an Excel file, by the **Academy** or the **Owner**. Good rows are added together as **Waiting approval**; rows with mistakes are listed to fix, and students already there are skipped (D-90).
 _Avoid_: Bulk upload, mass add

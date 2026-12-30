@@ -38,6 +38,7 @@ AOS26
 | **Notification log** | academy, trigger (80%, 100%, 7/3/1 days, expired, Remind, Competition news), channel, status, tries, date | System / Owner | Markitech | sending → sent / failed (after 3 tries) |
 | **Question** | level, type (add/sub, multiply, divide), numbers, answer (typed, D-37) | Owner | Markitech | active → deleted (D-30) |
 | **Student** | academy, name, parent name, parent phone, WhatsApp, email (entered by the academy; parent's or academy's own, **not unique**, A-4), level, **roll no (unique across all academies)**, login | Academy | Academy (Markitech can view) | waiting approval → **active** → archived |
+| **Student group** | academy, name (once in an academy) | Academy | Academy | made → deleted (its students stay, D-95) |
 | **Assessment** | academy, name, ID, level(s), time limit, number of each question type, status | Academy | Academy | draft → **sent** → closed |
 | **Assessment question** (a **copy**) | assessment, **level** (one paper per level, D-47), position, type, numbers, answer, copied from question ID | System (on send) | Academy | fixed forever. This copy is why D-27 and D-30 work |
 | **Attempt** | assessment, student, started at, submitted at, score, accuracy %, time taken | System (when the student opens it) | Student | assigned → started → submitted / auto-submitted |

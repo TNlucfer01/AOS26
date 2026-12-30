@@ -54,6 +54,7 @@ const DEMO_TABLES = [
   'notification_logs',
   'payments',
   'students',
+  'student_groups',
   'academies',
   'addons',
 ];
