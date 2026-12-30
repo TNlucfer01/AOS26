@@ -4,7 +4,7 @@
 //                                       planEndsAt, standing, planWarning, expiredMessage, ... } }
 //   GET /api/academy/home/activity  -> { activity: { needsYou, lastTest, topStudents,
 //                                                    recentAssessments } }  (#7)
-//   GET /api/academy/home/today     -> { today: { studentsToCheck, closingToday, examsToday } }  (D-94)
+//   GET /api/academy/home/today     -> { today: { studentsToCheck, closingToday, examsToday } }  (D-95)
 //
 // students used counts every student (each holds a seat), the same as the
 // website's Academies table. The academy comes from the token (#2).
@@ -35,7 +35,7 @@ export async function activity(req, res) {
   res.json({ activity: homeActivity({ waiting, unpaid, lastTest, top, recent }, ASSESSMENT_STATUS_WORDS) });
 }
 
-/** What needs a look today: students to check on, tests that close and exams (D-94). */
+/** What needs a look today: students to check on, tests that close and exams (D-95). */
 export async function today(req, res) {
   const id = academyOf(req);
   const [tests, closing, exams] = await Promise.all([

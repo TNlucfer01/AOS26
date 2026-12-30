@@ -10,7 +10,7 @@
 //        -> { results: [{ ok, error? }] }, one for each answer in the same order
 //        (all that wait on the phone, 100 at most, student app #58)
 //   POST /api/student/tests/:id/hand-in { phoneKey, secondsLeft? } -> { marks }
-//   GET  /api/student/month -> { month } (this month in Progress, for a parent, D-94)
+//   GET  /api/student/month -> { month } (this month in Progress, for a parent, D-95)
 //   GET  /api/student/tests/:id -> { marks, rightAnswers: { open, expectedAt }, questions }
 //        (a handed-in test, student app #12)
 //
@@ -221,7 +221,7 @@ export async function reviewTest(req, res) {
   });
 }
 
-/** How the student did since the 1st, for a parent to read in a few seconds (D-94). */
+/** How the student did since the 1st, for a parent to read in a few seconds (D-95). */
 export async function thisMonth(req, res) {
   const studentId = studentOf(req);
   const [tests, changes, { rows }] = await Promise.all([

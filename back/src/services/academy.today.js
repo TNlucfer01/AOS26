@@ -1,4 +1,4 @@
-// AOS26: what the Academy app's Home points at today (D-94): students to check
+// AOS26: what the Academy app's Home points at today (D-95): students to check
 // on, Assessments that close today with somebody still to take them, and today's
 // exams. Pure: the rows come from models/academyToday.model.js.
 

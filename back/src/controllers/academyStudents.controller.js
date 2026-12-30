@@ -16,7 +16,9 @@
 //          refusal: null | { code, message, offers } }                       saves nothing
 //   POST /api/academy/students/import        { file }
 //     -> { added: [student], toFix, skipped }; a refusal is a 409 as above
-//   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete }  (#10)
+//   GET  /api/academy/students/:id  -> { student, results, certificates, levelHistory, canDelete,
+//                                    loginChannels }  (#10)
+//     loginChannels: where a login goes when nobody picks, for the app's check boxes (D-93)
 //     each results row has attemptId, which opens Attempt review (#82)
 //   PUT    /api/academy/students/:id         { name, fatherName, ... }  -> { student }   (#11)
 //   POST   /api/academy/students/:id/login   { sendBy? }  -> { login }  (Send login again, #11)
@@ -34,7 +36,7 @@
 //
 // Add and send login (approve: true) approves at once; Save for later leaves
 // the student Waiting approval (still holding a seat). Approving makes a new
-// password, emails it to the parent and returns it once for the screen; it is
+// password, sends it to the parent (D-93) and returns it once for the screen; it is
 // only stored as a hash and blanked in the message log (login.service.js).
 //
 // Refusals carry `offers` so the app knows which buttons to show: at the
@@ -71,7 +73,7 @@ import {
 } from '../services/student.lifecycle.js';
 import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
 import { asAcademy, inAppWords } from '../services/academy.standing.js';
-import { channelsInput } from '../services/login.service.js';
+import { channelsInput, studentLoginChannels } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
@@ -250,6 +252,7 @@ export async function getStudent(req, res) {
     // May the academy archive or unarchive this student (#92, AD-21).
     canArchive,
     canUnarchive,
+    loginChannels: studentLoginChannels(),
     levelHistory: history.map((h) => ({
       fromLevelName: levelName(Number(h.from_level)),
       toLevelName: levelName(Number(h.to_level)),
@@ -262,7 +265,7 @@ export async function getStudent(req, res) {
 /** How many of the latest tests "Strong and weak sums" looks at. */
 const SUM_TESTS = 5;
 
-/** Accuracy for each type of sum over the student's latest tests (D-94). */
+/** Accuracy for each type of sum over the student's latest tests (D-95). */
 export async function getStudentSums(req, res) {
   const student = await ownStudent(req);
   const { tests, rows } = await sumTypeStore.forStudent(Number(student.id), { last: SUM_TESTS });
@@ -281,10 +284,10 @@ export async function updateStudent(req, res) {
   res.json({ student: studentDetail(student) });
 }
 
-/** A new password, sent to the parent and shown once (email unless sendBy says). */
+/** A new password, sent to the parent and shown once. Without sendBy, on every channel set up (D-93). */
 export async function sendLoginAgain(req, res) {
   const student = await ownStudent(req);
-  const channels = req.body?.sendBy === undefined ? ['email'] : channelsInput(req.body.sendBy);
+  const channels = req.body?.sendBy === undefined ? studentLoginChannels() : channelsInput(req.body.sendBy);
   res.json({ login: await giveNewLogin(student, channels) });
 }
 

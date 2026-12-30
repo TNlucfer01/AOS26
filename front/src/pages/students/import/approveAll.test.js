@@ -54,7 +54,7 @@ test('the plan ends part way: it stops and counts nobody it refused', async () =
   assert.equal(stopped, 'Its plan ended.');
 });
 
-test('says whose email did not go and who was refused; a lost answer is not a refusal', async () => {
+test('says whose login did not go and who was refused; a lost answer is not a refusal', async () => {
   const answers = {
     1: { id: 1, ok: true, sent: [{ status: 'failed', words: 'Email not sent.' }] },
     2: no(2, 'STUDENT_DETAILS_MISSING', 'Needs a phone number.'),
@@ -70,6 +70,21 @@ test('says whose email did not go and who was refused; a lost answer is not a re
       [false, 'Needs a phone number.'],
       [true, null],
     ],
+  );
+});
+
+test('a login that went by WhatsApp needs nobody, even when its email failed', async () => {
+  const email = { status: 'failed', words: 'Email not sent.' };
+  const answers = {
+    1: { id: 1, ok: true, sent: [email, { status: 'sent', words: 'WhatsApp sent.' }] },
+    2: { id: 2, ok: true, sent: [email, { status: 'failed', words: 'WhatsApp not sent.' }] },
+  };
+  const { done } = await approveAll(students.slice(0, 2), {
+    approve: async (ids) => ids.map((id) => answers[id]),
+  });
+  assert.deepEqual(
+    done.map((d) => d.words),
+    [null, 'Email not sent. WhatsApp not sent.'],
   );
 });
 

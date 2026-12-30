@@ -13,6 +13,7 @@ import { academyStudentStore } from '../models/academyStudent.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { mailer } from '../services/mail.service.js';
 import { sessionLookups } from '../services/session.service.js';
+import { memoryTransport, useTransports } from '../services/transport.js';
 import { checkPassword } from '../services/password.service.js';
 import { AppError } from '../utils/httpError.js';
 
@@ -161,6 +162,41 @@ test('Send login again makes a new password, emails it and shows it once', async
   );
   assert.match(mails[0].text, new RegExp(password));
   assert.ok(!JSON.stringify(messageLog).includes(password), 'never in the message log');
+});
+
+test('Send login goes by WhatsApp when nobody picks and email is not set up (D-93)', async () => {
+  config.mailProvider = 'log';
+  const whatsapp = memoryTransport();
+  const undo = useTransports({ whatsapp });
+  try {
+    const page = await as(1)('get', '/students/1');
+    assert.deepEqual(page.body.loginChannels, ['whatsapp']);
+    const { sent } = (await as(1)('post', '/students/1/login')).body.login;
+    assert.deepEqual(
+      sent.map((s) => [s.channel, s.to, s.status]),
+      [['whatsapp', '9876543210', 'sent']],
+    );
+    assert.equal(whatsapp.sent.length, 1);
+    assert.equal(mails.length, 0);
+  } finally {
+    undo();
+  }
+});
+
+test('Send login goes only where the academy ticked, and nowhere with nothing ticked', async () => {
+  const whatsapp = memoryTransport();
+  const undo = useTransports({ whatsapp });
+  try {
+    const channelsOf = async (sendBy) =>
+      (await as(1)('post', '/students/1/login', { sendBy })).body.login.sent.map((s) => s.channel);
+    assert.deepEqual(await channelsOf(['email']), ['email']);
+    assert.deepEqual(await channelsOf(['whatsapp']), ['whatsapp']);
+    assert.deepEqual(await channelsOf([]), []);
+    assert.deepEqual([mails.length, whatsapp.sent.length], [1, 1]);
+    assert.equal((await as(1)('post', '/students/1/login', { sendBy: ['in_app'] })).status, 400);
+  } finally {
+    undo();
+  }
 });
 
 test('delete needs the name typed exactly', async () => {

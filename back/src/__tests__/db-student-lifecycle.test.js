@@ -117,6 +117,24 @@ test('student lifecycle: approve, delete guard and its reason', { skip }, async 
     }
   });
 
+  await t.test('approve sends the login by WhatsApp while email is not set up (D-93)', async () => {
+    const { memoryTransport, useTransports } = await import('../services/transport.js');
+    const whatsapp = memoryTransport();
+    const undo = useTransports({ email: memoryTransport({ ready: false }), whatsapp });
+    try {
+      const id = await addStudent(running, 'Hema', `LF${stamp}W`, 'waiting_approval');
+      const { login } = await life.approveStudent(id, await studentStore.findById(id));
+      assert.deepEqual(
+        login.sent.map((s) => [s.channel, s.to, s.status]),
+        [['whatsapp', '9876543210', 'sent']],
+        "the parent's phone, with no WhatsApp number saved",
+      );
+      assert.equal(whatsapp.sent.length, 1);
+    } finally {
+      undo();
+    }
+  });
+
   await t.test('an expired academy cannot approve, and nothing is saved', async () => {
     const id = await addStudent(expired, 'Bala', `LF${stamp}B`, 'waiting_approval');
     await rejects(life.approveStudent(id, await studentStore.findById(id)), 'NOT_ACTIVE');

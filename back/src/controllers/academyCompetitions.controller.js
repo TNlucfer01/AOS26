@@ -139,7 +139,7 @@ export async function academyRegistrations(req, res) {
 }
 
 /**
- * GET /api/academy/competitions/:id/exam-day (D-94): while the exam is on, where
+ * GET /api/academy/competitions/:id/exam-day (D-95): while the exam is on, where
  * each of this academy's paid students is, Slot by Slot, with the parent's phone
  * so the academy can call the ones who haven't started.
  */

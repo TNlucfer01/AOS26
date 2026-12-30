@@ -1,5 +1,5 @@
 // AOS26: the logins going out after an import: how far it is, a way to go on
-// when it stopped, and at the end whose email did not go.
+// when it stopped, and at the end whose login did not go.
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Card } from '../../../components/ui/Card.jsx';

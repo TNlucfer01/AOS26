@@ -1,5 +1,5 @@
 // AOS26: how a student does with each type of sum, over several handed-in
-// Assessments (D-94): Add and subtract, Multiply, Divide. The Academy app's
+// Assessments (D-95): Add and subtract, Multiply, Divide. The Academy app's
 // student page and the Student app's Progress both ask here.
 
 import { query } from '../config/db.js';
