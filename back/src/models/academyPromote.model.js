@@ -12,6 +12,7 @@ import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
+import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName } from '../services/question.rules.js';
 import { moveLevels } from './levelMove.model.js';
 import { pickStudents } from './student.model.js';
@@ -67,6 +68,19 @@ export const academyPromoteStore = {
       filter.params,
     );
     return rows;
+  },
+
+  /**
+   * Who an announcement reaches (#129): the academy's active students, or one
+   * Level's. The plan must be running (D-26).
+   */
+  async announcementAudience(academyId, level) {
+    await lockAcademyFor({ query }, academyId, { action: 'sendAnnouncement', lock: 'share' });
+    const filter = listFilter();
+    filter.is('academy_id', academyId);
+    filter.add(`status = 'active'`);
+    filter.is('level', level);
+    return (await query(`SELECT id FROM students ${filter.where()} ORDER BY id`, filter.params)).rows;
   },
 
   /** The tests the Tests filter offers: the academy's sent or closed ones. */

@@ -327,6 +327,7 @@ test('the real server answers like the examples of the Academy app', { skip }, a
   await keep('promote', api.post('/promote', { studentIds: [students[0]], reason: 'Term 1' }));
   await keep('students: one', api.get(`/students/${students[0]}`)); // with results, a Level change and a certificate
   await keep('messages: sent', api.get('/promote/messages'));
+  await keep('announcement', api.post('/announcements', { text: 'Holiday on Friday.' }));
   await imports();
   await refusals(students);
   const passwords = { currentPassword: PASSWORD, newPassword: 'second-password' };

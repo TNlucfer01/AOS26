@@ -189,6 +189,10 @@ _Avoid_: Alert, notification
 What Android shows on a phone when there is news: for a family in the Student app, for an **Academy** in the Academy app (plan and limits, **Competition** registration opened, unpaid entries, results out). It is a bonus: the news itself is always in the app, also for whoever said no to alerts. A failed one is not sent again.
 _Avoid_: Push, notification
 
+**Announcement**:
+A message an **Academy** writes itself (a holiday, a fee reminder, an event), up to 500 characters, and sends to all its families or one Level's: the families of its Active students. It goes in-app, like an **In-app Reminder**, and each family's copy has its own row in Messages sent. It needs a running plan.
+_Avoid_: Broadcast, notice, circular
+
 **In-app Reminder** (the **Reminder**'s in-app channel):
 A **Reminder** to a **Student**'s family that goes to the family's inbox in the Student app instead of by Email or WhatsApp, and is pushed to their phone when the phone has registered for pushes. Assessment sent and Remind go in-app only; the **Student** login (and Send login again) still goes by Email and WhatsApp, so a family without the app can log in the first time. There is no Email fallback. Each one has a row in Messages sent, which shows it as **Seen** once the family opens it in the Student app, and **Not seen** until then. If the push can't go (no key, no phone registered), the message still waits in the inbox and the action that sent it never fails.
 _Avoid_: Notification, push message, in-app email

@@ -1967,6 +1967,14 @@
       ]
     }
   },
+  "announcement": {
+    "status": 201,
+    "body": {
+      "sent": 5,
+      "failed": 0,
+      "about": "All families"
+    }
+  },
   "students: check an import, no place left": {
     "status": 200,
     "body": {
