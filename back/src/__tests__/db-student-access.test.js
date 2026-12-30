@@ -11,7 +11,7 @@ const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 and DATAB
 const stamp = (Date.now() % 1_000_000) + 171;
 const PASSWORD = 'family pass 42';
 const ANU = `SA${stamp}1`;
-const PAUSED = "Your academy's login is paused. Please contact your academy.";
+const PAUSED = "Your academy's login is stopped for now. Please contact your academy.";
 
 let app;
 let query;
@@ -113,7 +113,7 @@ test('a student inside a test when the pause starts can finish it, and nothing e
   const only = [
     403,
     'ONLY_RUNNING_TEST',
-    "Your academy's login is paused. You can only finish the test you started.",
+    "Your academy's login is stopped for now. You can only finish the test you started.",
   ];
   assert.deepEqual(refusal(await start(other)), only);
   assert.deepEqual(refusal(await call('get', '/competitions')), only);
@@ -153,7 +153,7 @@ test('Archived keeps its own words, paused or not', { skip }, async () => {
     assert.deepEqual(refusal(res), [
       403,
       'STUDENT_ARCHIVED',
-      'Your academy has archived this login. Please contact your academy.',
+      'Your academy has closed this login. Please contact your academy.',
     ]);
   }
   await query(`UPDATE students SET status = 'active', archived_at = NULL WHERE id = $1`, [anu]);
