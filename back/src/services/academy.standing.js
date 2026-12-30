@@ -62,6 +62,7 @@ const ACTIONS = {
   sendAssessment: { needs: 'running', words: 'send tests' },
   makeAssessment: { needs: 'running', words: 'make tests' }, // Academy app #16
   changeLevel: { needs: 'running', words: 'change levels' }, // Academy app #12
+  sendAnnouncement: { needs: 'running', words: 'send announcements' }, // #129
   renew: { needs: 'started', words: 'renew' },
   changeLimits: { needs: 'started', words: 'change its limits' },
   pauseLogin: { needs: 'started', words: 'pause its login' },

@@ -14,6 +14,10 @@
 //        createdAt, sentAt, subject, text } (#98). text is what the family
 //        got, for the message detail; null when it wasn't kept (a login,
 //        whose password is never stored).
+//   POST /api/academy/announcements  { text, level? }  -> { sent, about } (#129)
+//        One announcement, in-app to every active student's family, or one
+//        level's. Each family's copy is logged with the other messages, under
+//        the trigger 'announcement', so Messages lists it.
 //
 // The filters are marks (the lowest average accuracy %), tests (several)
 // and level (one). The system never promotes on its own (D-6).
@@ -25,8 +29,8 @@ import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.j
 import { tellFamilies } from '../models/levelMove.model.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { levelName } from '../services/question.rules.js';
-import { TRIGGER_WORDS } from '../services/words.js';
-import { familyMessageOut } from '../services/familyMessage.service.js';
+import { ALL_FAMILIES_WORDS, TRIGGER_WORDS } from '../services/words.js';
+import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
 
 const MAX_ROWS = 500;
@@ -157,4 +161,48 @@ export async function familyMessages(req, res) {
     studentId: studentFilter(req.query.studentId),
   });
   res.json({ data: rows.map(familyMessageOut) });
+}
+
+const MAX_ANNOUNCEMENT = 500;
+
+/**
+ * Send one announcement (#129), in-app like every family message (AD-20). A
+ * family whose copy fails still leaves the others sent; the reply says how
+ * many went.
+ */
+export async function sendAnnouncement(req, res) {
+  const academyId = academyOf(req);
+  const b = req.body ?? {};
+  const text = typeof b.text === 'string' ? b.text.trim() : '';
+  if (!text) throw new AppError(400, 'REQUIRED', 'Write the announcement.', 'text');
+  if (text.length > MAX_ANNOUNCEMENT) {
+    throw new AppError(400, 'TOO_LONG', `Use at most ${MAX_ANNOUNCEMENT} characters.`, 'text');
+  }
+  const level = levelParam(b);
+  const about = level === undefined ? ALL_FAMILIES_WORDS : levelName(level);
+  const audience = await asAcademy(
+    () => academyPromoteStore.announcementAudience(academyId, level),
+    'send announcements',
+  );
+  if (audience.length === 0) {
+    throw new AppError(
+      409,
+      'NO_AUDIENCE',
+      level === undefined
+        ? 'You have no active students yet, so there is nobody to send this to.'
+        : `You have no active students in ${about}, so there is nobody to send this to.`,
+      'level',
+    );
+  }
+  const { sent } = await sendFamilyMessages(
+    audience.map((s) => ({
+      trigger: 'announcement',
+      academyId,
+      studentId: s.id,
+      subject: 'Announcement',
+      text,
+      about,
+    })),
+  );
+  res.status(201).json({ sent, about });
 }

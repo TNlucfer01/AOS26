@@ -10,6 +10,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
+import { assertCan } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { levelName } from '../services/question.rules.js';
@@ -65,6 +66,27 @@ export const academyPromoteStore = {
         ORDER BY s.level, lower(s.name), s.id
         LIMIT ${filter.place(f.limit)}`,
       filter.params,
+    );
+    return rows;
+  },
+
+  /**
+   * Who an announcement reaches (#129): the academy's active students, or one
+   * level's. The plan must be running (sendAnnouncement, D-26).
+   */
+  async announcementAudience(academyId, level) {
+    const found = await query(
+      `SELECT name, status, plan_ends_at, login_paused_at FROM academies WHERE id = $1`,
+      [academyId],
+    );
+    assertCan(found.rows[0], 'sendAnnouncement');
+    const params = [academyId];
+    if (level !== undefined) params.push(level);
+    const { rows } = await query(
+      `SELECT id, name FROM students
+        WHERE academy_id = $1 AND status = 'active' ${level === undefined ? '' : 'AND level = $2'}
+        ORDER BY id`,
+      params,
     );
     return rows;
   },
