@@ -1,4 +1,4 @@
-// AOS26: Academy app student groups (D-95).
+// AOS26: Academy app student groups (D-96).
 //
 //   GET    /api/academy/groups      -> { days, groups: [{ id, name, students, averagePercent,
 //                                       beforePercent, taken, missed }],

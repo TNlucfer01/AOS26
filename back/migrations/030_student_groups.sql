@@ -1,5 +1,5 @@
 -- AOS26
--- Migration 030 (D-95): an academy puts its students in groups, such as
+-- Migration 030 (D-96): an academy puts its students in groups, such as
 -- "Saturday 4 pm", picks a group for a test and sees how each group is doing.
 -- * student_groups: the academy's groups. Two in one academy can't share a name.
 -- * students.group_id: the student's one group, or none. Deleting a group only

@@ -48,7 +48,7 @@ On screen: **Inactive** (Make inactive, Make active again) (app AD-33).
 _Avoid_: Deleted student, removed student
 
 **Student group**:
-Students an **Academy** teaches together, such as "Saturday 4 pm". It has a name and students, and a **Student** is in one group or none (D-95).
+Students an **Academy** teaches together, such as "Saturday 4 pm". It has a name and students, and a **Student** is in one group or none (D-96).
 _Avoid_: Batch, class, section, team
 
 **Student import**:

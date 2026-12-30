@@ -1,4 +1,4 @@
-// AOS26: an academy's student groups (D-95), such as "Saturday 4 pm": who is in
+// AOS26: an academy's student groups (D-96), such as "Saturday 4 pm": who is in
 // them, and the tests that say how each one is doing. A student is in one group
 // or none. Every row is the academy's own.
 

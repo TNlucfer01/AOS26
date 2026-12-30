@@ -1,4 +1,4 @@
-// AOS26: student groups (D-95) on a REAL Postgres through the Academy app's own
+// AOS26: student groups (D-96) on a REAL Postgres through the Academy app's own
 // routes (seam 1): make one, change it, move a student, delete it, and see how
 // it is doing.
 

@@ -75,7 +75,7 @@ academyRouter.use(requireRole('academy'), requireAcademy);
 academyRouter.use(academyProfileRouter); // app #5: /profile
 academyRouter.use(academyHomeRouter); // app #6: /home
 academyRouter.use(academyStudentsRouter); // app #8: /students
-academyRouter.use(academyGroupsRouter); // D-95: /groups
+academyRouter.use(academyGroupsRouter); // D-96: /groups
 academyRouter.use(academyPaymentsRouter); // app #15: /payments/:id
 academyRouter.use(academyAssessmentsRouter); // app #16: /assessments
 academyRouter.use(academyPromoteRouter); // app #21: /promote

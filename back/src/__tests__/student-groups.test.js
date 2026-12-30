@@ -1,4 +1,4 @@
-// AOS26: how a student group is doing (D-95), without a database.
+// AOS26: how a student group is doing (D-96), without a database.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

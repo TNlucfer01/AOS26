@@ -1,4 +1,4 @@
-// AOS26: Academy app student groups (D-95), on the academy group (login needed).
+// AOS26: Academy app student groups (D-96), on the academy group (login needed).
 //
 //   GET    /api/academy/groups
 //   POST   /api/academy/groups

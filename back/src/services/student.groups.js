@@ -1,4 +1,4 @@
-// AOS26: how a student group is doing (D-95): the average of the last 30 days
+// AOS26: how a student group is doing (D-96): the average of the last 30 days
 // against the 30 days before, and tests taken and missed. Pure: the rows come
 // from models/studentGroup.model.js, and the clock is passed in.
 
