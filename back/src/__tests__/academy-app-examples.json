@@ -105,7 +105,7 @@
         },
         {
           "value": "archived",
-          "words": "Archived",
+          "words": "Inactive",
           "count": 0
         }
       ],
@@ -208,7 +208,7 @@
         "level": 1,
         "levelName": "Level 1",
         "status": "archived",
-        "statusWords": "Archived",
+        "statusWords": "Inactive",
         "rollNo": "AB10005",
         "fatherName": "Kumar",
         "motherName": "Lata",
@@ -603,7 +603,7 @@
     "body": {
       "error": {
         "code": "CREDITS_SHORT",
-        "message": "You need 3 credits and have 1. Remove 2 students or buy an add-on.",
+        "message": "You need 3 credits and have 1. Remove 2 students or buy extras.",
         "field": null,
         "needed": 3,
         "have": 1,
@@ -799,7 +799,7 @@
         },
         {
           "value": "closed",
-          "words": "Closed",
+          "words": "Ended",
           "count": 0
         }
       ]
@@ -886,7 +886,7 @@
       "byType": [
         {
           "type": "add_sub",
-          "typeWords": "Add/sub",
+          "typeWords": "Add / subtract",
           "right": 1,
           "total": 1
         }
@@ -912,7 +912,7 @@
         "code": "AST-03775E",
         "name": "Weekly 14",
         "status": "closed",
-        "statusWords": "Closed",
+        "statusWords": "Ended",
         "levels": [2],
         "levelNames": ["Level 2"],
         "timeLimitMinutes": 10,
@@ -1032,7 +1032,7 @@
       "count": 3,
       "free": false,
       "totalPaise": 35400,
-      "unpaidNote": "Unpaid entries are removed when the first slot opens."
+      "unpaidNote": "Unpaid students are removed when the first exam starts."
     }
   },
   "competitions: students to register": {
@@ -1236,7 +1236,7 @@
           "registeredAt": "2026-12-24T19:39:14.791Z"
         }
       ],
-      "unpaidNote": "Unpaid entries are removed when the first slot opens."
+      "unpaidNote": "Unpaid students are removed when the first exam starts."
     }
   },
   "competitions: move the slot": {
@@ -1323,7 +1323,7 @@
             "id": 1,
             "name": "Weekly 14",
             "status": "closed",
-            "statusWords": "Closed",
+            "statusWords": "Ended",
             "running": false,
             "assigned": 3,
             "took": 1,
@@ -1523,7 +1523,7 @@
         {
           "id": 1,
           "change": -2,
-          "reasonText": "Assessment: Weekly 14",
+          "reasonText": "Test: Weekly 14",
           "assessmentId": 1,
           "balanceAfter": 98,
           "createdAt": "2026-12-24T19:39:14.680Z"
@@ -1769,7 +1769,7 @@
       "canDelete": {
         "ok": false,
         "code": "STUDENT_HAS_HISTORY",
-        "reason": "Cannot delete this student because they have assessment attempts and competition registrations."
+        "reason": "Cannot delete this student because they have taken tests and competition registrations."
       },
       "canArchive": {
         "ok": true
@@ -1777,7 +1777,7 @@
       "canUnarchive": {
         "ok": false,
         "code": "NOT_ARCHIVED",
-        "reason": "This student is not archived."
+        "reason": "This student is not inactive."
       },
       "levelHistory": [
         {
@@ -1800,7 +1800,7 @@
           "trigger": "promotion",
           "triggerWords": "Level change",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Moved up to Level 3",
           "status": "sent",
@@ -1817,9 +1817,9 @@
           "studentId": 3,
           "studentName": "Anu Kumar",
           "trigger": "assessment_reminder",
-          "triggerWords": "Assessment reminder",
+          "triggerWords": "Test reminder",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Reminder: Weekly 14 for Anu Kumar",
           "status": "sent",
@@ -1827,7 +1827,7 @@
           "createdAt": "2026-12-24T19:41:49.689Z",
           "sentAt": "2026-12-24T19:41:49.691Z",
           "about": "Weekly 14",
-          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It closes at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It ends at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
           "seenAt": null,
           "seenWords": "Not seen"
         },
@@ -1836,9 +1836,9 @@
           "studentId": 2,
           "studentName": "Anu Kumar",
           "trigger": "assessment_reminder",
-          "triggerWords": "Assessment reminder",
+          "triggerWords": "Test reminder",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Reminder: Weekly 14 for Anu Kumar",
           "status": "sent",
@@ -1846,7 +1846,7 @@
           "createdAt": "2026-12-24T19:41:49.688Z",
           "sentAt": "2026-12-24T19:41:49.690Z",
           "about": "Weekly 14",
-          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It closes at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
+          "text": "Hello,\n\nAnu Kumar hasn't taken Weekly 14 yet. It ends at 27 Dec, 1:11 am.\n\nSri Abacus Academy",
           "seenAt": null,
           "seenWords": "Not seen"
         },
@@ -1855,9 +1855,9 @@
           "studentId": 4,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
-          "triggerWords": "Assessment sent",
+          "triggerWords": "Test sent",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Weekly 14: a test for Anu Kumar",
           "status": "sent",
@@ -1874,9 +1874,9 @@
           "studentId": 3,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
-          "triggerWords": "Assessment sent",
+          "triggerWords": "Test sent",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Weekly 14: a test for Anu Kumar",
           "status": "sent",
@@ -1893,9 +1893,9 @@
           "studentId": 2,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
-          "triggerWords": "Assessment sent",
+          "triggerWords": "Test sent",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Weekly 14: a test for Anu Kumar",
           "status": "sent",
@@ -1912,9 +1912,9 @@
           "studentId": 1,
           "studentName": "Anu Kumar",
           "trigger": "assessment_sent",
-          "triggerWords": "Assessment sent",
+          "triggerWords": "Test sent",
           "channel": "in_app",
-          "channelWords": "In-app",
+          "channelWords": "Student app",
           "recipient": "Student app",
           "subject": "Weekly 14: a test for Anu Kumar",
           "status": "sent",
@@ -2006,7 +2006,7 @@
       },
       "refusal": {
         "code": "STUDENT_LIMIT",
-        "message": "This file adds 1 student and you have no student places left. Buy an add-on or change your package, or import fewer students.",
+        "message": "This file adds 1 student and you have no student places left. Buy extras or change your package, or import fewer students.",
         "offers": ["buy_addon", "change_package"]
       }
     }
@@ -2126,7 +2126,7 @@
     "body": {
       "error": {
         "code": "STUDENT_LIMIT",
-        "message": "You have used all your student places. Buy an add-on or change your package to add more.",
+        "message": "You have used all your student places. Buy extras or change your package to add more.",
         "field": null,
         "offers": ["buy_addon", "change_package"]
       }
@@ -2159,7 +2159,7 @@
     "body": {
       "error": {
         "code": "STUDENT_HAS_HISTORY",
-        "message": "Cannot delete this student because they have assessment attempts and competition registrations.",
+        "message": "Cannot delete this student because they have taken tests and competition registrations.",
         "field": null
       }
     }

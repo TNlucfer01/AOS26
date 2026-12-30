@@ -56,9 +56,9 @@ export function reminderMessage(trigger, academy, detail = {}) {
   const ends = dayWords(academy.plan_ends_at);
   const letter = (alert) => ({ alert, text: `Hello ${academy.owner_name},\n\n${alert}\n\nMarkitech` });
   if (trigger.startsWith('usage_')) {
-    const what = detail.kind === 'students' ? 'students' : 'assessment credits';
+    const what = detail.kind === 'students' ? 'students' : 'credits';
     const full = trigger === 'usage_100';
-    const held = detail.held ? ` (${detail.held} held by running assessments)` : '';
+    const held = detail.held ? ` (${detail.held} set aside for running tests)` : '';
     const usage = `${detail.used} of ${detail.limit} ${what}${held}`;
     return {
       subject: full
@@ -67,7 +67,7 @@ export function reminderMessage(trigger, academy, detail = {}) {
       ...letter(
         `${academy.name} has used ${usage} on its Abacus Online plan. ` +
           (full
-            ? `You can't add more until you upgrade or buy an add-on.`
+            ? `You can't add more until you upgrade or buy extras.`
             : `Upgrade or buy an add-on before you run out.`),
       ),
       template: { name: config.whatsapp.usageTemplate, params: [academy.owner_name, academy.name, usage] },
@@ -79,7 +79,7 @@ export function reminderMessage(trigger, academy, detail = {}) {
     : 'Your Abacus Online plan has ended';
   const words = days
     ? `${academy.name}'s Abacus Online plan ends on ${ends}. ` +
-      'Please renew before then to keep adding students and running assessments.'
+      'Please renew before then to keep adding students and running tests.'
     : `${academy.name}'s Abacus Online plan ended on ${ends}. ` +
       'Your data is safe, but you can only view it until you renew.';
   return {

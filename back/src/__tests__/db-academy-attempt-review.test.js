@@ -182,7 +182,7 @@ test('one attempt: summary, totals by type, and every question in order', { skip
     rankWords: 'Rank 2 in Level 2',
   });
   assert.deepEqual(res.body.byType, [
-    { type: 'add_sub', typeWords: 'Add/sub', right: 1, total: 1 },
+    { type: 'add_sub', typeWords: 'Add / subtract', right: 1, total: 1 },
     { type: 'multiply', typeWords: 'Multiply', right: 0, total: 1 },
     { type: 'divide', typeWords: 'Divide', right: 0, total: 1 },
   ]);

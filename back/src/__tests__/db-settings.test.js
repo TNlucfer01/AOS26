@@ -101,7 +101,7 @@ test('settings, account, messages, reminders and revenue on a real database', { 
     await post('/settings/reminders/run');
     const after80 = sent.filter((m) => m.to === `rem${stamp}@test.local`);
     assert.equal(after80.length, 2);
-    assert.match(after80[1].subject, /80% of its assessment credits/);
+    assert.match(after80[1].subject, /80% of its credits/);
     const log = await get(`/academies/${A}/messages`);
     assert.equal(log.body.messages.filter((m) => m.status === 'sent').length, 2);
   });

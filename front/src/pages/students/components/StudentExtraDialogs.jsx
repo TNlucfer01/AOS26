@@ -99,7 +99,7 @@ export function ArchiveStudentDialog({ student, button, onClose, onDone }) {
     return (
       <Dialog
         open
-        title={`Can't ${button.action} ${student.name} yet`}
+        title={`Can't ${button.label.toLowerCase()} ${student.name} yet`}
         onClose={onClose}
         actions={<Button onClick={onClose}>OK</Button>}
       >

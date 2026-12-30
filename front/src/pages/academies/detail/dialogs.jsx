@@ -247,7 +247,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
           tone="warning"
           title={`${academy.name} has ${academy.studentsUsed} students, more than ${to.name} allows.`}
         >
-          Pick a bigger package, or archive students first.
+          Pick a bigger package, or make students inactive first.
         </Alert>
       )}
       {shown && when === 'now' && (

@@ -143,8 +143,8 @@ export async function sendUnpaidAlerts(now = new Date()) {
     [now],
   );
   await sendCompetitionAlerts(rows, 'competition_unpaid', 'competition', (r) => ({
-    subject: `${r.name}: ${r.unpaid} unpaid ${r.unpaid === 1 ? 'entry' : 'entries'}`,
-    text: `Pay before the exam opens on ${dayTimeWords(r.exam_opens_at)}. Unpaid entries are removed then.`,
+    subject: `${r.name}: ${r.unpaid} unpaid ${r.unpaid === 1 ? 'student' : 'students'}`,
+    text: `Pay before the exam opens on ${dayTimeWords(r.exam_opens_at)}. Unpaid students are removed then.`,
   }));
 }
 

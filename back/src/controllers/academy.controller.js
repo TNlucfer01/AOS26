@@ -359,7 +359,7 @@ export async function getAssessment(req, res) {
   const assessmentId = idParam(req.params.assessmentId, 'assessment');
   const academy = await academyOr404(id);
   const assessment = await assessmentStore.find(id, assessmentId);
-  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!assessment) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   const attempts = await assessmentStore.attempts(id, assessmentId);
   res.json({
     academy: { id: Number(academy.id), name: academy.name },

@@ -14,7 +14,7 @@ export const STUDENT_STATUS_CHOICES = [
   ALL,
   { value: 'active', label: 'Active' },
   { value: 'waiting_approval', label: 'Waiting approval' },
-  { value: 'archived', label: 'Archived' },
+  { value: 'archived', label: 'Inactive' },
 ];
 
 /** Competitions page, in the order a competition moves through. */

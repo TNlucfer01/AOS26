@@ -139,7 +139,7 @@ test('lockAcademyFor refuses in the owner words, or the app words for audience a
     lockAcademyFor(fakeClient(EXPIRED), 7, { action: 'sendAssessment', now: NOW, audience: 'academy' }),
     {
       code: 'NOT_ACTIVE',
-      message: "Your plan has ended, so you can't send assessments. Renew your plan to keep going.",
+      message: "Your plan has ended, so you can't send tests. Renew your plan to keep going.",
     },
   );
   await assert.rejects(lockAcademyFor(fakeClient(null), 7), { status: 404, code: 'NOT_FOUND' });

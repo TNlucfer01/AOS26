@@ -19,10 +19,10 @@ export const TRIGGER_WORDS = {
   competition_results: 'Competition results', // they are out, in-app (student app #26)
   // Phone alerts to an academy (Academy app #184).
   competition_opened: 'Registration opened',
-  competition_unpaid: 'Unpaid entries',
+  competition_unpaid: 'Unpaid students',
   competition_results_academy: 'Results out',
-  assessment_sent: 'Assessment sent',
-  assessment_reminder: 'Assessment reminder',
+  assessment_sent: 'Test sent',
+  assessment_reminder: 'Test reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app
   announcement: 'Announcement', // #129: written by the academy, to all families or one level
 };
@@ -44,7 +44,7 @@ export const REMINDER_WHEN = {
 export const CHANNEL_WORDS = {
   email: 'Email',
   whatsapp: 'WhatsApp',
-  in_app: 'In-app',
+  in_app: 'Student app',
   phone_alert: 'Phone alert',
 };
 
@@ -58,14 +58,14 @@ export const SEEN_WORDS = {
 export const STUDENT_STATUS_WORDS = {
   waiting_approval: 'Waiting approval',
   active: 'Active',
-  archived: 'Archived', // AD-21: can't log in, holds no place in the limit
+  archived: 'Inactive', // AD-21: can't log in, holds no place in the limit
 };
 
 /** An assessment's status (Academy app, #7 onward). "sent" is running until it closes. */
 export const ASSESSMENT_STATUS_WORDS = {
   draft: 'Draft',
   sent: 'Running',
-  closed: 'Closed',
+  closed: 'Ended',
 };
 
 /** Why a student sent an assessment has no marks for it (the Owner's results page). */
@@ -79,12 +79,12 @@ export const NOT_TAKEN_WORDS = {
 export const ASSESSMENT_CHIP_WORDS = {
   sent: 'Running',
   draft: 'Drafts',
-  closed: 'Closed',
+  closed: 'Ended',
 };
 
 /** A question's type, as Attempt review totals it (app #82, AD-22). */
 export const QUESTION_TYPE_WORDS = {
-  add_sub: 'Add/sub',
+  add_sub: 'Add / subtract',
   multiply: 'Multiply',
   divide: 'Divide',
 };
@@ -131,9 +131,9 @@ export function paidWithWords(row) {
 const CREDIT_REASON_WORDS = {
   plan_grant: 'Plan started',
   plan_ended: 'Plan ended',
-  top_up: 'Top-up add-on',
-  owner_change: 'Changed by owner',
-  assessment: 'Assessment',
+  top_up: 'Extra credits bought',
+  owner_change: 'Changed by Markitech',
+  assessment: 'Test',
 };
 
 /**
@@ -141,7 +141,7 @@ const CREDIT_REASON_WORDS = {
  * package change is saved as plan_grant too, so its payment tells them apart.
  */
 export function creditReasonWords(row) {
-  if (row.reason === 'assessment' && row.assessment_name) return `Assessment: ${row.assessment_name}`;
+  if (row.reason === 'assessment' && row.assessment_name) return `Test: ${row.assessment_name}`;
   if (row.reason === 'plan_grant' && ['upgrade', 'downgrade'].includes(row.payment_purpose)) {
     return 'Package changed';
   }

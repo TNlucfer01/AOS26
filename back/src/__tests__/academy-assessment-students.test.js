@@ -42,7 +42,7 @@ academyAssessmentStore.find = async (academyId, id) => {
 };
 academyAssessmentStore.addStudents = async (academyId, id, studentIds) => {
   const t = rows[id];
-  if (!t || t.academy_id !== academyId) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!t || t.academy_id !== academyId) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   added.push([academyId, id, studentIds]);
   const students = studentIds.map((s) => ({
     id: s,
@@ -54,7 +54,7 @@ academyAssessmentStore.addStudents = async (academyId, id, studentIds) => {
 };
 academyAssessmentStore.removeStudent = async (academyId, id, studentId) => {
   const t = rows[id];
-  if (!t || t.academy_id !== academyId) throw new AppError(404, 'NOT_FOUND', 'No such assessment.');
+  if (!t || t.academy_id !== academyId) throw new AppError(404, 'NOT_FOUND', 'No such test.');
   removed.push([academyId, id, studentId]);
   return { creditsReturned: 1 };
 };
