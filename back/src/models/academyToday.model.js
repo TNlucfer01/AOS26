@@ -1,4 +1,4 @@
-// AOS26: the queries behind the Academy app's Home for today (D-94). Every row
+// AOS26: the queries behind the Academy app's Home for today (D-95). Every row
 // is the academy's own.
 
 import { query } from '../config/db.js';

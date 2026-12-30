@@ -14,7 +14,7 @@ import { sessionLookups } from '../services/session.service.js';
 import { config } from '../config/env.js';
 import { notificationStore } from '../models/notification.model.js';
 import { sendMessage } from '../services/messaging.service.js';
-import { sendLogin } from '../services/login.service.js';
+import { sendLogin, studentLoginChannels } from '../services/login.service.js';
 import { emailAdapters, parseFrom } from '../services/mail.service.js';
 import { metaAdapter, metaBody, whatsappNumber } from '../services/whatsapp.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
@@ -93,6 +93,20 @@ test('with no providers set, nothing is sent and the log says "not sent"', async
   );
   assert.match(results[0].error, /no email provider/);
   assert.match(results[1].error, /WhatsApp isn't set up/);
+});
+
+test("a student's login goes on every channel that is set up; with none, by email (D-93)", () => {
+  const on = () => memoryTransport();
+  const off = () => memoryTransport({ ready: false });
+  for (const [transports, channels] of [
+    [{ email: off(), whatsapp: on() }, ['whatsapp']],
+    [{ email: on(), whatsapp: on() }, ['email', 'whatsapp']],
+    [{ email: on(), whatsapp: off() }, ['email']],
+    [{ email: off(), whatsapp: off() }, ['email']],
+  ]) {
+    undo = useTransports(transports);
+    assert.deepEqual(studentLoginChannels(), channels);
+  }
 });
 
 test('the login email goes to the right address, and its password is never logged', async () => {

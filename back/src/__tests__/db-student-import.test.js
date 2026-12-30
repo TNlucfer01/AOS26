@@ -189,6 +189,11 @@ test('approve several: each gets a login, and one refusal stops nobody else', { 
   });
   assert.equal(four.ok, true);
   assert.equal(world.messages.email.sent.length, before + 2);
+  assert.deepEqual(
+    one.sent.map((s) => s.channel),
+    ['email', 'whatsapp'],
+    'both are set up here (D-93)',
+  );
   assert.ok(!JSON.stringify(res.body).includes('priy3210'), 'no password in the answer');
   assert.deepEqual(
     (await studentsOf(academy)).map((s) => [s.name, s.status]),

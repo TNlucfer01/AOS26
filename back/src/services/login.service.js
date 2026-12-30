@@ -5,7 +5,7 @@
 
 import { randomInt } from 'node:crypto';
 import { hashPassword } from './password.service.js';
-import { sendMessage, CHANNELS } from './messaging.service.js';
+import { channelReady, sendMessage, CHANNELS } from './messaging.service.js';
 import { AppError } from '../utils/httpError.js';
 import { config } from '../config/env.js';
 
@@ -55,6 +55,17 @@ export function channelsInput(value) {
     throw new AppError(400, 'INVALID', 'Choose email, WhatsApp or both.', 'sendBy');
   }
   return [...new Set(value)];
+}
+
+/**
+ * Where a Student's login goes when nobody picked (D-93): Approve, and Send
+ * login from an app that sends no sendBy. Every channel that is set up, so
+ * WhatsApp today and email too once it has a provider. With none set up it is
+ * email, so the message log still says why the login didn't go.
+ */
+export function studentLoginChannels() {
+  const ready = CHANNELS.filter(channelReady);
+  return ready.length > 0 ? ready : ['email'];
 }
 
 /**

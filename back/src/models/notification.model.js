@@ -108,7 +108,7 @@ export const notificationStore = {
 
   /**
    * Messages of the last `days` days that didn't arrive, newest first, with the
-   * academy's name (the Dashboard's card, D-93). One sent again since is not here:
+   * academy's name (the Dashboard's card, D-94). One sent again since is not here:
    * Resend changes the same row.
    */
   async listFailed(days) {

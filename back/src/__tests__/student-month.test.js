@@ -1,4 +1,4 @@
-// AOS26: "This month" in the Student app's Progress (D-94). Pure: the clock and
+// AOS26: "This month" in the Student app's Progress (D-95). Pure: the clock and
 // the rows are written here.
 
 import test from 'node:test';

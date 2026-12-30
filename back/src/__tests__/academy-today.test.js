@@ -1,5 +1,5 @@
 // AOS26: the rules behind the Academy app's Home for today and the exam day
-// list (D-94). Pure: the rows are written here.
+// list (D-95). Pure: the rows are written here.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// AOS26: Reminders a family gets by itself (D-94), so nobody misses an exam or a
+// AOS26: Reminders a family gets by itself (D-95), so nobody misses an exam or a
 // test because they forgot:
 //   the evening before an exam   from 6 pm in India
 //   the hour before the Slot

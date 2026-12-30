@@ -1,5 +1,5 @@
 // AOS26: the questions of one level that at least half of the students got wrong
-// or skipped (D-93). A mistake in the bank shows up here first; a hard question
+// or skipped (D-94). A mistake in the bank shows up here first; a hard question
 // does too, so the owner decides which one it is.
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';

@@ -1,5 +1,5 @@
 // AOS26: the Academy app's Home for today, the exam day list and Strong and weak
-// sums, and the Student app's month (D-94), on a REAL Postgres through the apps'
+// sums, and the Student app's month (D-95), on a REAL Postgres through the apps'
 // own routes (seam 1).
 
 import { test, before, after } from 'node:test';

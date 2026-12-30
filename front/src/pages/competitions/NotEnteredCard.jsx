@@ -1,5 +1,5 @@
 // AOS26: while registration is open, the academies that could still enter
-// students and have entered none (D-93), with Remind on each.
+// students and have entered none (D-94), with Remind on each.
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';

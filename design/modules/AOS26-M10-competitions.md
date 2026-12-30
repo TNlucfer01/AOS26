@@ -271,7 +271,7 @@ flowchart TD
 +----------------+-----------------------------------------------------+
 ```
 
-**Not entered yet (D-93):** while registration is open, a card above the students says how many academies have entered nobody and how many seats are left. Show opens the list, with Remind on each.
+**Not entered yet (D-94):** while registration is open, a card above the students says how many academies have entered nobody and how many seats are left. Show opens the list, with Remind on each.
 
 **B. After the exam (marked, results not released)**
 

@@ -2,7 +2,7 @@
 //
 //   GET /api/academy/home
 //   GET /api/academy/home/activity  (#7)
-//   GET /api/academy/home/today     (D-94)
+//   GET /api/academy/home/today     (D-95)
 
 import { Router } from 'express';
 import * as academyHomeController from '../controllers/academyHome.controller.js';
