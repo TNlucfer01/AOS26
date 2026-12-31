@@ -63,6 +63,18 @@ async function applyPayment(client, paymentId, given = {}) {
   return { result: 'paid', afterCommit: done.afterCommit ? [done.afterCommit] : [] };
 }
 
+/**
+ * Locks what a payment is for, before the payment itself: its Competition, or
+ * else its Academy. Everything that cancels or settles a payment (registration
+ * closing, a withdrawal, a plan change) takes its locks in this order, so two of
+ * them never wait for each other.
+ */
+async function lockWhatItIsFor(client, { academy_id: academyId, competition_id: competitionId }) {
+  if (competitionId)
+    await client.query(`SELECT id FROM competitions WHERE id = $1 FOR UPDATE`, [competitionId]);
+  else await client.query(`SELECT id FROM academies WHERE id = $1 FOR UPDATE`, [academyId]);
+}
+
 async function flagNeedsLook(client, paymentId, reason) {
   await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [paymentId, `${NEEDS_LOOK}: ${reason}`]);
 }
@@ -169,6 +181,10 @@ export async function openPayment(client, p) {
  *       owner picked anew: amountPaise?, baseAmountPaise?, gstPaise?, packageId?, months? }
  */
 export async function payByHand(client, paymentId, m, given) {
+  const found = await client.query(`SELECT academy_id, competition_id FROM payments WHERE id = $1`, [
+    paymentId,
+  ]);
+  if (found.rows[0]) await lockWhatItIsFor(client, found.rows[0]);
   const { rows } = await client.query(
     `UPDATE payments
         SET status = 'paid', method = 'manual', recorded_by_owner_id = $2, paid_by = $3,
@@ -199,6 +215,71 @@ export async function payByHand(client, paymentId, m, given) {
   // The owner picked another package or number of months just now.
   if (m.packageId || m.months) await writeSoldTerms(client, paymentId);
   return (await applyPayment(client, paymentId, given)).afterCommit;
+}
+
+/**
+ * The payment Razorpay says was paid, settled inside the caller's transaction:
+ * { result, afterCommit }. See recordRazorpayPaid.
+ */
+async function settleRazorpayPaid(client, r) {
+  const known = await client.query(
+    `SELECT academy_id, competition_id FROM payments WHERE razorpay_link_id = $1`,
+    [r.linkId],
+  );
+  if (!known.rows[0]) return { result: 'unknown', afterCommit: [] };
+  await lockWhatItIsFor(client, known.rows[0]);
+  // Read again with its lock: it may have been cancelled or paid while we waited.
+  const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
+    r.linkId,
+  ]);
+  const payment = found.rows[0];
+  if (!payment) return { result: 'unknown', afterCommit: [] };
+  if (payment.status === 'paid') {
+    // An order can't be cancelled, so it can be paid after the owner marked it by hand.
+    if (payment.method !== 'manual' || payment.note?.startsWith(NEEDS_LOOK)) {
+      return { result: 'already', afterCommit: [] };
+    }
+    const before = payment.note ? ` Your note: ${payment.note}` : '';
+    await flagNeedsLook(
+      client,
+      payment.id,
+      `also paid on Razorpay (${r.razorpayPaymentId}) after you marked it paid, so it was paid twice. Refund one.${before}`,
+    );
+    return { result: 'needs_look', afterCommit: [] };
+  }
+  if (payment.status === 'failed' && payment.note?.startsWith(CANCELLED_BY_OWNER)) {
+    await client.query(
+      `UPDATE payments
+          SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
+              razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(),
+              applied_at = now(), note = $4
+        WHERE id = $1`,
+      [
+        payment.id,
+        r.razorpayPaymentId,
+        r.razorpayOrderId ?? null,
+        `${NEEDS_LOOK}: paid on Razorpay after you cancelled it, so nothing was added. Check it in Razorpay.`,
+      ],
+    );
+    return { result: 'needs_look', afterCommit: [] };
+  }
+  if (r.amountPaise !== payment.amount_paise) {
+    // Should never happen (the link fixes the amount). Keep it waiting
+    // for the owner to look at, rather than add the wrong thing.
+    await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [
+      payment.id,
+      `Razorpay paid ${r.amountPaise} paise, expected ${payment.amount_paise}. Check in Razorpay.`,
+    ]);
+    return { result: 'mismatch', afterCommit: [] };
+  }
+  await client.query(
+    `UPDATE payments
+        SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
+            razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now()
+      WHERE id = $1`,
+    [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
+  );
+  return applyPayment(client, payment.id);
 }
 
 /** The academy's first payment waiting with a payment link, if there is one. */
@@ -271,7 +352,7 @@ export const paymentStore = {
 
   /** Marks a waiting payment paid by hand and settles it (m: see payByHand). */
   async markPaid(paymentId, m) {
-    runAfterCommit(await inTransaction((client) => payByHand(client, paymentId, m)));
+    runAfterCommit(await inTransaction((client) => payByHand(client, paymentId, m), { again: true }));
   },
 
   /**
@@ -333,59 +414,7 @@ export const paymentStore = {
    * r = { linkId, razorpayPaymentId, razorpayOrderId, amountPaise }
    */
   async recordRazorpayPaid(r) {
-    const out = await inTransaction(async (client) => {
-      const found = await client.query(`SELECT * FROM payments WHERE razorpay_link_id = $1 FOR UPDATE`, [
-        r.linkId,
-      ]);
-      const payment = found.rows[0];
-      if (!payment) return { result: 'unknown', afterCommit: [] };
-      if (payment.status === 'paid') {
-        // An order can't be cancelled, so it can be paid after the owner marked it by hand.
-        if (payment.method !== 'manual' || payment.note?.startsWith(NEEDS_LOOK)) {
-          return { result: 'already', afterCommit: [] };
-        }
-        const before = payment.note ? ` Your note: ${payment.note}` : '';
-        await flagNeedsLook(
-          client,
-          payment.id,
-          `also paid on Razorpay (${r.razorpayPaymentId}) after you marked it paid, so it was paid twice. Refund one.${before}`,
-        );
-        return { result: 'needs_look', afterCommit: [] };
-      }
-      if (payment.status === 'failed' && payment.note?.startsWith(CANCELLED_BY_OWNER)) {
-        await client.query(
-          `UPDATE payments
-              SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                  razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now(),
-                  applied_at = now(), note = $4
-            WHERE id = $1`,
-          [
-            payment.id,
-            r.razorpayPaymentId,
-            r.razorpayOrderId ?? null,
-            `${NEEDS_LOOK}: paid on Razorpay after you cancelled it, so nothing was added. Check it in Razorpay.`,
-          ],
-        );
-        return { result: 'needs_look', afterCommit: [] };
-      }
-      if (r.amountPaise !== payment.amount_paise) {
-        // Should never happen (the link fixes the amount). Keep it waiting
-        // for the owner to look at, rather than add the wrong thing.
-        await client.query(`UPDATE payments SET note = $2 WHERE id = $1`, [
-          payment.id,
-          `Razorpay paid ${r.amountPaise} paise, expected ${payment.amount_paise}. Check in Razorpay.`,
-        ]);
-        return { result: 'mismatch', afterCommit: [] };
-      }
-      await client.query(
-        `UPDATE payments
-            SET status = 'paid', method = 'razorpay', razorpay_payment_id = $2,
-                razorpay_order_id = coalesce($3, razorpay_order_id), paid_at = now()
-          WHERE id = $1`,
-        [payment.id, r.razorpayPaymentId, r.razorpayOrderId ?? null],
-      );
-      return applyPayment(client, payment.id);
-    });
+    const out = await inTransaction((client) => settleRazorpayPaid(client, r), { again: true });
     runAfterCommit(out.afterCommit);
     return out.result;
   },

@@ -376,26 +376,29 @@ export const competitionStore = {
    * to cancel once saved.
    */
   async withdrawRegistration(competitionId, regId, academyId = null) {
-    return inTransaction(async (client) => {
-      assertCompetitionCan(await lockCompetition(client, competitionId), 'withdraw');
-      const { rows } = await client.query(
-        `SELECT id, paid FROM registrations
+    return inTransaction(
+      async (client) => {
+        assertCompetitionCan(await lockCompetition(client, competitionId), 'withdraw');
+        const { rows } = await client.query(
+          `SELECT id, paid FROM registrations
           WHERE id = $1 AND competition_id = $2 AND ($3::bigint IS NULL OR academy_id = $3)
           FOR UPDATE`,
-        [regId, competitionId, academyId],
-      );
-      if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-      if (rows[0].paid) {
-        throw new AppError(409, 'ALREADY_PAID', "A student you have paid for can't be removed.");
-      }
-      const linkIds = await releaseRegistrationPayments(
-        client,
-        [regId],
-        'A student on this payment was withdrawn.',
-      );
-      await client.query(`DELETE FROM registrations WHERE id = $1`, [regId]);
-      return linkIds;
-    });
+          [regId, competitionId, academyId],
+        );
+        if (!rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+        if (rows[0].paid) {
+          throw new AppError(409, 'ALREADY_PAID', "A student you have paid for can't be removed.");
+        }
+        const linkIds = await releaseRegistrationPayments(
+          client,
+          [regId],
+          'A student on this payment was withdrawn.',
+        );
+        await client.query(`DELETE FROM registrations WHERE id = $1`, [regId]);
+        return linkIds;
+      },
+      { again: true },
+    );
   },
 
   /**

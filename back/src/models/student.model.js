@@ -472,67 +472,80 @@ export const studentStore = {
    * linkIds are the Razorpay links to cancel once the transaction is done.
    */
   async archive(id, decide) {
-    const done = await inTransaction(async (client) => {
-      const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
-      if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
-      const academyId = found.rows[0].academy_id;
-      await lockAcademyFor(client, academyId);
-      await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
-      const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
-      if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
+    const done = await inTransaction(
+      async (client) => {
+        const found = await client.query(`SELECT academy_id FROM students WHERE id = $1`, [id]);
+        if (!found.rows[0]) throw new AppError(404, 'NOT_FOUND', 'No such student.');
+        const academyId = found.rows[0].academy_id;
+        await lockAcademyFor(client, academyId);
+        // The Competitions before the student, the order registering uses: closing
+        // registration or paying for an entry then waits for this, or this for it.
+        await client.query(
+          `SELECT id FROM competitions
+          WHERE id IN (SELECT competition_id FROM registrations WHERE student_id = $1 AND NOT paid)
+          ORDER BY id FOR UPDATE`,
+          [id],
+        );
+        await client.query(`SELECT id FROM students WHERE id = $1 FOR UPDATE`, [id]);
+        const decision = decide(await this.archiveFacts(id, (sql, p) => client.query(sql, p)));
+        if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
 
-      // The tests before the attempts, the order Start uses, so an archive and
-      // a Start at the same moment can't block each other.
-      await client.query(
-        `SELECT t.id FROM assessments t
+        // The tests before the attempts, the order Start uses, so an archive and
+        // a Start at the same moment can't block each other.
+        await client.query(
+          `SELECT t.id FROM assessments t
           WHERE t.academy_id = $2 AND t.status = 'sent'
             AND t.id IN (SELECT assessment_id FROM attempts WHERE student_id = $1 AND status = 'assigned')
           ORDER BY t.id
             FOR UPDATE`,
-        [id, academyId],
-      );
-      const notStarted = (
-        await client.query(
-          `SELECT at.id, at.assessment_id
+          [id, academyId],
+        );
+        const notStarted = (
+          await client.query(
+            `SELECT at.id, at.assessment_id
              FROM attempts at JOIN assessments t ON t.id = at.assessment_id
             WHERE at.student_id = $1 AND at.academy_id = $2 AND t.status = 'sent' AND at.status = 'assigned'
             ORDER BY at.assessment_id
             FOR UPDATE OF at`,
-          [id, academyId],
-        )
-      ).rows;
-      for (const at of notStarted) {
-        await dropNotStartedAttempt(client, {
-          attemptId: at.id,
-          assessmentId: at.assessment_id,
-          academyId,
-          studentId: id,
-        });
-      }
-      await client.query(
-        `DELETE FROM assessment_students x USING assessments t
+            [id, academyId],
+          )
+        ).rows;
+        for (const at of notStarted) {
+          await dropNotStartedAttempt(client, {
+            attemptId: at.id,
+            assessmentId: at.assessment_id,
+            academyId,
+            studentId: id,
+          });
+        }
+        await client.query(
+          `DELETE FROM assessment_students x USING assessments t
           WHERE t.id = x.assessment_id AND t.status = 'draft' AND x.student_id = $1 AND t.academy_id = $2`,
-        [id, academyId],
-      );
+          [id, academyId],
+        );
 
-      const unpaid = (
-        await client.query(`SELECT id FROM registrations WHERE student_id = $1 AND NOT paid FOR UPDATE`, [id])
-      ).rows.map((r) => Number(r.id));
-      const linkIds = await releaseRegistrationPayments(
-        client,
-        unpaid,
-        'A student on this payment was archived, so their entry was withdrawn.',
-      );
-      if (unpaid.length) {
-        await client.query(`DELETE FROM registrations WHERE id = ANY($1::bigint[])`, [unpaid]);
-      }
+        const unpaid = (
+          await client.query(`SELECT id FROM registrations WHERE student_id = $1 AND NOT paid FOR UPDATE`, [
+            id,
+          ])
+        ).rows.map((r) => Number(r.id));
+        const linkIds = await releaseRegistrationPayments(
+          client,
+          unpaid,
+          'A student on this payment was archived, so their entry was withdrawn.',
+        );
+        if (unpaid.length) {
+          await client.query(`DELETE FROM registrations WHERE id = ANY($1::bigint[])`, [unpaid]);
+        }
 
-      await client.query(
-        `UPDATE students SET status = 'archived', archived_at = now(), updated_at = now() WHERE id = $1`,
-        [id],
-      );
-      return { droppedTests: notStarted.length, withdrawnEntries: unpaid.length, linkIds };
-    });
+        await client.query(
+          `UPDATE students SET status = 'archived', archived_at = now(), updated_at = now() WHERE id = $1`,
+          [id],
+        );
+        return { droppedTests: notStarted.length, withdrawnEntries: unpaid.length, linkIds };
+      },
+      { again: true },
+    );
     return { student: await this.findById(id), ...done };
   },
 
