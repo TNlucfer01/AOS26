@@ -165,6 +165,40 @@ export async function checkForms({
         'the cursor is not in the form',
       );
     },
+    'the import asks before it is left while logins are going out': async () => {
+      await go('/students/import', `!!box('Academy') && box('Academy').options.length > 1`);
+      // The server's answers are made up here: one student, whose login never finishes.
+      await run(
+        `choose(box('Academy'), [...box('Academy').options].find((o) => o.value && !o.disabled).value)`,
+      );
+      await must(`!button('Choose a file').disabled`, 'no academy was picked');
+      await run(`const student = { id: 1, row: 2, name: 'Asha', level: 1 };
+        const answers = {
+          '/import/check': { ready: [student], toFix: [], skipped: [], refusal: null },
+          '/import': { added: [student], toFix: [], skipped: [] },
+        };
+        window.fetch = (url) => {
+          const end = Object.keys(answers).find((e) => url.endsWith(e));
+          return end ? Promise.resolve(new Response(JSON.stringify(answers[end]))) : new Promise(() => {});
+        };
+        const files = new DataTransfer();
+        files.items.add(new File(['x'], 'students.xlsx'));
+        const input = document.querySelector('input[type="file"]');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true })); true`);
+      await must(`!!button('Add 1 and send logins')`, 'the file was not read');
+      await run(`button('Add 1 and send logins').click()`);
+      await must(`!document.querySelector('input[type="file"]')`, 'the logins did not start');
+      const leave = `document.querySelector('nav a[href="/students"]').click()`;
+      await run(leave);
+      await must(`dialog('Stop sending logins?')`, 'it did not ask');
+      await run(`button('Stay here').click()`);
+      await must(`!dialog('Stop sending logins?') && location.pathname === '/students/import'`, 'it left');
+      await run(leave);
+      await must(`dialog('Stop sending logins?')`, 'it did not ask again');
+      await run(`button('Stop and leave').click()`);
+      await must(`location.pathname === '/students'`, 'it did not leave');
+    },
     'nobody is picked for the owner when registering a student': async () => {
       await go(`/competitions/${openCompetition}`, `!!button('Register student')`);
       await run(`button('Register student').click()`);

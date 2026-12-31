@@ -20,14 +20,6 @@ export function useSendLogins() {
     };
   }, []);
 
-  // Closing the tab half way asks first; the rest would stay Waiting approval.
-  useEffect(() => {
-    if (!state.running) return undefined;
-    const ask = (e) => e.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [state.running]);
-
   async function send(academyId, students, before) {
     setState({ academyId, students, done: before, running: true, stopped: null });
     const { done, stopped } = await approveAll(students, {
