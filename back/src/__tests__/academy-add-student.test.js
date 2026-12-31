@@ -40,6 +40,7 @@ beforeEach(() => {
   messageLog = [];
   limits = { 1: { limit: 2, expired: false }, 2: { limit: 10, expired: false } };
   config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'login@example.com' });
   mailer.send = async (message) => mails.push(message);
   Object.assign(notificationStore, {
     async start(entry) {

@@ -14,6 +14,7 @@
 // refuses outside that 24-hour window; the refusal is saved in the log.
 
 import { config } from '../config/env.js';
+import { missingSettings } from './mail.service.js';
 
 /**
  * Turns a saved phone number into WhatsApp's format: digits only, with the
@@ -92,12 +93,18 @@ export function metaAdapter({ settings = config.whatsapp, fetch = globalThis.fet
 
 export const WHATSAPP_PROVIDERS = ['none', 'meta'];
 
+/** Why no WhatsApp message can go out, in words for the message log, or null when it can. */
+export function whyNoWhatsapp(settings = config.whatsapp) {
+  if (settings.provider === 'none') return "WhatsApp isn't set up yet.";
+  if (settings.provider !== 'meta') {
+    return `WHATSAPP_PROVIDER is "${settings.provider}", which isn't one we know.`;
+  }
+  const needs = { WHATSAPP_TOKEN: (s) => s.token, WHATSAPP_PHONE_NUMBER_ID: (s) => s.phoneNumberId };
+  return missingSettings(needs, settings);
+}
+
 // Tests swap the WhatsApp transport for memoryTransport (transport.js) instead.
 export const whatsapp = {
-  /** Is a real provider switched on? */
-  isOn() {
-    return config.whatsapp.provider !== 'none';
-  },
   /** Send one message: { to, text, template?: { name, params } }. Throws on failure. */
   async send(message) {
     if (config.whatsapp.provider === 'meta') return metaAdapter()(message);
