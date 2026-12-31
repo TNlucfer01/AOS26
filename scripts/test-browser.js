@@ -81,6 +81,12 @@ async function main() {
   const { url, query } = await startDemoSite({ email: EMAIL, password: PASSWORD });
   const id = async (sql) => (await query(sql)).rows[0].id;
   const attempt = (await query(`SELECT id, academy_id FROM assessments ORDER BY id LIMIT 1`)).rows[0];
+  const answered = (
+    await query(
+      `SELECT at.id, at.assessment_id, at.academy_id FROM attempts at JOIN answers a ON a.attempt_id = at.id
+        WHERE at.status = 'submitted' ORDER BY at.id LIMIT 1`,
+    )
+  ).rows[0];
   const academy = await id(`SELECT id FROM academies ORDER BY id LIMIT 1`);
   const draft = await id(`SELECT id FROM competitions WHERE status = 'draft' LIMIT 1`);
   const released = await id(`SELECT id FROM competitions WHERE status = 'results_released' LIMIT 1`);
@@ -95,6 +101,7 @@ async function main() {
     `/academies/${academy}`,
     `/academies/${academy}/edit`,
     `/academies/${attempt.academy_id}/assessments/${attempt.id}`,
+    `/academies/${answered.academy_id}/assessments/${answered.assessment_id}/attempts/${answered.id}`,
     '/questions/0',
     `/students/import?academyId=${academy}`,
     `/students/${await id(`SELECT id FROM students ORDER BY id LIMIT 1`)}`,

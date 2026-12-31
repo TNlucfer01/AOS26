@@ -36,6 +36,7 @@ export function ownerResults(attempts, { closed }) {
       const at = attemptById.get(r.attemptId);
       return {
         id: r.studentId,
+        attemptId: r.attemptId, // opens their answers
         name: r.name,
         rollNo: r.rollNo,
         level: group.level, // the level of the paper they sat

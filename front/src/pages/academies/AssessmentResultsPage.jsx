@@ -1,8 +1,8 @@
 // AOS26: one assessment an academy ran, for the owner, who only looks: how it
 // went overall and in each level, every student who took it with their rank,
 // marks, accuracy and time, and who hasn't taken it (owner's ask, 29 Dec).
-// Each student's answers and time per question are already stored; the
-// screen to show them is planned for version 2, so a name opens the student.
+// The name of a student who took it opens their answers (D-98); the name of one
+// who hasn't opens the student's page.
 import { Link, useLocation, useParams } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Card } from '../../components/ui/Card.jsx';
@@ -18,11 +18,11 @@ import { AssessmentStatusBadge } from './components/AssessmentStatusBadge.jsx';
 
 const numbers = (text) => <span className="tabular-nums">{text}</span>;
 
-/** The student's name, which opens their page, with a small line under it. */
-function StudentName({ student, under }) {
+/** The student's name as a link, with a small line under it. */
+function StudentName({ student, under, to, state }) {
   return (
     <div className="flex flex-col">
-      <Link to={`/students/${student.id}`} className="font-semibold text-brand hover:underline">
+      <Link to={to} state={state} className="font-semibold text-brand hover:underline">
         {student.name}
       </Link>
       <span className="text-xs text-secondary">{under}</span>
@@ -69,12 +69,25 @@ const levelColumns = [
   },
 ];
 
+/** Opens the student's answers. The state goes along so that Back there can bring it back here. */
+function AnswersLink({ student }) {
+  const { pathname, state } = useLocation();
+  return (
+    <StudentName
+      student={student}
+      under={`${student.rollNo} · ${levelName(student.level)}`}
+      to={`${pathname}/attempts/${student.attemptId}`}
+      state={state}
+    />
+  );
+}
+
 const studentColumns = [
   {
     key: 'name',
     header: 'Student',
     sortValue: (r) => r.name,
-    render: (r) => <StudentName student={r} under={`${r.rollNo} · ${levelName(r.level)}`} />,
+    render: (r) => <AnswersLink student={r} />,
   },
   {
     key: 'rank',
@@ -123,7 +136,7 @@ const notTakenColumns = [
     key: 'name',
     header: 'Student',
     sortValue: (r) => r.name,
-    render: (r) => <StudentName student={r} under={r.rollNo} />,
+    render: (r) => <StudentName student={r} under={r.rollNo} to={`/students/${r.id}`} />,
   },
   { key: 'level', header: 'Level', sortValue: (r) => r.levelName, render: (r) => r.levelName },
   { key: 'state', header: 'Status', sortValue: (r) => r.stateWords, render: (r) => r.stateWords },

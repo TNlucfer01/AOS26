@@ -48,6 +48,7 @@ test('students: by level, best first, with their rank in the level and accuracy'
     ],
   );
   assert.equal(students[0].id, 101, 'the student, not the attempt');
+  assert.equal(students[0].attemptId, 1, 'opens their answers');
   assert.equal(students[0].submittedAt, '2026-12-26T10:00:00Z');
 });
 
