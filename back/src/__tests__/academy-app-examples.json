@@ -1744,15 +1744,15 @@
         "levelName": "Level 3",
         "status": "active",
         "statusWords": "Active",
-        "rollNo": "AEX41816001-3",
+        "rollNo": "AEX13130698-3",
         "fatherName": "Kumar",
         "motherName": "Devi",
-        "parentPhone": "9299267394",
-        "whatsapp": "9776698302",
-        "email": "aex41816001-3@test.local",
-        "username": "AEX41816001-3",
+        "parentPhone": "9038908408",
+        "whatsapp": "9811339848",
+        "email": "aex13130698-3@test.local",
+        "username": "AEX13130698-3",
         "hasLogin": false,
-        "addedAt": "2026-12-31T12:31:46.249Z",
+        "addedAt": "2026-12-24T19:41:47.649Z",
         "archivedAt": null
       },
       "results": [
@@ -1760,7 +1760,7 @@
           "attemptId": 1,
           "assessmentId": 1,
           "name": "Weekly 14",
-          "takenAt": "2026-12-31T12:31:46.390Z",
+          "takenAt": "2026-12-24T19:41:49.638Z",
           "level": 2,
           "levelName": "Level 2",
           "score": 1,
@@ -1778,7 +1778,7 @@
           "levelName": "Level 3",
           "rankInLevel": null,
           "fileUrl": null,
-          "createdAt": "2026-12-31T12:31:46.538Z"
+          "createdAt": "2026-12-24T19:41:50.095Z"
         }
       ],
       "canDelete": {
@@ -1800,7 +1800,7 @@
           "fromLevelName": "Level 2",
           "toLevelName": "Level 3",
           "note": "Term 1",
-          "changedAt": "2026-12-31T12:31:46.538Z"
+          "changedAt": "2026-12-24T19:41:50.095Z"
         }
       ]
     }
@@ -2022,33 +2022,101 @@
     }
   },
   "students: check an import, no place left": {
-    "status": 400,
+    "status": 200,
     "body": {
-      "error": {
-        "code": "NO_STUDENTS",
-        "message": "This file is empty.",
-        "field": "file"
+      "ready": [
+        {
+          "row": 2,
+          "name": "Farah",
+          "levelName": "Level 2"
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "places": {
+        "used": 6,
+        "limit": 1,
+        "free": 0
+      },
+      "refusal": {
+        "code": "STUDENT_LIMIT",
+        "message": "This file adds 1 student and you have no student places left. Buy extras or change your package, or import fewer students.",
+        "offers": ["buy_addon", "change_package"]
       }
     }
   },
   "students: check an import": {
-    "status": 400,
+    "status": 200,
     "body": {
-      "error": {
-        "code": "NO_STUDENTS",
-        "message": "This file is empty.",
-        "field": "file"
-      }
+      "ready": [
+        {
+          "row": 2,
+          "name": "Farah",
+          "levelName": "Level 2"
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "places": {
+        "used": 6,
+        "limit": 100,
+        "free": 94
+      },
+      "refusal": null
     }
   },
   "students: import": {
-    "status": 400,
+    "status": 201,
     "body": {
-      "error": {
-        "code": "NO_STUDENTS",
-        "message": "This file is empty.",
-        "field": "file"
-      }
+      "added": [
+        {
+          "id": 7,
+          "name": "Farah",
+          "level": 2,
+          "levelName": "Level 2",
+          "status": "waiting_approval",
+          "statusWords": "Waiting approval",
+          "rollNo": "AB10007"
+        }
+      ],
+      "toFix": [
+        {
+          "row": 3,
+          "name": "Gita",
+          "reasons": ["Parent phone: Enter a 10-digit mobile number.", "Level is missing."]
+        }
+      ],
+      "skipped": [
+        {
+          "row": 4,
+          "name": "Farah",
+          "reason": "The same student as row 2."
+        }
+      ]
     }
   },
   "students: import, not Excel": {
