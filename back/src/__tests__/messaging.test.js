@@ -145,6 +145,27 @@ test('a provider refusal is logged as failed with its reason', async () => {
   assert.equal(logs[0].status, 'failed');
 });
 
+// Review of 31 Dec 2026, card 23: one hanging email held up every reminder after it.
+for (const channel of ['email', 'whatsapp']) {
+  test(`${channel}: a provider that never answers counts as failed`, { timeout: 5000 }, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let ended = false;
+    const send = ({ signal }) => {
+      signal?.addEventListener('abort', () => (ended = true));
+      return new Promise(() => {});
+    };
+    undo = useTransports({ [channel]: { ready: true, notReady: '', send } });
+    const sending = sendMessage({ channel, ...message, trigger: 't' });
+    await new Promise((done) => setImmediate(done)); // the log row is written first
+    t.mock.timers.tick(20_000);
+    const result = await sending;
+    assert.equal(result.status, 'failed');
+    assert.match(result.error, /no answer from the provider in 20 seconds/);
+    assert.equal(logs[0].status, 'failed', 'so it is tried again');
+    assert.ok(ended, 'the call itself is ended');
+  });
+}
+
 const studentWho = {
   greeting: 'Ravi',
   label: 'Asha (Sunrise Academy)',

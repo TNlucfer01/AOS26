@@ -1,6 +1,6 @@
 // AOS26: one small door for every email the API sends.
 //
-// Routes call mailer.send({ to, subject, text, secrets? }) and never care HOW
+// Routes call mailer.send({ to, subject, text, secrets?, signal? }) and never care HOW
 // it is sent. `secrets` lists words in the text that must not be printed in
 // a log, such as a new academy's first password.
 //
@@ -41,7 +41,7 @@ async function failure(provider, res) {
 
 /**
  * The email adapters, one per MAIL_PROVIDER. Each is async ({ to, subject,
- * text, secrets? }) and throws when the provider refuses.
+ * text, secrets?, signal? }) and throws when the provider refuses.
  * @param {{ settings?: object, fetch?: Function, createTransport?: Function }} [deps]
  */
 export function emailAdapters({
@@ -63,13 +63,14 @@ export function emailAdapters({
 
     // Resend: POST https://api.resend.com/emails with the key as a Bearer token.
     // MAIL_FROM must use a domain you have verified in Resend.
-    async resend({ to, subject, text }) {
+    async resend({ to, subject, text, signal }) {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${need(settings.resendApiKey, 'RESEND_API_KEY')}`,
           'Content-Type': 'application/json',
         },
+        signal,
         body: JSON.stringify({ from: need(settings.from, 'MAIL_FROM'), to: [to], subject, text }),
       });
       if (!res.ok) throw await failure('Resend', res);
@@ -77,7 +78,7 @@ export function emailAdapters({
 
     // Brevo: POST https://api.brevo.com/v3/smtp/email with the key in "api-key".
     // MAIL_FROM's address must be a sender you have added in Brevo.
-    async brevo({ to, subject, text }) {
+    async brevo({ to, subject, text, signal }) {
       const from = parseFrom(need(settings.from, 'MAIL_FROM'));
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -86,6 +87,7 @@ export function emailAdapters({
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
+        signal,
         body: JSON.stringify({ sender: from, to: [{ email: to }], subject, textContent: text }),
       });
       if (!res.ok) throw await failure('Brevo', res);

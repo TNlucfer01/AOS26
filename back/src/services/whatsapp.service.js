@@ -67,6 +67,7 @@ export function metaAdapter({ settings = config.whatsapp, fetch = globalThis.fet
     const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      signal: message.signal,
       body: JSON.stringify(metaBody(message, settings)),
     });
     if (!res.ok) {
