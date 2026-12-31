@@ -9,15 +9,27 @@
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { sendClosingReminders } from './family.reminders.js';
 
+const MINUTE = 60_000;
+
 let running = null;
+let lastRun = 0;
 
 export async function tickAssessmentsSafely(now = new Date()) {
   // Asked again while it runs: wait for that run, so the caller reads its result.
-  running ??= academyAssessmentStore.tick(now).finally(() => {
-    running = null;
-  });
+  running ??= academyAssessmentStore
+    .tick(now)
+    .then((result) => {
+      lastRun = Date.now();
+      return result;
+    })
+    .finally(() => {
+      running = null;
+    });
   return running;
 }
+
+/** True when the timer has missed its minute: the server slept, or it just started. */
+export const assessmentsBehind = () => Date.now() - lastRun > MINUTE;
 
 export function startAssessmentTimer() {
   const run = () =>
