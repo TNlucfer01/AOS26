@@ -94,3 +94,23 @@ test('a Package change is priced from what the Academy pays, not today’s price
   const later = await quote();
   assert.deepEqual([later.amountPaise, later.credits], [before.amountPaise, before.credits]);
 });
+
+test(
+  'a Package edited while a change to it waits: the credits a month it sold are kept',
+  { skip },
+  async () => {
+    const academyId = await world.academy({ plan_ends_at: null });
+    const [basic, big] = [await pack(50000, 20, 100), await pack(100000, 60, 200)];
+    await (
+      await sell(academyId, 59000, { purpose: 'renew', packageId: basic.id, months: 1 })
+    )();
+    const pay = await sell(academyId, 59000, { purpose: 'upgrade', packageId: big.id, creditsDelta: 100 });
+    await edit(big, 100000, 60, 290);
+    assert.equal(await pay(), 'paid');
+    const { rows } = await world.query(
+      `SELECT credits_per_month FROM subscriptions WHERE academy_id = $1 ORDER BY id DESC LIMIT 1`,
+      [academyId],
+    );
+    assert.equal(rows[0].credits_per_month, 200);
+  },
+);

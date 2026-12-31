@@ -91,8 +91,8 @@ function runAfterCommit(tasks) {
 }
 
 /**
- * Writes on a plan payment what it buys: the student places, the credits and the
- * price a month, as they are now. The settlers read only these, so an edit of
+ * Writes on a plan payment what it buys: the student places, the credits, and the
+ * credits and price a month, as they are now. The settlers read only these, so an edit of
  * the Package or Add-on while the payment waits changes nothing for the academy
  * that bought it.
  */
@@ -101,6 +101,7 @@ export async function writeSoldTerms(client, paymentId) {
     `UPDATE payments pm
         SET sold_students = p.student_limit,
             sold_credits = coalesce(pm.credits_delta, p.credits_per_month * pm.months),
+            sold_credits_per_month = p.credits_per_month,
             sold_price_per_month_paise = p.price_per_month_paise
        FROM packages p
       WHERE pm.id = $1 AND p.id = pm.package_id`,
