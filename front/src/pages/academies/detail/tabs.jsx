@@ -522,7 +522,6 @@ export function StudentsTab({ academy, onChanged, say }) {
   if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
   if (!data) return <Loading what="students" />;
 
-  const full = academy.studentsUsed >= academy.studentLimit;
   const canAdd = academy.actions.addStudent;
 
   return (
@@ -530,19 +529,18 @@ export function StudentsTab({ academy, onChanged, say }) {
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-secondary">
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
-          {full && ' The academy is full: raise the limit or change package to add more.'}
-          {!full && !canAdd.ok && ` ${canAdd.reason}`}
+          {!canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reloadAll} />
         <Button
           variant="secondary"
           icon="upload"
-          disabled={full || !canAdd.ok}
+          disabled={!canAdd.ok}
           onClick={() => navigate(`/students/import?academyId=${academy.id}`)}
         >
           Import from Excel
         </Button>
-        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
+        <Button icon="plus" disabled={!canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>
       </div>

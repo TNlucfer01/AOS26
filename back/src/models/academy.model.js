@@ -280,11 +280,14 @@ export const academyStore = {
     return this.findById(id);
   },
 
-  /** For pick lists (e.g. Record payment): every academy's id and name. */
+  /** For pick lists (e.g. Record payment, Add student): every academy's name, plan and student places. */
   async names() {
     return (
       await query(
-        `SELECT a.id, a.name, ${planStateSql('a')} AS status, a.plan_ends_at, a.login_paused_at
+        `SELECT a.id, a.name, ${planStateSql('a')} AS status, a.plan_ends_at, a.login_paused_at,
+                a.student_limit,
+                (SELECT count(*)::int FROM students s
+                  WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS students_used
            FROM academies a ORDER BY lower(a.name)`,
       )
     ).rows;
