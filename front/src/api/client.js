@@ -7,6 +7,19 @@
 const BASE = import.meta.env.VITE_API_URL || '';
 
 export const LOGGED_OUT_EVENT = 'aos26:logged-out';
+const LOGGED_IN_EVENT = 'aos26:logged-in';
+
+/** The login code says it here, so what waited for the login goes on. */
+export const loggedInAgain = () => window.dispatchEvent(new Event(LOGGED_IN_EVENT));
+
+/** Shows the login over the page, and waits until the owner has used it. */
+function loginAgain() {
+  const again = new Promise((resolve) => {
+    window.addEventListener(LOGGED_IN_EVENT, resolve, { once: true });
+  });
+  window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+  return again;
+}
 
 export class ApiError extends Error {
   constructor(status, { code, message, field, ...details }) {
@@ -34,8 +47,10 @@ export async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => null);
   if (res.status === 401 && !path.startsWith('/api/owner/auth/')) {
     // The login ended while working (expired, or the password was changed
-    // elsewhere). Tell the login code (context/AuthContext.jsx) to show the login page.
-    window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+    // elsewhere). The server did nothing, so once the owner has logged in over
+    // the page (RequireOwner.jsx), the same call is made again.
+    await loginAgain();
+    return api(path, { method, body });
   }
   if (!res.ok) {
     throw new ApiError(res.status, data?.error ?? { code: 'SERVER_ERROR', message: 'Something went wrong.' });

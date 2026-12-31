@@ -1,12 +1,12 @@
 // AOS26: S-01 Owner login and S-02 Forgot password (M01, US-01, US-18).
 // One box with three states: log in, ask for a reset link, link sent.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../context/index.js';
 import { api } from '../api/client.js';
 import { AuthLayout } from '../components/AuthLayout.jsx';
+import { LoginForm } from '../components/LoginForm.jsx';
 import { TextField } from '../components/ui/TextField.jsx';
-import { PasswordField } from '../components/ui/PasswordField.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
 
@@ -14,91 +14,6 @@ import { Alert } from '../components/ui/Alert.jsx';
 // ("//evil.com" would count as another site).
 function safeNext(next) {
   return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
-}
-
-// Seconds left until a time, counting down once a second. 0 when passed.
-function useSecondsUntil(until) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!until) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  return until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
-}
-
-function minutesAndSeconds(total) {
-  const m = Math.floor(total / 60);
-  const s = String(total % 60).padStart(2, '0');
-  return `${m}:${s}`;
-}
-
-function LoginForm({ onForgot }) {
-  const { login } = useAuth();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const [lockedUntil, setLockedUntil] = useState(null);
-  const lockSeconds = useSecondsUntil(lockedUntil);
-  const locked = lockSeconds > 0;
-
-  async function submit(event) {
-    event.preventDefault();
-    if (busy || locked) return; // can't be clicked twice
-    setBusy(true);
-    setError(null);
-    try {
-      await login(email, password);
-      navigate(safeNext(params.get('next')), { replace: true });
-    } catch (err) {
-      if (err.code === 'ACCOUNT_LOCKED' && err.details?.lockedUntil) {
-        setLockedUntil(new Date(err.details.lockedUntil).getTime());
-      }
-      setError(err);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      {params.get('expired') && !error && (
-        <Alert tone="info" title="Your session has ended">
-          Please log in again.
-        </Alert>
-      )}
-      <TextField
-        label="Email"
-        type="email"
-        autoComplete="username"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        error={error?.field === 'email' ? error.message : null}
-        required
-      />
-      <PasswordField
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        error={error?.field === 'password' ? error.message : null}
-        required
-      />
-      {/* The wireframe puts the error line just above the button. */}
-      {error && !error.field && (
-        <p role="alert" className="text-sm text-danger">
-          {locked ? `Too many tries. Try again in ${minutesAndSeconds(lockSeconds)}.` : error.message}
-        </p>
-      )}
-      <Button type="submit" busy={busy} busyLabel="Logging in…" disabled={locked} className="w-full">
-        {locked ? `Try again in ${minutesAndSeconds(lockSeconds)}` : 'Log in'}
-      </Button>
-      <Button variant="tertiary" onClick={() => onForgot(email)} className="self-center">
-        Forgot password?
-      </Button>
-    </form>
-  );
 }
 
 function ForgotForm({ initialEmail, onSent, onBack }) {
@@ -148,6 +63,7 @@ function ForgotForm({ initialEmail, onSent, onBack }) {
 
 export function LoginPage() {
   const { status } = useAuth();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   // mode: 'login' | 'forgot' | 'sent'
   const [mode, setMode] = useState('login');
@@ -182,6 +98,7 @@ export function LoginPage() {
   return (
     <AuthLayout title="Log in" subtitle="Markitech owner">
       <LoginForm
+        onDone={() => navigate(safeNext(params.get('next')), { replace: true })}
         onForgot={(typed) => {
           setEmail(typed);
           setMode('forgot');
