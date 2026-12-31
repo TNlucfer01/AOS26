@@ -50,6 +50,35 @@ services:
         sync: false
       - key: SMTP_PASS
         sync: false
+      # The other email services: "resend" or "brevo" as MAIL_PROVIDER, with its key.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      # WhatsApp (back/src/services/whatsapp.service.js).
+      - key: WHATSAPP_PROVIDER # meta; empty = nothing goes by WhatsApp
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEMPLATE_LOGIN # the approved templates' names in WhatsApp Manager
+        sync: false
+      - key: WHATSAPP_TEMPLATE_STUDENT_LOGIN
+        sync: false
+      - key: WHATSAPP_TEMPLATE_REMINDER
+        sync: false
+      - key: WHATSAPP_TEMPLATE_USAGE
+        sync: false
+      # Online payments. While these are empty, payments are marked paid by hand.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: CRON_SECRET # lets an outside timer run the reminders; empty = switched off
+        sync: false
       # Render asks for these two only when the service is first made. On a
       # service that runs already, add them by hand: aos26-api > Environment.
       - key: STUDENT_APP_VERSION # newest Student app, like 1.2.0; empty = no app says there is a new one

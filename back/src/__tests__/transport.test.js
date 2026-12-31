@@ -9,7 +9,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { config } from '../config/env.js';
 import { inboxStore } from '../models/inbox.model.js';
 import { notificationStore } from '../models/notification.model.js';
-import { channelsInput } from '../services/login.service.js';
+import { channelsInput, studentLoginChannels } from '../services/login.service.js';
 import { channelReady, resendMessage, sendMessage } from '../services/messaging.service.js';
 import { fcmAdapter, parseServiceAccount } from '../services/push.service.js';
 import { memoryTransport, transportFor, useTransports } from '../services/transport.js';
@@ -91,8 +91,57 @@ test('without a swap, the email transport follows MAIL_PROVIDER', () => {
   config.mailProvider = 'log';
   assert.equal(transportFor('email').ready, false);
   config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'login@example.com' });
   assert.equal(transportFor('email').ready, true);
   assert.throws(() => transportFor('fax'), /Unknown message channel/);
+});
+
+// Review of 31 Dec 2026, card 26: a provider without its password counted as set up.
+test('a channel is set up only when every setting its provider needs is there', async (t) => {
+  const saved = { mail: { ...config.mail }, whatsapp: { ...config.whatsapp } };
+  t.after(() => {
+    Object.assign(config.mail, saved.mail);
+    Object.assign(config.whatsapp, saved.whatsapp);
+  });
+  const smtp = { host: 'smtp.example.com', port: 587, user: 'login', pass: 'test-pass' };
+  const all = { from: 'a@example.com', resendApiKey: 'key', brevoApiKey: 'key', smtp };
+  const cases = [
+    ['resend', 'RESEND_API_KEY', { resendApiKey: '' }],
+    ['resend', 'MAIL_FROM', { from: '' }],
+    ['brevo', 'BREVO_API_KEY', { brevoApiKey: '' }],
+    ['brevo', 'MAIL_FROM', { from: '' }],
+    ['smtp', 'SMTP_HOST', { smtp: { ...smtp, host: '' } }],
+    ['smtp', 'SMTP_USER', { smtp: { ...smtp, user: '' } }],
+    ['smtp', 'SMTP_PASS', { smtp: { ...smtp, pass: '' } }],
+    ['smtp', 'MAIL_FROM', { from: '' }],
+  ];
+  for (const [provider, name, without] of cases) {
+    config.mailProvider = provider;
+    Object.assign(config.mail, all);
+    assert.equal(channelReady('email'), true, `${provider} with everything`);
+    Object.assign(config.mail, without);
+    assert.equal(channelReady('email'), false, `${provider} without ${name}`);
+    assert.equal(transportFor('email').notReady, `Not sent: ${name} isn't set on the server yet.`);
+  }
+
+  const meta = { provider: 'meta', token: 'token', phoneNumberId: '12345' };
+  Object.assign(config.whatsapp, meta);
+  assert.equal(channelReady('whatsapp'), true);
+  // The email above has no MAIL_FROM: a student's login goes only where it can arrive.
+  assert.deepEqual(studentLoginChannels(), ['whatsapp']);
+  Object.assign(config.whatsapp, { token: '' });
+  assert.equal(channelReady('whatsapp'), false);
+  assert.match(transportFor('whatsapp').notReady, /WHATSAPP_TOKEN isn't set/);
+  Object.assign(config.whatsapp, { ...meta, provider: 'other' });
+  assert.equal(channelReady('whatsapp'), false);
+
+  // The same words, once, when the server starts.
+  const { channelsAtStart } = await import('../services/transport.js');
+  assert.deepEqual(channelsAtStart().slice(0, 3), [
+    "Messages by email: Not sent: MAIL_FROM isn't set on the server yet.",
+    `Messages by whatsapp: Not sent: WHATSAPP_PROVIDER is "other", which isn't one we know.`,
+    'Messages by in_app: set up.',
+  ]);
 });
 
 // ---- The in-app channel (app #98, AD-20) ------------------------------------

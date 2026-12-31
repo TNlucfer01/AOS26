@@ -45,7 +45,7 @@ async function logStep(fn) {
   }
 }
 
-/** Is this channel set up to really send? (email: MAIL_PROVIDER, WhatsApp: WHATSAPP_PROVIDER) */
+/** Is this channel set up to really send: a provider chosen, and every setting it needs there? */
 export function channelReady(channel) {
   return transportFor(channel).ready;
 }

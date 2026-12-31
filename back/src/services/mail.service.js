@@ -27,6 +27,32 @@ function need(value, name) {
   return value;
 }
 
+// What each provider needs, by the name of its setting on the server.
+const NEEDS = {
+  resend: { RESEND_API_KEY: (s) => s.resendApiKey, MAIL_FROM: (s) => s.from },
+  brevo: { BREVO_API_KEY: (s) => s.brevoApiKey, MAIL_FROM: (s) => s.from },
+  smtp: {
+    SMTP_HOST: (s) => s.smtp.host,
+    SMTP_USER: (s) => s.smtp.user,
+    SMTP_PASS: (s) => s.smtp.pass,
+    MAIL_FROM: (s) => s.from,
+  },
+};
+
+/** Why no email can really go out, in words for the message log, or null when it can. */
+export function whyNoEmail(provider = config.mailProvider, settings = config.mail) {
+  if (provider === 'log') return 'no email provider set up yet.';
+  if (!NEEDS[provider]) return `MAIL_PROVIDER is "${provider}", which isn't one we know.`;
+  return missingSettings(NEEDS[provider], settings);
+}
+
+/** "SMTP_PASS isn't set on the server yet.", or null when every needed setting is there. */
+export function missingSettings(needs, settings) {
+  const names = Object.keys(needs).filter((name) => !needs[name](settings));
+  if (!names.length) return null;
+  return `${names.join(' and ')} ${names.length > 1 ? "aren't" : "isn't"} set on the server yet.`;
+}
+
 /** Turns a provider's error reply into one short line for the message log. */
 async function failure(provider, res) {
   let detail = '';
