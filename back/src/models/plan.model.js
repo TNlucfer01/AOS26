@@ -35,10 +35,7 @@ onPaid('renew', async (client, payment) => {
   await lockAcademy(client, payment.academy_id);
   const now = await currentPackage(client, payment.academy_id);
   const moves = now && Number(now.id) !== Number(payment.package_id);
-  if (
-    moves &&
-    (await studentsDontFit(client, payment.academy_id, await findPackage(client, payment.package_id)))
-  ) {
+  if (moves && (await studentsDontFit(client, payment))) {
     return {
       needsLook:
         'Paid after more students were added than the new package allows, so the plan was not renewed.',
