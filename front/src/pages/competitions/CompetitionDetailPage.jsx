@@ -53,7 +53,7 @@ export function CompetitionDetailPage() {
   const [toast, setToast] = useState(null);
 
   const compRes = useApi(`/api/owner/competitions/${id}`);
-  const { academies, options: academyOptions } = useAcademyNames();
+  const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   const comp = compRes.data?.competition;
   const isPostExam = Boolean(comp?.afterExam);
@@ -333,6 +333,7 @@ export function CompetitionDetailPage() {
         <StatCard label="Received" value={formatPaise(comp.receivedPaise)} />
       </div>
 
+      {namesFailed && <LoadFailed {...namesFailed} />}
       {/* Asked again after each entry, so an academy leaves it once it has entered. */}
       {actions.register.ok && <NotEnteredCard key={comp.seatsUsed} competitionId={id} say={setToast} />}
 

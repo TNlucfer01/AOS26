@@ -19,12 +19,13 @@ export function AllAssessmentsPage() {
     filters: ['academyId', 'status'],
   });
   const { academyId, status } = values;
-  const { options: academyOptions } = useAcademyNames();
+  const { options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   return (
     <>
       <PageHeader title="Assessments" subtitle="Every assessment sent by every academy" />
       <div className="flex flex-col gap-4">
+        {namesFailed && <LoadFailed {...namesFailed} />}
         <div className="flex flex-wrap items-end gap-3">
           <Select
             prefix="Academy"

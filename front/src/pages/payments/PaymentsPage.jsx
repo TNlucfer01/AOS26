@@ -53,7 +53,7 @@ export function PaymentsPage() {
   const { academyId, status, method, purpose } = values;
   const [recording, setRecording] = useState(false);
   const [toast, setToast] = useState(null);
-  const { academies, options: academyOptions } = useAcademyNames();
+  const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   const revenue = useRevenue(academyId);
 
@@ -116,6 +116,7 @@ export function PaymentsPage() {
             <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} />
           </div>
         )}
+        {namesFailed && <LoadFailed {...namesFailed} />}
         <div className="flex flex-wrap items-end gap-3">
           <Select
             prefix="Academy"
