@@ -74,6 +74,33 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await run(`button('Cancel').click()`);
       await must(`!document.querySelector('dialog[open]')`, 'it asked with nothing typed');
     },
+    'a login that ends while typing is asked over the page, and the save goes on': async () => {
+      await go('/account', `!!box('Name')`);
+      await typeIn(`box('Name')`, 'Asha');
+      // The login "ends" here only: until it is given again, a save is refused.
+      await run(`window.realFetch = window.fetch;
+        window.typed = box('Name').value;
+        window.loggedIn = false;
+        window.answer = (status, body) => new Response(JSON.stringify(body), { status });
+        window.fetch = async (url, options = {}) => {
+          const at = new URL(url, location.href).pathname;
+          if (at.endsWith('/auth/login')) {
+            loggedIn = true;
+            return answer(200, await (await realFetch('/api/owner/auth/me')).json());
+          }
+          if (at === '/api/owner/account' && !loggedIn)
+            return answer(401, { error: { code: 'NOT_LOGGED_IN', message: 'Please log in.' } });
+          return realFetch(url, options);
+        };
+        button('Save changes').click()`);
+      await must(`dialog('Log in again')`, 'it did not ask over the page');
+      await must(`document.querySelector('main form input').value === typed`, 'what was typed is gone');
+      await typeIn(`front().querySelector('input[type="email"]')`, 'owner@example.com');
+      await typeIn(`front().querySelector('input[type="password"]')`, 'anything');
+      await run(`button('Log in').click()`);
+      await must(`!document.querySelector('dialog[open]')`, 'the login stayed');
+      await must(`document.body.innerText.includes('Your details are saved.')`, 'the save did not go on');
+    },
     'Cancel pressed straight after Keep editing asks again': async () => {
       await go('/academies/new', `dialog('Add academy') && !!box('Academy name')`);
       await typeIn(`box('Academy name')`, 'Bright Abacus');
