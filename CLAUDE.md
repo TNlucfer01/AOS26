@@ -44,6 +44,10 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/{question,competition}.rules.js` | Pure rules: levels and question checks; competition slots and times |
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
 | `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses. A form on its own page uses `useLeaveGuard.jsx` and `lib/useShowRefusal.js` for what `FormDialog` does by itself |
+| `front/src/lib/pageChange.js` | `pageChanged()` after a save that more than one part of a page can show: every load on the page asks again, and no dialog has to know which |
+| `front/src/lib/useAddressFilters.js`, `safeNext.js` | A page's filters in the address, for a table with no pages (`useListQuery` is for one with pages); where a login may go afterwards |
+| `front/src/components/LoginForm.jsx`, `front/src/pages/PageError.jsx` | The login, on its page or over the page when the session ended, so typed text stays; what shows when a page breaks |
+| `scripts/browser-forms.js` | Checks of the website's forms in a real Chrome (`npm run test:browser`). A website bug gets its test here |
 | `front/src/pages/payments/components/usePaymentActions.jsx`, `front/src/pages/students/components/useStudentActions.jsx` | Every dialog and message for a payment or a student, for any page that lists them |
 | `front/src/pages/students/import/` | The website's Import from Excel (D-90): the rows as one table, and `approveAll.js`, which sends many logins a few in each call |
 | `front/src/lib/paid.js` | How something was paid (date, method, proof): the boxes' checks and the body for the API |
@@ -60,6 +64,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
 | `back/src/services/receipt.pdf.js`, `receipt.link.js` | The receipt PDF an Academy downloads, and the 10-minute address the app gets it from, with no login (D-91). `front/src/pages/payments/ReceiptPage.jsx` is the owner's printed one: change the two together |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |
+| `back/src/services/plan.sale.js` | Selling an Add-on by hand, for "Buy add-on" and "Record payment" alike |
 | `back/src/services/plan.purchase.js` | The Plan purchase: whether a renewal, Package change now or Add-on may be bought, for the owner website and the Academy app alike. Returns the payment to open; `audience` picks the wording |
 | `back/src/services/attempt.result.js` | One Attempt's result (D-83), as SQL: level sat, own paper length, accuracy. Every page that shows a mark uses it |
 | `back/src/services/assessment.results.js` | An Assessment's results for the Owner's page (D-92): summary, each Level, rank and accuracy, who hasn't taken it. Built on the Academy app's `resultsByLevel` |
