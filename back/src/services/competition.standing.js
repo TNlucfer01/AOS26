@@ -19,6 +19,15 @@ const YES = { ok: true };
 const isDraft = (c) => c.status === 'draft';
 const isOpen = (c) => c.status === 'registration_open';
 
+/**
+ * Seats nobody has taken, for every page and for registering itself. Null when
+ * the row came without seats_used, so it isn't known.
+ */
+export function seatsLeft(c) {
+  if (c.seats_used === undefined || c.seats_used === null) return null;
+  return Math.max(0, Number(c.seats) - Number(c.seats_used));
+}
+
 /** After the exam: the page shows results instead of registrations. */
 export const isAfterExam = (c) => ['marked', 'results_released'].includes(c.status);
 
@@ -47,7 +56,10 @@ const RULES = {
       ? YES
       : no('IN_PAST', 'Exam must open in the future before opening registration.');
   },
-  register: (c) => (isOpen(c) ? YES : no('NOT_OPEN', 'Registration is not open for this competition.')),
+  register: (c) => {
+    if (!isOpen(c)) return no('NOT_OPEN', 'Registration is not open for this competition.');
+    return seatsLeft(c) === 0 ? no('SEATS_FULL', 'No seats are left in this competition.') : YES;
+  },
   move: whileOpen("Registration has closed, so the exam time can't be changed now."),
   withdraw: whileOpen("Registration has closed, so students can't be removed now."),
   pay: whileOpen('Registration has closed, so you can no longer pay for students.'),

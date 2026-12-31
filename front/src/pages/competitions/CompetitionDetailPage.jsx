@@ -294,10 +294,16 @@ export function CompetitionDetailPage() {
               Edit
             </Button>
           )}
-          {actions.register.ok && (
-            <Button variant="secondary" icon="plus" onClick={() => setDialog({ kind: 'register' })}>
+          {/* While registration is open; when the seats are full it says so. */}
+          {actions.withdraw.ok && (
+            <ActionButton
+              action={actions.register}
+              variant="secondary"
+              icon="plus"
+              onClick={() => setDialog({ kind: 'register' })}
+            >
               Register student
-            </Button>
+            </ActionButton>
           )}
           {actions.releaseResults.ok && (
             <Button onClick={() => setDialog({ kind: 'release' })}>

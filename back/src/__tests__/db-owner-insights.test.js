@@ -164,6 +164,16 @@ test('academies with nobody entered, only while registration is open', { skip },
   assert.match(world.messages.email.sent.at(-1).text, /has no students in .* 49 seats are left/);
   assert.equal((await owner.post(path(entered))).body.error.code, 'ALREADY_ENTERED');
 
+  // Full: nobody is asked to enter any more, and an academy that has entered can still pay.
+  await world.query('UPDATE competitions SET seats = 1 WHERE id = $1', [competitionId]);
+  const full = await owner.post(path(notYet));
+  assert.deepEqual([full.status, full.body.error?.code], [409, 'SEATS_FULL']);
+  const page = (await get(`/competitions/${competitionId}`)).competition;
+  assert.deepEqual(page.actions.register, { ok: false, reason: 'No seats are left in this competition.' });
+  const { competitions } = (await world.asAcademy(entered).get('/competitions')).body;
+  const mine = competitions.find((c) => c.id === Number(competitionId));
+  assert.deepEqual([mine.seatsLeft, mine.canRegister], [0, true]);
+
   await world.query("UPDATE competitions SET status = 'marked' WHERE id = $1", [competitionId]);
   assert.deepEqual((await get(`/competitions/${competitionId}/not-entered`)).academies, []);
 });
