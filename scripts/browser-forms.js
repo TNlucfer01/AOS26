@@ -169,7 +169,8 @@ export async function checkForms({
       const asked = `performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/dashboard/insights')).length`;
       await go('/', `!!button('Mark as paid') && ${asked} > 0`);
       await run(`window.askedBefore = ${asked}; button('Mark as paid').click()`);
-      await must(`dialog('Mark as paid')`, 'the dialog did not open');
+      await must(`dialog('Mark as paid') && !!box('Paid by')`, 'the dialog did not open');
+      await run(`choose(box('Paid by'), 'cash')`);
       await run(`button('Mark as paid').click()`);
       await must(`!document.querySelector('dialog[open]')`, 'it was not marked paid');
       await must(`${asked} > askedBefore`, 'the Renewals cards were not asked again');
