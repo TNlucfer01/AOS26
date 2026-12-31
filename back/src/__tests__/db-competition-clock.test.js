@@ -52,7 +52,9 @@ async function openNow(id) {
 const statusOf = async (id) =>
   (await world.query('SELECT status FROM competitions WHERE id = $1', [id])).rows[0].status;
 
-test('30 requests at the opening minute wait for one run', { skip }, async () => {
+// The in-memory database has one connection, so nothing can wait there: GitHub runs this one.
+const skipWithoutPostgres = skip || (!process.env.DATABASE_URL && 'needs a real PostgreSQL (GitHub has one)');
+test('30 requests at the opening minute wait for one run', { skip: skipWithoutPostgres }, async () => {
   const { pool } = await import('../config/db.js');
   const id = await openNow(await world.competition(ownerId));
   const owner = world.asOwner(ownerId);
