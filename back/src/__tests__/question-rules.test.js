@@ -10,8 +10,8 @@ test('levels run from Pre-level (0) to Level 8', () => {
 });
 
 test('a right question comes back with the exact answer', () => {
-  const q = questionInput({ level: 2, type: 'divide', numbers: [10, 3], answer: 3.3333 });
-  assert.deepEqual(q, { level: 2, type: 'divide', numbers: [10, 3], answer: 3.3333 });
+  const q = questionInput({ level: 8, type: 'divide', numbers: [10, 3], answer: 3.3333 });
+  assert.deepEqual(q, { level: 8, type: 'divide', numbers: [10, 3], answer: 3.3333 });
 });
 
 test('a wrong answer is named on the answer box', () => {
@@ -34,4 +34,33 @@ test('dividing by 0 is refused', () => {
     () => questionInput({ level: 3, type: 'divide', numbers: [5, 0], answer: 0 }),
     (err) => err.field === 'numbers',
   );
+});
+
+test('a sum whose answer the number pad has no keys for is refused', () => {
+  const refusal = (level, type, numbers, answer) => {
+    try {
+      questionInput({ level, type, numbers, answer });
+      return null;
+    } catch (err) {
+      return [err.code, err.field, err.message];
+    }
+  };
+  const refused = (words) => ['CANT_BE_TYPED', 'numbers', words];
+  assert.deepEqual(
+    refusal(5, 'divide', [10, 4], 2.5),
+    refused('The answer is 2.5. Only Level 8 answers can have decimals. Change the sum.'),
+  );
+  assert.deepEqual(
+    refusal(2, 'add_sub', [5, -8], -3),
+    refused("The answer is -3. Students can't type an answer below 0. Change the sum."),
+  );
+  assert.deepEqual(
+    refusal(7, 'multiply', [99_999, 99_999], 9_999_800_001),
+    refused("The answer is 9999800001. Students can't type an answer of more than 9 digits. Change the sum."),
+  );
+  // These can be typed.
+  assert.equal(refusal(8, 'divide', [10, 4], 2.5), null);
+  assert.equal(refusal(5, 'divide', [12, 4], 3), null);
+  assert.equal(refusal(2, 'add_sub', [5, -5], 0), null);
+  assert.equal(refusal(7, 'multiply', [999_999_999, 1], 999_999_999), null);
 });

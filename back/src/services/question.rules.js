@@ -59,12 +59,25 @@ export function computeAnswer(type, numbers) {
   return Math.round(value * 10_000) / 10_000;
 }
 
-/** Checks an owner's question and returns it with the exact answer. */
 /** Is this answer right? Answers may have decimals, so allow a tiny rounding gap. */
 export function isCorrectAnswer(given, right) {
   return Math.abs(Number(given) - Number(right)) <= 0.00005;
 }
 
+const MAX_TYPED = 999_999_999; // the number pad takes 9 digits before the point
+
+/**
+ * Why a student can't type this answer on the app's number pad, or null. It has
+ * no minus key, and a point key only in Level 8.
+ */
+function cantType(answer, level) {
+  if (answer < 0) return "Students can't type an answer below 0.";
+  if (answer > MAX_TYPED) return "Students can't type an answer of more than 9 digits.";
+  if (level !== 8 && !Number.isInteger(answer)) return 'Only Level 8 answers can have decimals.';
+  return null;
+}
+
+/** Checks an owner's question and returns it with the exact answer. */
 export function questionInput(b = {}) {
   if (!isLevel(b.level)) throw new AppError(400, 'REQUIRED', 'Choose a level.', 'level');
   if (!QUESTION_TYPES.includes(b.type))
@@ -82,6 +95,10 @@ export function questionInput(b = {}) {
       `The answer doesn't match the sum. It should be ${right}.`,
       'answer',
     );
+  }
+  const reason = cantType(right, b.level);
+  if (reason) {
+    throw new AppError(400, 'CANT_BE_TYPED', `The answer is ${right}. ${reason} Change the sum.`, 'numbers');
   }
   return { level: b.level, type: b.type, numbers, answer: right };
 }
