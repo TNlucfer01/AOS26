@@ -5,7 +5,8 @@
 //   const guard = useLeaveGuard();
 //   <form onInput={guard.changed}>…</form> {guard.question}
 //   guard.saved();   // right after a save, before moving on
-import { useCallback, useEffect, useRef } from 'react';
+//   guard.ask(() => …)   // before the page itself puts something else in the form
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker } from 'react-router';
 import { DiscardQuestion } from './DiscardQuestion.jsx';
 import { Button } from './ui/Button.jsx';
@@ -33,15 +34,30 @@ export function useLeaveGuard() {
     unsaved.current = false;
   }, []);
 
+  const [next, setNext] = useState(null); // { go }: what the page does once the owner says Discard
+  const ask = useCallback((go) => {
+    if (unsaved.current) setNext({ go });
+    else go();
+  }, []);
+
   const blocked = blocker.state === 'blocked';
   return {
     changed,
     saved,
+    ask,
     question: (
       <DiscardQuestion
-        open={blocked}
-        onKeep={() => blocked && blocker.reset()}
-        onDiscard={() => blocked && blocker.proceed()}
+        open={blocked || Boolean(next)}
+        onKeep={() => {
+          setNext(null);
+          if (blocked) blocker.reset();
+        }}
+        onDiscard={() => {
+          if (blocked) return blocker.proceed();
+          saved();
+          setNext(null);
+          next?.go();
+        }}
       />
     ),
   };

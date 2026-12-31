@@ -209,6 +209,34 @@ export async function checkForms({
         'the cursor is not in the form',
       );
     },
+    'Edit and Cancel ask before a half-typed question goes': async () => {
+      const first = `document.querySelector('[aria-label="Number 1"]')`;
+      const edit = (n) => `document.querySelectorAll('main [aria-label="Edit question"]')[${n}].click()`;
+      await go('/questions/0', `document.querySelectorAll('[aria-label="Edit question"]').length > 1`);
+      await typeIn(first, '4321');
+      await run(edit(0));
+      await must(`dialog('${QUESTION}')`, 'Edit did not ask');
+      await run(`button('Keep editing').click()`);
+      await must(`!dialog('${QUESTION}') && ${first}.value === '4321'`, 'the text is gone');
+      await run(edit(0));
+      await must(`dialog('${QUESTION}')`, 'Edit did not ask again');
+      await run(`button('Discard').click()`);
+      await must(`!!button('Save changes') && document.activeElement === ${first}`, 'the form did not open');
+      await run(`button('Cancel').click()`);
+      await must(`!!button('Save & next')`, 'Cancel asked with nothing typed');
+      await run(edit(0));
+      await must(`!!button('Save changes')`, 'Edit asked with nothing typed');
+      await typeIn(first, '9');
+      await run(`window.typed = ${first}.value; ${edit(0)}`);
+      await must(
+        `!dialog('${QUESTION}') && ${first}.value === typed`,
+        'Edit on the same question lost the text',
+      );
+      await run(`button('Cancel').click()`);
+      await must(`dialog('${QUESTION}')`, 'Cancel did not ask');
+      await run(`button('Discard').click()`);
+      await must(`!!button('Save & next') && ${first}.value === ''`, 'Cancel did not go on');
+    },
     'the import asks before it is left while logins are going out': async () => {
       await go('/students/import', `!!box('Academy') && box('Academy').options.length > 1`);
       // The server's answers are made up here: one student, whose login never finishes.
