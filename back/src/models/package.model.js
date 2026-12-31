@@ -4,20 +4,26 @@
 // pretend ones and run without Postgres (same idea as owner.model.js).
 
 import { query } from '../config/db.js';
+import { planActiveSql } from '../services/academy.standing.js';
 
-// "Academies using it" = academies with an active plan on that package or
+// "Academies using it" = academies with a running plan on that package or
 // add-on. Shown on the Packages page so the owner knows who an edit affects.
+// A plan row stays 'active' until the next plan starts, so whether it still
+// runs is asked of the Academy standing (D-70).
+const RUNNING_PLANS = 'subscriptions s JOIN academies ac ON ac.id = s.academy_id';
+const RUNNING = `s.status = 'active' AND ${planActiveSql('ac')}`;
+
 const PACKAGES_SQL = `
   SELECT p.*,
-         (SELECT count(DISTINCT s.academy_id) FROM subscriptions s
-           WHERE s.package_id = p.id AND s.status = 'active') AS academies_using
+         (SELECT count(DISTINCT s.academy_id) FROM ${RUNNING_PLANS}
+           WHERE s.package_id = p.id AND ${RUNNING}) AS academies_using
     FROM packages p`;
 
 const ADDONS_SQL = `
   SELECT a.*,
          (SELECT count(DISTINCT s.academy_id)
-            FROM subscription_addons sa JOIN subscriptions s ON s.id = sa.subscription_id
-           WHERE sa.addon_id = a.id AND s.status = 'active') AS academies_using
+            FROM ${RUNNING_PLANS} JOIN subscription_addons sa ON sa.subscription_id = s.id
+           WHERE sa.addon_id = a.id AND ${RUNNING}) AS academies_using
     FROM addons a`;
 
 export const packageStore = {
