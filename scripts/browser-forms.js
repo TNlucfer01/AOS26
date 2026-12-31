@@ -136,7 +136,7 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
     'the Search box stays when a search that found nothing is cleared': async () => {
       const rows = `document.querySelectorAll('main tbody tr a').length`;
       await go('/students', `${rows} > 0`);
-      await run(`window.search = document.querySelector('main input[type="search"]')`);
+      await run(`window.search = document.querySelector('main input[type="search"]'); true`);
       await typeIn(`search`, 'nobody-has-this-name');
       await must(`${rows} === 0`, 'the search found someone');
       await run(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '');
