@@ -93,6 +93,15 @@ test('standingOut sends the standing and every answer for the website', () => {
   assert.deepEqual(out.actions.renew, { ok: true });
 });
 
+// The website used to guess it from "can't add students", which a full Academy can't either.
+test('planEnded is about the plan only: not a full Academy, and also while its login is paused', () => {
+  const full = { ...ACTIVE, student_limit: 5, students_used: 5 };
+  assert.equal(can(full, 'addStudent', NOW).code, 'STUDENT_LIMIT');
+  assert.equal(standingOut(full, NOW).planEnded, false);
+  assert.equal(standingOut({ ...EXPIRED, login_paused_at: NOW }, NOW).planEnded, true);
+  assert.equal(standingOut(NOT_PAID, NOW).planEnded, false);
+});
+
 test('an unknown action is a programming mistake', () => {
   assert.throws(() => can(ACTIVE, 'flyToMoon', NOW), /Unknown academy action/);
 });

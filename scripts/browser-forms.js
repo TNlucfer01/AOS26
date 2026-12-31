@@ -308,6 +308,27 @@ export async function checkForms({
         'it opens them all',
       );
     },
+    'a full academy is not said to have expired': async () => {
+      const link = `document.querySelector('main a[href="/academies/${academy}"]')`;
+      for (const planEnded of [false, true]) {
+        await go('/academies', `!!${link}`);
+        await run(`window.realFetch = window.fetch;
+          window.fetch = async (url, ...rest) => {
+            const answer = await realFetch(url, ...rest);
+            if (!String(url).endsWith('/academies/${academy}')) return answer;
+            const body = await answer.json();
+            body.academy.planEnded = ${planEnded};
+            body.academy.actions.addStudent = { ok: false, reason: 'All student places are used.' };
+            return new Response(JSON.stringify(body));
+          };
+          ${link}.click()`);
+        await must(`!!button('Archive')`, 'the academy did not open');
+        await must(
+          `document.querySelector('main').innerText.includes('read-only') === ${planEnded}`,
+          `plan ended: ${planEnded}, but the page says something else`,
+        );
+      }
+    },
     'the Search box stays when a search that found nothing is cleared': async () => {
       const rows = `document.querySelectorAll('main tbody tr a').length`;
       await go('/students', `${rows} > 0`);

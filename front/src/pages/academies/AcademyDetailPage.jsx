@@ -175,7 +175,7 @@ export function AcademyDetailPage() {
           {academy.loginPausedReason}
         </Alert>
       )}
-      {!notPaidYet && !actions.addStudent.ok && (
+      {academy.planEnded && (
         <Alert tone="danger" title={`Expired on ${formatDate(academy.planEndsAt)} · read-only`}>
           The academy can see its data but can’t add students or send assessments until it renews.
         </Alert>
