@@ -269,16 +269,6 @@ export const planStore = {
     return { rows: rows.rows, total: total.rows[0].n, paidPaise: Number(total.rows[0].paid) };
   },
 
-  /** Money received (paid payments) in the last `days` days. */
-  async moneyReceived(days) {
-    const { rows } = await query(
-      `SELECT coalesce(sum(amount_paise), 0)::bigint AS paise FROM payments
-        WHERE status = 'paid' AND paid_at >= now() - make_interval(days => $1)`,
-      [days],
-    );
-    return Number(rows[0].paise);
-  },
-
   /**
    * Revenue chart on the Payments page: paid money per day or per month,
    * in India time, with empty days/months as 0 so the chart has no gaps.

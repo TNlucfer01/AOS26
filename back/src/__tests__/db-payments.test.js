@@ -741,6 +741,12 @@ test('payment settlement on a real database', { skip }, async (t) => {
     assert.equal(rev30A.body.packagesPaise, 177000);
     assert.equal(rev30A.body.addonsPaise, 59000);
 
+    // "Received in the last 30 days" beside the chart: the same academy, the same money.
+    assert.equal(allList.body.receivedLast30DaysPaise, rev30A.body.totalPaise);
+    const { packagesPaise, addonsPaise, competitionFeesPaise, totalPaise } = rev30A.body;
+    assert.ok(competitionFeesPaise > 0, 'its competition fee');
+    assert.equal(packagesPaise + addonsPaise + competitionFeesPaise, totalPaise);
+
     // 3m scoped to Academy A includes the 45-day-old renew (+77700 = 254700)
     const rev3mA = await owner.get(`/payments/revenue?range=3m&academyId=${A}`);
     assert.equal(rev3mA.status, 200);

@@ -51,19 +51,22 @@ function paymentFilters(q) {
   };
 }
 
+const sumPaise = (points) => points.reduce((sum, p) => sum + p.paise, 0);
+
 export async function listPayments(req, res) {
   const { page, pageSize, limit, offset } = pageParams(req.query, PAGE_SIZE);
   const filters = paymentFilters(req.query);
   const [result, last30] = await Promise.all([
     planStore.listPayments({ ...filters, limit, offset }),
-    planStore.moneyReceived(30),
+    // The chart's own 30 days and academy, so the two agree.
+    planStore.revenue({ ...revenueRange({ range: '30d' }), academyId: filters.academyId }),
   ]);
   res.json({
     payments: result.rows.map(paymentOut),
     total: result.total,
     page,
     pageSize,
-    receivedLast30DaysPaise: last30,
+    receivedLast30DaysPaise: sumPaise(last30.points),
     razorpayReady: razorpayReady(),
   });
 }
@@ -102,13 +105,16 @@ export async function revenue(req, res) {
   const r = revenueRange(req.query);
   const academyId = req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined;
   const { points, packagesPaise, addonsPaise } = await planStore.revenue({ ...r, academyId });
+  const totalPaise = sumPaise(points);
   res.json({
     ...r,
     points,
-    totalPaise: points.reduce((sum, p) => sum + p.paise, 0),
+    totalPaise,
     count: points.reduce((sum, p) => sum + p.count, 0),
     packagesPaise,
     addonsPaise,
+    // The rest, so the parts always add up to the total.
+    competitionFeesPaise: totalPaise - packagesPaise - addonsPaise,
   });
 }
 
