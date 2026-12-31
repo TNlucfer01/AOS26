@@ -8,7 +8,8 @@
 //   POST   /api/academy/groups      { name, studentIds }  -> { group: { id, name } }
 //   GET    /api/academy/groups/:id  -> { group: { days, id, name, averagePercent, beforePercent,
 //                                       taken, missed, students: [...] } }, the lowest average first
-//   PUT    /api/academy/groups/:id  { name, studentIds }  -> { group }   exactly these students
+//   PUT    /api/academy/groups/:id  { name, addStudentIds, removeStudentIds }  -> { group }
+//                                   { name, studentIds } from an older app: exactly these students
 //   DELETE /api/academy/groups/:id  its students, tests and marks stay
 //   PUT    /api/academy/students/:id/group  { groupId: 5 | null }        one student
 //
@@ -19,7 +20,7 @@ import { AppError } from '../utils/httpError.js';
 import { idParam } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { studentGroupStore } from '../models/studentGroup.model.js';
-import { GROUP_DAYS, groupInput, groupOut, groupsOut } from '../services/student.groups.js';
+import { GROUP_DAYS, groupChanges, groupInput, groupOut, groupsOut } from '../services/student.groups.js';
 
 async function factsOf(academyId, now) {
   const [groups, students, tests] = await Promise.all([
@@ -50,7 +51,7 @@ export async function createGroup(req, res) {
 
 export async function updateGroup(req, res) {
   const id = idParam(req.params.id, 'group');
-  res.json(savedOut(await studentGroupStore.update(academyOf(req), id, groupInput(req.body))));
+  res.json(savedOut(await studentGroupStore.update(academyOf(req), id, groupChanges(req.body))));
 }
 
 export async function deleteGroup(req, res) {

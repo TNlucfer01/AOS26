@@ -67,6 +67,35 @@ test('make a group, change who is in it, and a student is in one group at a time
   assert.equal(await groupOf(anu), null);
 });
 
+test('Edit group moves only the students changed in it', { skip }, async () => {
+  const one = (await ok(api.post('/groups', { name: 'One', studentIds: [anu] }), 201)).group;
+  const two = (await ok(api.post('/groups', { name: 'Two' }), 201)).group;
+  // Phone A opens Edit group "One" (Anu). Meanwhile phone B moves Ravi into it, and Anu to "Two".
+  await ok(api.put(`/students/${ravi}/group`, { groupId: one.id }));
+  await ok(api.put(`/students/${anu}/group`, { groupId: two.id }));
+
+  // A saves a new name: nobody moves.
+  await ok(api.put(`/groups/${one.id}`, { name: 'One, 4 pm' }));
+  assert.deepEqual([await groupOf(anu), await groupOf(ravi)], [two.id, one.id]);
+
+  // A unticked Anu and ticked Zoya. Anu is in "Two" by now, and stays there.
+  const changes = { name: 'One, 4 pm', addStudentIds: [zoya], removeStudentIds: [anu] };
+  await ok(api.put(`/groups/${one.id}`, changes));
+  assert.deepEqual([await groupOf(anu), await groupOf(ravi), await groupOf(zoya)], [two.id, one.id, one.id]);
+  await ok(
+    api.put(`/groups/${one.id}`, { name: 'One', addStudentIds: [anu], removeStudentIds: [ravi, zoya] }),
+  );
+  assert.deepEqual([await groupOf(anu), await groupOf(ravi), await groupOf(zoya)], [one.id, null, null]);
+
+  const wrong = { name: 'One', removeStudentIds: 'x' };
+  assert.equal(
+    (await refused(api.put(`/groups/${one.id}`, wrong), 400, 'INVALID')).field,
+    'removeStudentIds',
+  );
+  await ok(api.delete(`/groups/${one.id}`), 204);
+  await ok(api.delete(`/groups/${two.id}`), 204);
+});
+
 test('the same name twice is refused, but another academy may use it', { skip }, async () => {
   await ok(api.post('/groups', { name: 'Evening' }), 201);
   const error = await refused(api.post('/groups', { name: ' evening ' }), 409, 'DUPLICATE');
