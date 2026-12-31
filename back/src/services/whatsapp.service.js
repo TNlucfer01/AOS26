@@ -33,6 +33,14 @@ export function metaBody({ to, text, template }, settings = config.whatsapp) {
     recipient_type: 'individual',
     to: whatsappNumber(to, settings.countryCode),
   };
+  // shortcut: a test template (like Meta's hello_world) has no gaps, so it replaces every message; empty it once our own templates are approved.
+  if (settings.testTemplate) {
+    return {
+      ...base,
+      type: 'template',
+      template: { name: settings.testTemplate, language: { code: 'en_US' } },
+    };
+  }
   if (template?.name) {
     return {
       ...base,
