@@ -5,14 +5,14 @@ import * as academy from '../controllers/academyCompetitions.controller.js';
 import * as owner from '../controllers/competition.controller.js';
 import * as insight from '../controllers/insight.controller.js';
 import * as student from '../controllers/studentCompetitions.controller.js';
-import { tickCompetitions } from '../services/competition.lifecycle.js';
+import { tickCompetitionsSafely } from '../services/competition.lifecycle.js';
 
 // Competitions move on by time (registration closes, exams open, results
 // are due). Each request first brings them up to date, once, here: every route
 // below is behind it, so no handler has to remember. req.now is that moment, so
 // a request is judged by the same time all through. Route tests swap
 // `clock.tick` for a no-op, since it needs Postgres.
-export const clock = { tick: tickCompetitions };
+export const clock = { tick: tickCompetitionsSafely };
 
 async function upToDate(req, res, next) {
   req.now = new Date();
