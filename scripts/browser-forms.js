@@ -88,6 +88,23 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await must(`window.closeSaid`, 'the question never closed');
       await must(`dialog('${QUESTION}')`, 'the question went away by itself');
     },
+    'a filter that leaves nobody does not say that nobody is registered': async () => {
+      const payment = `[...document.querySelectorAll('select')]
+        .find((s) => s.parentElement.innerText.includes('Payment'))`;
+      await go(
+        `/competitions/${openCompetition}`,
+        `!!document.querySelector('main tbody tr') && !!${payment}`,
+      );
+      await run(`window.realFetch = window.fetch;
+        window.fetch = (url, ...rest) => String(url).includes('/registrations?')
+          ? Promise.resolve(new Response('{"registrations":[],"slotCounts":{}}')) : realFetch(url, ...rest);
+        choose(${payment}, 'true')`);
+      await must(`document.querySelector('main').innerText.includes('No students')`, 'the list is not empty');
+      await must(
+        `document.querySelector('main').innerText.includes('No students match these filters')`,
+        'it says that nobody is registered',
+      );
+    },
     'Save & next keeps the number of boxes and starts at the first': async () => {
       const number = (n) => `document.querySelector('[aria-label="Number ${n}"]')`;
       await go('/questions/0', `!!button('Add number')`);
