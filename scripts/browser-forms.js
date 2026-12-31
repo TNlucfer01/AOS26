@@ -142,6 +142,34 @@ export async function checkForms({
         .find((s) => s.parentElement.innerText.includes('Payment')), 'true')`);
       await must(`!button('Mark paid')`, 'a hidden student is still counted');
     },
+    'every list keeps its filters in the address': async () => {
+      const list = (words) => `[...document.querySelectorAll('select')]
+        .find((s) => s.parentElement.innerText.includes('${words}'))`;
+      for (const [page, words, value, address] of [
+        ['/academies', 'Status', 'expired', '?status=expired'],
+        [`/competitions/${openCompetition}`, 'Payment', 'false', '?paid=false'],
+        [`/academies/${academy}`, 'Reason', 'top_up', '?reason=top_up'],
+      ]) {
+        await go(page, `!!${list(words)}`);
+        await run(`choose(${list(words)}, '${value}')`);
+        await must(`location.search === '${address}'`, `${page} keeps ${words} for itself`);
+        await run(`window.old = true; location.reload()`);
+        await must(`!window.old && ${list(words)}?.value === '${value}'`, `${page} forgot it`);
+      }
+    },
+    'the card of academies not renewed opens the expired ones': async () => {
+      await go(
+        '/',
+        `[...document.querySelectorAll('main a')].some((a) => a.innerText.includes('Not renewed'))`,
+      );
+      await run(
+        `[...document.querySelectorAll('main a')].find((a) => a.innerText.includes('Not renewed')).click()`,
+      );
+      await must(
+        `location.pathname === '/academies' && location.search === '?status=expired'`,
+        'it opens them all',
+      );
+    },
     'the focus ring shows on a card that has its own shadow': async () => {
       await go('/', `!!document.querySelector('main a.shadow-card')`);
       await pressTab(); // the ring is for the keyboard, so use it first
