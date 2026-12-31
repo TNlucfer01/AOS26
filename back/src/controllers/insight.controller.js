@@ -13,7 +13,7 @@ import { idParam } from '../utils/validate.js';
 import { insightStore } from '../models/insight.model.js';
 import { messageOut, notificationStore } from '../models/notification.model.js';
 import { sendAcademyAlert } from '../services/academyAlert.service.js';
-import { assertCompetitionCan, competitionCan } from '../services/competition.standing.js';
+import { assertCompetitionCan, competitionCan, seatsLeft } from '../services/competition.standing.js';
 import { creditsLeftOf } from '../services/credits.js';
 import { messageResultOut } from '../services/messageResult.js';
 import { sendMessage } from '../services/messaging.service.js';
@@ -112,7 +112,7 @@ export async function listNotEntered(req, res) {
   const rows = open ? await insightStore.notEntered(comp.id) : [];
   res.json({
     open,
-    seatsLeft: Math.max(0, Number(comp.seats) - Number(comp.seats_used ?? 0)),
+    seatsLeft: seatsLeft(comp),
     academies: rows.map((a) => ({
       academyId: Number(a.id),
       academyName: a.name,
@@ -134,7 +134,7 @@ export async function remindToEnter(req, res) {
       'This academy has registered students, or its plan has ended.',
     );
   }
-  const left = Math.max(0, Number(comp.seats) - Number(comp.seats_used ?? 0));
+  const left = seatsLeft(comp);
   res.json(
     await tellAcademy(academy, {
       subject: `${comp.name}: registration is open`,

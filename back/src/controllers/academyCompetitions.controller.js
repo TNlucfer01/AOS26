@@ -12,7 +12,7 @@ import { academyStore } from '../models/academy.model.js';
 import { competitionStore } from '../models/competition.model.js';
 import { waitingFeePayments } from '../models/competitionPayment.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
-import { assertCompetitionCan, competitionCan } from '../services/competition.standing.js';
+import { assertCompetitionCan, competitionCan, seatsLeft } from '../services/competition.standing.js';
 import {
   formatSlot,
   isAbsent,
@@ -41,7 +41,6 @@ function academyCompetitionOut(row) {
   const start = dateToIstDayHour(row.exam_opens_at);
   const end = dateToIstDayHour(row.exam_closes_at);
   const seats = Number(row.seats);
-  const seatsUsed = Number(row.seats_used ?? 0);
   const myCount = Number(row.my_count ?? 0);
   const myPaidCount = Number(row.my_paid_count ?? 0);
   const resultsOut = row.status === 'results_released';
@@ -59,10 +58,13 @@ function academyCompetitionOut(row) {
     questionCount: Number(row.question_count ?? 100),
     feePerStudentPaise: Number(row.fee_per_student_paise),
     seats,
-    seatsLeft: Math.max(0, seats - seatsUsed),
+    seatsLeft: seatsLeft(row),
     status: row.status,
     statusWords: wordsFor(COMPETITION_STATUS_WORDS, row.status),
-    canRegister: competitionCan(row, 'register').ok,
+    // The app reads this as "registration is open": it also shows Pay, Change exam
+    // time and Remove by it, which a full Competition still allows. seatsLeft
+    // says whether more students can enter.
+    canRegister: competitionCan(row, 'withdraw').ok,
     myCount,
     myPaidCount,
     myUnpaidCount: myCount - myPaidCount,

@@ -7,6 +7,7 @@ import {
   competitionActions,
   competitionCan,
   competitionStatusLine,
+  seatsLeft,
 } from '../services/competition.standing.js';
 
 const NOW = new Date('2027-03-10T10:30:00+05:30');
@@ -37,6 +38,15 @@ for (const [status, allowed] of Object.entries(ALLOWED)) {
     for (const answer of Object.values(actions)) assert.ok(answer.ok || answer.reason.endsWith('.'));
   });
 }
+
+test('a full competition takes no more students, and everything else stays allowed', () => {
+  const seats = (used) => comp('registration_open', { seats: 1, seats_used: used });
+  assert.equal(competitionCan(seats(0), 'register').ok, true);
+  assert.equal(competitionCan(seats(1), 'register').code, 'SEATS_FULL');
+  assert.equal(seatsLeft(seats(1)), 0);
+  assert.equal(seatsLeft(comp('registration_open')), null);
+  for (const action of ['pay', 'move', 'withdraw']) assert.equal(competitionCan(seats(1), action).ok, true);
+});
 
 test('the fee is fixed after the first payment, other details are not', () => {
   const paid = comp('registration_open', { paid_count: 1 });

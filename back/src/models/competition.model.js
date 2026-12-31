@@ -12,7 +12,7 @@ import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { questionBank } from './questionBank.model.js';
 import { pickStudents } from './student.model.js';
 import { assertSlot, assertSlotsKept, REGISTRATION_LEVEL_SQL } from '../services/competition.rules.js';
-import { assertCompetitionCan } from '../services/competition.standing.js';
+import { assertCompetitionCan, seatsLeft } from '../services/competition.standing.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -266,7 +266,7 @@ export const competitionStore = {
       ).rows[0].n;
       // The competition row is locked above, so two academies registering at
       // once are counted one after the other (app #14).
-      const left = Math.max(0, comp.seats - used);
+      const left = seatsLeft({ ...comp, seats_used: used });
       if (entries.length > left) {
         const seats = left === 1 ? '1 seat' : `${left} seats`;
         throw new AppError(
