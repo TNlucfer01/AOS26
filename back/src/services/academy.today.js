@@ -4,6 +4,7 @@
 
 import { formatSlot } from './competition.rules.js';
 import { levelName } from './question.rules.js';
+import { shownPercent } from '../utils/percent.js';
 
 /** A fall of this many points in accuracy is worth a look. */
 export const FALL_POINTS = 15;
@@ -25,7 +26,7 @@ function reasonFor(tests) {
   return {
     kind: 'fallen',
     size: fall,
-    words: `Accuracy down from ${Math.round(before)}% to ${Math.round(now)}%`,
+    words: `Accuracy down from ${shownPercent(before)}% to ${shownPercent(now)}%`,
   };
 }
 

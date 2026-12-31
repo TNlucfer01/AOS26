@@ -17,7 +17,7 @@ import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { emptyPaid, paidToBody } from '../../lib/paid.js';
 import { fromBoxes, toDayBox, todayInIndia, toTimeBox } from '../../lib/dates.js';
 import { formatPaise } from '../../lib/money.js';
-import { formatDuration, formatMark } from '../../lib/format.js';
+import { formatDuration, formatMark, formatPercent } from '../../lib/format.js';
 
 function formatQuestion(type, numbers = []) {
   if (type === 'multiply') return numbers.join(' × ');
@@ -251,8 +251,6 @@ export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
 
   const outOf = data?.questions.length ?? 0;
   const score = data?.registration.score;
-  const accuracy =
-    outOf > 0 && score !== null && score !== undefined ? `${Math.round((score / outOf) * 100)}%` : '—';
 
   return (
     <Dialog
@@ -272,7 +270,9 @@ export function StudentPaperDialog({ competitionId, registrationId, onClose }) {
             </div>
             <div>
               <div className="text-xs text-secondary">Accuracy</div>
-              <div className="font-semibold text-primary tabular-nums">{accuracy}</div>
+              <div className="font-semibold text-primary tabular-nums">
+                {formatPercent(data?.accuracyPercent)}
+              </div>
             </div>
             <div>
               <div className="text-xs text-secondary">Time taken</div>

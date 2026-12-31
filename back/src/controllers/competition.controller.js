@@ -28,6 +28,7 @@ import { registerEntries } from '../services/competition.register.js';
 import { levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { competitionOr404 } from './competitionOr404.js';
+import { percentOf } from '../utils/percent.js';
 
 const COMP_STATUSES = ['draft', 'registration_open', 'exam_live', 'marked', 'results_released'];
 
@@ -220,6 +221,7 @@ export async function getRegistrationPaper(req, res) {
   const { registration, questions } = await competitionStore.getRegistrationPaper(id, regId);
   res.json({
     registration: registrationOut(registration),
+    accuracyPercent: registration.score === null ? null : percentOf(registration.score, questions.length),
     questions: questions.map((q) => ({
       id: Number(q.id),
       position: q.position,

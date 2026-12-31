@@ -32,6 +32,7 @@ import { levelName } from '../services/question.rules.js';
 import { ALL_FAMILIES_WORDS, TRIGGER_WORDS } from '../services/words.js';
 import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
+import { shownPercent } from '../utils/percent.js';
 
 const MAX_ROWS = 500;
 const MAX_TESTS = 50;
@@ -66,7 +67,7 @@ export function promoteRow(s) {
     rollNo: s.roll_no,
     level,
     levelName: levelName(level),
-    averageAccuracy: s.avg_accuracy === null ? null : Number(s.avg_accuracy),
+    averageAccuracy: shownPercent(s.avg_accuracy),
     // Marks out of the paper over the same tests (A-13 "avg 46/50"); null
     // when none of the tests' papers can be found.
     averageScore: s.avg_score == null ? null : Number(s.avg_score),

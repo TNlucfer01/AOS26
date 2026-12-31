@@ -1770,6 +1770,7 @@
           "autoSubmitted": false
         }
       ],
+      "averageAccuracyPercent": 100,
       "certificates": [
         {
           "id": 1,

@@ -112,7 +112,7 @@ test(
     const { marks } = (await handIn(anu, id)).body;
     assert.deepEqual(
       [marks.timeUp, marks.score, marks.outOf, marks.wrong, marks.skipped, marks.accuracyPercent],
-      [false, 1, 3, 1, 1, 33.33],
+      [false, 1, 3, 1, 1, 33.3],
     );
     assert.deepEqual((await handIn(anu, id)).body.marks, marks, 'handing in twice changes nothing');
     assert.deepEqual(code(await start(anu, id)), [409, 'ALREADY_HANDED_IN']);

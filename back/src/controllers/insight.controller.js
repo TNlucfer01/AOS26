@@ -20,6 +20,7 @@ import { sendMessage } from '../services/messaging.service.js';
 import { LEVELS } from '../services/question.rules.js';
 import { competitionOr404 } from './competitionOr404.js';
 import { questionOut } from './question.controller.js';
+import { percentOf } from '../utils/percent.js';
 
 const FAILED_DAYS = 7;
 const EXPECTED_DAYS = 30;
@@ -100,7 +101,7 @@ export async function listQuestionsToCheck(req, res) {
       tried: r.tried,
       notRight: r.not_right,
       skipped: r.skipped,
-      notRightPercent: Math.round((100 * r.not_right) / r.tried),
+      notRightPercent: percentOf(r.not_right, r.tried),
     })),
   });
 }

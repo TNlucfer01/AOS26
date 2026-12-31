@@ -116,7 +116,14 @@ test('to take, finished and Missed, with anything due handed in first', { skip }
 
 test('no question, answer or rank is sent', { skip }, async () => {
   const { body } = await tests(anu);
-  assert.deepEqual(Object.keys(body).sort(), ['finished', 'levels', 'limited', 'student', 'toTake']);
+  assert.deepEqual(Object.keys(body).sort(), [
+    'averagePercent',
+    'finished',
+    'levels',
+    'limited',
+    'student',
+    'toTake',
+  ]);
   // The exact fields, so a new one that gives something away fails here.
   for (const t of body.toTake) {
     assert.deepEqual(Object.keys(t).sort(), [
@@ -132,6 +139,7 @@ test('no question, answer or rank is sent', { skip }, async () => {
   }
   for (const t of body.finished) {
     assert.deepEqual(Object.keys(t).sort(), [
+      'accuracyPercent',
       'endedAt',
       'id',
       'levelName',

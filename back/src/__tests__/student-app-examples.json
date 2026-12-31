@@ -45,6 +45,7 @@
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
@@ -154,6 +155,7 @@
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
@@ -445,6 +447,7 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": null,
           "outOf": 2,
+          "accuracyPercent": null,
           "timeTakenSeconds": null,
           "levelName": "Level 2"
         },
@@ -455,10 +458,12 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": 1,
           "outOf": 2,
+          "accuracyPercent": 50,
           "timeTakenSeconds": 600,
           "levelName": "Level 2"
         }
       ],
+      "averagePercent": 50,
       "levels": [
         {
           "level": 2,
