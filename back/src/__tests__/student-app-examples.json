@@ -15,12 +15,12 @@
       "student": {
         "id": 1,
         "name": "Anu Kumar",
-        "rollNumber": "EX340401",
+        "rollNumber": "EX306474",
         "level": 2,
         "levelName": "Level 2",
         "academyName": "Sri Abacus Academy",
-        "academyPhone": "5333340401",
-        "academyWhatsapp": "5333340401"
+        "academyPhone": "5333306474",
+        "academyWhatsapp": "5333306474"
       },
       "toTake": [
         {
@@ -45,11 +45,12 @@
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
           "levelName": "Level 2",
-          "since": "2033-01-20T03:30:00.000Z"
+          "since": "2026-12-31T12:31:46.239Z"
         }
       ],
       "limited": null
@@ -124,12 +125,12 @@
       "student": {
         "id": 1,
         "name": "Anu Kumar",
-        "rollNumber": "EX340401",
+        "rollNumber": "EX306474",
         "level": 2,
         "levelName": "Level 2",
         "academyName": "Sri Abacus Academy",
-        "academyPhone": "5333340401",
-        "academyWhatsapp": "5333340401"
+        "academyPhone": "5333306474",
+        "academyWhatsapp": "5333306474"
       },
       "toTake": [
         {
@@ -154,11 +155,12 @@
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
           "levelName": "Level 2",
-          "since": "2033-01-20T03:30:00.000Z"
+          "since": "2026-12-31T12:31:46.239Z"
         }
       ],
       "limited": null
@@ -429,12 +431,12 @@
       "student": {
         "id": 1,
         "name": "Anu Kumar",
-        "rollNumber": "EX340401",
+        "rollNumber": "EX306474",
         "level": 2,
         "levelName": "Level 2",
         "academyName": "Sri Abacus Academy",
-        "academyPhone": "5333340401",
-        "academyWhatsapp": "5333340401"
+        "academyPhone": "5333306474",
+        "academyWhatsapp": "5333306474"
       },
       "toTake": [],
       "finished": [
@@ -445,6 +447,7 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": null,
           "outOf": 2,
+          "accuracyPercent": null,
           "timeTakenSeconds": null,
           "levelName": "Level 2"
         },
@@ -455,15 +458,17 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": 1,
           "outOf": 2,
+          "accuracyPercent": 50,
           "timeTakenSeconds": 600,
           "levelName": "Level 2"
         }
       ],
+      "averagePercent": 50,
       "levels": [
         {
           "level": 2,
           "levelName": "Level 2",
-          "since": "2033-01-20T03:30:00.000Z"
+          "since": "2026-12-31T12:31:46.239Z"
         }
       ],
       "limited": null
