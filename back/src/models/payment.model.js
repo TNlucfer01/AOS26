@@ -22,6 +22,13 @@ import { razorpay } from '../services/razorpay.service.js';
 /** The note that marks a paid payment the owner should look at. */
 export const NEEDS_LOOK = 'Needs a look';
 
+/** Why the Owner must check this payment, or null: it was paid, but added nothing (or was paid twice). */
+export const needsLookReason = ({ status, note }) =>
+  status === 'paid' && note?.startsWith(NEEDS_LOOK) ? note.slice(NEEDS_LOOK.length).replace(/^: /, '') : null;
+
+/** The same rule for lists and counts; `pm` is the payments table. */
+export const needsLookSql = (pm = 'pm') => `(${pm}.status = 'paid' AND ${pm}.note LIKE '${NEEDS_LOOK}%')`;
+
 /** The note on a waiting payment the owner cancelled (status 'failed'). */
 export const CANCELLED_BY_OWNER = 'Cancelled by the Owner';
 

@@ -29,6 +29,7 @@ export async function getDashboard(req, res) {
     waitingFirstPayment: summary.waiting_first_payment,
     students: summary.students,
     paymentsPending: summary.payments_pending,
+    paymentsNeedLook: summary.payments_need_look, // of the last 30 days
     moneyThisMonthPaise: Number(summary.money_this_month_paise),
     renewalsDue: due.map((r) => {
       const { standing, standingWords } = standingOut(r);

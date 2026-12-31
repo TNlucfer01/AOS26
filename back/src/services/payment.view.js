@@ -1,6 +1,6 @@
 // AOS26: a payment as the Owner website gets it, and its receipt number.
 
-import { CANCELLED_BY_OWNER } from '../models/payment.model.js';
+import { CANCELLED_BY_OWNER, needsLookReason } from '../models/payment.model.js';
 import { paymentWords } from './words.js';
 
 export function paymentOut(row) {
@@ -18,6 +18,7 @@ export function paymentOut(row) {
     amountPaise: row.amount_paise,
     status: row.status, // pending | paid | failed
     cancelled: row.status === 'failed' && Boolean(row.note?.startsWith(CANCELLED_BY_OWNER)),
+    needsLook: needsLookReason(row), // why, in words, or null
     method: row.method, // manual | razorpay
     paidBy: row.paid_by ?? null,
     reference: row.reference,

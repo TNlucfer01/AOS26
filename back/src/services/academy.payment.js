@@ -1,7 +1,7 @@
 // AOS26: how the Academy app words one of its payments (app #15, A-17, shared
 // later by plan payments). Pure, so it is tested without Postgres.
 
-import { NEEDS_LOOK } from '../models/payment.model.js';
+import { needsLookReason } from '../models/payment.model.js';
 
 /**
  * waiting: the link is open, the webhook hasn't come yet.
@@ -13,7 +13,7 @@ export function academyPaymentState(row) {
   if (row.status === 'pending') {
     return { state: 'waiting', words: 'Waiting for payment', done: false };
   }
-  if (row.status === 'paid' && typeof row.note === 'string' && row.note.startsWith(NEEDS_LOOK)) {
+  if (needsLookReason(row) !== null) {
     return {
       state: 'needs_look',
       words: 'Paid. Markitech will check this payment and contact you.',
