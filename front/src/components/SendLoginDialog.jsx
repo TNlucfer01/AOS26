@@ -10,6 +10,7 @@ import { api } from '../api/client.js';
 import { useFormSubmit } from '../lib/useFormSubmit.js';
 import { SendByField } from './SendByField.jsx';
 import { LoginShown } from './LoginShown.jsx';
+import { pageChanged } from '../lib/pageChange.js';
 
 export function SendLoginDialog({ name, path, onClose }) {
   const [sendBy, setSendBy] = useState(['email']);
@@ -17,7 +18,10 @@ export function SendLoginDialog({ name, path, onClose }) {
   const [login, setLogin] = useState(null);
 
   const make = () =>
-    submit(async () => setLogin((await api(path, { method: 'POST', body: { sendBy } })).login));
+    submit(async () => {
+      setLogin((await api(path, { method: 'POST', body: { sendBy } })).login);
+      pageChanged(); // a list of messages behind this shows it
+    });
 
   if (login) {
     return (

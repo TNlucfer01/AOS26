@@ -19,6 +19,7 @@ import { TextField } from '../../components/ui/TextField.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
@@ -201,7 +202,6 @@ export function QuestionLevelPage() {
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
-  const [version, setVersion] = useState(0); // goes up when a question changes
 
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
@@ -214,8 +214,7 @@ export function QuestionLevelPage() {
     setProblem(null);
     try {
       const d = await api(`/api/owner/questions/${q.id}`, { method: 'DELETE' });
-      reload();
-      setVersion((n) => n + 1);
+      pageChanged();
       setToast({ message: 'Question deleted.', undo: d.question });
     } catch (err) {
       setProblem(err.message);
@@ -228,7 +227,7 @@ export function QuestionLevelPage() {
         method: 'POST',
         body: { level: q.level, type: q.type, numbers: q.numbers, answer: q.answer },
       });
-      reload();
+      pageChanged();
     } catch (err) {
       setProblem(err.message);
     }
@@ -305,14 +304,13 @@ export function QuestionLevelPage() {
           startType={type}
           onCancelEdit={() => setEditing(null)}
           onSaved={(q, wasEdit) => {
-            reload();
+            pageChanged();
             if (wasEdit) setEditing(null);
-            if (wasEdit) setVersion((n) => n + 1);
             setToast({ message: wasEdit ? 'Question saved.' : 'Question added.' });
           }}
         />
         {problem && <Alert tone="danger" title={problem} />}
-        <QuestionsToCheck level={level} version={version} onEdit={setEditing} />
+        <QuestionsToCheck level={level} onEdit={setEditing} />
         <Tabs
           label="Question types"
           tabs={TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }))}

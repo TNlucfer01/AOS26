@@ -1,8 +1,10 @@
 // AOS26: the one way a page or dialog loads data. It loads an API address, and
-// again when the address changes or reload() is called ("Try again").
-import { useCallback, useEffect, useState } from 'react';
+// again when the address changes, reload() is called ("Try again") or a save on
+// the page says so (pageChanged).
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../api/client.js';
 import { deriveApiState, NOTHING_YET, startLoad } from './apiState.js';
+import { onPageChanged, pageChanges } from './pageChange.js';
 
 /**
  * @param {string | null} path null while there is nothing to load yet
@@ -15,7 +17,9 @@ import { deriveApiState, NOTHING_YET, startLoad } from './apiState.js';
  */
 export function useApi(path, { keepOld = false, body } = {}) {
   const [settled, setSettled] = useState(NOTHING_YET);
-  const [attempt, setAttempt] = useState(0);
+  const [reloads, setReloads] = useState(0);
+  const changes = useSyncExternalStore(onPageChanged, pageChanges);
+  const attempt = `${reloads} ${changes}`;
   const sent = body ? JSON.stringify(body) : null;
   const key = path && (sent ? `${path} ${sent}` : path);
 
@@ -25,7 +29,7 @@ export function useApi(path, { keepOld = false, body } = {}) {
     return startLoad(get, { key, attempt }, setSettled);
   }, [path, sent, key, attempt]);
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   return { ...deriveApiState(settled, key, attempt, { keepOld }), reload };
 }
 
