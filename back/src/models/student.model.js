@@ -415,6 +415,11 @@ export const studentStore = {
       const decision = decide(await this.deleteHistory(id, (sql, p) => client.query(sql, p)));
       if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
       // notification_logs.student_id empties itself (ON DELETE SET NULL).
+      // A promotion's certificate goes with it; the rule above allows no other kind.
+      await client.query(
+        `DELETE FROM certificates WHERE promotion_id IN (SELECT id FROM promotions WHERE student_id = $1)`,
+        [id],
+      );
       await client.query(`DELETE FROM promotions WHERE student_id = $1`, [id]);
       const { rowCount } = await client.query(`DELETE FROM students WHERE id = $1`, [id]);
       return rowCount > 0;
