@@ -12,11 +12,9 @@ function page(options) {
   function load() {
     drop();
     const get = () => new Promise((resolve, reject) => requests.push({ key, resolve, reject }));
-    drop = key
-      ? startLoad(get, { key, attempt }, (update) => {
-          settled = update(settled);
-        })
-      : () => {};
+    drop = startLoad(get, { key, attempt }, (update) => {
+      settled = update(settled);
+    });
   }
   return {
     requests,
@@ -88,4 +86,17 @@ test('Try again clears the error; a failed reload keeps the data it had', async 
   p.requests[2].reject(new Error('No internet.'));
   await settle();
   assert.deepEqual(p.shows(), { data: 'A', error: 'No internet.', loading: false });
+});
+
+test('a dialog that is closed and opened again starts empty, also after a failed load', async () => {
+  const p = page();
+  p.open('/packages');
+  p.requests[0].resolve('first answer');
+  await settle();
+  p.open(null); // closed
+  p.open('/packages');
+  assert.deepEqual(p.shows(), { data: null, error: null, loading: true });
+  p.requests[1].reject(new Error('No internet.'));
+  await settle();
+  assert.deepEqual(p.shows(), { data: null, error: 'No internet.', loading: false });
 });

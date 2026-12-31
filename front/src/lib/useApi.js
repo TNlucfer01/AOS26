@@ -20,7 +20,6 @@ export function useApi(path, { keepOld = false, body } = {}) {
   const key = path && (sent ? `${path} ${sent}` : path);
 
   useEffect(() => {
-    if (!path) return undefined;
     const get = () => api(path, sent ? { method: 'POST', body: JSON.parse(sent) } : undefined);
     return startLoad(get, { key, attempt }, setSettled);
   }, [path, sent, key, attempt]);
