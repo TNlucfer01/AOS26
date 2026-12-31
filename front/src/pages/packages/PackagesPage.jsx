@@ -18,6 +18,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatCount } from '../../lib/money.js';
 import { PackageDialog } from './components/PackageDialog.jsx';
@@ -46,7 +47,7 @@ export function PackagesPage() {
   const [offering, setOffering] = useState(null); // the id of the one being offered again
 
   function packageSaved({ package: saved, academiesKeepingOldPrice }, isNew) {
-    reload();
+    pageChanged();
     setEditingPackage(null);
     setToast(
       isNew
@@ -64,7 +65,7 @@ export function PackagesPage() {
         method: 'POST',
         body: {},
       });
-      reload();
+      pageChanged();
       setToast(`${saved.name} is offered again.`);
     } catch (err) {
       setToast(err);
@@ -74,7 +75,7 @@ export function PackagesPage() {
   }
 
   function addonSaved(saved, isNew) {
-    reload();
+    pageChanged();
     setEditingAddon(null);
     setToast(isNew ? `${saved.name} added.` : `${saved.name} saved.`);
   }
@@ -321,7 +322,7 @@ export function PackagesPage() {
           onDone={() => {
             setDeleting(null);
             setToast(`${deleting.item.name} deleted.`);
-            reload();
+            pageChanged();
           }}
           onClose={() => setDeleting(null)}
         >
@@ -340,7 +341,7 @@ export function PackagesPage() {
           onDone={() => {
             setRetiring(null);
             setToast(`${retiring.name} retired. Academies on it keep it until they renew.`);
-            reload();
+            pageChanged();
           }}
           onClose={() => setRetiring(null)}
         >

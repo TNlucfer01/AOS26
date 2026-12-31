@@ -17,7 +17,8 @@ let app;
 let query;
 let pool;
 let signToken;
-let sendCompetitionExamDetails;
+let examDetailsMessage;
+let sendFamilyMessages;
 let academyId;
 let anu;
 let ravi;
@@ -29,7 +30,8 @@ before(async () => {
   ({ query, pool } = await import('../config/db.js'));
   const { createApp } = await import('../app.js');
   ({ signToken } = await import('../middlewares/auth.js'));
-  ({ sendCompetitionExamDetails } = await import('../services/competition.messages.js'));
+  ({ examDetailsMessage } = await import('../services/competition.messages.js'));
+  ({ sendFamilyMessages } = await import('../services/familyMessage.service.js'));
   const { config } = await import('../config/env.js');
   config.fcm.serviceAccount = ''; // inbox only, no push
   app = createApp();
@@ -168,13 +170,14 @@ test('an exam-details message names its Competition', { skip }, async () => {
   const id = await makeCompetition('Message Cup', day);
   const registration = await enter(id, anu);
   const comp = (await query(`SELECT * FROM competitions WHERE id = $1`, [id])).rows[0];
-  await sendCompetitionExamDetails(comp, {
+  const entry = {
     id: registration,
     student_id: anu,
     academy_id: academyId,
     student_name: 'Anu',
     slot: 10,
-  });
+  };
+  await sendFamilyMessages([examDetailsMessage(comp, entry)]);
   const messageFor = async () => (await call(anu, 'get', '/messages')).messages[0];
   assert.deepEqual([(await messageFor()).kind, (await messageFor()).competitionId], ['competition', id]);
   // Taken out of the Competition: there is nothing left to open.

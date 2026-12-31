@@ -10,12 +10,13 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { notificationStore } from '../models/notification.model.js';
-import { assessmentSentMessage, creditsShort } from '../services/academy.assessment.js';
+import { assessmentSentMessage, creditsShort, parentMessages } from '../services/academy.assessment.js';
+import { sendFamilyMessages } from '../services/familyMessage.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import { sessionLookups } from '../services/session.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
 import { AppError } from '../utils/httpError.js';
+import { pretendMessageLog } from './helpers/messageLog.js';
 
 const FUTURE = new Date(Date.now() + 30 * 864e5);
 const PAST = new Date(Date.now() - 864e5);
@@ -112,13 +113,18 @@ academyAssessmentStore.send = async (academyId, id) => {
   for (const level of new Set(t.students.map((s) => s.level))) copied.push({ assessmentId: id, level });
   t.status = 'sent';
   t.credits_held = t.students.length;
-  return { assessment: t, academyName: academy.name, students: t.students };
+  const messages = parentMessages('assessment_sent', {
+    assessment: t,
+    academyName: academy.name,
+    students: t.students,
+  });
+  return { assessment: t, tell: () => sendFamilyMessages(messages) };
 };
 academyAssessmentStore.find = async (academyId, id) => {
   const t = assessments.find((a) => a.id === id && a.academy_id === academyId);
   return t && { ...t, levels: [2], student_count: t.students.length, took_count: 0 };
 };
-Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+const logged = pretendMessageLog();
 academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
@@ -140,7 +146,7 @@ test('Send holds a credit per student, copies questions per level and messages e
   assert.deepEqual(copied, [{ assessmentId: 1, level: 2 }], 'one paper per level');
 
   assert.deepEqual(
-    inApp.sent.map((m) => [m.channel, m.studentId, m.about]),
+    logged.map((m) => [m.channel, m.studentId, m.about]),
     [
       ['in_app', 1, 'Weekly 14'],
       ['in_app', 2, 'Weekly 14'],
@@ -154,7 +160,7 @@ test('Send holds a credit per student, copies questions per level and messages e
   assert.match(text, /Please take it before \d+ \w+, \d+:\d\d (am|pm)/);
   assert.doesNotMatch(text, /https?:/);
   assert.equal(inApp.sent[0].subject, 'Weekly 14: a test for Kid 1');
-  assert.equal(inApp.sent[0].periodKey, 'assessment_sent:1:1:in_app');
+  assert.equal(logged[0].periodKey, 'assessment_sent:1:1:in_app');
   assert.deepEqual(res.body.messages, { sent: 2, failed: 0 });
 });
 

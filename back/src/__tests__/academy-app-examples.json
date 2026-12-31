@@ -2039,6 +2039,258 @@
       "kinds": ["Level change", "Login details", "Test reminder", "Test sent"]
     }
   },
+  "competitions: move several slots": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "moved": 2,
+      "slot": 11
+    }
+  },
+  "home: today": {
+    "status": 200,
+    "body": {
+      "today": {
+        "studentsToCheck": {
+          "total": 1,
+          "students": [
+            {
+              "id": 2,
+              "name": "Anu Kumar",
+              "level": 2,
+              "levelName": "Level 2",
+              "reason": "missed",
+              "reasonWords": "Missed the last 2 tests"
+            }
+          ]
+        },
+        "closingToday": [
+          {
+            "assessmentId": 4,
+            "name": "Weekly 16",
+            "endsAt": "2027-01-04T12:30:00.000Z",
+            "notTaken": 1
+          }
+        ],
+        "examsToday": [
+          {
+            "competitionId": 3,
+            "name": "City Open AEX65975971",
+            "slots": [
+              {
+                "slot": 11,
+                "slotLabel": "11:00–12:00",
+                "students": 2
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "competitions: exam day": {
+    "status": 200,
+    "body": {
+      "examDay": {
+        "live": true,
+        "slots": [
+          {
+            "slot": 11,
+            "slotLabel": "11:00–12:00",
+            "open": false,
+            "students": [
+              {
+                "studentId": 2,
+                "name": "Anu Kumar",
+                "status": "waiting",
+                "statusWords": "Not open yet",
+                "parentPhone": "9588536598"
+              },
+              {
+                "studentId": 1,
+                "name": "Anu Kumar",
+                "status": "waiting",
+                "statusWords": "Not open yet",
+                "parentPhone": "9237021424"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "groups: add": {
+    "status": 201,
+    "body": {
+      "group": {
+        "id": 1,
+        "name": "Evening"
+      }
+    }
+  },
+  "groups: change": {
+    "status": 200,
+    "body": {
+      "group": {
+        "id": 1,
+        "name": "Evening 6 pm"
+      }
+    }
+  },
+  "groups: move a student": {
+    "status": 200,
+    "body": {
+      "groupId": 1
+    }
+  },
+  "groups: list": {
+    "status": 200,
+    "body": {
+      "days": 30,
+      "groups": [
+        {
+          "id": 1,
+          "name": "Evening 6 pm",
+          "students": 3,
+          "averagePercent": 50,
+          "beforePercent": null,
+          "taken": 2,
+          "missed": 3
+        }
+      ],
+      "students": [
+        {
+          "id": 1,
+          "name": "Anu Kumar",
+          "rollNo": "AEX65975971-3",
+          "level": 3,
+          "levelName": "Level 3",
+          "groupId": 1
+        },
+        {
+          "id": 2,
+          "name": "Anu Kumar",
+          "rollNo": "AEX65975971-4",
+          "level": 2,
+          "levelName": "Level 2",
+          "groupId": 1
+        },
+        {
+          "id": 3,
+          "name": "Anu Kumar",
+          "rollNo": "AEX65975971-5",
+          "level": 2,
+          "levelName": "Level 2",
+          "groupId": 1
+        },
+        {
+          "id": 4,
+          "name": "Anu Kumar",
+          "rollNo": "AEX65975971-6",
+          "level": 2,
+          "levelName": "Level 2",
+          "groupId": null
+        },
+        {
+          "id": 5,
+          "name": "Kavin R",
+          "rollNo": "AB10005",
+          "level": 3,
+          "levelName": "Level 3",
+          "groupId": null
+        },
+        {
+          "id": 6,
+          "name": "Latha",
+          "rollNo": "AB10006",
+          "level": 1,
+          "levelName": "Level 1",
+          "groupId": null
+        }
+      ]
+    }
+  },
+  "groups: one": {
+    "status": 200,
+    "body": {
+      "group": {
+        "days": 30,
+        "id": 1,
+        "name": "Evening 6 pm",
+        "averagePercent": 50,
+        "beforePercent": null,
+        "taken": 2,
+        "missed": 3,
+        "students": [
+          {
+            "id": 2,
+            "name": "Anu Kumar",
+            "levelName": "Level 2",
+            "status": "active",
+            "statusWords": "Active",
+            "averagePercent": 0,
+            "beforePercent": null,
+            "taken": 1,
+            "missed": 2
+          },
+          {
+            "id": 1,
+            "name": "Anu Kumar",
+            "levelName": "Level 3",
+            "status": "active",
+            "statusWords": "Active",
+            "averagePercent": 100,
+            "beforePercent": null,
+            "taken": 1,
+            "missed": 0
+          },
+          {
+            "id": 3,
+            "name": "Anu Kumar",
+            "levelName": "Level 2",
+            "status": "active",
+            "statusWords": "Active",
+            "averagePercent": null,
+            "beforePercent": null,
+            "taken": 0,
+            "missed": 1
+          }
+        ]
+      }
+    }
+  },
+  "groups: delete": {
+    "status": 204,
+    "body": {}
+  },
+  "students: kinds of sums": {
+    "status": 200,
+    "body": {
+      "sums": {
+        "tests": 1,
+        "types": [
+          {
+            "type": "add_sub",
+            "typeWords": "Add / subtract",
+            "right": 1,
+            "total": 1,
+            "percent": 100
+          }
+        ]
+      }
+    }
+  },
+  "announcements: send": {
+    "status": 201,
+    "body": {
+      "sent": 5,
+      "about": "All families"
+    }
+  },
+  "students: delete": {
+    "status": 204,
+    "body": {}
+  },
   "students: check an import, no place left": {
     "status": 200,
     "body": {

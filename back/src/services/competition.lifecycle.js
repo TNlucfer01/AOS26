@@ -19,6 +19,7 @@ import { competitionStore, lockCompetition } from '../models/competition.model.j
 import { releaseRegistrationPayments } from '../models/competitionPayment.model.js';
 import { cancelRazorpayLinks } from '../models/payment.model.js';
 import { questionBank } from '../models/questionBank.model.js';
+import { attempt, everyMinute, sharedRun } from './clock.js';
 import { autoSubmitExpired } from './competition.attempt.js';
 import { sendResultAlerts, sendResultMessages, sendUnpaidAlerts } from './competition.messages.js';
 import { rankLevelAttempts } from './competition.rules.js';
@@ -210,17 +211,6 @@ async function releaseDueResults(now) {
   );
 }
 
-/** Does one move. One that fails is logged, and the others still go. */
-async function move(what, fn) {
-  try {
-    await fn();
-    return true;
-  } catch (err) {
-    console.error(`Competition clock, ${what}:`, err.message);
-    return false;
-  }
-}
-
 /**
  * Brings every Competition up to date: only what is due at `now` happens.
  * Returns true when every move went well.
@@ -232,50 +222,33 @@ export async function tickCompetitions(now = new Date()) {
     [now],
   );
   for (const c of toClose) {
-    done.push(await move(`opening the exam of ${c.id}`, () => closeRegistrationFor(c.id, now)));
+    done.push(
+      await attempt(`opening the exam of Competition ${c.id}`, () => closeRegistrationFor(c.id, now)),
+    );
   }
 
-  done.push(await move('handing in', () => autoSubmitExpired(now)));
+  done.push(await attempt('handing in exams', () => autoSubmitExpired(now)));
 
   const { rows: toMark } = await query(
     `SELECT id FROM competitions WHERE status = 'exam_live' AND exam_closes_at <= $1 ORDER BY id`,
     [now],
   );
   for (const c of toMark) {
-    done.push(await move(`marking ${c.id}`, () => markAndRankCompetition(c.id, now)));
+    done.push(await attempt(`marking Competition ${c.id}`, () => markAndRankCompetition(c.id, now)));
   }
 
-  done.push(await move('releasing results', () => releaseDueResults(now)));
+  done.push(await attempt('releasing results', () => releaseDueResults(now)));
   return !done.includes(false);
 }
 
-let running = null;
+/** The same, once at a time: whoever asks while it runs gets that run (clock.js). */
+export const tickCompetitionsSafely = sharedRun(tickCompetitions);
 
-/**
- * The same, once at a time: whoever asks while it runs waits for that run, so
- * a hundred students at the opening minute make one run and not a hundred.
- */
-export function tickCompetitionsSafely(now = new Date()) {
-  running ??= tickCompetitions(now).finally(() => {
-    running = null;
+export const startCompetitionTimer = () =>
+  everyMinute({
+    competitions: tickCompetitionsSafely,
+    'result messages': sendResultMessages,
+    'result alerts': sendResultAlerts,
+    'unpaid entries alerts': sendUnpaidAlerts,
+    'exam Reminders': sendExamReminders,
   });
-  return running;
-}
-
-export function startCompetitionTimer() {
-  const run = () =>
-    tickCompetitionsSafely()
-      .catch((err) => console.error('Competition clock error:', err.message))
-      // Also when the clock failed: other results may be out already.
-      .then(sendResultMessages)
-      .catch((err) => console.error('Result messages error:', err.message))
-      .then(sendResultAlerts)
-      .catch((err) => console.error('Result alerts error:', err.message))
-      .then(() => sendUnpaidAlerts())
-      .catch((err) => console.error('Unpaid entries alerts error:', err.message))
-      .then(() => sendExamReminders())
-      .catch((err) => console.error('Exam reminders error:', err.message));
-  const timer = setInterval(run, 60_000);
-  timer.unref?.();
-  return timer;
-}

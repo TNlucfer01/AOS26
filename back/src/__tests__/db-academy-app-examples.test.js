@@ -8,11 +8,11 @@
 //   AOS26_WRITE_EXAMPLES=1 AOS26_DB_TEST=1 node --test src/__tests__/db-academy-app-examples.test.js
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import request from 'supertest';
+import { checkExamples, routesWithoutExample } from './helpers/examples.js';
 import { skip, testWorld } from './helpers/world.js';
 import { xlsxFile } from './helpers/xlsx.js';
 
@@ -25,6 +25,7 @@ let academyId;
 let api;
 let email;
 const real = {};
+const calls = [];
 
 before(async () => {
   if (skip) return;
@@ -88,6 +89,7 @@ after(async () => world?.close());
  * made here: another test file may share this database.
  */
 async function keep(name, call, list) {
+  calls.push({ method: call.method, url: call.url });
   const { status, body } = await call;
   if (list) body[list] = body[list].filter((row) => row.name.includes(world.stamp));
   // A login token never goes into the saved examples.
@@ -300,19 +302,71 @@ async function refusals([asha, bala]) {
   await keep('students: delete, has history', api.delete(`/students/${asha}`, { confirmName: name }));
 }
 
-/** The keys and the kinds of values: { score: 1 } is { score: 'number' }. */
-const shape = (value) => {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return value.map(shape);
-  if (typeof value !== 'object') return typeof value;
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, shape(value[key])]),
+/** Home for today, the exam day, groups and the other calls nothing above makes. */
+async function today([asha, bala, chitra]) {
+  // Bala missed two tests, and one that Chitra still has to take ends on the exam day.
+  const test = async (name, studentId, columns) => {
+    const id = await world.insert('assessments', {
+      academy_id: academyId,
+      public_code: `${name} ${world.stamp}`,
+      name,
+      levels: [2],
+      time_limit_minutes: 10,
+      question_counts: { add_sub: 1 },
+      sent_at: new Date(Date.now() - DAY),
+      ...columns,
+    });
+    await world.insert('attempts', {
+      assessment_id: id,
+      student_id: studentId,
+      academy_id: academyId,
+      level: 2,
+      status: 'assigned',
+    });
+  };
+  const over = { status: 'closed', ends_at: new Date(), closed_at: new Date() };
+  await test('Weekly 12', bala, over);
+  await test('Weekly 13', bala, over);
+
+  const exam = await world.competition(await world.owner(), { name: `City Open ${world.stamp}` });
+  const path = `/competitions/${exam}`;
+  const entries = [asha, bala].map((studentId) => ({ studentId, slot: 10 }));
+  const { registrations } = (await api.post(`${path}/registrations`, { registrations: entries })).body;
+  const registrationIds = registrations.map((r) => r.id);
+  await keep(
+    'competitions: move several slots',
+    api.put(`${path}/registrations`, { registrationIds, slot: 11 }),
   );
-};
-const like = ({ status, body }) => ({ status, code: body.error?.code, body: shape(body) });
-const alike = (a, b) => JSON.stringify(like(a)) === JSON.stringify(like(b));
+  await world.query('UPDATE registrations SET paid = true WHERE competition_id = $1', [exam]);
+  const { rows } = await world.query('SELECT exam_opens_at FROM competitions WHERE id = $1', [exam]);
+  const opens = new Date(rows[0].exam_opens_at).getTime();
+  await test('Weekly 16', chitra, { status: 'sent', ends_at: new Date(opens + 8 * 3600e3) });
+  mock.timers.enable({ apis: ['Date'], now: opens + 60e3 }); // the exam has just opened
+  await keep('home: today', api.get('/home/today'));
+  await keep('competitions: exam day', api.get(`${path}/exam-day`));
+  mock.timers.reset();
+
+  const { group } = await keep(
+    'groups: add',
+    api.post('/groups', { name: 'Evening', studentIds: [asha, bala] }),
+  );
+  await keep(
+    'groups: change',
+    api.put(`/groups/${group.id}`, {
+      name: 'Evening 6 pm',
+      addStudentIds: [chitra],
+      removeStudentIds: [bala],
+    }),
+  );
+  await keep('groups: move a student', api.put(`/students/${bala}/group`, { groupId: group.id }));
+  await keep('groups: list', api.get('/groups'));
+  await keep('groups: one', api.get(`/groups/${group.id}`));
+  await keep('groups: delete', api.delete(`/groups/${group.id}`));
+  await keep('students: kinds of sums', api.get(`/students/${asha}/sums`));
+  await keep('announcements: send', api.post('/announcements', { text: 'No class on Friday.' }));
+  const [waiting] = (await api.get('/students?status=waiting_approval')).body.students;
+  await keep('students: delete', api.delete(`/students/${waiting.id}`, { confirmName: waiting.name }));
+}
 
 test('the real server answers like the examples of the Academy app', { skip }, async (t) => {
   const students = await world.students(academyId, 4);
@@ -327,23 +381,15 @@ test('the real server answers like the examples of the Academy app', { skip }, a
   await keep('promote', api.post('/promote', { studentIds: [students[0]], reason: 'Term 1' }));
   await keep('students: one', api.get(`/students/${students[0]}`)); // with results, a Level change and a certificate
   await keep('messages: sent', api.get('/promote/messages'));
+  await today(students);
   await imports();
   await refusals(students);
   const passwords = { currentPassword: PASSWORD, newPassword: 'second-password' };
   await keep('login: change password', api.post('/auth/change-password', passwords));
 
-  if (process.env.AOS26_WRITE_EXAMPLES === '1') {
-    // An answer that still looks the same keeps its old example, so what changed is easy to see.
-    const old = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-    const next = Object.entries(real).map(([name, answer]) => [
-      name,
-      old[name] && alike(old[name], answer) ? old[name] : answer,
-    ]);
-    writeFileSync(file, `${JSON.stringify(Object.fromEntries(next), null, 2)}\n`);
-  }
-  const examples = JSON.parse(readFileSync(file, 'utf8'));
-  assert.deepEqual(Object.keys(real), Object.keys(examples));
-  for (const [name, example] of Object.entries(examples)) {
-    await t.test(name, () => assert.deepEqual(like(real[name]), like(example)));
-  }
+  await checkExamples(t, file, real);
+  await t.test('every route of the Academy app has an example', () => {
+    // The website's page behind the emailed link resets the password, not the app.
+    assert.deepEqual(routesWithoutExample('academy', calls), ['POST /reset-password']);
+  });
 });

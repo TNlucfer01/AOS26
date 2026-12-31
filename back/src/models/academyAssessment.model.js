@@ -10,6 +10,8 @@ import { accuracySql, levelSatSql } from '../services/attempt.result.js';
 import { creditsHeldSql } from '../services/credits.js';
 import { lockAcademyFor } from '../services/academy.standing.js';
 import { levelName, QUESTION_TYPES } from '../services/question.rules.js';
+import { parentMessages } from '../services/academy.assessment.js';
+import { queueFamilyMessages } from '../services/familyMessage.service.js';
 import { AppError } from '../utils/httpError.js';
 import { assertCreditsLeft, holdCredits, settleHeld } from './credits.model.js';
 import { dropNotStartedAttempt } from './assessmentPlace.model.js';
@@ -19,6 +21,10 @@ import { pickStudents } from './student.model.js';
 function notYourActive() {
   return new AppError(400, 'INVALID', 'Pick active students of your academy.', 'studentIds');
 }
+
+/** The Send message to these students' families, saved with the Send. */
+const tellParents = (client, assessment, academyName, students) =>
+  queueFamilyMessages(client, parentMessages('assessment_sent', { assessment, academyName, students }));
 
 function makeCode() {
   return `AST-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -244,7 +250,7 @@ export const academyAssessmentStore = {
           [id, academyId, now, levels],
         )
       ).rows[0];
-      return { assessment: sent, academyName: academy.name, students };
+      return { assessment: sent, tell: await tellParents(client, sent, academy.name, students) };
     });
   },
 
@@ -367,7 +373,7 @@ export const academyAssessmentStore = {
       const updated = (
         await client.query(`SELECT * FROM assessments WHERE id = $1 AND academy_id = $2`, [id, academyId])
       ).rows[0];
-      return { assessment: updated, academyName: academy.name, students };
+      return { assessment: updated, tell: await tellParents(client, updated, academy.name, students) };
     });
   },
 

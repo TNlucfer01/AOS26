@@ -14,6 +14,7 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 
 const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
@@ -46,7 +47,7 @@ export function SettingsPage() {
     try {
       await api(`/api/owner/settings/reminders/${trigger}`, { method: 'PUT', body: { enabled } });
       setToast(`${name} switched ${enabled ? 'on' : 'off'}.`);
-      reload();
+      pageChanged();
     } catch (err) {
       // Put the box back the way it was, and say why.
       setTicked((t) => ({ ...t, [trigger]: !enabled }));

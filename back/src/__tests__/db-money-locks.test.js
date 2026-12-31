@@ -35,7 +35,9 @@ after(() => world?.close());
 /** A student entered in the Competition, with a link waiting to be paid for the fee. */
 async function entryWithLink() {
   const studentId = await world.student(academyId);
-  const [reg] = await competitionStore.registerStudents(compId, [{ studentId, slot: 10 }]);
+  const {
+    created: [reg],
+  } = await competitionStore.registerStudents(compId, [{ studentId, slot: 10 }]);
   const { paymentId, amountPaise } = await inTransaction(async (client) =>
     openCompetitionFee(client, { academyId, comp: await lockCompetition(client, compId), regIds: [reg.id] }),
   );

@@ -57,7 +57,6 @@ import { academyOf } from '../middlewares/auth.js';
 import { studentStore } from '../models/student.model.js';
 import { sumTypesOut, sumTypeStore } from '../models/sumTypes.model.js';
 import { academyStudentStore } from '../models/academyStudent.model.js';
-import { tellFamilies } from '../models/levelMove.model.js';
 import { studentEditInput, studentInput } from '../services/student.input.js';
 import {
   MAX_APPROVE,
@@ -328,11 +327,11 @@ export async function changeLevel(req, res) {
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why the level changes.', 'reason');
   if (reason.length > 300)
     throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
-  const moved = await asAcademy(
+  const { moved, tell } = await asAcademy(
     () => academyStudentStore.changeLevel(academyId, ids, b.toLevel, reason),
     'change levels',
   );
-  await tellFamilies('changeLevel', academyId, moved);
+  await tell();
   res.json({ changed: moved.length, toLevel: b.toLevel, toLevelName: levelName(b.toLevel) });
 }
 

@@ -13,6 +13,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { download } from '../../api/client.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { formatPaise } from '../../lib/money.js';
 import { PaymentsTable } from './components/PaymentsTable.jsx';
@@ -41,15 +42,9 @@ const PURPOSE_OPTIONS = [
 ];
 
 export function PaymentsPage() {
-  const {
-    data,
-    error,
-    reload: reloadList,
-    values,
-    filters,
-    setFilter,
-    table,
-  } = useListQuery('/api/owner/payments', { filters: ['academyId', 'status', 'method', 'purpose'] });
+  const { data, error, reload, values, filters, setFilter, table } = useListQuery('/api/owner/payments', {
+    filters: ['academyId', 'status', 'method', 'purpose'],
+  });
   const { academyId, status, method, purpose } = values;
   const [recording, setRecording] = useState(false);
   const [toast, setToast] = useState(null);
@@ -57,13 +52,7 @@ export function PaymentsPage() {
 
   const revenue = useRevenue(academyId);
 
-  // Refresh reloads both the table and the revenue chart/summary cards.
-  const reload = () => {
-    reloadList();
-    revenue.reload();
-  };
-
-  const { start, dialogs } = usePaymentActions({ reload, say: setToast });
+  const { start, dialogs } = usePaymentActions({ say: setToast });
 
   async function exportCsv() {
     try {
@@ -80,7 +69,7 @@ export function PaymentsPage() {
         subtitle="Every payment from every academy"
         actions={
           <>
-            <Button variant="secondary" icon="refresh" onClick={reload}>
+            <Button variant="secondary" icon="refresh" onClick={pageChanged}>
               Refresh
             </Button>
             <Button variant="secondary" icon="download" onClick={exportCsv}>
@@ -161,12 +150,12 @@ export function PaymentsPage() {
           academies={academies}
           onClose={() => {
             setRecording(false);
-            reload(); // refused, a waiting payment can turn out paid on Razorpay
+            pageChanged(); // refused, a waiting payment can turn out paid on Razorpay
           }}
           onDone={() => {
             setRecording(false);
             setToast('Payment recorded.');
-            reload();
+            pageChanged();
           }}
         />
       )}

@@ -10,11 +10,10 @@ import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { Radio } from '../../../components/ui/Radio.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
-import { emptyPaid, paidToBody } from '../../../lib/paid.js';
 import { api } from '../../../api/client.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { useApi } from '../../../lib/useApi.js';
-import { isPriceChanged, useQuote } from '../../../lib/quote.js';
+import { usePurchase } from '../../../lib/usePurchase.js';
 import { formatDate, toDayBox } from '../../../lib/dates.js';
 import { formatCount, formatPaise, inputToWhole } from '../../../lib/money.js';
 
@@ -33,29 +32,22 @@ function usePackages() {
   };
 }
 
-/**
- * Runs a save; shows a field error under its box, anything else on top.
- * When the price changed after it was shown, it calls onPriceChanged so the
- * dialog loads the new Quote.
- */
-function useSave(onDone, onPriceChanged) {
-  // "for" and "expectedAmountPaise" are not boxes, so show them on top.
-  const form = useFormSubmit({
-    mapField: (field) => (field === 'for' || field === 'expectedAmountPaise' ? null : field),
-  });
+/** Runs a save; shows a field error under its box, anything else on top. */
+function useSave(onDone) {
+  const form = useFormSubmit();
   async function run(fn) {
-    const { ok, value, error } = await form.submit(fn);
+    const { ok, value } = await form.submit(fn);
     if (ok) onDone(value);
-    else if (isPriceChanged(error)) onPriceChanged?.();
   }
   return { ...form, run };
 }
 
-function MarkPaidNow({ checked, onChange, paid, setPaid, errors, waitingText }) {
+/** Paid now or later. `payment` comes from usePurchase. */
+function MarkPaidNow({ payment: { payNow, setPayNow, paid, setPaid, errors }, waitingText }) {
   return (
     <div className="flex flex-col gap-3">
-      <Checkbox label="Mark as paid now" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {checked ? (
+      <Checkbox label="Mark as paid now" checked={payNow} onChange={(e) => setPayNow(e.target.checked)} />
+      {payNow ? (
         <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
       ) : (
         <p className="text-sm text-secondary">{waitingText}</p>
@@ -82,32 +74,19 @@ export function RenewDialog({ academy, onClose, onDone }) {
   const { packages, error } = usePackages();
   const [packageId, setPackageId] = useState(String(academy.nextPackageId ?? academy.packageId ?? ''));
   const [months, setMonths] = useState(String(academy.months ?? 1));
-  const [payNow, setPayNow] = useState(true);
-  const [paid, setPaid] = useState(emptyPaid);
   const pkg = packages?.find((p) => String(p.id) === packageId);
-  const {
-    quote,
-    error: quoteError,
-    reload,
-  } = useQuote(pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
+  const { quote, quoteError, errors, problem, saving, buy, payment } = usePurchase(
+    pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null,
+    onDone,
+  );
   // Moving to another package at a renewal needs the students to fit it, as a change does.
   const blocked = quote?.studentsFit === false;
 
-  function save() {
-    const body = {
+  const save = () =>
+    buy(`/api/owner/academies/${academy.id}/renew`, {
       packageId: Number(packageId),
       months: Number(months),
-      expectedAmountPaise: quote.amountPaise,
-    };
-    if (payNow) {
-      const [paidBody, found] = paidToBody(paid);
-      setErrors(found);
-      if (Object.keys(found).length) return;
-      body.markPaid = paidBody;
-    }
-    run(() => api(`/api/owner/academies/${academy.id}/renew`, { method: 'POST', body }));
-  }
+    });
 
   return (
     <FormDialog
@@ -170,11 +149,7 @@ export function RenewDialog({ academy, onClose, onDone }) {
         Credits are added when the plan starts. Credits left from the current plan end.
       </p>
       <MarkPaidNow
-        checked={payNow}
-        onChange={setPayNow}
-        paid={paid}
-        setPaid={setPaid}
-        errors={errors}
+        payment={payment}
         waitingText="It shows as Waiting on the Payments page until it is marked paid or paid through Razorpay."
       />
     </FormDialog>
@@ -188,32 +163,31 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
   const [packageId, setPackageId] = useState('');
   const now = academy.actions.changePackageNow;
   const [when, setWhen] = useState(now.ok ? 'now' : 'next_renewal');
-  const [payNow, setPayNow] = useState(true);
-  const [paid, setPaid] = useState(emptyPaid);
   const others = packages?.filter((p) => p.id !== academy.packageId) ?? [];
   // The server's Quote for this change (amounts, credits, do the students fit).
   const {
     quote: shown,
-    error: quoteError,
-    reload,
-  } = useQuote(packageId ? { purchase: 'change_package', academyId: academy.id, packageId } : null);
+    quoteError,
+    errors,
+    problem,
+    saving,
+    buy,
+    payment,
+  } = usePurchase(
+    packageId ? { purchase: 'change_package', academyId: academy.id, packageId } : null,
+    onDone,
+  );
   const to = others.find((p) => String(p.id) === packageId);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
 
   // The students must fit now for a change at the next renewal too.
   const blocked = shown && !shown.studentsFit;
 
-  function save() {
-    const body = { packageId: Number(packageId), when };
-    if (when === 'now') body.expectedAmountPaise = shown.amountPaise;
-    if (when === 'now' && shown?.amountPaise > 0 && payNow) {
-      const [paidBody, found] = paidToBody(paid);
-      setErrors(found);
-      if (Object.keys(found).length) return;
-      body.markPaid = paidBody;
-    }
-    run(() => api(`/api/owner/academies/${academy.id}/change-package`, { method: 'POST', body }));
-  }
+  const save = () =>
+    buy(
+      `/api/owner/academies/${academy.id}/change-package`,
+      { packageId: Number(packageId), when },
+      { priced: when === 'now', toPay: when === 'now' && shown?.amountPaise > 0 },
+    );
 
   return (
     <FormDialog
@@ -281,11 +255,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
           </dl>
           {shown.amountPaise > 0 ? (
             <MarkPaidNow
-              checked={payNow}
-              onChange={setPayNow}
-              paid={paid}
-              setPaid={setPaid}
-              errors={errors}
+              payment={payment}
               waitingText="The change happens when this payment is marked paid or paid through Razorpay."
             />
           ) : (
@@ -309,26 +279,12 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
 export function BuyAddonDialog({ academy, onClose, onDone }) {
   const { addons, error } = usePackages();
   const [addonId, setAddonId] = useState('');
-  const [payNow, setPayNow] = useState(true);
-  const [paid, setPaid] = useState(emptyPaid);
   const addon = addons?.find((a) => String(a.id) === addonId);
-  const {
-    quote,
-    error: quoteError,
-    reload,
-  } = useQuote(addon ? { purchase: 'addon', academyId: academy.id, addonId: addon.id } : null);
-  const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
-
-  function save() {
-    const body = { addonId: Number(addonId), expectedAmountPaise: quote.amountPaise };
-    if (payNow) {
-      const [paidBody, found] = paidToBody(paid);
-      setErrors(found);
-      if (Object.keys(found).length) return;
-      body.markPaid = paidBody;
-    }
-    run(() => api(`/api/owner/academies/${academy.id}/addons`, { method: 'POST', body }));
-  }
+  const { quote, quoteError, errors, problem, saving, buy, payment } = usePurchase(
+    addon ? { purchase: 'addon', academyId: academy.id, addonId: addon.id } : null,
+    onDone,
+  );
+  const save = () => buy(`/api/owner/academies/${academy.id}/addons`, { addonId: Number(addonId) });
 
   return (
     <FormDialog
@@ -378,11 +334,7 @@ export function BuyAddonDialog({ academy, onClose, onDone }) {
         </div>
       )}
       <MarkPaidNow
-        checked={payNow}
-        onChange={setPayNow}
-        paid={paid}
-        setPaid={setPaid}
-        errors={errors}
+        payment={payment}
         waitingText="It is added when the payment is marked paid or paid through Razorpay."
       />
     </FormDialog>

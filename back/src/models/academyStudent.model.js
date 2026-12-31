@@ -38,7 +38,7 @@ export const academyStudentStore = {
    * of move does and doesn't do is in LEVEL_MOVES. An Archived student is refused by
    * name (AD-21), as every picker does; a student waiting for approval can
    * still be moved. Students already in that level are left as they are.
-   * Returns those who moved.
+   * Returns { moved, tell } (moveLevels).
    */
   async changeLevel(academyId, studentIds, toLevel, reason) {
     return inTransaction((client) =>

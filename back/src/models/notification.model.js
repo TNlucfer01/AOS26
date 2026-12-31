@@ -25,35 +25,41 @@ export const notificationStore = {
   /**
    * Writes a row before sending, so a crash mid-send still leaves a trace.
    * entry = { academyId, studentId?, trigger, channel, recipient, subject?,
-   *           periodKey?, body?, whatsappTemplate?, about? }
-   * about is what the message is about (e.g. the assessment name), for search.
+   *           periodKey?, body?, whatsappTemplate?, about?, assessmentId?, competitionId? }
+   * about is what the message is about (e.g. the assessment name), for search;
+   * the two ids say which one. periodKey is only for "once": never read it for more.
    * body is the message text, saved only when it holds no password, so a
    * failed message can be sent again.
    * Returns the new row's id, or null when a row with the same periodKey
    * already exists (an automatic reminder that was already sent).
    */
   async start(entry) {
-    const { rows } = await query(
+    return (await this.startAll([entry]))[0]?.id ?? null;
+  },
+
+  /**
+   * start() for many messages in one statement. Returns the new rows, oldest first;
+   * a message whose periodKey is there already has none. With `client` the rows are
+   * saved together with the change they are about.
+   */
+  async startAll(entries, client = { query }) {
+    const { rows } = await client.query(
       `INSERT INTO notification_logs
               (academy_id, student_id, trigger, channel, recipient, subject, period_key, body,
-               whatsapp_template, about)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+               whatsapp_template, about, assessment_id, competition_id)
+       SELECT m."academyId", m."studentId", m.trigger, m.channel, m.recipient, m.subject, m."periodKey", m.body,
+              m."whatsappTemplate", m.about, m."assessmentId", m."competitionId"
+         FROM jsonb_to_recordset($1::jsonb) AS m(
+              "academyId" bigint, "studentId" bigint, trigger text, channel text, recipient text, subject text,
+              "periodKey" text, body text, "whatsappTemplate" jsonb, about text, "assessmentId" bigint,
+              "competitionId" bigint)
+        -- Students in id order, as pickStudents locks them: any other order could deadlock.
+        ORDER BY m."academyId", m."studentId"
        ON CONFLICT DO NOTHING
-       RETURNING id`,
-      [
-        entry.academyId ?? null,
-        entry.studentId ?? null,
-        entry.trigger,
-        entry.channel,
-        entry.recipient,
-        entry.subject ?? null,
-        entry.periodKey ?? null,
-        entry.body ?? null,
-        entry.whatsappTemplate ? JSON.stringify(entry.whatsappTemplate) : null,
-        entry.about ?? null,
-      ],
+       RETURNING *`,
+      [JSON.stringify(entries)],
     );
-    return rows[0]?.id ?? null;
+    return rows.sort((a, b) => Number(a.id) - Number(b.id));
   },
 
   /** Marks a send as done: status 'sent' or 'failed', with the error if any. */

@@ -3,14 +3,14 @@
 // values, and the same status and code for every refusal.
 //
 // The app repo holds a copy: aos_student_app/testing/server_examples.json. When an
-// answer changes on purpose, write the examples again, then copy the file:
+// answer changes on purpose, write the examples again, run `npm run format`, then copy the file:
 //   AOS26_WRITE_EXAMPLES=1 AOS26_DB_TEST=1 node --test src/__tests__/db-student-app-examples.test.js
 // Skipped unless AOS26_DB_TEST=1 (npm run test:db uses in-memory PGlite).
 
 import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
 import request from 'supertest';
+import { checkExamples, routesWithoutExample } from './helpers/examples.js';
 
 const skip = process.env.AOS26_DB_TEST !== '1' && 'set AOS26_DB_TEST=1 to run';
 const file = new URL('./student-app-examples.json', import.meta.url);
@@ -26,6 +26,8 @@ let examId;
 let testId;
 let overId;
 let academyId;
+let studentId;
+const calls = [];
 
 before(async () => {
   if (skip) return;
@@ -43,10 +45,11 @@ before(async () => {
      VALUES ('Sri Abacus Academy', 'Sri', $1, $2, 'active', '2034-01-01') RETURNING id`,
     [`5${String(stamp).padStart(9, '3')}`, `examples${stamp}@test.local`],
   );
-  const studentId = await one(
-    `INSERT INTO students (academy_id, name, level, roll_no, status)
-     VALUES ($1, 'Anu Kumar', 2, $2, 'active') RETURNING id`,
-    [academyId, `EX${stamp}`],
+  const { hashPassword } = await import('../services/password.service.js');
+  studentId = await one(
+    `INSERT INTO students (academy_id, name, level, roll_no, status, login_username, password_hash)
+     VALUES ($1, 'Anu Kumar', 2, $2, 'active', $2, $3) RETURNING id`,
+    [academyId, `EX${stamp}`, await hashPassword('anu password')],
   );
   const give = async (name, endsAt) => {
     const id = await one(
@@ -90,10 +93,9 @@ after(async () => {
 });
 
 const call = async (method, path, body) => {
-  const res = await request(app)
-    [method](`/api/student/${path}`)
-    .set('Authorization', `Bearer ${token}`)
-    .send(body);
+  const sent = request(app)[method](`/api/student/${path}`).set('Authorization', `Bearer ${token}`);
+  calls.push({ method: sent.method, url: sent.url });
+  const res = await sent.send(body);
   return { status: res.status, body: res.body };
 };
 const phoneKey = 'phone-1';
@@ -161,30 +163,37 @@ async function useTheApp() {
   await query(`UPDATE assessments SET status = 'closed' WHERE academy_id = $1`, [academyId]);
   real['tests: finished'] = await call('get', 'tests');
   real['test: review after it ended'] = await testCall('get', '');
+  real['month'] = await call('get', 'month');
+
+  const logIn = (password) => call('post', 'auth/login', { rollNumber: `EX${stamp}`, password });
+  real['login: wrong password'] = await logIn('not-this-one');
+  const login = await logIn('anu password');
+  // A login token never goes into the saved examples.
+  real['login'] = { ...login, body: { ...login.body, token: 'a-login-token' } };
+  real['me'] = await call('get', 'auth/me');
+  real['phone: register'] = await call('put', 'phone', { token: `phone-${stamp}` });
+  const { config } = await import('../config/env.js');
+  config.studentApp = { newestVersion: '1.2.0', downloadUrl: 'https://example.test/app' };
+  real['app version'] = await call('get', 'app-version');
+
+  const { rows } = await query(
+    `INSERT INTO notification_logs (academy_id, student_id, trigger, channel, recipient, subject, body, status,
+                                    assessment_id)
+     SELECT academy_id, student_id, 'assessment_sent', 'in_app', 'app', 'New test', 'Weekly 15 is here.', 'sent',
+            assessment_id
+       FROM attempts WHERE id = $1 RETURNING id`,
+    [testId],
+  );
+  const { inboxStore } = await import('../models/inbox.model.js');
+  await inboxStore.add({ logId: rows[0].id, studentId, academyId });
+  real['messages'] = await call('get', 'messages');
+  real['messages: seen'] = await call('post', `messages/${rows[0].id}/seen`);
   return real;
 }
 
-/** The keys and the kinds of values: { score: 1 } is { score: 'number' }. */
-const shape = (value) => {
-  if (value === null) return 'null';
-  if (Array.isArray(value)) return value.map(shape);
-  if (typeof value !== 'object') return typeof value;
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, shape(value[key])]),
-  );
-};
-const like = ({ status, body }) => ({ status, code: body.error?.code, body: shape(body) });
-
 test('the real server answers like the examples of the Student app', { skip }, async (t) => {
-  const real = await useTheApp();
-  if (process.env.AOS26_WRITE_EXAMPLES === '1') {
-    writeFileSync(file, `${JSON.stringify(real, null, 2)}\n`);
-  }
-  const examples = JSON.parse(readFileSync(file, 'utf8'));
-  assert.deepEqual(Object.keys(real), Object.keys(examples));
-  for (const [name, example] of Object.entries(examples)) {
-    await t.test(name, () => assert.deepEqual(like(real[name]), like(example)));
-  }
+  await checkExamples(t, file, await useTheApp());
+  await t.test('every route of the Student app has an example', () => {
+    assert.deepEqual(routesWithoutExample('student', calls), []);
+  });
 });

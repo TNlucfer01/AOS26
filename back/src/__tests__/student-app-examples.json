@@ -516,5 +516,100 @@
         }
       ]
     }
+  },
+  "month": {
+    "status": 200,
+    "body": {
+      "month": {
+        "name": "January 2033",
+        "taken": 1,
+        "missed": 1,
+        "averagePercent": 50,
+        "lastMonthPercent": null,
+        "strongest": null,
+        "weakest": null,
+        "newLevelName": null,
+        "bestYet": null
+      }
+    }
+  },
+  "login: wrong password": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "WRONG_LOGIN",
+        "message": "That roll number and password don't match. Check them and try again.",
+        "field": null
+      }
+    }
+  },
+  "login": {
+    "status": 200,
+    "body": {
+      "token": "a-login-token",
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX379176",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333379176",
+        "academyWhatsapp": "5333379176"
+      }
+    }
+  },
+  "me": {
+    "status": 200,
+    "body": {
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX379176",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333379176",
+        "academyWhatsapp": "5333379176"
+      }
+    }
+  },
+  "phone: register": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
+  },
+  "app version": {
+    "status": 200,
+    "body": {
+      "newest": {
+        "version": "1.2.0",
+        "downloadUrl": "https://example.test/app"
+      }
+    }
+  },
+  "messages": {
+    "status": 200,
+    "body": {
+      "messages": [
+        {
+          "id": 1,
+          "kind": "test",
+          "title": "New test",
+          "text": "Weekly 15 is here.",
+          "sentAt": "2033-01-20T07:00:00.000Z",
+          "seen": false,
+          "testId": 1,
+          "competitionId": null
+        }
+      ]
+    }
+  },
+  "messages: seen": {
+    "status": 200,
+    "body": {
+      "ok": true
+    }
   }
 }

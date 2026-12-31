@@ -33,14 +33,16 @@ export function useApi(path, { keepOld = false, body } = {}) {
 }
 
 /**
- * For a form that starts from loaded data: calls fill(data) once for each new
- * answer, before the form is drawn (React's "adjust state when a prop
- * changes"), so what the owner typed is never overwritten by an effect.
+ * For a form that starts from loaded data: calls fill(data) once when the data
+ * is there, before the form is drawn (React's "adjust state when a prop
+ * changes"). Loaded again after a save on the page (pageChanged), it doesn't
+ * overwrite what the owner typed. Without data (closed, another address) it
+ * starts over.
  */
 export function useFillOnce(data, fill) {
-  const [filled, setFilled] = useState(null);
-  if (data && data !== filled) {
-    setFilled(data);
-    fill(data);
+  const [filled, setFilled] = useState(false);
+  if (Boolean(data) !== filled) {
+    setFilled(!filled);
+    if (data) fill(data);
   }
 }
