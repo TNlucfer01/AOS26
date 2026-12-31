@@ -50,10 +50,14 @@ function buildPageList(current, totalPages) {
 
 export function Table(props) {
   const { rows, empty, server } = props;
-  const hasServerSearch = Boolean(server?.search);
+  // Keep the table while a server search is on, and after it is cleared until its
+  // rows are back: without the table the Search box would go away while typing.
+  const [searched, setSearched] = useState(false);
+  const searching = Boolean(server?.search);
+  if (searching && !searched) setSearched(true);
+  if (searched && !searching && rows.length > 0) setSearched(false);
 
-  // Keep the table mounted while a server search is active so the Search input stays usable.
-  if (rows.length === 0 && !hasServerSearch) {
+  if (rows.length === 0 && !searching && !searched) {
     return <EmptyState {...empty} />;
   }
 
