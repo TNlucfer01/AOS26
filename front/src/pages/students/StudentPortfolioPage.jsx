@@ -7,6 +7,7 @@
 // Students tab).
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ActionButton } from '../../components/ActionButton.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
@@ -145,13 +146,18 @@ export function StudentPortfolioPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {s.status === 'waiting_approval' && (
-            <Button variant="secondary" onClick={() => start('approve', s)}>
+            <ActionButton action={data.canApprove} variant="secondary" onClick={() => start('approve', s)}>
               Approve
-            </Button>
+            </ActionButton>
           )}
-          <Button variant="secondary" icon="lock" onClick={() => start('login', s)}>
+          <ActionButton
+            action={s.canSendLogin}
+            variant="secondary"
+            icon="lock"
+            onClick={() => start('login', s)}
+          >
             Send login
-          </Button>
+          </ActionButton>
           <Button variant="secondary" icon="edit" onClick={() => start('edit', s)}>
             Edit
           </Button>
