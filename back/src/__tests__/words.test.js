@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { AUTO_TRIGGERS, reminderOut } from '../models/reminder.model.js';
 import { messageOut } from '../models/notification.model.js';
 import { studentOut } from '../controllers/student.controller.js';
+import { assessmentOut } from '../controllers/academy.controller.js';
 import {
   COMPETITION_STATUS_WORDS,
   REMINDER_WHEN,
@@ -42,4 +43,10 @@ test('students and competitions carry their status words', () => {
   for (const status of ['draft', 'registration_open', 'exam_live', 'marked', 'results_released']) {
     assert.ok(COMPETITION_STATUS_WORDS[status]);
   }
+});
+
+test("the Owner's assessments carry the words the Academy app shows", () => {
+  const row = { id: 1, average_score: null, out_of: null, students_took: 0, students_assigned: 0 };
+  assert.equal(assessmentOut({ ...row, status: 'sent' }).statusWords, 'Running');
+  assert.equal(assessmentOut({ ...row, status: 'closed' }).statusWords, 'Ended');
 });

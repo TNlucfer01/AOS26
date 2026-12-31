@@ -1,11 +1,11 @@
-// AOS26: the Status filter choices on the Students and Competitions pages
-// (D-80). The words are the same ones the server sends on each row
+// AOS26: the Status filter choices on the Students, Assessments and Competitions
+// pages (D-80). The words are the same ones the server sends on each row
 // (back/src/services/words.js, D-74), so a filter reads the same as the badge
 // it picks. statusChoices.test.js checks them word for word; change both
 // files together.
 //
-// Later: the Academies, Payments and Assessments filters still keep their own
-// words on their pages.
+// Later: the Academies and Payments filters still keep their own words on their
+// pages.
 
 const ALL = { value: '', label: 'All statuses' };
 
@@ -15,6 +15,13 @@ export const STUDENT_STATUS_CHOICES = [
   { value: 'active', label: 'Active' },
   { value: 'waiting_approval', label: 'Waiting approval' },
   { value: 'archived', label: 'Inactive' },
+];
+
+/** Assessments page. A draft is the academy's own until it is sent, so there is no choice for it. */
+export const ASSESSMENT_STATUS_CHOICES = [
+  ALL,
+  { value: 'sent', label: 'Running' },
+  { value: 'closed', label: 'Ended' },
 ];
 
 /** Competitions page, in the order a competition moves through. */
