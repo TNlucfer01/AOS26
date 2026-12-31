@@ -73,7 +73,7 @@ const MAX_TYPED = 999_999_999; // the number pad takes 9 digits before the point
  */
 function cantType(answer, level) {
   if (answer < 0) return "Students can't type an answer below 0.";
-  if (answer > MAX_TYPED) return "Students can't type an answer of more than 9 digits.";
+  if (Math.trunc(answer) > MAX_TYPED) return "Students can't type an answer of more than 9 digits.";
   if (level !== 8 && !Number.isInteger(answer)) return 'Only Level 8 answers can have decimals.';
   return null;
 }

@@ -54,6 +54,8 @@ test('a sum whose answer the number pad has no keys for is refused', () => {
     }
   };
   const refused = (words) => ['CANT_BE_TYPED', 'numbers', words];
+  // Nine digits before the point fit, whatever comes after it.
+  assert.equal(refusal(8, 'add_sub', [999999999, 0.75], 999999999.75), null);
   assert.deepEqual(
     refusal(5, 'divide', [10, 4], 2.5),
     refused('The answer is 2.5. Only Level 8 answers can have decimals. Change the sum.'),
