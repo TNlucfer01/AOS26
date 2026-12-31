@@ -238,6 +238,22 @@ export async function academyMoveSlot(req, res) {
   res.json({ ok: true, slot });
 }
 
+/** One new exam time for many entries at once, all of them or none. */
+export async function academyMoveSlots(req, res) {
+  const academyId = academyOf(req);
+  const id = idParam(req.params.id, 'competition');
+  const regIds = pickedIds(req.body?.registrationIds, {
+    message: 'Choose at least one student.',
+    field: 'registrationIds',
+  });
+  const slot = Number(req.body?.slot);
+  const { comp, moved, toTell } = await competitionStore.moveSlots(id, regIds, slot, academyId);
+  for (const reg of toTell) {
+    await sendCompetitionExamDetails(comp, reg, { changed: true }).catch(() => {});
+  }
+  res.json({ ok: true, moved, slot });
+}
+
 export async function academyWithdrawRegistration(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');

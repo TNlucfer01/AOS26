@@ -46,6 +46,7 @@ academyCompetitionsRouter.get('/competitions/:id/registrations', academy.academy
 academyCompetitionsRouter.get('/competitions/:id/exam-day', academy.academyExamDay);
 academyCompetitionsRouter.get('/competitions/:id/students', academy.academyStudentsToRegister);
 academyCompetitionsRouter.post('/competitions/:id/registrations', academy.academyRegisterStudents);
+academyCompetitionsRouter.put('/competitions/:id/registrations', academy.academyMoveSlots);
 academyCompetitionsRouter.put('/competitions/:id/registrations/:regId', academy.academyMoveSlot);
 academyCompetitionsRouter.delete(
   '/competitions/:id/registrations/:regId',

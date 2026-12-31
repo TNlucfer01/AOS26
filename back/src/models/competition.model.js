@@ -400,27 +400,41 @@ export const competitionStore = {
     );
   },
 
-  /**
-   * Moves an academy's registration to another Slot (D-66). Returns the
-   * competition and, when a paid one really moved, the registration whose
-   * family must be told (else null).
-   */
+  /** moveSlots for one registration: toTell is that registration, or null. */
   async moveSlot(competitionId, regId, slot, academyId) {
+    const { comp, toTell } = await this.moveSlots(competitionId, [regId], slot, academyId);
+    return { comp, toTell: toTell[0] ?? null };
+  },
+
+  /**
+   * Moves an academy's registrations to another Slot (D-66), all of them or
+   * none. Returns the competition, how many really moved, and the paid ones
+   * among them, whose families must be told.
+   */
+  async moveSlots(competitionId, regIds, slot, academyId) {
     return inTransaction(async (client) => {
       const comp = await lockCompetition(client, competitionId);
       assertCompetitionCan(comp, 'move');
       assertSlot(comp, slot);
-      const reg = (
-        await client.query(
-          `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
-            WHERE r.id = $1 AND r.competition_id = $2 AND r.academy_id = $3 FOR UPDATE OF r`,
-          [regId, competitionId, academyId],
-        )
-      ).rows[0];
-      if (!reg) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
-      const moved = Number(reg.slot) !== slot;
-      if (moved) await client.query(`UPDATE registrations SET slot = $2 WHERE id = $1`, [regId, slot]);
-      return { comp, toTell: moved && reg.paid ? { ...reg, slot } : null };
+      const { rows } = await client.query(
+        `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
+          WHERE r.id = ANY($1::bigint[]) AND r.competition_id = $2 AND r.academy_id = $3
+          ORDER BY r.id FOR UPDATE OF r`,
+        [regIds, competitionId, academyId],
+      );
+      if (rows.length !== new Set(regIds).size) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
+      const moving = rows.filter((r) => Number(r.slot) !== slot);
+      if (moving.length) {
+        await client.query(`UPDATE registrations SET slot = $2 WHERE id = ANY($1::bigint[])`, [
+          moving.map((r) => r.id),
+          slot,
+        ]);
+      }
+      return {
+        comp,
+        moved: moving.length,
+        toTell: moving.filter((r) => r.paid).map((r) => ({ ...r, slot })),
+      };
     });
   },
 
