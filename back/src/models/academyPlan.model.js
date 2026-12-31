@@ -111,7 +111,7 @@ export async function startPlan(client, payment, login) {
       payment.amount_paise,
       updated.rows[0].plan_ends_at,
       credits,
-      credits / payment.months,
+      payment.sold_credits_per_month,
     ],
   );
   await grantCredits(client, {
@@ -134,9 +134,7 @@ export async function renewPlan(client, payment) {
 export async function changePackage(client, payment) {
   const academy = await lockAcademy(client, payment.academy_id);
   const from = await currentPackage(client, academy.id);
-  const to = (
-    await client.query(`SELECT name, credits_per_month FROM packages WHERE id = $1`, [payment.package_id])
-  ).rows[0];
+  const to = (await client.query(`SELECT name FROM packages WHERE id = $1`, [payment.package_id])).rows[0];
   const days = await daysLeft(client, academy.id);
   // The credits for the days that were left when it was sold, not when it was paid.
   const creditChange = await allowedChange(client, academy.id, payment.sold_credits);
@@ -162,7 +160,7 @@ export async function changePackage(client, payment) {
       payment.sold_price_per_month_paise,
       payment.amount_paise,
       Math.max(0, creditChange),
-      to.credits_per_month,
+      payment.sold_credits_per_month,
     ],
   );
   await grantCredits(client, {

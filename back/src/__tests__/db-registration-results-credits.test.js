@@ -282,6 +282,7 @@ test(
         amount_paise: 0,
         sold_students: 100,
         sold_credits: -490,
+        sold_credits_per_month: 10,
         sold_price_per_month_paise: 10000,
       }),
     );
