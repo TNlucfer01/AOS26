@@ -12,6 +12,7 @@ import { navItems } from './components/navItems.js';
 import { DashboardPage } from './pages/dashboard/DashboardPage.jsx';
 import { ComingSoonPage } from './pages/ComingSoonPage.jsx';
 import { ComponentsPage } from './pages/ComponentsPage.jsx';
+import { PageError } from './pages/PageError.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { StudentAppPage } from './pages/StudentAppPage.jsx';
 import { PackagesPage } from './pages/packages/PackagesPage.jsx';
@@ -47,7 +48,10 @@ const builtPages = {
   '/settings': <SettingsPage />,
 };
 
-export const router = createBrowserRouter([
+/** A page that breaks shows our own words, and only in its own place. */
+const withErrorPage = (route) => ({ ...route, errorElement: <PageError /> });
+
+const routes = [
   { path: '/login', element: <LoginPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/academy/reset-password', element: <AcademyResetPasswordPage /> },
@@ -116,8 +120,10 @@ export const router = createBrowserRouter([
           // Every Figma component on one page, to check them against the design.
           { path: 'components', element: <ComponentsPage />, handle: { crumb: 'Components' } },
           { path: '*', element: <NotFoundPage />, handle: { crumb: 'Not found' } },
-        ],
+        ].map(withErrorPage),
       },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes.map(withErrorPage));
