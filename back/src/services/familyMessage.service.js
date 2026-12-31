@@ -68,6 +68,8 @@ export function familyMessageOut(row) {
   return {
     ...base,
     studentId: Number(row.student_id),
+    // The same for every family one send went to.
+    sendId: Number(row.send_id ?? row.id),
     about: row.about ?? null,
     subject: row.subject ?? null,
     // Why it wasn't sent (#116), so the app can say "Not sent: <reason>".
