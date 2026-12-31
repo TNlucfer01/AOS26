@@ -11,7 +11,6 @@
 
 import { allowedChange, endPlanCredits, grantCredits } from './credits.model.js';
 import { lockAcademyFor, planActiveSql } from '../services/academy.standing.js';
-import { quoteChange } from '../services/plan.quote.js';
 import { holdsSeatSql } from './student.model.js';
 
 /** Days (rounded up) left on the academy's plan; 0 when it has ended. */
@@ -24,10 +23,16 @@ export async function daysLeft(client, academyId) {
   return rows[0]?.days ?? 0;
 }
 
-/** The package the academy is on now (its latest plan). */
+/**
+ * The package the academy is on now (its latest plan), with the price and
+ * credits a month it bought it at: an edit of the package counts from its next
+ * renewal (D-27).
+ */
 export async function currentPackage(client, academyId) {
   const { rows } = await client.query(
-    `SELECT p.*, s.id AS subscription_id, s.months
+    // The plan's own price and credits come after p.*, so they replace the package's.
+    `SELECT p.*, s.id AS subscription_id, s.months, s.price_per_month_paise,
+            coalesce(s.credits_per_month, p.credits_per_month) AS credits_per_month
        FROM subscriptions s JOIN packages p ON p.id = s.package_id
       WHERE s.academy_id = $1
       ORDER BY s.starts_at DESC, s.id DESC LIMIT 1`,
@@ -46,11 +51,11 @@ export async function studentsUsed(client, academyId) {
 }
 
 /**
- * True when the academy's students don't fit `pkg`'s student limit. Run
+ * True when the academy's students don't fit the places a payment sold. Run
  * it with the academy locked, so no student is added in between.
  */
-export async function studentsDontFit(client, academyId, pkg) {
-  return (await studentsUsed(client, academyId)) > pkg.student_limit;
+export async function studentsDontFit(client, payment) {
+  return (await studentsUsed(client, payment.academy_id)) > payment.sold_students;
 }
 
 /** The whole academy row, locked FOR UPDATE (plan changes rewrite most of it). */
@@ -58,20 +63,16 @@ export async function lockAcademy(client, academyId) {
   return lockAcademyFor(client, academyId, { columns: ['a.*'] });
 }
 
-export async function findPackage(client, id) {
-  return (await client.query(`SELECT * FROM packages WHERE id = $1`, [id])).rows[0];
-}
-
 /**
- * Starts a plan on a package for some months: the first plan or a renewal.
+ * Starts the plan a payment bought: the first plan or a renewal. What it gives
+ * is what was sold (payment.sold_*), whatever the package says today.
  * Credits left from the old plan end with it (no rollover); days left on it
- * are added at the end. s = { academyId, pkg, months, paymentId,
- * totalPaise, login?: { username, passwordHash } } (login only for a first
- * plan). Returns the new plan's end time.
+ * are added at the end. login = { username, passwordHash }, only for a first
+ * plan. Returns the new plan's end time.
  */
-export async function startPlan(client, s) {
-  const academy = (await client.query(`SELECT * FROM academies WHERE id = $1`, [s.academyId])).rows[0];
-  await endPlanCredits(client, { academyId: academy.id, paymentId: s.paymentId });
+export async function startPlan(client, payment, login) {
+  const academy = (await client.query(`SELECT * FROM academies WHERE id = $1`, [payment.academy_id])).rows[0];
+  await endPlanCredits(client, { academyId: academy.id, paymentId: payment.id });
   const days = await daysLeft(client, academy.id);
   await client.query(
     `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
@@ -89,27 +90,28 @@ export async function startPlan(client, s) {
       RETURNING plan_ends_at`,
     [
       academy.id,
-      s.pkg.student_limit,
-      s.months,
+      payment.sold_students,
+      payment.months,
       days,
-      s.login?.username ?? null,
-      s.login?.passwordHash ?? null,
+      login?.username ?? null,
+      login?.passwordHash ?? null,
     ],
   );
-  const credits = s.pkg.credits_per_month * s.months;
+  const credits = payment.sold_credits;
   const sub = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
-                                total_paise, starts_at, ends_at, credits_granted)
-     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8) RETURNING id`,
+                                total_paise, starts_at, ends_at, credits_granted, credits_per_month)
+     VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8, $9) RETURNING id`,
     [
       academy.id,
-      s.pkg.id,
-      s.paymentId,
-      s.months,
-      s.pkg.price_per_month_paise,
-      s.totalPaise,
+      payment.package_id,
+      payment.id,
+      payment.months,
+      payment.sold_price_per_month_paise,
+      payment.amount_paise,
       updated.rows[0].plan_ends_at,
       credits,
+      credits / payment.months,
     ],
   );
   await grantCredits(client, {
@@ -117,7 +119,7 @@ export async function startPlan(client, s) {
     change: credits,
     reason: 'plan_grant',
     subscriptionId: sub.rows[0].id,
-    paymentId: s.paymentId,
+    paymentId: payment.id,
   });
   return updated.rows[0].plan_ends_at;
 }
@@ -125,27 +127,22 @@ export async function startPlan(client, s) {
 /** Renewal paid: a new plan starts today on the paid package. */
 export async function renewPlan(client, payment) {
   await lockAcademy(client, payment.academy_id);
-  await startPlan(client, {
-    academyId: payment.academy_id,
-    pkg: await findPackage(client, payment.package_id),
-    months: payment.months,
-    paymentId: payment.id,
-    totalPaise: payment.amount_paise,
-  });
+  await startPlan(client, payment);
 }
 
 /** Change package straight away: new limits now, the end date stays. */
 export async function changePackage(client, payment) {
   const academy = await lockAcademy(client, payment.academy_id);
   const from = await currentPackage(client, academy.id);
-  const to = await findPackage(client, payment.package_id);
+  const to = (
+    await client.query(`SELECT name, credits_per_month FROM packages WHERE id = $1`, [payment.package_id])
+  ).rows[0];
   const days = await daysLeft(client, academy.id);
-  const creditsDelta =
-    payment.credits_delta ?? quoteChange({ fromPackage: from, toPackage: to, days }).credits;
-  const creditChange = await allowedChange(client, academy.id, creditsDelta);
+  // The credits for the days that were left when it was sold, not when it was paid.
+  const creditChange = await allowedChange(client, academy.id, payment.sold_credits);
   await client.query(`UPDATE academies SET student_limit = $2, next_package_id = NULL WHERE id = $1`, [
     academy.id,
-    to.student_limit,
+    payment.sold_students,
   ]);
   await client.query(
     `UPDATE subscriptions SET status = 'ended' WHERE academy_id = $1 AND status = 'active'`,
@@ -153,18 +150,19 @@ export async function changePackage(client, payment) {
   );
   const sub = await client.query(
     `INSERT INTO subscriptions (academy_id, package_id, payment_id, months, price_per_month_paise,
-                                total_paise, starts_at, ends_at, credits_granted)
-     SELECT $1, $2, $3, $4, $5, $6, now(), greatest(plan_ends_at, now() + interval '1 minute'), $7
+                                total_paise, starts_at, ends_at, credits_granted, credits_per_month)
+     SELECT $1, $2, $3, $4, $5, $6, now(), greatest(plan_ends_at, now() + interval '1 minute'), $7, $8
        FROM academies WHERE id = $1
      RETURNING id`,
     [
       academy.id,
-      to.id,
+      payment.package_id,
       payment.id,
       from.months,
-      to.price_per_month_paise,
+      payment.sold_price_per_month_paise,
       payment.amount_paise,
       Math.max(0, creditChange),
+      to.credits_per_month,
     ],
   );
   await grantCredits(client, {
@@ -180,10 +178,10 @@ export async function changePackage(client, payment) {
 /** Add-on: extra students and/or credits until the plan ends. */
 export async function addOn(client, payment) {
   const academy = await lockAcademy(client, payment.academy_id);
-  const addon = (await client.query(`SELECT * FROM addons WHERE id = $1`, [payment.addon_id])).rows[0];
+  const addon = (await client.query(`SELECT id, name FROM addons WHERE id = $1`, [payment.addon_id])).rows[0];
   await client.query(`UPDATE academies SET student_limit = student_limit + $2 WHERE id = $1`, [
     academy.id,
-    addon.extra_students,
+    payment.sold_students,
   ]);
   const current = await currentPackage(client, academy.id);
   if (current) {
@@ -198,7 +196,7 @@ export async function addOn(client, payment) {
   }
   await grantCredits(client, {
     academyId: academy.id,
-    change: addon.extra_credits,
+    change: payment.sold_credits,
     reason: 'top_up',
     paymentId: payment.id,
     note: addon.name,

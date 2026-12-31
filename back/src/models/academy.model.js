@@ -5,7 +5,7 @@ import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
 import { findWaitingFirst, onPaid, openPayment, payByHand } from './payment.model.js';
-import { findPackage, lockAcademy, startPlan } from './academyPlan.model.js';
+import { lockAcademy, startPlan } from './academyPlan.model.js';
 import { can, lockAcademyFor, planStateSql } from '../services/academy.standing.js';
 import { makeLogin, sendLogin } from '../services/login.service.js';
 import { creditsHeldSql } from '../services/credits.js';
@@ -133,14 +133,7 @@ onPaid('new', async (client, payment, given) => {
     };
   }
   const login = given.login ?? (await makeLogin(academy.email));
-  await startPlan(client, {
-    academyId: academy.id,
-    pkg: await findPackage(client, payment.package_id),
-    months: payment.months,
-    paymentId: payment.id,
-    totalPaise: payment.amount_paise,
-    login,
-  });
+  await startPlan(client, payment, login);
   if (given.login) return undefined;
   return {
     afterCommit: () =>

@@ -117,6 +117,9 @@ test(
         package_id: packageId,
         months: 1,
         amount_paise: 11800,
+        sold_students: 100,
+        sold_credits: 500,
+        sold_price_per_month_paise: 10000,
       }),
     );
 

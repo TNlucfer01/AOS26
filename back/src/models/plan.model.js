@@ -17,7 +17,6 @@ import {
   currentPackage,
   daysLeft,
   lockAcademy,
-  findPackage,
   planEnded,
   renewPlan,
   studentsDontFit,
@@ -39,7 +38,7 @@ async function settlePackageChange(client, payment) {
   if (await planEnded(client, payment.academy_id)) {
     return { needsLook: 'Paid after the plan ended, so the package was not changed.' };
   }
-  if (await studentsDontFit(client, payment.academy_id, await findPackage(client, payment.package_id))) {
+  if (await studentsDontFit(client, payment)) {
     return {
       needsLook:
         'Paid after more students were added than the new package allows, so the package was not changed.',

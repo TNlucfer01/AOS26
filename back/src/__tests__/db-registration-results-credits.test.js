@@ -280,7 +280,9 @@ test(
         academy_id: academyId,
         package_id: small,
         amount_paise: 0,
-        credits_delta: -490,
+        sold_students: 100,
+        sold_credits: -490,
+        sold_price_per_month_paise: 10000,
       }),
     );
     const after = await one(`SELECT credits_total FROM academies WHERE id = $1`, [academyId]);
