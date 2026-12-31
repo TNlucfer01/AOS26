@@ -4,9 +4,11 @@
 // has a receipt to download (D-91).
 
 import { academyOf } from '../middlewares/auth.js';
+import { academyStore } from '../models/academy.model.js';
 import { paymentStore } from '../models/payment.model.js';
 import { planStore } from '../models/plan.model.js';
 import { academyPaymentOut } from '../services/academy.payment.js';
+import { waitingPayLink } from '../services/academyPay.service.js';
 import { receiptNumber } from '../services/payment.view.js';
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import { readReceiptPass, receiptPath } from '../services/receipt.link.js';
@@ -21,7 +23,12 @@ export async function getPayment(req, res) {
   if (!row) throw new AppError(404, 'NOT_FOUND', 'No such payment.');
   // Don't wait on the webhook alone: if Razorpay says the link is paid, settle it now.
   if (await settleFromRazorpay(row)) row = await paymentStore.findForAcademy(id, academyOf(req));
-  res.json({ payment: academyPaymentOut(row) });
+  // Still waiting: how to pay it, for an app that was closed meanwhile.
+  const payLink =
+    row.status === 'pending' && row.razorpay_link_id
+      ? waitingPayLink(await planStore.findPayment(id), await academyStore.findById(academyOf(req)))
+      : null;
+  res.json({ payment: { ...academyPaymentOut(row), payLink } });
 }
 
 /** GET /api/academy/payments/:id/receipt: the address where the app gets this payment's receipt. */
