@@ -112,3 +112,37 @@ test('one Competition that cannot open does not stop the next, nor the pages', {
     await world.query('DROP FUNCTION no_papers');
   }
 });
+
+// Marking looks at handed-in Papers only, and happens once.
+test('a hand-in that fails at the end of the exam does not leave a student unmarked', { skip }, async () => {
+  const id = await openNow(await world.competition(ownerId));
+  const { tickCompetitions } = await import('../services/competition.lifecycle.js');
+  assert.equal(await tickCompetitions(), true);
+  const start = await world
+    .asStudent(academyId, students[0])
+    .post(`/competitions/${id}/start`, { phoneKey: 'k' });
+  assert.equal(start.status, 200, JSON.stringify(start.body));
+
+  mock.timers.setTime(at('12:01').getTime());
+  await world.query(`
+    CREATE FUNCTION no_hand_in() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN RAISE EXCEPTION 'no hand-in now'; END $$`);
+  await world.query(`
+    CREATE TRIGGER no_hand_in BEFORE UPDATE ON competition_attempts
+      FOR EACH ROW WHEN (NEW.status = 'auto_submitted') EXECUTE FUNCTION no_hand_in()`);
+  try {
+    assert.equal(await tickCompetitions(), false);
+  } finally {
+    await world.query('DROP TRIGGER no_hand_in ON competition_attempts');
+    await world.query('DROP FUNCTION no_hand_in');
+  }
+  await tickCompetitions();
+  const { rows } = await world.query(
+    `SELECT ca.status, ca.score, ca.rank_in_level
+       FROM competition_attempts ca JOIN registrations r ON r.id = ca.registration_id
+      WHERE r.competition_id = $1`,
+    [id],
+  );
+  assert.deepEqual(rows, [{ status: 'marked', score: 0, rank_in_level: 1 }]);
+  assert.equal(await statusOf(id), 'marked');
+});

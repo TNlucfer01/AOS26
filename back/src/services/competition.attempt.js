@@ -202,9 +202,12 @@ export async function submitAttempt({ competitionId, studentId, body = {}, now =
   });
 }
 
-/** The competition clock hands in every started paper whose deadline has come. */
-export async function autoSubmitExpired(now = new Date()) {
-  await query(
+/**
+ * The competition clock hands in every started paper whose deadline has come.
+ * Marking does it for its own Competition, inside its transaction (`client`).
+ */
+export async function autoSubmitExpired(now = new Date(), { client = { query }, competitionId = null } = {}) {
+  await client.query(
     `UPDATE competition_attempts ca
         SET status = 'auto_submitted',
             submitted_at = ${DEADLINE_SQL},
@@ -213,8 +216,9 @@ export async function autoSubmitExpired(now = new Date()) {
        JOIN competitions c ON c.id = r.competition_id
       WHERE ca.registration_id = r.id
         AND ca.status = 'started'
-        AND ${DEADLINE_SQL} <= $1`,
-    [now],
+        AND ${DEADLINE_SQL} <= $1
+        AND ($2::bigint IS NULL OR c.id = $2)`,
+    [now, competitionId],
   );
 }
 
