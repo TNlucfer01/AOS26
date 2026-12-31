@@ -16,11 +16,15 @@ import { Radio } from '../../components/ui/Radio.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
+import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { useShowRefusal } from '../../lib/useShowRefusal.js';
+import { isTypedBox } from '../../lib/typedBox.js';
+import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
 import { QuestionsToCheck } from './QuestionsToCheck.jsx';
 import { TYPE_OPTIONS } from './questionText.js';
@@ -42,8 +46,10 @@ const isDecimal = (v) => /^-?\d{1,7}(\.\d{1,2})?$/.test(v.trim());
 /** The add / edit form. `editing` is the question being edited, or null. */
 function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
   const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm(startType)));
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
+  const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
+    mapField: (field) => (field === 'numbers' || field === 'answer' ? field : null),
+  });
+  const guard = useLeaveGuard();
   const allowDecimal = level === 8 && form.type === 'add_sub';
   const formRef = useRef(null);
   const firstNumber = useRef(null);
@@ -80,24 +86,24 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
       found.wrongBox = 1;
     }
     if (!form.answer.trim()) found.answer = 'Enter the answer.';
+    else if (Number.isNaN(Number(form.answer))) found.answer = 'Use digits only, like 1234 or 12.5.';
     setErrors(found);
+    setProblem(null);
     if (Object.keys(found).length) return;
     const body = { level, type: form.type, numbers: form.numbers.map(Number), answer: Number(form.answer) };
-    setSaving(true);
-    try {
-      const d = editing
-        ? await api(`/api/owner/questions/${editing.id}`, { method: 'PUT', body })
-        : await api('/api/owner/questions', { method: 'POST', body });
-      onSaved(d.question, Boolean(editing));
-      // Save & next: keep the type and the number of boxes, and start at the first one.
-      if (!editing) {
-        setForm(emptyForm(form.type, form.numbers.length));
-        firstNumber.current?.focus();
-      }
-    } catch (err) {
-      setErrors({ [err.field ?? 'answer']: err.message });
-    } finally {
-      setSaving(false);
+    const { ok, value } = await submit(() =>
+      editing
+        ? api(`/api/owner/questions/${editing.id}`, { method: 'PUT', body })
+        : api('/api/owner/questions', { method: 'POST', body }),
+    );
+    if (!ok) return;
+    setSaving(false);
+    guard.saved();
+    onSaved(value.question, Boolean(editing));
+    // Save & next: keep the type and the number of boxes, and start at the first one.
+    if (!editing) {
+      setForm(emptyForm(form.type, form.numbers.length));
+      firstNumber.current?.focus();
     }
   }
 
@@ -105,10 +111,18 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
     <form
       ref={formRef}
       onSubmit={save}
+      onInput={(e) => {
+        if (isTypedBox(e.target)) guard.changed();
+      }}
       noValidate
       className="flex flex-col gap-4 rounded-lg border border-subtle bg-surface p-6"
     >
       <h2 className="text-lg font-semibold text-primary">{editing ? 'Edit question' : 'Add a question'}</h2>
+      {problem && (
+        <div data-refusal>
+          <Alert tone="danger" title={problem} />
+        </div>
+      )}
       <fieldset className="flex flex-wrap gap-6">
         <legend className="mb-2 text-sm font-medium text-primary">Type</legend>
         {TYPE_OPTIONS.map((o) => (
@@ -190,6 +204,7 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
           </Button>
         )}
       </div>
+      {guard.question}
     </form>
   );
 }
@@ -201,12 +216,11 @@ export function QuestionLevelPage() {
   const [editing, setEditing] = useState(null);
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
-  const [version, setVersion] = useState(0); // goes up when a question changes
 
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
   const valid = LEVELS.includes(level);
-  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null, { keepOld: true });
+  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
 
   if (!valid) return <Alert tone="danger" title="No such level." />;
 
@@ -214,8 +228,7 @@ export function QuestionLevelPage() {
     setProblem(null);
     try {
       const d = await api(`/api/owner/questions/${q.id}`, { method: 'DELETE' });
-      reload();
-      setVersion((n) => n + 1);
+      pageChanged();
       setToast({ message: 'Question deleted.', undo: d.question });
     } catch (err) {
       setProblem(err.message);
@@ -228,7 +241,7 @@ export function QuestionLevelPage() {
         method: 'POST',
         body: { level: q.level, type: q.type, numbers: q.numbers, answer: q.answer },
       });
-      reload();
+      pageChanged();
     } catch (err) {
       setProblem(err.message);
     }
@@ -305,14 +318,13 @@ export function QuestionLevelPage() {
           startType={type}
           onCancelEdit={() => setEditing(null)}
           onSaved={(q, wasEdit) => {
-            reload();
+            pageChanged();
             if (wasEdit) setEditing(null);
-            if (wasEdit) setVersion((n) => n + 1);
             setToast({ message: wasEdit ? 'Question saved.' : 'Question added.' });
           }}
         />
         {problem && <Alert tone="danger" title={problem} />}
-        <QuestionsToCheck level={level} version={version} onEdit={setEditing} />
+        <QuestionsToCheck level={level} onEdit={setEditing} />
         <Tabs
           label="Question types"
           tabs={TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }))}

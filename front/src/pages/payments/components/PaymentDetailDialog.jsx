@@ -74,7 +74,7 @@ export function PaymentDetailDialog({ paymentId, onClose }) {
             />
           </Row>
           <Row label="Status">
-            <PaymentStatusBadge status={p.status} cancelled={p.cancelled} />
+            <PaymentStatusBadge status={p.status} cancelled={p.cancelled} needsLook={p.needsLook} />
           </Row>
           {p.status !== 'pending' && <Row label="Paid by">{methodText(p)}</Row>}
           {paid && <Row label="Paid on">{formatDate(p.paidAt)}</Row>}

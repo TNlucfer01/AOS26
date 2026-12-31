@@ -5,26 +5,22 @@ import { PageHeader } from '../../components/PageHeader.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
+import { ASSESSMENT_STATUS_CHOICES } from '../../lib/statusChoices.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { AssessmentsTable } from '../academies/detail/tabs.jsx';
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'sent', label: 'Open' },
-  { value: 'closed', label: 'Ended' },
-];
 
 export function AllAssessmentsPage() {
   const { data, error, reload, values, setFilter, table } = useListQuery('/api/owner/assessments', {
     filters: ['academyId', 'status'],
   });
   const { academyId, status } = values;
-  const { options: academyOptions } = useAcademyNames();
+  const { options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   return (
     <>
       <PageHeader title="Assessments" subtitle="Every assessment sent by every academy" />
       <div className="flex flex-col gap-4">
+        {namesFailed && <LoadFailed {...namesFailed} />}
         <div className="flex flex-wrap items-end gap-3">
           <Select
             prefix="Academy"
@@ -36,7 +32,7 @@ export function AllAssessmentsPage() {
             prefix="Status"
             value={status}
             onChange={(e) => setFilter('status', e.target.value)}
-            options={STATUS_OPTIONS}
+            options={ASSESSMENT_STATUS_CHOICES}
           />
         </div>
         {error && <LoadFailed what="assessments" error={error} onRetry={reload} />}

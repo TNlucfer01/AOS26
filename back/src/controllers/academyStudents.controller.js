@@ -76,8 +76,7 @@ import { asAcademy, inAppWords } from '../services/academy.standing.js';
 import { channelsInput, studentLoginChannels } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
-
-const MAX_ROWS = 500;
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
@@ -108,7 +107,6 @@ export async function listStudents(req, res) {
     level: levelParam(req.query),
     status: statusFilter(req.query.status),
     hideArchived: true,
-    limit: MAX_ROWS,
   };
   const [{ rows, total }, counts, levelCounts] = await Promise.all([
     studentStore.list(filter),
@@ -213,7 +211,7 @@ export async function getStudent(req, res) {
     studentStore.levelHistory(id),
     academyStudentStore.certificates(id, academyOf(req)),
     deleteDecision(id),
-    archiveDecisions(id),
+    archiveDecisions(id, 'academy'),
   ]);
   res.json({
     student: studentDetail(student),
@@ -230,11 +228,12 @@ export async function getStudent(req, res) {
         levelName: levelName(level),
         score: r.score === null ? null : Number(r.score),
         outOf: Number(r.out_of),
-        accuracyPercent: r.accuracy_percent === null ? null : Number(r.accuracy_percent),
+        accuracyPercent: shownPercent(r.accuracy_percent),
         timeTakenSeconds: r.time_taken_seconds === null ? null : Number(r.time_taken_seconds),
         autoSubmitted: r.status === 'auto_submitted',
       };
     }),
+    averageAccuracyPercent: averagePercent(results.map((r) => r.accuracy_percent)),
     certificates: certificates.map((c) => ({
       id: Number(c.id),
       title:
@@ -323,7 +322,6 @@ export async function changeLevel(req, res) {
   const ids = pickedIds(b.studentIds, {
     message: 'Choose at least one student.',
     field: 'studentIds',
-    max: MAX_ROWS,
   });
   if (!isLevel(b.toLevel)) throw new AppError(400, 'REQUIRED', 'Choose the new level.', 'toLevel');
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
@@ -351,7 +349,7 @@ export async function archiveStudent(req, res) {
 export async function unarchiveStudent(req, res) {
   const before = await ownStudent(req);
   try {
-    const student = await unarchive(Number(before.id));
+    const student = await unarchive(Number(before.id), 'academy');
     res.json({ student: studentDetail(student) });
   } catch (err) {
     if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {

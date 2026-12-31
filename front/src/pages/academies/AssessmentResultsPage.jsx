@@ -142,9 +142,9 @@ const notTakenColumns = [
   { key: 'state', header: 'Status', sortValue: (r) => r.stateWords, render: (r) => r.stateWords },
 ];
 
-/** "Closed 26 Dec 2026, 6:00 pm", or when it will end. */
+/** "Ended 26 Dec 2026, 6:00 pm", or when it will end. */
 function endWords({ status, closedAt, endsAt }) {
-  if (status === 'closed') return closedAt && `Closed ${formatDateTime(closedAt)}`;
+  if (status === 'closed') return closedAt && `Ended ${formatDateTime(closedAt)}`;
   return endsAt && `Ends ${formatDateTime(endsAt)}`;
 }
 
@@ -193,7 +193,7 @@ export function AssessmentResultsPage() {
       <PageHeader
         title={a.name}
         subtitle={facts.filter(Boolean).join(' · ')}
-        actions={<AssessmentStatusBadge status={a.status} />}
+        actions={<AssessmentStatusBadge assessment={a} />}
       />
       <div className="flex flex-col gap-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

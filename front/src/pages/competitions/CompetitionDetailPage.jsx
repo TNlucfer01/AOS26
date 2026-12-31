@@ -16,6 +16,8 @@ import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
+import { listFilters } from '../../lib/listAddress.js';
+import { useAddressFilters } from '../../lib/useAddressFilters.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
@@ -34,40 +36,67 @@ import {
 const pad = (n) => String(n).padStart(2, '0');
 const slotLabel = (h) => `${pad(h)}:00–${pad(h + 1)}:00`;
 
+/** The results' filters: picked first, then all used at once with Apply. */
+function ResultFilters({ values, academyOptions, onApply, onRefresh }) {
+  const [picked, setPicked] = useState(values);
+  const set = (key) => (e) => setPicked({ ...picked, [key]: e.target.value });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onApply(picked);
+      }}
+      className="flex flex-wrap items-end gap-3"
+    >
+      <Select
+        prefix="Level"
+        value={picked.level}
+        onChange={set('level')}
+        options={[{ value: '', label: 'All levels' }, ...LEVEL_OPTIONS]}
+      />
+      <TextField
+        label="Marks >="
+        type="number"
+        min={0}
+        value={picked.minMarks}
+        onChange={set('minMarks')}
+        className="w-28"
+      />
+      <Select
+        prefix="Academy"
+        value={picked.academyId}
+        onChange={set('academyId')}
+        options={academyOptions}
+      />
+      <Button type="submit" variant="secondary">
+        Apply
+      </Button>
+      <Button variant="secondary" icon="refresh" onClick={onRefresh}>
+        Refresh
+      </Button>
+    </form>
+  );
+}
+
 export function CompetitionDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [academyId, setAcademyId] = useState('');
-  const [level, setLevel] = useState('');
-  const [slot, setSlot] = useState('');
-  const [paidFilter, setPaidFilter] = useState('');
-  const [minMarks, setMinMarks] = useState('');
-  const [appliedResultFilters, setAppliedResultFilters] = useState({
-    level: '',
-    minMarks: '',
-    academyId: '',
-  });
+  // Before the exam the list has the first four; the results have a mark instead of slot and payment.
+  const { values, setFilters } = useAddressFilters(['academyId', 'level', 'slot', 'paid', 'minMarks']);
+  const { academyId, level, slot, paid, minMarks } = values;
   const [selected, setSelected] = useState([]);
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
 
   const compRes = useApi(`/api/owner/competitions/${id}`);
-  const { academies, options: academyOptions } = useAcademyNames();
+  const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   const comp = compRes.data?.competition;
   const isPostExam = Boolean(comp?.afterExam);
 
-  const regParams = new URLSearchParams();
-  if (academyId) regParams.set('academyId', academyId);
-  if (level !== '') regParams.set('level', level);
-  if (slot !== '') regParams.set('slot', slot);
-  if (paidFilter !== '') regParams.set('paid', paidFilter);
-
-  const resParams = new URLSearchParams();
-  if (appliedResultFilters.academyId) resParams.set('academyId', appliedResultFilters.academyId);
-  if (appliedResultFilters.level !== '') resParams.set('level', appliedResultFilters.level);
-  if (appliedResultFilters.minMarks !== '') resParams.set('minMarks', appliedResultFilters.minMarks);
+  const regParams = listFilters({ values: { academyId, level, slot, paid } });
+  const resParams = listFilters({ values: { academyId, level, minMarks } });
 
   const regsRes = useApi(
     comp && !isPostExam ? `/api/owner/competitions/${id}/registrations?${regParams}` : null,
@@ -184,10 +213,7 @@ export function CompetitionDetailPage() {
   const resultColumns = [
     {
       key: 'rank',
-      header:
-        appliedResultFilters.level !== ''
-          ? `Rank in ${levelName(Number(appliedResultFilters.level))}`
-          : 'Rank in level',
+      header: level !== '' ? `Rank in ${levelName(Number(level))}` : 'Rank in level',
       sortValue: (r) => (r.absent ? null : r.rankInLevel),
       render: (r) =>
         r.absent ? (
@@ -216,7 +242,7 @@ export function CompetitionDetailPage() {
         </Link>
       ),
     },
-    ...(appliedResultFilters.level === ''
+    ...(level === ''
       ? [{ key: 'level', header: 'Level', sortValue: (r) => r.level, render: (r) => levelName(r.level) }]
       : []),
     {
@@ -246,15 +272,6 @@ export function CompetitionDetailPage() {
       ),
     },
   ];
-
-  function applyResultFilters(e) {
-    e?.preventDefault();
-    setAppliedResultFilters({
-      level,
-      minMarks,
-      academyId,
-    });
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -333,6 +350,7 @@ export function CompetitionDetailPage() {
         <StatCard label="Received" value={formatPaise(comp.receivedPaise)} />
       </div>
 
+      {namesFailed && <LoadFailed {...namesFailed} />}
       {/* Asked again after each entry, so an academy leaves it once it has entered. */}
       {actions.register.ok && <NotEnteredCard key={comp.seatsUsed} competitionId={id} say={setToast} />}
 
@@ -342,19 +360,19 @@ export function CompetitionDetailPage() {
             <Select
               prefix="Academy"
               value={academyId}
-              onChange={(e) => setAcademyId(e.target.value)}
+              onChange={(e) => setFilters({ academyId: e.target.value })}
               options={academyOptions}
             />
             <Select
               prefix="Level"
               value={level}
-              onChange={(e) => setLevel(e.target.value)}
+              onChange={(e) => setFilters({ level: e.target.value })}
               options={[{ value: '', label: 'All levels' }, ...LEVEL_OPTIONS]}
             />
             <Select
               prefix="Slot"
               value={slot}
-              onChange={(e) => setSlot(e.target.value)}
+              onChange={(e) => setFilters({ slot: e.target.value })}
               options={[
                 { value: '', label: 'All slots' },
                 ...comp.slots.map((s) => ({
@@ -365,8 +383,8 @@ export function CompetitionDetailPage() {
             />
             <Select
               prefix="Payment"
-              value={paidFilter}
-              onChange={(e) => setPaidFilter(e.target.value)}
+              value={paid}
+              onChange={(e) => setFilters({ paid: e.target.value })}
               options={[
                 { value: '', label: 'All' },
                 { value: 'true', label: 'Paid' },
@@ -391,45 +409,29 @@ export function CompetitionDetailPage() {
               caption="Registered students"
               columns={regColumns}
               rows={registrations}
-              empty={{
-                icon: 'users',
-                title: 'No students registered yet',
-                message: 'Academies register from the Academy app, or you can register a student above.',
-              }}
+              empty={
+                String(regParams)
+                  ? { icon: 'search', title: 'No students match these filters' }
+                  : {
+                      icon: 'users',
+                      title: 'No students registered yet',
+                      message:
+                        'Academies register from the Academy app, or you can register a student above.',
+                    }
+              }
             />
           )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <form onSubmit={applyResultFilters} className="flex flex-wrap items-end gap-3">
-              <Select
-                prefix="Level"
-                value={level}
-                onChange={(e) => setLevel(e.target.value)}
-                options={[{ value: '', label: 'All levels' }, ...LEVEL_OPTIONS]}
-              />
-              <TextField
-                label="Marks >="
-                type="number"
-                min={0}
-                value={minMarks}
-                onChange={(e) => setMinMarks(e.target.value)}
-                className="w-28"
-              />
-              <Select
-                prefix="Academy"
-                value={academyId}
-                onChange={(e) => setAcademyId(e.target.value)}
-                options={academyOptions}
-              />
-              <Button type="submit" variant="secondary">
-                Apply
-              </Button>
-              <Button variant="secondary" icon="refresh" onClick={refreshAll}>
-                Refresh
-              </Button>
-            </form>
+            <ResultFilters
+              key={String(resParams)}
+              values={{ level, minMarks, academyId }}
+              academyOptions={academyOptions}
+              onApply={setFilters}
+              onRefresh={refreshAll}
+            />
           </div>
           {resultsRes.error && (
             <LoadFailed what="results" error={resultsRes.error} onRetry={resultsRes.reload} />
@@ -441,7 +443,11 @@ export function CompetitionDetailPage() {
               columns={resultColumns}
               rows={results}
               rowKey="registrationId"
-              empty={{ icon: 'trophy', title: 'No results yet' }}
+              empty={
+                String(resParams)
+                  ? { icon: 'search', title: 'No results match these filters' }
+                  : { icon: 'trophy', title: 'No results yet' }
+              }
             />
           )}
         </div>

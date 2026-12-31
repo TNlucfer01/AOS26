@@ -97,14 +97,16 @@ export function StudentsTable({
               Approve
             </ActionButton>
           )}
-          <Button
+          <ActionButton
+            action={s.canSendLogin}
+            showReason={false}
             variant="tertiary"
             icon="lock"
             onClick={() => onAction('login', s)}
             aria-label={`Send login to ${s.name}`}
           >
             Send login
-          </Button>
+          </ActionButton>
           <Button
             variant="tertiary"
             icon="edit"

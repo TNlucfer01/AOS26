@@ -24,7 +24,7 @@ import { sortParam } from '../utils/sort.js';
 import { indiaDay, todayInIndia } from '../utils/indiaTime.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { planStore } from '../models/plan.model.js';
-import { paymentStore } from '../models/payment.model.js';
+import { needsLookReason, paymentStore } from '../models/payment.model.js';
 import { isOrder, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
@@ -32,10 +32,10 @@ import {
   makePaymentLink,
   settleFromRazorpay,
 } from '../services/paymentLink.service.js';
-import { paymentOut, receiptNumber } from '../services/payment.view.js';
+import { paymentActions, paymentOut, receiptNumber } from '../services/payment.view.js';
 import { sellAddon } from '../services/plan.sale.js';
 import { messageResultOut } from '../services/messageResult.js';
-import { paymentWords } from '../services/words.js';
+import { PAID_BY_WORDS, paymentWords, wordsFor } from '../services/words.js';
 import { academyOr404 } from './academyOr404.js';
 
 const PAGE_SIZE = 25;
@@ -45,25 +45,28 @@ function paymentFilters(q) {
     search: searchParam(q),
     academyId: academyParam(q),
     method: choiceParam(q.method, ['manual', 'razorpay']),
-    status: choiceParam(q.status, ['pending', 'paid', 'failed']),
+    status: choiceParam(q.status, ['pending', 'paid', 'needs_look', 'failed']),
     purpose: choiceParam(q.purpose, ['packages', 'addons', 'competition_fee']),
     sort: sortParam(q),
   };
 }
+
+const sumPaise = (points) => points.reduce((sum, p) => sum + p.paise, 0);
 
 export async function listPayments(req, res) {
   const { page, pageSize, limit, offset } = pageParams(req.query, PAGE_SIZE);
   const filters = paymentFilters(req.query);
   const [result, last30] = await Promise.all([
     planStore.listPayments({ ...filters, limit, offset }),
-    planStore.moneyReceived(30),
+    // The chart's own 30 days and academy, so the two agree.
+    planStore.revenue({ ...revenueRange({ range: '30d' }), academyId: filters.academyId }),
   ]);
   res.json({
     payments: result.rows.map(paymentOut),
     total: result.total,
     page,
     pageSize,
-    receivedLast30DaysPaise: last30,
+    receivedLast30DaysPaise: sumPaise(last30.points),
     razorpayReady: razorpayReady(),
   });
 }
@@ -102,15 +105,22 @@ export async function revenue(req, res) {
   const r = revenueRange(req.query);
   const academyId = req.query.academyId ? idParam(req.query.academyId, 'academy') : undefined;
   const { points, packagesPaise, addonsPaise } = await planStore.revenue({ ...r, academyId });
+  const totalPaise = sumPaise(points);
   res.json({
     ...r,
     points,
-    totalPaise: points.reduce((sum, p) => sum + p.paise, 0),
+    totalPaise,
     count: points.reduce((sum, p) => sum + p.count, 0),
     packagesPaise,
     addonsPaise,
+    // The rest, so the parts always add up to the total.
+    competitionFeesPaise: totalPaise - packagesPaise - addonsPaise,
   });
 }
+
+/** The same words as the badges on the Payments page (PaymentBadges.jsx, methodText). */
+const METHOD_WORDS = { manual: 'By hand', razorpay: 'Razorpay' };
+const PAYMENT_CSV_WORDS = { pending: 'Waiting', paid: 'Paid', failed: 'Failed' };
 
 export async function exportPayments(req, res) {
   const { rows } = await planStore.listPayments(paymentFilters(req.query));
@@ -125,9 +135,9 @@ export async function exportPayments(req, res) {
       ['GST 18% (Rs)', (r) => (r.gst_paise != null ? (r.gst_paise / 100).toFixed(2) : '')],
       ['Amount (Rs)', (r) => (r.amount_paise / 100).toFixed(2)],
       // Saved as manual until it gets a link, so unpaid it says nothing.
-      ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : r.method)],
-      ['Paid by', (r) => r.paid_by],
-      ['Status', (r) => r.status],
+      ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : METHOD_WORDS[r.method])],
+      ['Paid by', (r) => wordsFor(PAID_BY_WORDS, r.paid_by)],
+      ['Status', (r) => (needsLookReason(r) === null ? PAYMENT_CSV_WORDS[r.status] : 'Paid, needs a look')],
       ['Reference', (r) => r.razorpay_payment_id ?? r.reference],
       ['Note', (r) => r.note],
     ],
@@ -256,14 +266,8 @@ export async function makeRazorpayLink(req, res) {
     res.json({ payment: paymentOut(payment), email: null }); // one link per payment
     return;
   }
-  if (isOrder(payment.razorpay_link_id)) {
-    // A link as well could be paid twice: Razorpay can't cancel an order.
-    throw new AppError(
-      409,
-      'PAID_IN_APP',
-      'The academy is paying this in the Academy app, so it has no link to send. They can pay it there, or you can mark it as paid.',
-    );
-  }
+  const { link: mayLink } = paymentActions(payment);
+  if (!mayLink.ok) throw new AppError(409, mayLink.code, mayLink.reason);
   if (payment.amount_paise < 100) throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.');
   const academy = await academyOr404(Number(payment.academy_id));
   const what = paymentWords(payment);

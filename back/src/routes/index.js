@@ -9,6 +9,7 @@
 //   /api/student  Student app (login on /api/student/auth, student app #3)
 
 import { Router } from 'express';
+import { assessmentsNotBehind } from '../middlewares/assessmentsUpToDate.js';
 import { requireAcademy, requireRole } from '../middlewares/auth.js';
 import { healthRouter } from './health.routes.js';
 import { ownerAuthRouter } from './auth.routes.js';
@@ -41,6 +42,7 @@ import {
   ownerCompetitionsRouter,
   studentCompetitionsRouter,
 } from './competitions.routes.js';
+import { oncePerPress } from '../middlewares/oncePerPress.js';
 import { onlyWhatIsOpen, requireAccess } from '../middlewares/studentAccess.js';
 import { requireCronSecret, runCompetitions, runReminders } from '../controllers/cron.controller.js';
 
@@ -60,7 +62,7 @@ publicRouter.post('/reminders/run', requireCronSecret, runReminders);
 publicRouter.post('/competitions/run', requireCronSecret, runCompetitions);
 
 export const ownerRouter = Router();
-ownerRouter.use(requireRole('owner'));
+ownerRouter.use(requireRole('owner'), assessmentsNotBehind);
 ownerRouter.use(academiesRouter); // M04: /academies
 ownerRouter.use(packagesRouter); // M05: /packages, /addons
 ownerRouter.use(paymentsRouter); // M06: /payments
@@ -71,7 +73,7 @@ ownerRouter.use(settingsRouter); // S-20 /account, S-21 /settings, M07 messages
 ownerRouter.use(ownerCompetitionsRouter); // M10: /competitions
 
 export const academyRouter = Router();
-academyRouter.use(requireRole('academy'), requireAcademy);
+academyRouter.use(requireRole('academy'), requireAcademy, assessmentsNotBehind, oncePerPress);
 academyRouter.use(academyProfileRouter); // app #5: /profile
 academyRouter.use(academyHomeRouter); // app #6: /home
 academyRouter.use(academyStudentsRouter); // app #8: /students

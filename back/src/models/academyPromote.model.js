@@ -27,7 +27,7 @@ export const academyPromoteStore = {
    * (A-13: "avg 46/50"); a paper's length is its questions at the level the
    * student sat it. Tests whose paper can't be found (no questions saved)
    * are left out of that pair, so the two always cover the same tests.
-   * f = { level?, assessmentIds?: number[], minAccuracy?: number, limit }
+   * f = { level?, assessmentIds?: number[], minAccuracy?: number }
    * assessmentIds narrows the average to those tests; minAccuracy keeps
    * students whose average is at least that (students with no tests drop
    * out once minAccuracy is set).
@@ -43,11 +43,12 @@ export const academyPromoteStore = {
     filter.search(f.search, ['s.name', 's.roll_no']);
     const having =
       f.minAccuracy !== undefined
-        ? `HAVING avg(${accuracySql('t', 's')}) >= ${filter.place(f.minAccuracy)}`
+        ? // + 0.005, as in shownPercent(): whoever shows 80% is in "80% and up"
+          `HAVING avg(${accuracySql('t', 's')}) + 0.005 >= ${filter.place(f.minAccuracy)}`
         : '';
     const { rows } = await query(
       `SELECT s.id, s.name, s.roll_no, s.level,
-              round(avg(${accuracySql('t', 's')}), 2) AS avg_accuracy,
+              avg(${accuracySql('t', 's')}) AS avg_accuracy,
               round(avg(t.score) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_score,
               round(avg(paper.n) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_out_of,
               count(t.id)::int AS tests
@@ -63,8 +64,7 @@ export const academyPromoteStore = {
         ${filter.where()}
         GROUP BY s.id
         ${having}
-        ORDER BY s.level, lower(s.name), s.id
-        LIMIT ${filter.place(f.limit)}`,
+        ORDER BY s.level, lower(s.name), s.id`,
       filter.params,
     );
     return rows;

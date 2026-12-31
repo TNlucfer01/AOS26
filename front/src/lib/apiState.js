@@ -8,11 +8,16 @@ export const NOTHING_YET = { data: null, dataKey: null, error: null, key: null, 
 
 /**
  * Starts one load. Returns a function that drops its answer: a slow, older
- * answer must never replace a newer one.
+ * answer must never replace a newer one. Without an address (a dialog that is
+ * closed) it forgets what was settled, so opening it again starts empty.
  * @param {() => Promise<object>} get
  * @param {(update: (s: object) => object) => void} setSettled
  */
 export function startLoad(get, { key, attempt }, setSettled) {
+  if (!key) {
+    setSettled(() => NOTHING_YET);
+    return () => {};
+  }
   let current = true;
   get().then(
     (data) => current && setSettled(() => ({ data, dataKey: key, error: null, key, attempt })),

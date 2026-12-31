@@ -7,7 +7,7 @@ import { listFilter } from '../utils/listFilter.js';
 import { findWaitingFirst, onPaid, openPayment, payByHand } from './payment.model.js';
 import { lockAcademy, startPlan } from './academyPlan.model.js';
 import { can, lockAcademyFor, planStateSql } from '../services/academy.standing.js';
-import { makeLogin, sendLogin } from '../services/login.service.js';
+import { makeLogin, sendLogin, studentLoginChannels } from '../services/login.service.js';
 import { creditsHeldSql } from '../services/credits.js';
 import { holdsSeatSql } from './student.model.js';
 
@@ -121,7 +121,7 @@ async function openFirstPayment(academyId, plan) {
 /**
  * A first payment is paid: the plan starts and the academy can log in. By hand,
  * the login was made already: the owner is shown it and picks how to send it.
- * By payment link (Razorpay webhook), it is made here and emailed to the academy.
+ * By payment link (Razorpay webhook), it is made here and sent to the academy.
  * If the academy's plan already started some other way, nothing is added and
  * the payment is flagged for the owner.
  */
@@ -146,7 +146,7 @@ onPaid('new', async (client, payment, given) => {
           academyId: Number(academy.id),
         },
         login,
-        ['email'],
+        studentLoginChannels(),
       ),
   };
 });
@@ -280,11 +280,14 @@ export const academyStore = {
     return this.findById(id);
   },
 
-  /** For pick lists (e.g. Record payment): every academy's id and name. */
+  /** For pick lists (e.g. Record payment, Add student): every academy's name, plan and student places. */
   async names() {
     return (
       await query(
-        `SELECT a.id, a.name, ${planStateSql('a')} AS status, a.plan_ends_at, a.login_paused_at
+        `SELECT a.id, a.name, ${planStateSql('a')} AS status, a.plan_ends_at, a.login_paused_at,
+                a.student_limit,
+                (SELECT count(*)::int FROM students s
+                  WHERE s.academy_id = a.id AND ${holdsSeatSql('s')}) AS students_used
            FROM academies a ORDER BY lower(a.name)`,
       )
     ).rows;

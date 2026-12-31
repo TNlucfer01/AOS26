@@ -77,13 +77,22 @@ export function canArchive({ name, status, paidCompetition }) {
   return { ok: true };
 }
 
+// The Academy is full: what the Owner reads, and what the Academy reads.
+const NO_PLACE_LEFT = {
+  owner: (used, limit) =>
+    `This academy is at ${used} of ${limit} students. Make someone inactive, raise the limit or change its package first.`,
+  academy: (used, limit) =>
+    `You're at ${used} of ${limit} students. Make someone inactive or buy extras first.`,
+};
+
 /**
  * Pure: may this Archived Student come back? Only while the academy has a
  * free place (Archived students hold none).
  * @param {{ status: string, used: number, limit: number }} facts
+ * @param {'owner'|'academy'} audience  who reads the reason
  * @returns {{ ok: true } | { ok: false, code: string, reason: string }}
  */
-export function canUnarchive({ status, used, limit }) {
+export function canUnarchive({ status, used, limit }, audience) {
   if (status !== 'archived') {
     return { ok: false, code: 'NOT_ARCHIVED', reason: 'This student is not inactive.' };
   }
@@ -91,19 +100,19 @@ export function canUnarchive({ status, used, limit }) {
     return {
       ok: false,
       code: 'STUDENT_LIMIT',
-      reason: `You're at ${used} of ${limit} students. Make someone inactive or buy extras first.`,
+      reason: NO_PLACE_LEFT[audience](used, limit),
     };
   }
   return { ok: true };
 }
 
 /** The archive and unarchive decisions for one Student, for the API to send with the Student. */
-export async function archiveDecisions(id) {
+export async function archiveDecisions(id, audience) {
   const [archive, unarchive] = await Promise.all([
     studentStore.archiveFacts(id),
     studentStore.unarchiveFacts(id),
   ]);
-  return { canArchive: canArchive(archive), canUnarchive: canUnarchive(unarchive) };
+  return { canArchive: canArchive(archive), canUnarchive: canUnarchive(unarchive, audience) };
 }
 
 /**
@@ -119,8 +128,8 @@ export async function archiveStudent(id) {
 }
 
 /** Unarchives the Student, or refuses (409) with the reason canUnarchive gives. Returns the student. */
-export async function unarchiveStudent(id) {
-  return studentStore.unarchive(id, canUnarchive);
+export async function unarchiveStudent(id, audience) {
+  return studentStore.unarchive(id, (facts) => canUnarchive(facts, audience));
 }
 
 /**

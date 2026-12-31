@@ -63,7 +63,7 @@ export const academyHomeStore = {
           ORDER BY t.sent_at DESC NULLS LAST, t.id DESC
           LIMIT 1)
        SELECT last.id, last.name, last.sent_at, ${levelSatSql('at', 's')} AS level,
-              count(*) AS took, round(avg(${accuracySql('at', 's')}), 1) AS average_accuracy
+              count(*) AS took, avg(${accuracySql('at', 's')}) AS average_accuracy
          FROM last
          JOIN attempts at ON at.assessment_id = last.id AND at.academy_id = $1 AND at.status IN ${DONE}
          JOIN students s ON s.id = at.student_id
@@ -78,7 +78,7 @@ export const academyHomeStore = {
   async topStudents(academyId) {
     const { rows } = await query(
       `SELECT DISTINCT ON (s.level) s.level, s.id, s.name,
-              round(avg(${accuracySql('at', 's')}), 1) AS average_accuracy, count(*) AS tests
+              avg(${accuracySql('at', 's')}) AS average_accuracy, count(*) AS tests
          FROM attempts at
          JOIN students s ON s.id = at.student_id
         WHERE at.academy_id = $1 AND s.academy_id = $1 AND at.status IN ${DONE}

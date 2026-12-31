@@ -112,6 +112,17 @@ async function pay(academy, { inApp, what, findWaiting, isSame, open }) {
   });
 }
 
+/**
+ * What the app opens to pay a payment that is still waiting (its row from
+ * planStore.findPayment), or null. So the academy can pay it after closing the
+ * app, or from another phone.
+ */
+export function waitingPayLink(payment, academy) {
+  if (payment.status !== 'pending' || !payment.razorpay_link_id) return null;
+  const link = { id: payment.razorpay_link_id, url: payment.razorpay_link_url ?? null };
+  return payLinkOut({ payment, link, academy, what: paymentWords(payment) });
+}
+
 /** An older app opens only a link: it doesn't know Razorpay's checkout. */
 function canOpen(waiting, inApp) {
   return Boolean(waiting.razorpay_link_url) || (inApp && isOrder(waiting.razorpay_link_id));

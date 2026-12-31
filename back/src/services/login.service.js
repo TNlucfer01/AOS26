@@ -58,10 +58,11 @@ export function channelsInput(value) {
 }
 
 /**
- * Where a Student's login goes when nobody picked (D-93): Approve, and Send
- * login from an app that sends no sendBy. Every channel that is set up, so
- * WhatsApp today and email too once it has a provider. With none set up it is
- * email, so the message log still says why the login didn't go.
+ * Where a login goes when nobody picked (D-93), an Academy's or a Student's:
+ * Approve, a first payment made by its link, and an app or website that sends no
+ * sendBy. The Send login boxes start from it too. Every channel that is set up,
+ * so WhatsApp today and email too once it has a provider. With none set up it
+ * is email, so the message log still says why the login didn't go.
  */
 export function studentLoginChannels() {
   const ready = CHANNELS.filter(channelReady);

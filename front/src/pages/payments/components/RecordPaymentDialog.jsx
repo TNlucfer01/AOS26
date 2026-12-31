@@ -12,29 +12,7 @@ import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { isPriceChanged, useQuote } from '../../../lib/quote.js';
-import { formatPaise } from '../../../lib/money.js';
-
-/** [{ value, label, basePaise?, gstPaise?, totalPaise? }] */
-function choicesFrom({ payments }, { addons }) {
-  return [
-    { value: '', label: 'Choose…' },
-    ...payments
-      .filter((x) => x.status === 'pending')
-      .map((x) => ({
-        value: `payment:${x.id}`,
-        label: `Waiting: ${x.description} · ${formatPaise(x.amountPaise)}`,
-        basePaise: x.baseAmountPaise,
-        gstPaise: x.gstPaise,
-        totalPaise: x.amountPaise,
-      })),
-    ...addons
-      .filter((a) => a.isOffered)
-      .map((a) => ({
-        value: `addon:${a.id}`,
-        label: `New add-on: ${a.name} · ${formatPaise(a.priceWithGstPaise)} (incl. 18% GST)`,
-      })),
-  ];
-}
+import { paysForChoices } from './paysFor.js';
 
 export function RecordPaymentDialog({ academies, onClose, onDone }) {
   const { errors, setErrors, problem, saving, submit } = useFormSubmit({
@@ -48,7 +26,11 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
   const payments = useApi(academyId ? `/api/owner/academies/${academyId}/payments` : null);
   const packages = useApi('/api/owner/packages');
   const loadError = payments.error || packages.error;
-  const choices = payments.data && packages.data && choicesFrom(payments.data, packages.data);
+  const buyAddon = academies.find((a) => String(a.id) === academyId)?.actions.buyAddon;
+  const choices =
+    payments.data &&
+    packages.data &&
+    paysForChoices({ payments: payments.data.payments, addons: packages.data.addons, buyAddon });
 
   // A new add-on is priced by the server's Quote; a waiting payment already has its amounts.
   const [kind, pickedId] = forWhat.split(':');
@@ -119,6 +101,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
           onChange={(e) => setForWhat(e.target.value)}
           error={errors.for}
           options={choices}
+          hint={buyAddon.reason}
         />
       )}
       {shownPrice && shownPrice.totalPaise !== null && shownPrice.totalPaise !== undefined && (

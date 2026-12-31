@@ -28,7 +28,5 @@ export async function runReminders(req, res) {
 }
 
 export async function runCompetitions(req, res) {
-  const result = await tickCompetitionsSafely();
-  if (result.busy) throw new AppError(409, 'BUSY', 'Competition clock is already running.');
-  res.json({ ok: true });
+  res.json({ ok: await tickCompetitionsSafely() });
 }

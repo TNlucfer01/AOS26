@@ -58,6 +58,7 @@ beforeEach(() => {
   mails = [];
   messageLog = [];
   config.mailProvider = 'resend';
+  Object.assign(config.mail, { resendApiKey: 'test-key', from: 'login@example.com' });
   mailer.send = async (message) => mails.push(message);
   Object.assign(notificationStore, {
     async start(entry) {

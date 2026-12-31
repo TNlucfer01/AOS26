@@ -9,10 +9,11 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
-import { lockAcademyFor } from '../services/academy.standing.js';
+import { assertCan, lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { levelName } from '../services/question.rules.js';
+import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { dropNotStartedAttempt } from './assessmentPlace.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { moveLevels } from './levelMove.model.js';
@@ -123,14 +124,7 @@ async function assertSeat(client, academyId) {
     `SELECT count(*)::int AS used FROM students s WHERE s.academy_id = $1 AND ${holdsSeatSql('s')}`,
     [academyId],
   );
-  if (rows[0].used >= a.student_limit) {
-    throw new AppError(
-      409,
-      'STUDENT_LIMIT',
-      `This academy has used all ${a.student_limit} student places. Raise the limit or change package first.`,
-      'academyId',
-    );
-  }
+  assertCan({ ...a, students_used: rows[0].used }, 'addStudent', { field: 'academyId' });
 }
 
 /**
@@ -185,6 +179,7 @@ async function importFactsOf(academy, academyId, run) {
 export const studentStore = {
   /**
    * f = { search, academyId, level, status, hideArchived, sort, limit, offset } -> { rows, total }
+   * Every student, unless a limit is asked for; `total` counts them all either way.
    * hideArchived leaves Archived students out when no status is chosen (the
    * Academy app's Students list shows them only under the Archived chip).
    */
@@ -199,7 +194,7 @@ export const studentStore = {
     const { rows } = await query(
       `${LIST_SQL} ${filter.where()}
         ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')}
-        LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
+        LIMIT ${f.limit ?? 'ALL'} OFFSET ${f.offset ?? 0}`,
       filter.params,
     );
     return { rows, total: total.rows[0].n };
@@ -324,7 +319,11 @@ export const studentStore = {
       const s = rows[0];
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       if (s.status !== 'waiting_approval') {
-        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to active.`);
+        throw new AppError(
+          409,
+          'INVALID_STATUS',
+          `Only a student waiting for approval can be approved. This one is ${wordsFor(STUDENT_STATUS_WORDS, s.status).toLowerCase()}.`,
+        );
       }
       await lockAcademyFor(client, s.academy_id, { action: 'approveStudent', lock: 'share' });
       await client.query(
@@ -415,6 +414,11 @@ export const studentStore = {
       const decision = decide(await this.deleteHistory(id, (sql, p) => client.query(sql, p)));
       if (!decision.ok) throw new AppError(409, decision.code, decision.reason);
       // notification_logs.student_id empties itself (ON DELETE SET NULL).
+      // A promotion's certificate goes with it; the rule above allows no other kind.
+      await client.query(
+        `DELETE FROM certificates WHERE promotion_id IN (SELECT id FROM promotions WHERE student_id = $1)`,
+        [id],
+      );
       await client.query(`DELETE FROM promotions WHERE student_id = $1`, [id]);
       const { rowCount } = await client.query(`DELETE FROM students WHERE id = $1`, [id]);
       return rowCount > 0;

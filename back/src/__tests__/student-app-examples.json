@@ -31,7 +31,8 @@
           "endsAt": "2033-01-20T03:40:00.000Z",
           "deadline": null,
           "secondsLeft": null,
-          "nextQuestion": null
+          "nextQuestion": null,
+          "secondsToChange": 600
         },
         {
           "id": 1,
@@ -41,10 +42,12 @@
           "endsAt": "2033-01-20T06:30:00.000Z",
           "deadline": null,
           "secondsLeft": null,
-          "nextQuestion": null
+          "nextQuestion": null,
+          "secondsToChange": 10800
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
@@ -140,7 +143,8 @@
           "endsAt": "2033-01-20T06:30:00.000Z",
           "deadline": "2033-01-20T03:40:00.000Z",
           "secondsLeft": 600,
-          "nextQuestion": 2
+          "nextQuestion": 2,
+          "secondsToChange": 600
         },
         {
           "id": 2,
@@ -150,10 +154,12 @@
           "endsAt": "2033-01-20T03:40:00.000Z",
           "deadline": null,
           "secondsLeft": null,
-          "nextQuestion": null
+          "nextQuestion": null,
+          "secondsToChange": 600
         }
       ],
       "finished": [],
+      "averagePercent": null,
       "levels": [
         {
           "level": 2,
@@ -445,6 +451,7 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": null,
           "outOf": 2,
+          "accuracyPercent": null,
           "timeTakenSeconds": null,
           "levelName": "Level 2"
         },
@@ -455,10 +462,12 @@
           "endedAt": "2033-01-20T03:40:00.000Z",
           "score": 1,
           "outOf": 2,
+          "accuracyPercent": 50,
           "timeTakenSeconds": 600,
           "levelName": "Level 2"
         }
       ],
+      "averagePercent": 50,
       "levels": [
         {
           "level": 2,

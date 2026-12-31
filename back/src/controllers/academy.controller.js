@@ -41,7 +41,12 @@ import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
-import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
+import {
+  channelsInput,
+  makeLogin,
+  studentLoginChannels,
+  sendLogin as sendLoginOn,
+} from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { creditsLeftOf } from '../services/credits.js';
@@ -51,7 +56,7 @@ import { planStore } from '../models/plan.model.js';
 import { paymentOut } from '../services/payment.view.js';
 import { academyOr404 } from './academyOr404.js';
 import { messageResultOut } from '../services/messageResult.js';
-import { paymentWords } from '../services/words.js';
+import { ASSESSMENT_STATUS_WORDS, paymentWords, wordsFor } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
@@ -59,7 +64,7 @@ import {
   openWithPaymentLink,
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
-import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
+import { assertCan, standingOut } from '../services/academy.standing.js';
 import { attemptReview } from '../services/academy.assessment.js';
 import { ownerResults } from '../services/assessment.results.js';
 
@@ -233,9 +238,9 @@ async function planStarted(res, status, academy, login, channels) {
   });
 }
 
-/** sendBy on Add academy / first payment. Email when not given. */
+/** sendBy on Add academy / first payment. Every channel that is set up when not given. */
 function startChannels(body) {
-  return body?.sendBy === undefined ? ['email'] : channelsInput(body.sendBy);
+  return body?.sendBy === undefined ? studentLoginChannels() : channelsInput(body.sendBy);
 }
 
 // ---- routes --------------------------------------------------------------
@@ -338,6 +343,7 @@ export function assessmentOut(row) {
     name: row.name,
     // sent = open for students now; closed = finished
     status: row.status,
+    statusWords: wordsFor(ASSESSMENT_STATUS_WORDS, row.status),
     sentAt: row.sent_at,
     closedAt: row.closed_at,
     levels: row.levels,
@@ -454,7 +460,7 @@ export async function exportAcademies(req, res) {
       ['Phone', (r) => r.phone],
       ['WhatsApp', (r) => r.whatsapp],
       ['Email', (r) => r.email],
-      ['Status', (r) => standingOf(r)],
+      ['Status', (r) => standingOut(r).standingWords],
       ['Package', (r) => r.package_name],
       ['Students', (r) => `${r.students_used ?? 0} / ${r.student_limit ?? 0}`],
       ['Credits left', (r) => creditsLeftOf(r)],

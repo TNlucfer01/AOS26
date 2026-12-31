@@ -15,6 +15,7 @@ import { rankLevelAttempts } from './competition.rules.js';
 import { dayTimeWords } from '../utils/indiaTime.js';
 import { isCorrectAnswer, LEVEL_RULES, LEVELS, levelName, QUESTION_TYPES } from './question.rules.js';
 import { QUESTION_TYPE_WORDS, wordsFor } from './words.js';
+import { shownPercent } from '../utils/percent.js';
 
 export const DEFAULT_TIME_LIMIT_MINUTES = LEVEL_RULES.minutes;
 export const MAX_TIME_LIMIT_MINUTES = 120;
@@ -356,7 +357,7 @@ export function attemptReview({ attempt: a, questions, levelAttempts }) {
       autoSubmitted: a.status === 'auto_submitted',
       score: num(a.score),
       outOf: out.length,
-      accuracyPercent: num(a.accuracy_percent),
+      accuracyPercent: shownPercent(a.accuracy_percent),
       timeTakenSeconds: num(a.time_taken_seconds),
       rank,
       rankWords: rank === null ? null : `Rank ${rank} in ${levelName(level)}`,

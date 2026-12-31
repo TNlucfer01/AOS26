@@ -265,7 +265,7 @@ export const academyAssessmentStore = {
       const notStarted = (
         await client.query(
           `SELECT count(*)::int AS n FROM attempts
-            WHERE assessment_id = $1 AND academy_id = $2 AND status = 'assigned'`,
+            WHERE assessment_id = $1 AND academy_id = $2 AND status = 'assigned' AND NOT credit_settled`,
           [id, academyId],
         )
       ).rows[0].n;

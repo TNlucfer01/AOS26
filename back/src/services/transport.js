@@ -1,7 +1,7 @@
 // AOS26: the Message transport seam (spec #55, ticket #58, D-73).
 //
 // Every channel (email, WhatsApp, in-app, Phone alert) has one transport: { ready, notReady, send }.
-//   ready    = is a real provider set up, so a message really goes?
+//   ready    = is a real provider set up, with the settings it needs, so a message really goes?
 //   notReady = the words the message log shows when it isn't
 //   send     = hands one message to the provider; throws when it refuses
 // The adapters (email: log, Resend, Brevo, SMTP; WhatsApp: none, Meta) stay in
@@ -9,9 +9,8 @@
 // settings each time a message goes, so changing a setting needs no restart.
 // Tests swap a channel for the in-memory transport with useTransports().
 
-import { config } from '../config/env.js';
-import { mailer } from './mail.service.js';
-import { whatsapp } from './whatsapp.service.js';
+import { mailer, whyNoEmail } from './mail.service.js';
+import { whatsapp, whyNoWhatsapp } from './whatsapp.service.js';
 import { sendInApp } from './inApp.service.js';
 import { sendPhoneAlert } from './phoneAlert.service.js';
 import { pushSender } from './push.service.js';
@@ -19,17 +18,18 @@ import { pushSender } from './push.service.js';
 const fromSettings = {
   email: () => ({
     // MAIL_PROVIDER=log still "sends": it prints the email in the server log.
-    ready: config.mailProvider !== 'log',
-    notReady: 'Not sent: no email provider set up yet.',
-    send: ({ to, subject, text, secrets }) => mailer.send({ to, subject, text, secrets }),
+    ready: !whyNoEmail(),
+    notReady: `Not sent: ${whyNoEmail()}`,
+    send: ({ to, subject, text, secrets, signal }) => mailer.send({ to, subject, text, secrets, signal }),
   }),
   whatsapp: () => {
-    const ready = whatsapp.isOn();
+    const ready = !whyNoWhatsapp();
     return {
       ready,
-      notReady: "Not sent: WhatsApp isn't set up yet.",
+      notReady: `Not sent: ${whyNoWhatsapp()}`,
       send: ready
-        ? ({ to, text, whatsappTemplate }) => whatsapp.send({ to, text, template: whatsappTemplate })
+        ? ({ to, text, whatsappTemplate, signal }) =>
+            whatsapp.send({ to, text, template: whatsappTemplate, signal })
         : async () => {},
     };
   },
@@ -50,11 +50,52 @@ const fromSettings = {
 
 let swapped = {};
 
+const LIMIT_SECONDS = 20; // the apps give up after 60, and a login goes out on two channels
+
+/**
+ * The same transport, but a provider that never answers counts as refused. Without
+ * this, one email that hangs would hold up every reminder after it. `signal` also
+ * ends the call itself, where the adapter can, so it can't go out later after all.
+ */
+function withLimit(transport) {
+  return {
+    ...transport,
+    async send(message) {
+      const call = new AbortController();
+      let timer;
+      const limit = new Promise((_, refuse) => {
+        timer = setTimeout(() => {
+          refuse(new Error(`Not sent: no answer from the provider in ${LIMIT_SECONDS} seconds.`));
+          call.abort();
+        }, LIMIT_SECONDS * 1000);
+      });
+      try {
+        return await Promise.race([transport.send({ ...message, signal: call.signal }), limit]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
+// These go to a provider outside. In-app messages and phone alerts save a row
+// first, and each push has its own limit (push.service.js).
+const LIMITED = new Set(['email', 'whatsapp']);
+
+/** One line per channel for the server's log when it starts: set up, or what is missing. */
+export function channelsAtStart() {
+  return Object.keys(fromSettings).map((channel) => {
+    const { ready, notReady } = transportFor(channel);
+    return `Messages by ${channel}: ${ready ? 'set up.' : notReady}`;
+  });
+}
+
 /** The transport for one channel ('email', 'whatsapp', 'in_app' or 'phone_alert'). */
 export function transportFor(channel) {
   const make = fromSettings[channel];
   if (!make) throw new Error(`Unknown message channel "${channel}".`);
-  return swapped[channel] ?? make();
+  const transport = swapped[channel] ?? make();
+  return LIMITED.has(channel) ? withLimit(transport) : transport;
 }
 
 /**

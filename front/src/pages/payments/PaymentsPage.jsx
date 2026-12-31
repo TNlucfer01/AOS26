@@ -25,6 +25,7 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'pending', label: 'Waiting' },
   { value: 'paid', label: 'Paid' },
+  { value: 'needs_look', label: 'Needs a look' },
   { value: 'failed', label: 'Failed' },
 ];
 const METHOD_OPTIONS = [
@@ -52,7 +53,7 @@ export function PaymentsPage() {
   const { academyId, status, method, purpose } = values;
   const [recording, setRecording] = useState(false);
   const [toast, setToast] = useState(null);
-  const { academies, options: academyOptions } = useAcademyNames();
+  const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   const revenue = useRevenue(academyId);
 
@@ -110,11 +111,13 @@ export function PaymentsPage() {
           )}
         </div>
         {revenue.data && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <StatCard label="Packages" value={formatPaise(revenue.data.packagesPaise)} />
             <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} />
+            <StatCard label="Competition fees" value={formatPaise(revenue.data.competitionFeesPaise)} />
           </div>
         )}
+        {namesFailed && <LoadFailed {...namesFailed} />}
         <div className="flex flex-wrap items-end gap-3">
           <Select
             prefix="Academy"

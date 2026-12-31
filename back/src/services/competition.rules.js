@@ -2,7 +2,7 @@
 // Shared by controllers, the competition clock, and fast unit tests (#8, #15, #16).
 
 import { AppError } from '../utils/httpError.js';
-import { dateToIstDayHour, istHourToDate } from '../utils/indiaTime.js';
+import { dateToIstDayHour, dayWords, istHourToDate } from '../utils/indiaTime.js';
 
 const PAD = (n) => String(n).padStart(2, '0');
 
@@ -237,7 +237,7 @@ export function formatExamDetailsMessage({ studentName, competitionName, examDay
       (changed
         ? `The exam details for ${studentName} in ${competitionName} have changed. Please use these:\n`
         : `${studentName} is confirmed for ${competitionName}.\n`) +
-      `Date: ${examDay}\n` +
+      `Date: ${dayWords(`${examDay}T00:00:00+05:30`)}\n` +
       `Your slot: ${slotText}\n\n` +
       `Please log in to the Student app during your slot to take the exam.\n\n` +
       `Markitech`,

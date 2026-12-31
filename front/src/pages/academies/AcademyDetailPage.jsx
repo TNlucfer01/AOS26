@@ -13,6 +13,7 @@ import { Icon } from '../../components/ui/Icon.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { ActionButton } from '../../components/ActionButton.jsx';
@@ -73,8 +74,6 @@ export function AcademyDetailPage() {
   useEffect(() => {
     if (location.state?.saved) navigate('.', { replace: true, state: null });
   }, [location.state, navigate]);
-  // Bumped after a change, so the tabs load their tables again.
-  const [version, setVersion] = useState(0);
   const askedFor = params.get('dialog');
 
   // Drop ?dialog= once it has been read, so a reload doesn't open it again.
@@ -94,19 +93,15 @@ export function AcademyDetailPage() {
   if (!data) return <Loading what="the academy" />;
   const academy = data.academy;
 
-  function changed() {
-    reload();
-    setVersion((v) => v + 1);
-  }
   function onAction(kind) {
-    if (kind === 'reload') changed();
+    if (kind === 'reload') pageChanged();
     else setDialog(kind);
   }
   function done(kind) {
     return (result) => {
       setDialog(null);
       setToast(doneMessage(kind, academy, result));
-      changed();
+      pageChanged();
     };
   }
   const close = () => setDialog(null);
@@ -200,13 +195,11 @@ export function AcademyDetailPage() {
         value={tab}
         onChange={(next) => setParams(next === 'limits' ? {} : { tab: next }, { replace: true })}
       />
-      {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} version={version} />}
-      {tab === 'assessments' && <AssessmentsTab academyId={academy.id} key={version} />}
-      {tab === 'payments' && (
-        <PaymentsTab academy={academy} onChanged={changed} say={setToast} key={version} />
-      )}
-      {tab === 'students' && <StudentsTab academy={academy} onChanged={reload} say={setToast} />}
-      {tab === 'messages' && <MessagesTab academyId={academy.id} key={version} />}
+      {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} />}
+      {tab === 'assessments' && <AssessmentsTab academyId={academy.id} />}
+      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={pageChanged} say={setToast} />}
+      {tab === 'students' && <StudentsTab academy={academy} onChanged={pageChanged} say={setToast} />}
+      {tab === 'messages' && <MessagesTab academyId={academy.id} />}
 
       {dialog === 'renew' && actions.renew.ok && (
         <RenewDialog academy={academy} onClose={close} onDone={done('renew')} />
@@ -220,7 +213,9 @@ export function AcademyDetailPage() {
       )}
       {dialog === 'pause' && <PauseDialog academy={academy} onClose={close} onDone={done('pause')} />}
       {dialog === 'archive' && <ArchiveDialog academy={academy} onClose={close} onDone={done('archive')} />}
-      {dialog === 'first-payment' && <MarkPaidDialog academy={academy} onClose={close} onPaid={changed} />}
+      {dialog === 'first-payment' && (
+        <MarkPaidDialog academy={academy} onClose={close} onPaid={pageChanged} />
+      )}
       {dialog === 'login' && (
         <SendLoginDialog
           name={academy.name}

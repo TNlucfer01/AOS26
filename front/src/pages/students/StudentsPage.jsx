@@ -24,7 +24,7 @@ export function StudentsPage() {
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
 
-  const { academies, options: academyOptions } = useAcademyNames();
+  const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
   // Students can only be added to an academy whose plan is running.
   // The server says which academies can take a new Student right now.
   const canAddTo = academies.filter((a) => a.actions.addStudent.ok);
@@ -64,6 +64,7 @@ export function StudentsPage() {
         }
       />
       <div className="flex flex-col gap-4">
+        {namesFailed && <LoadFailed {...namesFailed} />}
         <div className="flex flex-wrap items-end gap-3">
           <Select
             prefix="Academy"

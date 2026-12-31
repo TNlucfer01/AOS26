@@ -52,8 +52,11 @@ export function usePaymentActions({ reload, onChanged, say }) {
         {open?.kind === 'cancel' && (
           <CancelPaymentDialog payment={payment} onClose={closeAndReload} onDone={settled} />
         )}
-        {/* The link stays on screen to copy, so only the list behind it loads again. */}
-        {open?.kind === 'link' && <RazorpayLinkDialog payment={payment} onClose={close} onDone={reload} />}
+        {/* The link stays on screen to copy, so only the list behind it loads again. A
+            refusal, such as "no longer waiting", loads it again on closing. */}
+        {open?.kind === 'link' && (
+          <RazorpayLinkDialog payment={payment} onClose={closeAndReload} onDone={reload} />
+        )}
         {open?.kind === 'details' && <PaymentDetailDialog paymentId={payment.id} onClose={closeDetails} />}
       </>
     ),

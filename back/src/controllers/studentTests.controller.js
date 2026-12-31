@@ -45,6 +45,7 @@ import {
 import { answerList, answerReplies } from '../services/answering.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 const phoneKeyOf = (req) => requiredText(req.body?.phoneKey, 'phoneKey', { label: 'The phone key' });
 
@@ -55,6 +56,8 @@ const num = (v) => (v == null ? null : Number(v));
 const secondsLeft = (deadline, now) => Math.max(0, Math.floor((new Date(deadline) - now) / 1000));
 
 function toTakeOut(r, now) {
+  // It leaves the list by itself when the student's minutes are up, or when it ends.
+  const until = r.deadline ?? r.ends_at;
   return {
     id: Number(r.id),
     name: r.name,
@@ -66,6 +69,8 @@ function toTakeOut(r, now) {
     secondsLeft: r.deadline ? secondsLeft(r.deadline, now) : null,
     // Where Continue opens (student app #9); null when only handing in is left.
     nextQuestion: r.deadline ? num(r.next_question) : null,
+    // As for a Competition: until then the app needs no new list.
+    secondsToChange: until ? Math.max(0, Math.ceil((new Date(until) - now) / 1000)) : null,
   };
 }
 
@@ -79,6 +84,7 @@ function finishedOut(r) {
     endedAt: (missed ? r.closed_at : r.submitted_at) ?? null,
     score: missed ? null : num(r.score),
     outOf: num(r.question_count),
+    accuracyPercent: missed ? null : shownPercent(r.accuracy_percent),
     timeTakenSeconds: missed ? null : num(r.time_taken_seconds),
     // The Level of its paper, for Progress (student app #21); it can be lower
     // than the student's Level now.
@@ -111,6 +117,8 @@ export async function listTests(req, res) {
     student: publicStudent(student),
     toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
+    // Over every finished test, for Progress.
+    averagePercent: averagePercent(rows.filter((r) => r.list === 'finished').map((r) => r.accuracy_percent)),
     levels: levelsOut(student, changes),
     limited: limitedWords(req.user.limitedTo),
   });
@@ -196,7 +204,7 @@ function marksOut(at) {
     outOf,
     wrong: answered - score,
     skipped: outOf - answered,
-    accuracyPercent: num(at.accuracy_percent) ?? 0,
+    accuracyPercent: shownPercent(at.accuracy_percent) ?? 0,
     timeTakenSeconds: num(at.time_taken_seconds) ?? 0,
   };
 }

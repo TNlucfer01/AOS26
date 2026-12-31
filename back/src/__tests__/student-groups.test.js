@@ -25,7 +25,7 @@ const student = (id, name, group_id = '7') => ({
 
 test('the last 30 days, and the average of the 30 days before', () => {
   assert.deepEqual(howTheyDo([took(1, 2, 90), took(2, 29, 75), missed(1, 5), took(1, 31, 60)], now), {
-    averagePercent: 83, // 82.5
+    averagePercent: 82.5,
     beforePercent: 60,
     taken: 2,
     missed: 1,

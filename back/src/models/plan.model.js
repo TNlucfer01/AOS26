@@ -25,7 +25,7 @@ import {
 import { creditsOf, setCreditsLeft } from './credits.model.js';
 import { creditsSpokenFor } from '../services/credits.js';
 import { undoneValue } from '../services/limitUndo.js';
-import { onPaid, openPayment } from './payment.model.js';
+import { needsLookSql, onPaid, openPayment } from './payment.model.js';
 
 /**
  * A renewal on another package needs the students to fit it, like a package
@@ -239,7 +239,8 @@ export const planStore = {
 
   /**
    * Payments page and the academy's Payments tab.
-   * f = { search, academyId, method, status, purpose, sort, limit, offset }
+   * f = { search, academyId, method, status, purpose, sort, limit, offset }. Every
+   * payment, unless a limit is asked for; `total` counts them all either way.
    */
   async listPayments(f = {}) {
     const filter = listFilter();
@@ -248,7 +249,8 @@ export const planStore = {
     filter.is('pm.method', f.method);
     // Saved as manual until it gets a link, so only a paid one was paid by hand.
     if (f.method === 'manual') filter.add(`pm.status = 'paid'`);
-    filter.is('pm.status', f.status);
+    if (f.status === 'needs_look') filter.add(needsLookSql('pm'));
+    else filter.is('pm.status', f.status);
     if (PURPOSE_GROUPS[f.purpose]) filter.add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
     const total = await query(
       `SELECT count(*)::int AS n,
@@ -258,24 +260,13 @@ export const planStore = {
          ${filter.where()}`,
       filter.params,
     );
-    const limit = f.limit ?? 1000;
     const rows = await query(
       `${PAYMENTS_SQL} ${filter.where()}
         ORDER BY ${orderBySql(f.sort, PAYMENT_SORT, 'coalesce(pm.paid_at, pm.created_at) DESC, pm.id DESC', 'pm.id DESC')}
-        LIMIT ${Number(limit)} OFFSET ${Number(f.offset ?? 0)}`,
+        LIMIT ${f.limit ?? 'ALL'} OFFSET ${Number(f.offset ?? 0)}`,
       filter.params,
     );
     return { rows: rows.rows, total: total.rows[0].n, paidPaise: Number(total.rows[0].paid) };
-  },
-
-  /** Money received (paid payments) in the last `days` days. */
-  async moneyReceived(days) {
-    const { rows } = await query(
-      `SELECT coalesce(sum(amount_paise), 0)::bigint AS paise FROM payments
-        WHERE status = 'paid' AND paid_at >= now() - make_interval(days => $1)`,
-      [days],
-    );
-    return Number(rows[0].paise);
   },
 
   /**

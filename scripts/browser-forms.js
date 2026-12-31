@@ -20,7 +20,16 @@ const HELPERS = `
 const QUESTION = 'Discard what you typed?';
 
 /** @returns {Promise<number>} how many checks failed */
-export async function checkForms({ openPage, run, waitFor, type, pressEsc, pressTab, openCompetition }) {
+export async function checkForms({
+  openPage,
+  run,
+  waitFor,
+  type,
+  pressEsc,
+  pressTab,
+  openCompetition,
+  academy,
+}) {
   const must = async (expression, words) => {
     if (!(await waitFor(expression))) throw new Error(words);
   };
@@ -55,6 +64,26 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await run(`button('Discard').click()`);
       await must(`location.pathname === '/students'`, 'it did not leave');
     },
+    'a page says when it could not read the academies, and tries again': async () => {
+      for (const page of ['students', 'payments', 'assessments']) {
+        const link = `nav a[href="/${page}"]`;
+        await go('/', `!!document.querySelector('${link}')`);
+        await run(`window.realFetch = window.fetch;
+          window.fetch = (url, ...rest) => String(url).endsWith('/academies/names')
+            ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(url, ...rest);
+          document.querySelector('${link}').click()`);
+        await must(
+          `document.body.innerText.includes("Couldn't load the academies.")`,
+          `${page} says nothing`,
+        );
+        await run(`window.fetch = realFetch; button('Try again').click()`);
+        await must(
+          `!document.body.innerText.includes("Couldn't load the academies.") &&
+            [...document.querySelectorAll('select')].some((s) => s.options[0].text === 'All academies' && s.options.length > 1)`,
+          `${page}: the academies are not in the list`,
+        );
+      }
+    },
     'a dialog asks only when something was typed': async () => {
       await go('/academies/new', `dialog('Add academy') && !!box('Academy name')`);
       await typeIn(`box('Academy name')`, 'Bright Abacus');
@@ -74,6 +103,33 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await run(`button('Cancel').click()`);
       await must(`!document.querySelector('dialog[open]')`, 'it asked with nothing typed');
     },
+    'a login that ends while typing is asked over the page, and the save goes on': async () => {
+      await go('/account', `!!box('Name')`);
+      await typeIn(`box('Name')`, 'Asha');
+      // The login "ends" here only: until it is given again, a save is refused.
+      await run(`window.realFetch = window.fetch;
+        window.typed = box('Name').value;
+        window.loggedIn = false;
+        window.answer = (status, body) => new Response(JSON.stringify(body), { status });
+        window.fetch = async (url, options = {}) => {
+          const at = new URL(url, location.href).pathname;
+          if (at.endsWith('/auth/login')) {
+            loggedIn = true;
+            return answer(200, await (await realFetch('/api/owner/auth/me')).json());
+          }
+          if (at === '/api/owner/account' && !loggedIn)
+            return answer(401, { error: { code: 'NOT_LOGGED_IN', message: 'Please log in.' } });
+          return realFetch(url, options);
+        };
+        button('Save changes').click()`);
+      await must(`dialog('Log in again')`, 'it did not ask over the page');
+      await must(`document.querySelector('main form input').value === typed`, 'what was typed is gone');
+      await typeIn(`front().querySelector('input[type="email"]')`, 'owner@example.com');
+      await typeIn(`front().querySelector('input[type="password"]')`, 'anything');
+      await run(`button('Log in').click()`);
+      await must(`!document.querySelector('dialog[open]')`, 'the login stayed');
+      await must(`document.body.innerText.includes('Your details are saved.')`, 'the save did not go on');
+    },
     'Cancel pressed straight after Keep editing asks again': async () => {
       await go('/academies/new', `dialog('Add academy') && !!box('Academy name')`);
       await typeIn(`box('Academy name')`, 'Bright Abacus');
@@ -87,6 +143,52 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         Promise.resolve().then(() => button('Cancel').click()); true`);
       await must(`window.closeSaid`, 'the question never closed');
       await must(`dialog('${QUESTION}')`, 'the question went away by itself');
+    },
+    'a half-typed question and My account ask before they are left': async () => {
+      const students = `document.querySelector('nav a[href="/students"]').click()`;
+      for (const [page, box] of [
+        ['/questions/0', `document.querySelector('[aria-label="Number 1"]')`],
+        ['/account', `box('Name')`],
+      ]) {
+        await go(page, `!!${box}`);
+        await typeIn(box, '12');
+        await run(students);
+        await must(`dialog('${QUESTION}')`, `${page} did not ask`);
+        await run(`button('Discard').click()`);
+        await must(`location.pathname === '/students'`, `${page}: it did not leave`);
+      }
+    },
+    'a question that could not be sent says so on top, not under the answer': async () => {
+      await go('/questions/0', `!!box('Answer')`);
+      for (const n of [1, 2]) await typeIn(`document.querySelector('[aria-label="Number ${n}"]')`, '2');
+      await typeIn(`box('Answer')`, '4');
+      await run(`window.realFetch = window.fetch;
+        window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+        button('Save & next').click()`);
+      await must(`document.body.innerText.includes("Can't reach the server")`, 'it says nothing');
+      await run(`window.fetch = realFetch`);
+      await must(`box('Answer').getAttribute('aria-invalid') !== 'true'`, 'the answer is marked wrong');
+      await run(`button('Save & next').click()`);
+      await must(`box('Answer').value === ''`, 'it was not saved');
+      await run(`document.querySelector('nav a[href="/students"]').click()`);
+      await must(`location.pathname === '/students'`, 'it asked about a saved question');
+    },
+    'a filter that leaves nobody does not say that nobody is registered': async () => {
+      const payment = `[...document.querySelectorAll('select')]
+        .find((s) => s.parentElement.innerText.includes('Payment'))`;
+      await go(
+        `/competitions/${openCompetition}`,
+        `!!document.querySelector('main tbody tr') && !!${payment}`,
+      );
+      await run(`window.realFetch = window.fetch;
+        window.fetch = (url, ...rest) => String(url).includes('/registrations?')
+          ? Promise.resolve(new Response('{"registrations":[],"slotCounts":{}}')) : realFetch(url, ...rest);
+        choose(${payment}, 'true')`);
+      await must(`document.querySelector('main').innerText.includes('No students')`, 'the list is not empty');
+      await must(
+        `document.querySelector('main').innerText.includes('No students match these filters')`,
+        'it says that nobody is registered',
+      );
     },
     'Save & next keeps the number of boxes and starts at the first': async () => {
       const number = (n) => `document.querySelector('[aria-label="Number ${n}"]')`;
@@ -106,6 +208,54 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         `document.activeElement?.getAttribute('aria-label') === 'Number 1' && !!button('Save changes')`,
         'the cursor is not in the form',
       );
+    },
+    'the import asks before it is left while logins are going out': async () => {
+      await go('/students/import', `!!box('Academy') && box('Academy').options.length > 1`);
+      // The server's answers are made up here: one student, whose login never finishes.
+      await run(
+        `choose(box('Academy'), [...box('Academy').options].find((o) => o.value && !o.disabled).value)`,
+      );
+      await must(`!button('Choose a file').disabled`, 'no academy was picked');
+      await run(`const student = { id: 1, row: 2, name: 'Asha', level: 1 };
+        const answers = {
+          '/import/check': { ready: [student], toFix: [], skipped: [], refusal: null },
+          '/import': { added: [student], toFix: [], skipped: [] },
+        };
+        window.fetch = (url) => {
+          const end = Object.keys(answers).find((e) => url.endsWith(e));
+          return end ? Promise.resolve(new Response(JSON.stringify(answers[end]))) : new Promise(() => {});
+        };
+        const files = new DataTransfer();
+        files.items.add(new File(['x'], 'students.xlsx'));
+        const input = document.querySelector('input[type="file"]');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true })); true`);
+      await must(`!!button('Add 1 and send logins')`, 'the file was not read');
+      await run(`button('Add 1 and send logins').click()`);
+      await must(`!document.querySelector('input[type="file"]')`, 'the logins did not start');
+      const leave = `document.querySelector('nav a[href="/students"]').click()`;
+      await run(leave);
+      await must(`dialog('Stop sending logins?')`, 'it did not ask');
+      await run(`button('Stay here').click()`);
+      await must(`!dialog('Stop sending logins?') && location.pathname === '/students/import'`, 'it left');
+      await run(leave);
+      await must(`dialog('Stop sending logins?')`, 'it did not ask again');
+      await run(`button('Stop and leave').click()`);
+      await must(`location.pathname === '/students'`, 'it did not leave');
+    },
+    'an answer with a comma is said to be wrong, not missing': async () => {
+      await go('/questions/0', `!!box('Answer')`);
+      for (const n of [1, 2]) await typeIn(`document.querySelector('[aria-label="Number ${n}"]')`, '617');
+      await typeIn(`box('Answer')`, '1,234');
+      await run(`button('Save & next').click()`);
+      await must(`document.body.innerText.includes('Use digits only')`, 'it says that there is no answer');
+    },
+    'an empty list of competitions names the status in words': async () => {
+      await go('/competitions', `!!document.querySelector('main select')`);
+      const page = `document.querySelector('main').innerText`;
+      await run(`choose(document.querySelector('main select'), 'exam_live')`);
+      await must(`${page}.includes('No compet')`, 'there is one at Exam live');
+      await must(`!${page}.includes('exam_live')`, 'it shows the code');
     },
     'nobody is picked for the owner when registering a student': async () => {
       await go(`/competitions/${openCompetition}`, `!!button('Register student')`);
@@ -133,6 +283,58 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         .find((s) => s.parentElement.innerText.includes('Payment')), 'true')`);
       await must(`!button('Mark paid')`, 'a hidden student is still counted');
     },
+    'every list keeps its filters in the address': async () => {
+      const list = (words) => `[...document.querySelectorAll('select')]
+        .find((s) => s.parentElement.innerText.includes('${words}'))`;
+      for (const [page, words, value, address] of [
+        ['/academies', 'Status', 'expired', '?status=expired'],
+        [`/competitions/${openCompetition}`, 'Payment', 'false', '?paid=false'],
+        [`/academies/${academy}`, 'Reason', 'top_up', '?reason=top_up'],
+      ]) {
+        await go(page, `!!${list(words)}`);
+        await run(`choose(${list(words)}, '${value}')`);
+        await must(`location.search === '${address}'`, `${page} keeps ${words} for itself`);
+        await run(`window.old = true; location.reload()`);
+        await must(`!window.old && ${list(words)}?.value === '${value}'`, `${page} forgot it`);
+      }
+    },
+    'the card of academies not renewed opens the expired ones': async () => {
+      await go('/', `[...document.querySelectorAll('main a')].some((a) => /not renewed/i.test(a.innerText))`);
+      await run(
+        `[...document.querySelectorAll('main a')].find((a) => /not renewed/i.test(a.innerText)).click()`,
+      );
+      await must(
+        `location.pathname === '/academies' && location.search === '?status=expired'`,
+        'it opens them all',
+      );
+    },
+    'the Search box stays when a search that found nothing is cleared': async () => {
+      const rows = `document.querySelectorAll('main tbody tr a').length`;
+      await go('/students', `${rows} > 0`);
+      await run(`window.search = document.querySelector('main input[type="search"]'); true`);
+      await typeIn(`search`, 'nobody-has-this-name');
+      await must(`${rows} === 0`, 'the search found someone');
+      await run(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '');
+        search.dispatchEvent(new Event('input', { bubbles: true }))`);
+      await must(`${rows} > 0`, 'the students did not come back');
+      await must(`search.isConnected && document.activeElement === search`, 'the box went away while typing');
+    },
+    'a page that breaks says so in our words and keeps the menu': async () => {
+      await go('/', `!!document.querySelector('nav a[href="/packages"]')`);
+      // An answer the page can't draw. What React says about it is expected, so it isn't a problem here.
+      await run(`window.console.error = () => {};
+        window.realFetch = window.fetch;
+        window.fetch = (url, ...rest) => String(url).endsWith('/packages')
+          ? Promise.resolve(new Response('{"packages":7,"addons":7}')) : realFetch(url, ...rest);
+        document.querySelector('nav a[href="/packages"]').click()`);
+      await must(
+        `document.body.innerText.includes('Something went wrong on this page') && !!button('Try again')`,
+        'it does not say so',
+      );
+      await run(`window.fetch = realFetch; document.querySelector('nav a[href="/students"]').click()`);
+      await must(`!!document.querySelector('main h1')`, 'the menu is gone');
+      await go('/packages', `!!document.querySelector('main h1')`);
+    },
     'the focus ring shows on a card that has its own shadow': async () => {
       await go('/', `!!document.querySelector('main a.shadow-card')`);
       await pressTab(); // the ring is for the keyboard, so use it first
@@ -142,6 +344,29 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
           document.activeElement.matches('main a.shadow-card')`,
         'no ring',
       );
+    },
+    'a new login shows at once in the list of emails behind it': async () => {
+      const rows = `document.querySelectorAll('main tbody tr').length`;
+      await go(`/academies/${academy}`, `!!button('Send login')`);
+      await run(`[...document.querySelectorAll('[role="tab"]')]
+        .find((t) => t.innerText.startsWith('Emails')).click()`);
+      await must(`!!button('Send message') && !!document.querySelector('main table')`, 'no list of emails');
+      await run(`window.rowsBefore = ${rows}; button('Send login').click()`);
+      await must(`!!button('Make new password')`, 'the dialog did not open');
+      await run(`button('Make new password').click()`);
+      await must(`!!button('Done')`, 'no new login');
+      await run(`button('Done').click()`);
+      await must(`${rows} > rowsBefore`, 'the login is not in the list');
+    },
+    'a payment marked paid on the Dashboard is counted in every card': async () => {
+      const asked = `performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/dashboard/insights')).length`;
+      await go('/', `!!button('Mark as paid') && ${asked} > 0`);
+      await run(`window.askedBefore = ${asked}; button('Mark as paid').click()`);
+      await must(`dialog('Mark as paid') && !!box('Paid by')`, 'the dialog did not open');
+      await run(`choose(box('Paid by'), 'cash')`);
+      await run(`button('Mark as paid').click()`);
+      await must(`!document.querySelector('dialog[open]')`, 'it was not marked paid');
+      await must(`${asked} > askedBefore`, 'the Renewals cards were not asked again');
     },
   };
 

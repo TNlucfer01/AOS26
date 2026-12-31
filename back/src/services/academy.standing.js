@@ -54,8 +54,10 @@ function endedOn(academy) {
 // What each action needs. "running" = the plan must be active (D-26).
 // "started" = anything but Not paid yet. "notStarted" = only Not paid yet.
 // "always" = allowed whatever the plan (edit, delete, view).
+// takesPlace = also needs a free student place, when the row says how many are
+// used (students_used, counted with holdsSeatSql).
 const ACTIONS = {
-  addStudent: { needs: 'running', words: 'add students' },
+  addStudent: { needs: 'running', words: 'add students', takesPlace: true },
   approveStudent: { needs: 'running', words: 'approve students' },
   buyAddon: { needs: 'running', words: 'buy extras' },
   changePackageNow: { needs: 'running', words: 'change package now' },
@@ -101,6 +103,13 @@ export function can(academy, action, now = new Date()) {
       ok: false,
       code: 'NOT_ACTIVE',
       reason: `${name} can't ${rule.words}: ${endedOn(academy)}. Renew the plan first.`,
+    };
+  }
+  if (rule.takesPlace && Number(academy.students_used ?? -1) >= academy.student_limit) {
+    return {
+      ok: false,
+      code: 'STUDENT_LIMIT',
+      reason: `${name} has used all ${academy.student_limit} student places. Raise the limit or change package first.`,
     };
   }
   return { ok: true };

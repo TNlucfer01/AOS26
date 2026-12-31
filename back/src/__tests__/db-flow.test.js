@@ -309,7 +309,7 @@ test('release 1 owner flow on a real database', { skip }, async (t) => {
       (await post('/questions', { level: 1, type: 'multiply', numbers: [3, 4], answer: 13 })).status,
       400,
     );
-    const div = await post('/questions', { level: 1, type: 'divide', numbers: [10, 4], answer: 2.5 });
+    const div = await post('/questions', { level: 1, type: 'divide', numbers: [12, 4], answer: 3 });
     assert.equal(div.status, 201, JSON.stringify(div.body));
     const levels = await get('/questions/levels');
     assert.equal(levels.body.levels.length, 9);

@@ -17,6 +17,7 @@ import { AppError } from '../utils/httpError.js';
 import { signToken, SESSION_COOKIE } from '../middlewares/auth.js';
 import { ownerStore } from '../models/owner.model.js';
 import { accountLogin, loginName } from '../services/account.login.js';
+import { studentLoginChannels } from '../services/login.service.js';
 import { requiredText, email as emailInput, mobileNumber } from '../utils/validate.js';
 
 const SESSION_HOURS = 12;
@@ -50,6 +51,7 @@ const ownerLogin = accountLogin({
   },
   reset: {
     purpose: 'owner_password_reset',
+    withoutEmail: "The link is in the server's log on Render.",
     secret: (owner) => `${config.jwtSecret}.${owner.password_hash}`,
     email: (owner, token, minutes) => ({
       to: owner.email,
@@ -77,6 +79,8 @@ function publicOwner(owner) {
     email: owner.email,
     phone: owner.phone ?? null,
     lastLoginAt: owner.last_login_at ?? null,
+    // Where a login can go now: the Send login boxes start with these ticked (D-93).
+    loginChannels: studentLoginChannels(),
   };
 }
 

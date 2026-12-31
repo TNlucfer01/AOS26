@@ -4,7 +4,7 @@
 //
 //   const { start, dialogs } = useStudentActions({ reload, say: setToast });
 //   <StudentsTable students={data.students} onAction={start} /> … {dialogs}
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
 import { StudentDialog } from './StudentDialog.jsx';
@@ -34,13 +34,19 @@ export function useStudentActions({ reload, say, academies, academyId, onDeleted
   const student = open?.student;
 
   /** Approving asks nothing first: it makes the login and shows it. */
+  const approving = useRef(false);
   async function approve(waiting) {
+    if (approving.current) return; // pressed twice
+    approving.current = true;
+    say(`Approving ${waiting.name}…`); // making and sending a login takes a while
     try {
       const d = await api(`/api/owner/students/${waiting.id}/approve`, { method: 'POST' });
       reload();
       setOpen({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       say(err);
+    } finally {
+      approving.current = false;
     }
   }
 

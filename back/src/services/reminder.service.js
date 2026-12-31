@@ -26,7 +26,13 @@ import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { isAlertTime, sendAcademyAlert } from './academyAlert.service.js';
-import { IN_APP, sendMessage, resendMessage, channelReady } from './messaging.service.js';
+import {
+  IN_APP,
+  sendMessage,
+  rescueStuckMessages,
+  resendMessage,
+  channelReady,
+} from './messaging.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -159,7 +165,8 @@ export async function runReminders(now = new Date()) {
     }
   }
 
-  // Try failed reminders again, up to 3 tries in all.
+  // Try failed reminders again, up to 3 tries in all, also ones a restart cut off.
+  await rescueStuckMessages();
   for (const id of await notificationStore.listToRetry([...ready, IN_APP])) {
     try {
       const r = await resendMessage(id);
@@ -199,10 +206,14 @@ export function startReminderTimer() {
   if (!config.reminders.autoCheck) return undefined;
   const first = setTimeout(runRemindersSafely, 60 * 1000);
   const every = setInterval(runRemindersSafely, 60 * 60 * 1000);
-  first.unref();
-  every.unref();
+  const rescue = setInterval(
+    () => rescueStuckMessages().catch((err) => console.error('Stuck messages error:', err.message)),
+    60 * 1000,
+  );
+  for (const timer of [first, every, rescue]) timer.unref();
   return () => {
     clearTimeout(first);
     clearInterval(every);
+    clearInterval(rescue);
   };
 }

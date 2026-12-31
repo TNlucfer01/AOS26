@@ -3,21 +3,28 @@
 // Kept apart from the routes so the tests can swap these functions for
 // pretend ones and run without Postgres (same idea as owner.model.js).
 
-import { query } from '../config/db.js';
+import { inTransaction, query } from '../config/db.js';
+import { planActiveSql } from '../services/academy.standing.js';
+import { AppError } from '../utils/httpError.js';
 
-// "Academies using it" = academies with an active plan on that package or
+// "Academies using it" = academies with a running plan on that package or
 // add-on. Shown on the Packages page so the owner knows who an edit affects.
+// A plan row stays 'active' until the next plan starts, so whether it still
+// runs is asked of the Academy standing (D-70).
+const RUNNING_PLANS = 'subscriptions s JOIN academies ac ON ac.id = s.academy_id';
+const RUNNING = `s.status = 'active' AND ${planActiveSql('ac')}`;
+
 const PACKAGES_SQL = `
   SELECT p.*,
-         (SELECT count(DISTINCT s.academy_id) FROM subscriptions s
-           WHERE s.package_id = p.id AND s.status = 'active') AS academies_using
+         (SELECT count(DISTINCT s.academy_id) FROM ${RUNNING_PLANS}
+           WHERE s.package_id = p.id AND ${RUNNING}) AS academies_using
     FROM packages p`;
 
 const ADDONS_SQL = `
   SELECT a.*,
          (SELECT count(DISTINCT s.academy_id)
-            FROM subscription_addons sa JOIN subscriptions s ON s.id = sa.subscription_id
-           WHERE sa.addon_id = a.id AND s.status = 'active') AS academies_using
+            FROM ${RUNNING_PLANS} JOIN subscription_addons sa ON sa.subscription_id = s.id
+           WHERE sa.addon_id = a.id AND ${RUNNING}) AS academies_using
     FROM addons a`;
 
 export const packageStore = {
@@ -67,12 +74,22 @@ export const packageStore = {
    * keep it until their plan ends.
    */
   async setRetired(id, retired) {
-    const { rowCount } = await query(
-      `UPDATE packages SET retired_at = CASE WHEN $2 THEN coalesce(retired_at, now()) END, updated_at = now()
-        WHERE id = $1`,
-      [id, retired],
-    );
-    return rowCount ? this.findPackage(id) : undefined;
+    const found = await inTransaction(async (client) => {
+      // Locked, so two packages retired in the same moment can't both be "not the last one".
+      const { rows } = await client.query(
+        `SELECT id FROM packages WHERE retired_at IS NULL ORDER BY id FOR UPDATE`,
+      );
+      if (retired && rows.every((p) => Number(p.id) === id)) {
+        throw new AppError(409, 'LAST_PACKAGE', "You can't retire the last package. Add another one first.");
+      }
+      const { rowCount } = await client.query(
+        `UPDATE packages SET retired_at = CASE WHEN $2 THEN coalesce(retired_at, now()) END, updated_at = now()
+          WHERE id = $1`,
+        [id, retired],
+      );
+      return rowCount > 0;
+    });
+    return found ? this.findPackage(id) : undefined;
   },
 
   /** a = { name, pricePaise, extraStudents, extraCredits, isOffered } */

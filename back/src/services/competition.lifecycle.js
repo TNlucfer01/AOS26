@@ -11,7 +11,8 @@
 // The moves that follow the clock are made by tickCompetitions(now): safe to call
 // again and again, it only does what is due. The timer calls it every minute, and
 // every Competition route calls it first (routes/competitions.routes.js), so
-// nobody sees a Competition that is behind.
+// nobody sees a Competition that is behind. They share one run at a time
+// (tickCompetitionsSafely).
 
 import { inTransaction, query } from '../config/db.js';
 import { competitionStore, lockCompetition } from '../models/competition.model.js';
@@ -58,8 +59,6 @@ export async function setRelease(id, at, now = new Date()) {
   return competitionStore.findById(id);
 }
 
-let running = false;
-
 /** The first Slot opens: registration closes and the Papers are drawn. */
 async function closeRegistrationFor(compId, now) {
   const linkIds = await inTransaction(
@@ -95,26 +94,25 @@ async function closeRegistrationFor(compId, now) {
       );
 
       // 3. Draw one random paper per paid registration (D-67, D-68).
-      const { rows: regs } = await client.query(
-        `SELECT id, level FROM registrations WHERE competition_id = $1 AND paid ORDER BY id`,
-        [compId],
-      );
-      for (const reg of regs) {
-        await client.query(
-          `INSERT INTO competition_papers
+      //    All in one statement: this holds the Competition while everybody waits
+      //    for the exam. r.id is inside, so no two students share a draw.
+      await client.query(
+        `INSERT INTO competition_papers
            (competition_id, registration_id, level, position, type, numbers, answer, copied_from_question_id)
-         SELECT $1, $2, $3, row_number() OVER ()::smallint, q.type, q.numbers, q.answer, q.id
-           FROM (
-             SELECT id, type, numbers, answer
-               FROM questions
-              WHERE level = $3
-              ORDER BY random()
-              LIMIT $4
+         SELECT $1, r.id, r.level, q.position, q.type, q.numbers, q.answer, q.id
+           FROM registrations r
+          CROSS JOIN LATERAL (
+             SELECT x.*, row_number() OVER ()::smallint AS position
+               FROM (SELECT id, type, numbers, answer
+                       FROM questions
+                      WHERE level = r.level AND r.id IS NOT NULL
+                      ORDER BY random()
+                      LIMIT $2) x
            ) q
+          WHERE r.competition_id = $1 AND r.paid
          ON CONFLICT DO NOTHING`,
-          [compId, reg.id, reg.level, comp.question_count],
-        );
-      }
+        [compId, comp.question_count],
+      );
 
       // Safety net (D-79): the bank guard should make this impossible, but if a
       // level ran short anyway, the papers go out as drawn and are marked out of
@@ -144,7 +142,8 @@ async function closeRegistrationFor(compId, now) {
     },
     { again: true },
   );
-  await cancelRazorpayLinks(linkIds);
+  // A call to Razorpay per link, so nobody waits for them. It never throws.
+  void cancelRazorpayLinks(linkIds);
 }
 
 /** The last Slot ends: every attempt is marked and ranked within its Level. */
@@ -175,17 +174,17 @@ async function markAndRankCompetition(compId, now) {
       byLevel.set(a.level, list);
     }
 
-    for (const list of byLevel.values()) {
+    const marked = [...byLevel.values()].flatMap((list) => {
       const ranks = rankLevelAttempts(list);
-      for (const item of list) {
-        await client.query(
-          `UPDATE competition_attempts
-              SET status = 'marked', score = $2, rank_in_level = $3
-            WHERE id = $1`,
-          [item.id, item.score, ranks.get(item.id)],
-        );
-      }
-    }
+      return list.map((item) => ({ ...item, rank: ranks.get(item.id) }));
+    });
+    await client.query(
+      `UPDATE competition_attempts ca
+          SET status = 'marked', score = x.score, rank_in_level = x.rank
+         FROM unnest($1::bigint[], $2::int[], $3::int[]) AS x (id, score, rank)
+        WHERE ca.id = x.id`,
+      [marked.map((m) => m.id), marked.map((m) => m.score), marked.map((m) => m.rank)],
+    );
 
     await client.query(
       `UPDATE competitions
@@ -208,34 +207,56 @@ async function releaseDueResults(now) {
   );
 }
 
-/** Brings every Competition up to date: only what is due at `now` happens. */
-export async function tickCompetitions(now = new Date()) {
-  const { rows: toClose } = await query(
-    `SELECT id FROM competitions WHERE status = 'registration_open' AND exam_opens_at <= $1`,
-    [now],
-  );
-  for (const c of toClose) await closeRegistrationFor(c.id, now);
-
-  await autoSubmitExpired(now);
-
-  const { rows: toMark } = await query(
-    `SELECT id FROM competitions WHERE status = 'exam_live' AND exam_closes_at <= $1`,
-    [now],
-  );
-  for (const c of toMark) await markAndRankCompetition(c.id, now);
-
-  await releaseDueResults(now);
+/** Does one move. One that fails is logged, and the others still go. */
+async function move(what, fn) {
+  try {
+    await fn();
+    return true;
+  } catch (err) {
+    console.error(`Competition clock, ${what}:`, err.message);
+    return false;
+  }
 }
 
-export async function tickCompetitionsSafely(now = new Date()) {
-  if (running) return { busy: true };
-  running = true;
-  try {
-    await tickCompetitions(now);
-    return { ok: true };
-  } finally {
-    running = false;
+/**
+ * Brings every Competition up to date: only what is due at `now` happens.
+ * Returns true when every move went well.
+ */
+export async function tickCompetitions(now = new Date()) {
+  const done = [];
+  const { rows: toClose } = await query(
+    `SELECT id FROM competitions WHERE status = 'registration_open' AND exam_opens_at <= $1 ORDER BY id`,
+    [now],
+  );
+  for (const c of toClose) {
+    done.push(await move(`opening the exam of ${c.id}`, () => closeRegistrationFor(c.id, now)));
   }
+
+  done.push(await move('handing in', () => autoSubmitExpired(now)));
+
+  const { rows: toMark } = await query(
+    `SELECT id FROM competitions WHERE status = 'exam_live' AND exam_closes_at <= $1 ORDER BY id`,
+    [now],
+  );
+  for (const c of toMark) {
+    done.push(await move(`marking ${c.id}`, () => markAndRankCompetition(c.id, now)));
+  }
+
+  done.push(await move('releasing results', () => releaseDueResults(now)));
+  return !done.includes(false);
+}
+
+let running = null;
+
+/**
+ * The same, once at a time: whoever asks while it runs waits for that run, so
+ * a hundred students at the opening minute make one run and not a hundred.
+ */
+export function tickCompetitionsSafely(now = new Date()) {
+  running ??= tickCompetitions(now).finally(() => {
+    running = null;
+  });
+  return running;
 }
 
 export function startCompetitionTimer() {

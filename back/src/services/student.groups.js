@@ -5,30 +5,50 @@
 import { AppError } from '../utils/httpError.js';
 import { levelName } from './question.rules.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from './words.js';
+import { averagePercent } from '../utils/percent.js';
 
 export const GROUP_DAYS = 30;
 const MAX_NAME = 40;
 const DAY_MS = 864e5;
 
-/** { name, studentIds } as the form sends them. A group may start empty. */
-export function groupInput(body) {
+function studentIdsIn(body, field) {
+  const raw = body[field] ?? [];
+  const ids = Array.isArray(raw) ? [...new Set(raw.map(Number))] : [NaN];
+  if (ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
+    throw new AppError(400, 'INVALID', 'Choose students from the list.', field);
+  }
+  return ids;
+}
+
+function groupName(body) {
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
   if (!name) throw new AppError(400, 'REQUIRED', 'Give the group a name.', 'name');
   if (name.length > MAX_NAME) {
     throw new AppError(400, 'TOO_LONG', `Keep the name under ${MAX_NAME + 1} letters.`, 'name');
   }
-  const raw = body.studentIds ?? [];
-  const ids = Array.isArray(raw) ? [...new Set(raw.map(Number))] : [NaN];
-  if (ids.some((id) => !Number.isSafeInteger(id) || id < 1)) {
-    throw new AppError(400, 'INVALID', 'Choose students from the list.', 'studentIds');
-  }
-  return { name, studentIds: ids };
+  return name;
 }
 
-function averageOf(tests) {
-  const marks = tests.filter((t) => t.taken && t.accuracy !== null).map((t) => Number(t.accuracy));
-  return marks.length ? Math.round(marks.reduce((sum, m) => sum + m, 0) / marks.length) : null;
+/** { name, studentIds } as New group sends them. A group may start empty. */
+export function groupInput(body) {
+  return { name: groupName(body), studentIds: studentIdsIn(body, 'studentIds') };
 }
+
+/**
+ * Edit group: { name, addStudentIds, removeStudentIds }, so a form opened a
+ * while ago changes only what was changed in it. An older app sends
+ * { name, studentIds }: exactly these students.
+ */
+export function groupChanges(body) {
+  if (body?.studentIds !== undefined) return groupInput(body);
+  return {
+    name: groupName(body),
+    add: studentIdsIn(body ?? {}, 'addStudentIds'),
+    remove: studentIdsIn(body ?? {}, 'removeStudentIds'),
+  };
+}
+
+const averageOf = (tests) => averagePercent(tests.filter((t) => t.taken).map((t) => t.accuracy));
 
 /** How these tests went: this period, and the average of the one before. */
 export function howTheyDo(tests, now) {

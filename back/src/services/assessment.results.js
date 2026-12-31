@@ -5,6 +5,7 @@
 
 import { resultsByLevel } from './academy.assessment.js';
 import { NOT_TAKEN_WORDS, wordsFor } from './words.js';
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 /** The average of the numbers that are there, with this many decimals; null when there are none. */
 function average(values, decimals = 1) {
@@ -13,8 +14,6 @@ function average(values, decimals = 1) {
   const mean = known.reduce((a, b) => a + b, 0) / known.length;
   return Math.round(mean * 10 ** decimals) / 10 ** decimals;
 }
-
-const num = (v) => (v === null || v === undefined ? null : Number(v));
 
 /** Why a student has no marks: inside it now, still to start, or it closed first (Missed). */
 function notTakenState(started, closed) {
@@ -43,7 +42,7 @@ export function ownerResults(attempts, { closed }) {
         rank: r.rank, // among those who sat the same level
         score: r.score,
         outOf: r.outOf,
-        accuracyPercent: num(at.accuracy_percent),
+        accuracyPercent: shownPercent(at.accuracy_percent),
         timeTakenSeconds: r.timeTakenSeconds,
         submittedAt: at.submitted_at,
         // auto_submitted = time ran out and the app handed it in
@@ -65,7 +64,9 @@ export function ownerResults(attempts, { closed }) {
         outOf: outOfByLevel[level],
         average: average(took.map((s) => s.score)),
         best: took[0]?.score ?? null, // rank 1 is first
-        averageAccuracyPercent: average(took.map((s) => s.accuracyPercent)),
+        averageAccuracyPercent: averagePercent(
+          took.map((s) => attemptById.get(s.attemptId).accuracy_percent),
+        ),
         averageTimeSeconds: average(
           took.map((s) => s.timeTakenSeconds),
           0,

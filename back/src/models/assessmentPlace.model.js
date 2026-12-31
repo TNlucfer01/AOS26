@@ -12,10 +12,12 @@ import { giveBackHeld } from './credits.model.js';
  * credits came back.
  */
 export async function dropNotStartedAttempt(client, { attemptId, assessmentId, academyId, studentId }) {
-  await client.query(`DELETE FROM attempts WHERE id = $1`, [attemptId]);
+  const { rows } = await client.query(`DELETE FROM attempts WHERE id = $1 RETURNING credit_settled`, [
+    attemptId,
+  ]);
   await client.query(
     `DELETE FROM assessment_students WHERE assessment_id = $1 AND academy_id = $2 AND student_id = $3`,
     [assessmentId, academyId, studentId],
   );
-  return giveBackHeld(client, { academyId, assessmentId });
+  return giveBackHeld(client, { academyId, assessmentId, settled: rows[0]?.credit_settled });
 }

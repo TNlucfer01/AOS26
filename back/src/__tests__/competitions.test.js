@@ -115,7 +115,7 @@ test('formatExamDetailsMessage includes student, competition, date, slot, and St
   });
   assert.match(msg.subject, /Winter Cup 2026/);
   assert.match(msg.text, /Asha K\./);
-  assert.match(msg.text, /2026-12-20/);
+  assert.match(msg.text, /Date: 20 Dec 2026/); // as every other date a family reads
   assert.match(msg.text, /10:00–11:00/);
   assert.match(msg.text, /Student app/);
 });
@@ -200,6 +200,17 @@ test('listResultsOwner forwards search, level, minMarks, and academyId and retur
     });
     assert.equal(res.out.body.results.length, 1);
     assert.equal(res.out.body.results[0].rollNo, 'AOS-101');
+
+    // Marks are whole, so "at least 10.5" is 11: before, it was dropped without a word.
+    for (const [typed, least] of [
+      ['10.5', 11],
+      ['0', 0],
+      ['', undefined],
+      ['x', undefined],
+    ]) {
+      await listResultsOwner({ params: { id: '7' }, query: { minMarks: typed } }, res);
+      assert.equal(capturedFilters.minMarks, least, typed);
+    }
   } finally {
     competitionStore.findById = origFindById;
     competitionStore.listResults = origListResults;

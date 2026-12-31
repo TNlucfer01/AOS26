@@ -57,7 +57,34 @@ test('the Owner archives a student, finds them under Archived, and unarchives th
   assert.equal(back.body.student.archivedAt, null);
 });
 
-test('the Owner gets the same refusals and reasons as the Academy app', { skip }, async () => {
+test('a student says whether they may get a login or be approved, and why not', { skip }, async () => {
+  const A = await makeAcademy();
+  const asked = async (id) => {
+    const page = (await get(`/students/${id}`)).body;
+    const row = (await get(`/students?academyId=${A}`)).body.students.find((s) => s.id === id);
+    assert.deepEqual(row.canSendLogin, page.student.canSendLogin, 'the list and the page agree');
+    return page;
+  };
+  const active = await makeStudent(A, 'Anu O.');
+  assert.deepEqual((await asked(active)).student.canSendLogin, { ok: true });
+
+  const inactive = await makeStudent(A, 'Bala O.');
+  await post(`/students/${inactive}/archive`);
+  const refused = await owner.post(`/students/${inactive}/new-login`, { channels: ['email'] });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal((await asked(inactive)).student.canSendLogin.reason, refused.body.error.message);
+
+  const waiting = await makeStudent(A, 'Chitra O.', 'waiting_approval');
+  assert.equal((await asked(waiting)).student.canSendLogin.ok, false);
+  assert.equal((await asked(waiting)).canApprove.ok, true);
+  await world.query(`UPDATE academies SET plan_ends_at = now() - interval '1 day' WHERE id = $1`, [A]);
+  const { canApprove } = await asked(waiting);
+  const notNow = await post(`/students/${waiting}/approve`);
+  assert.equal(notNow.status, 409, JSON.stringify(notNow.body));
+  assert.deepEqual([canApprove.ok, canApprove.reason], [false, notNow.body.error.message]);
+});
+
+test('the Owner gets the same refusals as the Academy app, in words for the Owner', { skip }, async () => {
   const A = await makeAcademy(1);
   const ravi = await makeStudent(A, 'Ravi Q.');
   const devi = await makeStudent(await makeAcademy(), 'Devi Q.', 'waiting_approval');
@@ -77,7 +104,7 @@ test('the Owner gets the same refusals and reasons as the Academy app', { skip }
   assert.equal(full.body.error.code, 'STUDENT_LIMIT');
   assert.equal(
     full.body.error.message,
-    "You're at 1 of 1 students. Make someone inactive or buy extras first.",
+    'This academy is at 1 of 1 students. Make someone inactive, raise the limit or change its package first.',
   );
   assert.equal((await get(`/students/${ravi}`)).body.student.status, 'archived');
 

@@ -10,8 +10,7 @@ const finished = (name, day, score) => ({
   list: 'finished',
   name,
   submitted_at: `${day}T18:00:00+05:30`,
-  score,
-  question_count: 50,
+  accuracy_percent: String(score * 2), // out of 50
 });
 const type = (words, percent) => ({ type: words, typeWords: words, right: percent, total: 100, percent });
 const report = (parts) => monthReport({ tests: [], types: [], changes: [], now: NOW, ...parts });
@@ -60,4 +59,13 @@ test('a new Level shows only when it went up this month', () => {
   assert.equal(report({ changes: [move(3, 2, '2037-05-03')] }).newLevelName, 'Level 3');
   assert.equal(report({ changes: [move(3, 2, '2037-04-30')] }).newLevelName, null);
   assert.equal(report({ changes: [move(2, 3, '2037-05-03')] }).newLevelName, null); // a correction
+});
+
+test('a move up that was undone is not shown; two moves show the last Level', () => {
+  const move = (to_level, from_level, day) => ({ to_level, from_level, created_at: `${day}T10:00:00+05:30` });
+  const level = (...changes) => report({ changes }).newLevelName; // newest first
+  assert.equal(level(move(2, 3, '2037-05-04'), move(3, 2, '2037-05-03')), null);
+  assert.equal(level(move(4, 3, '2037-05-09'), move(3, 2, '2037-05-03')), 'Level 4');
+  assert.equal(level(move(3, 4, '2037-05-09'), move(4, 2, '2037-05-03')), 'Level 3');
+  assert.equal(level(move(2, 3, '2037-05-04'), move(3, 2, '2037-04-28')), null);
 });

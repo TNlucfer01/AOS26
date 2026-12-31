@@ -13,6 +13,7 @@ import { ActionButton } from '../../../components/ActionButton.jsx';
 import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { api } from '../../../api/client.js';
+import { useAddressFilters } from '../../../lib/useAddressFilters.js';
 import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
 import { formatCount, formatPaise } from '../../../lib/money.js';
@@ -77,18 +78,13 @@ function limitValue(field, value) {
   return field === 'plan_ends_at' ? formatDate(value) : formatCount(Number(value));
 }
 
-export function LimitsTab({ academy, onAction, version }) {
+export function LimitsTab({ academy, onAction }) {
   // Credit history filters (Figma D-35): reason and a date range, in India time.
-  const [reason, setReason] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const filters = new URLSearchParams({ v: String(version) });
-  if (reason) filters.set('reason', reason);
-  if (from) filters.set('from', from);
-  if (to) filters.set('to', to);
+  const { values, query, filtered, setFilters } = useAddressFilters(['reason', 'from', 'to']);
+  const { reason, from, to } = values;
   const badRange = Boolean(from && to && from > to);
   const { data, error, loading, reload } = useApi(
-    badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
+    badRange ? null : `/api/owner/academies/${academy.id}/limits?${query}`,
     { keepOld: true },
   );
   // The change the owner pressed Undo on, waiting for them to confirm.
@@ -109,12 +105,7 @@ export function LimitsTab({ academy, onAction, version }) {
     );
   }
 
-  const filtered = Boolean(reason || from || to);
-  const clearFilters = () => {
-    setReason('');
-    setFrom('');
-    setTo('');
-  };
+  const clearFilters = () => setFilters({ reason: '', from: '', to: '' });
 
   // The same credits left as the Academy app: held credits of running assessments don't count.
   const creditsLeft = academy.creditsLeft;
@@ -301,7 +292,7 @@ export function LimitsTab({ academy, onAction, version }) {
           <Select
             prefix="Reason"
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => setFilters({ reason: e.target.value })}
             options={CREDIT_REASONS}
           />
           <TextField
@@ -309,14 +300,14 @@ export function LimitsTab({ academy, onAction, version }) {
             type="date"
             value={from}
             max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={(e) => setFilters({ from: e.target.value })}
           />
           <TextField
             label="To"
             type="date"
             value={to}
             min={from || undefined}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => setFilters({ to: e.target.value })}
             error={badRange ? "'To' must be on or after 'From'." : undefined}
           />
           {filtered && (
@@ -454,7 +445,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
       key: 'status',
       header: 'Status',
       sortValue: (r) => r.status,
-      render: (a) => <AssessmentStatusBadge status={a.status} />,
+      render: (a) => <AssessmentStatusBadge assessment={a} />,
     },
   ];
   return (
@@ -522,7 +513,6 @@ export function StudentsTab({ academy, onChanged, say }) {
   if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
   if (!data) return <Loading what="students" />;
 
-  const full = academy.studentsUsed >= academy.studentLimit;
   const canAdd = academy.actions.addStudent;
 
   return (
@@ -530,19 +520,18 @@ export function StudentsTab({ academy, onChanged, say }) {
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-secondary">
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
-          {full && ' The academy is full: raise the limit or change package to add more.'}
-          {!full && !canAdd.ok && ` ${canAdd.reason}`}
+          {!canAdd.ok && ` ${canAdd.reason}`}
         </p>
         <RefreshButton loading={loading} onClick={reloadAll} />
         <Button
           variant="secondary"
           icon="upload"
-          disabled={full || !canAdd.ok}
+          disabled={!canAdd.ok}
           onClick={() => navigate(`/students/import?academyId=${academy.id}`)}
         >
           Import from Excel
         </Button>
-        <Button icon="plus" disabled={full || !canAdd.ok} onClick={() => start('add')}>
+        <Button icon="plus" disabled={!canAdd.ok} onClick={() => start('add')}>
           Add student
         </Button>
       </div>
