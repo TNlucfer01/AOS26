@@ -156,6 +156,9 @@ async function markAndRankCompetition(compId, now) {
     const comp = rows[0];
     if (!comp || new Date(comp.exam_closes_at) > now) return;
 
+    // Marked once, so nobody may still be waiting to be handed in: if this fails, marking waits too.
+    await autoSubmitExpired(now, { client, competitionId: compId });
+
     // Score every submitted/auto_submitted attempt.
     const { rows: attempts } = await client.query(
       `SELECT ca.id, r.level, ca.time_taken_seconds,
