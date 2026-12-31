@@ -69,6 +69,23 @@ const testColumns = [
   },
 ];
 
+// Every Level change: the Academy's promotions and the Owner's own edits (D-86, D-97).
+const levelColumns = [
+  {
+    key: 'date',
+    header: 'Date',
+    sortValue: (h) => h.createdAt,
+    render: (h) => <span className="tabular-nums">{formatDate(h.createdAt)}</span>,
+  },
+  {
+    key: 'change',
+    header: 'Change',
+    sortValue: (h) => h.toLevel,
+    render: (h) => `${levelName(h.fromLevel)} → ${levelName(h.toLevel)}`,
+  },
+  { key: 'note', header: 'Note', sortValue: (h) => h.note, render: (h) => h.note || '—' },
+];
+
 // "Father's name: …" style line; nothing shows when the value is empty.
 function Fact({ label, value }) {
   if (!value) return null;
@@ -171,6 +188,15 @@ export function StudentPortfolioPage() {
           // Newest first in the table; the graph reads oldest to newest.
           rows={[...data.results].reverse()}
           empty={{ icon: 'book', title: 'No tests yet' }}
+        />
+      </Card>
+
+      <Card title="Level history">
+        <Table
+          caption="Level history"
+          columns={levelColumns}
+          rows={data.levelHistory} // newest first, as the API sends it
+          empty={{ icon: 'clock', title: 'No level changes yet' }}
         />
       </Card>
 

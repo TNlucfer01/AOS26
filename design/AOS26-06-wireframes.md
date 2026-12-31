@@ -438,10 +438,15 @@ View only: no edit or delete anywhere.
 |                |  Date     Test name       Level  Marks   Time       |
 |                |  03 Dec   Monthly Dec     L2     46/50   08:12      |
 |                |  02 Nov   Monthly Nov     L1     44/50   09:40      |
+|                |                                                     |
+|                |  Level history                                      |
+|                |  Date     Change              Note                  |
+|                |  05 Nov   Level 1 → Level 2   Passed level 1        |
 +----------------+-----------------------------------------------------+
 ```
 **No tests:** graph area says "No tests yet" (not an empty chart).
 **Level:** the one the student sat that test at, never every level it was sent to (D-83, D-92).
+**Level history:** every Level change, newest first, with its note (D-97). None: "No level changes yet".
 
 ---
 
