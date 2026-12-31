@@ -44,12 +44,14 @@ export async function getLimits(req, res) {
     creditHistoryStore.listForAcademy(id, filters),
     planStore.listOverrides(id),
   ]);
-  const spokenFor = creditsSpokenFor(academy);
-  const undoable = new Set(
-    overrides
-      .filter((o) => canUndoOverride(o, { overrides, creditsSpokenFor: spokenFor }).ok)
-      .map((o) => Number(o.id)),
-  );
+  const now = {
+    overrides,
+    studentLimit: Number(academy.student_limit),
+    studentsUsed: Number(academy.students_used),
+    creditsTotal: Number(academy.credits_total),
+    creditsSpokenFor: creditsSpokenFor(academy),
+  };
+  const undoable = new Set(overrides.filter((o) => canUndoOverride(o, now).ok).map((o) => Number(o.id)));
   res.json({
     creditHistory: history.map((h) => ({
       id: Number(h.id),
