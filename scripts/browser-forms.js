@@ -133,6 +133,17 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         .find((s) => s.parentElement.innerText.includes('Payment')), 'true')`);
       await must(`!button('Mark paid')`, 'a hidden student is still counted');
     },
+    'the Search box stays when a search that found nothing is cleared': async () => {
+      const rows = `document.querySelectorAll('main tbody tr a').length`;
+      await go('/students', `${rows} > 0`);
+      await run(`window.search = document.querySelector('main input[type="search"]')`);
+      await typeIn(`search`, 'nobody-has-this-name');
+      await must(`${rows} === 0`, 'the search found someone');
+      await run(`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '');
+        search.dispatchEvent(new Event('input', { bubbles: true }))`);
+      await must(`${rows} > 0`, 'the students did not come back');
+      await must(`search.isConnected && document.activeElement === search`, 'the box went away while typing');
+    },
     'the focus ring shows on a card that has its own shadow': async () => {
       await go('/', `!!document.querySelector('main a.shadow-card')`);
       await pressTab(); // the ring is for the keyboard, so use it first
