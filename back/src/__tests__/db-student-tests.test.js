@@ -132,6 +132,7 @@ test('no question, answer or rank is sent', { skip }, async () => {
   }
   for (const t of body.finished) {
     assert.deepEqual(Object.keys(t).sort(), [
+      'accuracyPercent',
       'endedAt',
       'id',
       'levelName',
