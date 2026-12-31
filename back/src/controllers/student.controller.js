@@ -136,7 +136,7 @@ export async function getStudent(req, res) {
     studentStore.results(id),
     studentStore.deleteCounts(id),
     deleteDecision(id),
-    archiveDecisions(id),
+    archiveDecisions(id, 'owner'),
   ]);
   res.json({
     student: studentOut(student),
@@ -261,5 +261,5 @@ export async function archiveStudent(req, res) {
 export async function unarchiveStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   await studentOr404(id);
-  res.json({ student: studentOut(await unarchive(id)) });
+  res.json({ student: studentOut(await unarchive(id, 'owner')) });
 }
