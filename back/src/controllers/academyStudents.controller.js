@@ -77,8 +77,6 @@ import { channelsInput, studentLoginChannels } from '../services/login.service.j
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
 
-const MAX_ROWS = 500;
-
 function statusFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
   if (!Object.hasOwn(STUDENT_STATUS_WORDS, raw)) {
@@ -108,7 +106,6 @@ export async function listStudents(req, res) {
     level: levelParam(req.query),
     status: statusFilter(req.query.status),
     hideArchived: true,
-    limit: MAX_ROWS,
   };
   const [{ rows, total }, counts, levelCounts] = await Promise.all([
     studentStore.list(filter),
@@ -323,7 +320,6 @@ export async function changeLevel(req, res) {
   const ids = pickedIds(b.studentIds, {
     message: 'Choose at least one student.',
     field: 'studentIds',
-    max: MAX_ROWS,
   });
   if (!isLevel(b.toLevel)) throw new AppError(400, 'REQUIRED', 'Choose the new level.', 'toLevel');
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';

@@ -185,6 +185,7 @@ async function importFactsOf(academy, academyId, run) {
 export const studentStore = {
   /**
    * f = { search, academyId, level, status, hideArchived, sort, limit, offset } -> { rows, total }
+   * Every student, unless a limit is asked for; `total` counts them all either way.
    * hideArchived leaves Archived students out when no status is chosen (the
    * Academy app's Students list shows them only under the Archived chip).
    */
@@ -199,7 +200,7 @@ export const studentStore = {
     const { rows } = await query(
       `${LIST_SQL} ${filter.where()}
         ORDER BY ${orderBySql(f.sort, SORT_COLUMNS, 'lower(s.name), s.id', 's.id')}
-        LIMIT ${f.limit ?? 5000} OFFSET ${f.offset ?? 0}`,
+        LIMIT ${f.limit ?? 'ALL'} OFFSET ${f.offset ?? 0}`,
       filter.params,
     );
     return { rows, total: total.rows[0].n };

@@ -33,7 +33,6 @@ import { ALL_FAMILIES_WORDS, TRIGGER_WORDS } from '../services/words.js';
 import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
 
-const MAX_ROWS = 500;
 const MAX_TESTS = 50;
 
 function marksFilter(raw) {
@@ -85,7 +84,6 @@ export async function listPromote(req, res) {
     minAccuracy: marksFilter(req.query.minAccuracy),
     assessmentIds: testsFilter(req.query.assessmentIds),
     ...(search ? { search } : {}),
-    limit: MAX_ROWS,
   };
   const [rows, tests] = await Promise.all([
     academyPromoteStore.list(academyId, filters),
@@ -116,7 +114,6 @@ export async function promote(req, res) {
   const ids = pickedIds(b.studentIds, {
     message: 'Choose at least one student.',
     field: 'studentIds',
-    max: MAX_ROWS,
   });
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) throw new AppError(400, 'REQUIRED', 'Say why they are promoted.', 'reason');

@@ -27,7 +27,7 @@ export const academyPromoteStore = {
    * (A-13: "avg 46/50"); a paper's length is its questions at the level the
    * student sat it. Tests whose paper can't be found (no questions saved)
    * are left out of that pair, so the two always cover the same tests.
-   * f = { level?, assessmentIds?: number[], minAccuracy?: number, limit }
+   * f = { level?, assessmentIds?: number[], minAccuracy?: number }
    * assessmentIds narrows the average to those tests; minAccuracy keeps
    * students whose average is at least that (students with no tests drop
    * out once minAccuracy is set).
@@ -63,8 +63,7 @@ export const academyPromoteStore = {
         ${filter.where()}
         GROUP BY s.id
         ${having}
-        ORDER BY s.level, lower(s.name), s.id
-        LIMIT ${filter.place(f.limit)}`,
+        ORDER BY s.level, lower(s.name), s.id`,
       filter.params,
     );
     return rows;

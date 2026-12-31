@@ -171,7 +171,7 @@ test('the list shows each student with their average marks, tests and the filter
 test('filters: marks, several tests and one level reach the store', async () => {
   const res = await get(1, '/api/academy/promote?minAccuracy=50&assessmentIds=10,11&level=0');
   assert.equal(res.status, 200);
-  assert.deepEqual(lastFilters, { level: 0, minAccuracy: 50, assessmentIds: [10, 11], limit: 500 });
+  assert.deepEqual(lastFilters, { level: 0, minAccuracy: 50, assessmentIds: [10, 11] });
   assert.deepEqual(
     res.body.data.map((s) => s.id),
     [1],
