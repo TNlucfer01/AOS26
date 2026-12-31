@@ -1283,7 +1283,12 @@
         "state": "waiting",
         "stateWords": "Waiting for payment",
         "done": false,
-        "paidAt": null
+        "paidAt": null,
+        "payLink": {
+          "paymentId": 1,
+          "url": "https://rzp.io/i/plink_AEX39013277_1",
+          "amountPaise": 23600
+        }
       }
     }
   },
