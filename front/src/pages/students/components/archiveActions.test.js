@@ -21,7 +21,8 @@ test("a refused archive carries the server's reason as it is", () => {
 
 test('an Archived student gets Unarchive, with the limit reason when full', () => {
   assert.equal(archiveButton({ status: 'archived' }, ok, ok).action, 'unarchive');
-  const reason = "You're at 100 of 100 students. Make someone inactive or buy extras first.";
+  const reason =
+    'This academy is at 100 of 100 students. Make someone inactive, raise the limit or change its package first.';
   assert.equal(archiveButton({ status: 'archived' }, ok, { ok: false, reason }).blockedReason, reason);
 });
 

@@ -213,7 +213,7 @@ export async function getStudent(req, res) {
     studentStore.levelHistory(id),
     academyStudentStore.certificates(id, academyOf(req)),
     deleteDecision(id),
-    archiveDecisions(id),
+    archiveDecisions(id, 'academy'),
   ]);
   res.json({
     student: studentDetail(student),
@@ -351,7 +351,7 @@ export async function archiveStudent(req, res) {
 export async function unarchiveStudent(req, res) {
   const before = await ownStudent(req);
   try {
-    const student = await unarchive(Number(before.id));
+    const student = await unarchive(Number(before.id), 'academy');
     res.json({ student: studentDetail(student) });
   } catch (err) {
     if (err instanceof AppError && err.code === 'STUDENT_LIMIT') {

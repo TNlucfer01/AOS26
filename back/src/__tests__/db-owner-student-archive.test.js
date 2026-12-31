@@ -57,7 +57,7 @@ test('the Owner archives a student, finds them under Archived, and unarchives th
   assert.equal(back.body.student.archivedAt, null);
 });
 
-test('the Owner gets the same refusals and reasons as the Academy app', { skip }, async () => {
+test('the Owner gets the same refusals as the Academy app, in words for the Owner', { skip }, async () => {
   const A = await makeAcademy(1);
   const ravi = await makeStudent(A, 'Ravi Q.');
   const devi = await makeStudent(await makeAcademy(), 'Devi Q.', 'waiting_approval');
@@ -77,7 +77,7 @@ test('the Owner gets the same refusals and reasons as the Academy app', { skip }
   assert.equal(full.body.error.code, 'STUDENT_LIMIT');
   assert.equal(
     full.body.error.message,
-    "You're at 1 of 1 students. Make someone inactive or buy extras first.",
+    'This academy is at 1 of 1 students. Make someone inactive, raise the limit or change its package first.',
   );
   assert.equal((await get(`/students/${ravi}`)).body.student.status, 'archived');
 
