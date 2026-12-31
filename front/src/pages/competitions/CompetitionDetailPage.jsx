@@ -409,11 +409,16 @@ export function CompetitionDetailPage() {
               caption="Registered students"
               columns={regColumns}
               rows={registrations}
-              empty={{
-                icon: 'users',
-                title: 'No students registered yet',
-                message: 'Academies register from the Academy app, or you can register a student above.',
-              }}
+              empty={
+                String(regParams)
+                  ? { icon: 'search', title: 'No students match these filters' }
+                  : {
+                      icon: 'users',
+                      title: 'No students registered yet',
+                      message:
+                        'Academies register from the Academy app, or you can register a student above.',
+                    }
+              }
             />
           )}
         </div>
@@ -438,7 +443,11 @@ export function CompetitionDetailPage() {
               columns={resultColumns}
               rows={results}
               rowKey="registrationId"
-              empty={{ icon: 'trophy', title: 'No results yet' }}
+              empty={
+                String(resParams)
+                  ? { icon: 'search', title: 'No results match these filters' }
+                  : { icon: 'trophy', title: 'No results yet' }
+              }
             />
           )}
         </div>
