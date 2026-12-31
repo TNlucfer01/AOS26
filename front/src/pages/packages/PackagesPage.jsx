@@ -43,6 +43,7 @@ export function PackagesPage() {
   const [deleting, setDeleting] = useState(null);
   // The package the owner pressed Retire on, waiting for them to confirm.
   const [retiring, setRetiring] = useState(null);
+  const [offering, setOffering] = useState(null); // the id of the one being offered again
 
   function packageSaved({ package: saved, academiesKeepingOldPrice }, isNew) {
     reload();
@@ -57,6 +58,7 @@ export function PackagesPage() {
   }
 
   async function offerAgain(p) {
+    setOffering(p.id);
     try {
       const { package: saved } = await api(`/api/owner/packages/${p.id}/unretire`, {
         method: 'POST',
@@ -66,6 +68,8 @@ export function PackagesPage() {
       setToast(`${saved.name} is offered again.`);
     } catch (err) {
       setToast(err);
+    } finally {
+      setOffering(null);
     }
   }
 
@@ -150,7 +154,11 @@ export function PackagesPage() {
           >
             Edit
           </Button>
-          <Button variant="tertiary" onClick={() => (p.retiredAt ? offerAgain(p) : setRetiring(p))}>
+          <Button
+            variant="tertiary"
+            busy={offering === p.id}
+            onClick={() => (p.retiredAt ? offerAgain(p) : setRetiring(p))}
+          >
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
           <Button

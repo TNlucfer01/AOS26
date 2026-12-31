@@ -9,12 +9,9 @@ import { LoginForm } from '../components/LoginForm.jsx';
 import { TextField } from '../components/ui/TextField.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
+import { safeNext } from '../lib/safeNext.js';
 
-// Only go back to a page on this website, never to another site
-// ("//evil.com" would count as another site).
-function safeNext(next) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
-}
+const afterLogin = (params) => safeNext(params.get('next'), window.location.origin);
 
 function ForgotForm({ initialEmail, onSent, onBack }) {
   const [email, setEmail] = useState(initialEmail);
@@ -70,7 +67,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
 
   // Already logged in (e.g. opened /login in a new tab): go straight in.
-  if (status === 'in') return <Navigate to={safeNext(params.get('next'))} replace />;
+  if (status === 'in') return <Navigate to={afterLogin(params)} replace />;
 
   if (mode === 'forgot') {
     return (
@@ -98,7 +95,7 @@ export function LoginPage() {
   return (
     <AuthLayout title="Log in" subtitle="Markitech owner">
       <LoginForm
-        onDone={() => navigate(safeNext(params.get('next')), { replace: true })}
+        onDone={() => navigate(afterLogin(params), { replace: true })}
         onForgot={(typed) => {
           setEmail(typed);
           setMode('forgot');

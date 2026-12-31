@@ -235,16 +235,20 @@ export async function getRegistrationPaper(req, res) {
   });
 }
 
+/** "At least 10.5 marks" is 11: marks are whole. Nothing typed: everyone. */
+function minMarksOf({ minMarks } = {}) {
+  const least = Math.ceil(Number(minMarks || 'none'));
+  return least >= 0 ? least : undefined;
+}
+
 export async function listResultsOwner(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
-  const minMarks =
-    req.query.minMarks === undefined || req.query.minMarks === '' ? undefined : Number(req.query.minMarks);
   const rows = await competitionStore.listResults(id, {
     search: searchParam(req.query),
     level: levelParam(req.query),
     academyId: academyParam(req.query),
-    minMarks: Number.isInteger(minMarks) && minMarks >= 0 ? minMarks : undefined,
+    minMarks: minMarksOf(req.query),
   });
   res.json({
     competition: competitionOut(comp),
@@ -284,12 +288,10 @@ export async function printCertificates(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
   assertCompetitionCan(comp, 'certificates');
-  const minMarks =
-    req.body?.minMarks === undefined || req.body?.minMarks === '' ? undefined : Number(req.body.minMarks);
   const rows = await competitionStore.listResults(id, {
     level: levelParam(req.body),
     academyId: academyParam(req.body),
-    minMarks: Number.isInteger(minMarks) && minMarks >= 0 ? minMarks : undefined,
+    minMarks: minMarksOf(req.body),
   });
   const marked = rows.filter((r) => r.attempt_id && r.attempt_status === 'marked');
   if (!marked.length) {

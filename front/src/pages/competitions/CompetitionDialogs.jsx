@@ -36,11 +36,11 @@ export function MarkRegistrationsPaidDialog({ competition, registrations, onClos
     setErrors(found);
     if (Object.keys(found).length) return;
     await submit(async () => {
-      await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
+      const { paidCount } = await api(`/api/owner/competitions/${competition.id}/registrations/mark-paid`, {
         method: 'POST',
         body: { registrationIds: registrations.map((r) => r.id), ...paidBody },
       });
-      onSaved(count);
+      onSaved(paidCount); // one may have been paid or withdrawn meanwhile
     });
   }
 

@@ -86,6 +86,7 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
       found.wrongBox = 1;
     }
     if (!form.answer.trim()) found.answer = 'Enter the answer.';
+    else if (Number.isNaN(Number(form.answer))) found.answer = 'Use digits only, like 1234 or 12.5.';
     setErrors(found);
     setProblem(null);
     if (Object.keys(found).length) return;
@@ -219,7 +220,7 @@ export function QuestionLevelPage() {
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
   const valid = LEVELS.includes(level);
-  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null, { keepOld: true });
+  const { data, error, reload } = useApi(valid ? `/api/owner/questions?${filters}` : null);
 
   if (!valid) return <Alert tone="danger" title="No such level." />;
 

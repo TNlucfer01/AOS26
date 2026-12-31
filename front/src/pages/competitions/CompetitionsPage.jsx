@@ -13,6 +13,8 @@ import { COMPETITION_STATUS_CHOICES } from '../../lib/statusChoices.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
+const statusWords = (status) => COMPETITION_STATUS_CHOICES.find((c) => c.value === status)?.label ?? status;
+
 export function CompetitionsPage() {
   const navigate = useNavigate();
   const { data, error, reload, values, setFilter, clearFilters } = useListQuery('/api/owner/competitions', {
@@ -103,7 +105,7 @@ export function CompetitionsPage() {
               status
                 ? {
                     icon: 'trophy',
-                    title: `No competitions match '${status}'`,
+                    title: `No competition is at "${statusWords(status)}"`,
                     action: (
                       <Button variant="secondary" onClick={clearFilters}>
                         Clear filter

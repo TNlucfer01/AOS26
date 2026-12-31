@@ -1,14 +1,16 @@
 // AOS26: how a payment came in, when it is marked paid by hand (Figma D-24,
 // D-25): date paid, how it was paid, and a reference or note.
+import { Button } from './ui/Button.jsx';
 import { TextField } from './ui/TextField.jsx';
 import { Select } from './ui/Select.jsx';
 import { todayInIndia } from '../lib/dates.js';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { PAID_BY_OPTIONS, shrinkImage } from '../lib/paid.js';
 
 export function PaidFields({ paid, setPaid, errors = {} }) {
   const set = (key) => (e) => setPaid({ ...paid, [key]: e.target.value });
   const [imageError, setImageError] = useState(null);
+  const fileBox = useRef(null);
 
   async function pickImage(e) {
     const file = e.target.files?.[0];
@@ -21,6 +23,10 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
     } catch (err) {
       setImageError(err.message);
     }
+  }
+  function removeImage() {
+    fileBox.current.value = ''; // so the same picture can be picked again
+    setPaid((now) => ({ ...now, proofImage: '' }));
   }
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -54,6 +60,7 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
         </label>
         <input
           id="proof-image"
+          ref={fileBox}
           type="file"
           accept="image/png,image/jpeg"
           onChange={pickImage}
@@ -68,11 +75,16 @@ export function PaidFields({ paid, setPaid, errors = {} }) {
           </span>
         )}
         {paid.proofImage && (
-          <img
-            src={paid.proofImage}
-            alt="Chosen proof"
-            className="max-h-32 w-fit rounded-md border border-subtle"
-          />
+          <div className="flex items-start gap-2">
+            <img
+              src={paid.proofImage}
+              alt="Chosen proof"
+              className="max-h-32 w-fit rounded-md border border-subtle"
+            />
+            <Button variant="tertiary" icon="x" onClick={removeImage}>
+              Remove
+            </Button>
+          </div>
         )}
       </div>
     </div>
