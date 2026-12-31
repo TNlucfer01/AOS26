@@ -9,12 +9,9 @@ import { TextField } from '../components/ui/TextField.jsx';
 import { PasswordField } from '../components/ui/PasswordField.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Alert } from '../components/ui/Alert.jsx';
+import { safeNext } from '../lib/safeNext.js';
 
-// Only go back to a page on this website, never to another site
-// ("//evil.com" would count as another site).
-function safeNext(next) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
-}
+const afterLogin = (params) => safeNext(params.get('next'), window.location.origin);
 
 // Seconds left until a time, counting down once a second. 0 when passed.
 function useSecondsUntil(until) {
@@ -52,7 +49,7 @@ function LoginForm({ onForgot }) {
     setError(null);
     try {
       await login(email, password);
-      navigate(safeNext(params.get('next')), { replace: true });
+      navigate(afterLogin(params), { replace: true });
     } catch (err) {
       if (err.code === 'ACCOUNT_LOCKED' && err.details?.lockedUntil) {
         setLockedUntil(new Date(err.details.lockedUntil).getTime());
@@ -154,7 +151,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
 
   // Already logged in (e.g. opened /login in a new tab): go straight in.
-  if (status === 'in') return <Navigate to={safeNext(params.get('next'))} replace />;
+  if (status === 'in') return <Navigate to={afterLogin(params)} replace />;
 
   if (mode === 'forgot') {
     return (

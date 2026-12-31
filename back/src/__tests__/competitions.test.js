@@ -200,6 +200,17 @@ test('listResultsOwner forwards search, level, minMarks, and academyId and retur
     });
     assert.equal(res.out.body.results.length, 1);
     assert.equal(res.out.body.results[0].rollNo, 'AOS-101');
+
+    // Marks are whole, so "at least 10.5" is 11: before, it was dropped without a word.
+    for (const [typed, least] of [
+      ['10.5', 11],
+      ['0', 0],
+      ['', undefined],
+      ['x', undefined],
+    ]) {
+      await listResultsOwner({ params: { id: '7' }, query: { minMarks: typed } }, res);
+      assert.equal(capturedFilters.minMarks, least, typed);
+    }
   } finally {
     competitionStore.findById = origFindById;
     competitionStore.listResults = origListResults;
