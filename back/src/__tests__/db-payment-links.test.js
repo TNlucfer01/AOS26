@@ -279,6 +279,36 @@ test('payment links on a real database', { skip }, async (t) => {
     },
   );
 
+  await t.test('with only WhatsApp set up, the first login goes there, by hand or by link', async (t) => {
+    const { memoryTransport, useTransports } = await import('../services/transport.js');
+    const whatsapp = memoryTransport();
+    useTransports({ email: memoryTransport({ ready: false }), whatsapp });
+    t.after(() => (undoTransports = useTransports({ email, whatsapp: undefined })));
+    // The website ticks the same boxes, instead of an email that can't arrive.
+    const me = await ownerAuth(request(app).get('/api/owner/auth/me'));
+    assert.deepEqual(me.body.owner.loginChannels, ['whatsapp'], JSON.stringify(me.body));
+
+    const chosen = { packageId: pkg, months: 1, amountPaise: 118000 };
+    const byHand = await newAcademy();
+    const paid = await owner.post(`/academies/${byHand.id}/first-payment`, {
+      ...chosen,
+      paidOn: '2026-12-16',
+      paidBy: 'cash',
+    });
+    assert.deepEqual(
+      paid.body.login.sent.map((s) => [s.channel, s.status]),
+      [['whatsapp', 'sent']],
+      JSON.stringify(paid.body),
+    );
+
+    const byLink = await newAcademy();
+    const { payment } = (await owner.post(`/academies/${byLink.id}/first-payment-link`, chosen)).body;
+    await payWebhook((await paymentRow(payment.id)).razorpay_link_id, chosen.amountPaise);
+    const gone = () => whatsapp.sent.find((m) => m.text.includes(`Username: ${byLink.mail}`));
+    for (let i = 0; i < 50 && !gone(); i += 1) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(gone(), 'the login of the one who paid by link');
+  });
+
   await t.test('a first payment starts the same plan however it is paid', async () => {
     const chosen = { packageId: pkg, months: 3, amountPaise: 354000 };
     const byHand = { ...chosen, paidOn: '2026-12-16', paidBy: 'upi', reference: 'UPI-2' };

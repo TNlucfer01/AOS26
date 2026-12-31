@@ -7,12 +7,13 @@ import { Dialog } from './ui/Dialog.jsx';
 import { Button } from './ui/Button.jsx';
 import { FormDialog } from './FormDialog.jsx';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/index.js';
 import { useFormSubmit } from '../lib/useFormSubmit.js';
 import { SendByField } from './SendByField.jsx';
 import { LoginShown } from './LoginShown.jsx';
 
 export function SendLoginDialog({ name, path, onClose }) {
-  const [sendBy, setSendBy] = useState(['email']);
+  const [sendBy, setSendBy] = useState(useAuth().owner.loginChannels);
   const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
   const [login, setLogin] = useState(null);
 

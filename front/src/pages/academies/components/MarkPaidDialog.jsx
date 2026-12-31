@@ -12,6 +12,9 @@ import { Radio } from '../../../components/ui/Radio.jsx';
 import { api } from '../../../api/client.js';
 import { useApi, useFillOnce } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
+import { SendByField } from '../../../components/SendByField.jsx';
+import { useAuth } from '../../../context/index.js';
+import { channelWords } from '../../../lib/loginChannels.js';
 import { PlanFields } from './PlanFields.jsx';
 import { emptyPlan, isReady, planToBody, planToLinkBody } from '../plan.js';
 import { LoginCreated } from './LoginCreated.jsx';
@@ -19,7 +22,9 @@ import { RazorpayLinkDialog } from '../../payments/components/RazorpayLinkDialog
 
 export function MarkPaidDialog({ academy, onClose, onPaid }) {
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
+  const { loginChannels } = useAuth().owner;
   const [plan, setPlan] = useState(null);
+  const [sendBy, setSendBy] = useState(loginChannels);
   const [how, setHow] = useState('paid'); // paid | link
   const [created, setCreated] = useState(null);
   const [linked, setLinked] = useState(null);
@@ -36,7 +41,10 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
     if (Object.keys(found).length) return;
     const { error: refused } = await submit(async () => {
       const path = byLink ? 'first-payment-link' : 'first-payment';
-      const result = await api(`/api/owner/academies/${academy.id}/${path}`, { method: 'POST', body });
+      const result = await api(`/api/owner/academies/${academy.id}/${path}`, {
+        method: 'POST',
+        body: byLink ? body : { ...body, sendBy },
+      });
       if (byLink) {
         setLinked(result);
         onPaid(academy);
@@ -106,7 +114,8 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
           </fieldset>
           {how === 'link' && (
             <Alert tone="info" title={`The link is emailed to ${academy.email}.`}>
-              When the academy pays, the plan starts and its login is emailed to it.
+              When the academy pays, the plan starts and its login is sent to it by{' '}
+              {channelWords(loginChannels)}.
             </Alert>
           )}
           <PlanFields
@@ -116,6 +125,14 @@ export function MarkPaidDialog({ academy, onClose, onPaid }) {
             errors={errors}
             byLink={how === 'link'}
           />
+          {how === 'paid' && (
+            <SendByField
+              value={sendBy}
+              onChange={setSendBy}
+              emailHint={` (${academy.email})`}
+              whatsappHint={` (${academy.whatsapp ?? academy.phone})`}
+            />
+          )}
         </>
       )}
     </FormDialog>
