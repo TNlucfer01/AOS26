@@ -137,14 +137,14 @@ async function pack(name, limit) {
 }
 
 /** An academy whose plan started now on this package. */
-async function academyOn(packageId) {
+async function academyOn(packageId, pricePaise = 10_000) {
   const academyId = await world.academy();
   await world.insert('subscriptions', {
     academy_id: academyId,
     package_id: packageId,
     months: 1,
-    price_per_month_paise: 10000,
-    total_paise: 10000,
+    price_per_month_paise: pricePaise,
+    total_paise: pricePaise,
     starts_at: new Date(),
     ends_at: new Date(Date.now() + 30 * 864e5),
   });
@@ -154,7 +154,7 @@ async function academyOn(packageId) {
 // It costs nothing, so no owner records it: the database used to refuse that.
 test('the Academy app can move to a smaller package at once', { skip }, async () => {
   const [big, small] = [await pack('INT Big', 100), await pack('INT Small', 50)];
-  const academyId = await academyOn(big);
+  const academyId = await academyOn(big, 100_000);
   const academy = world.asAcademy(academyId);
   const moved = await academy.post('/plan/change-package', {
     packageId: Number(small),

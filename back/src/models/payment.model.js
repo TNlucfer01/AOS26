@@ -72,6 +72,30 @@ function runAfterCommit(tasks) {
 }
 
 /**
+ * Writes on a plan payment what it buys: the student places, the credits and the
+ * price a month, as they are now. The settlers read only these, so an edit of
+ * the Package or Add-on while the payment waits changes nothing for the academy
+ * that bought it.
+ */
+export async function writeSoldTerms(client, paymentId) {
+  await client.query(
+    `UPDATE payments pm
+        SET sold_students = p.student_limit,
+            sold_credits = coalesce(pm.credits_delta, p.credits_per_month * pm.months),
+            sold_price_per_month_paise = p.price_per_month_paise
+       FROM packages p
+      WHERE pm.id = $1 AND p.id = pm.package_id`,
+    [paymentId],
+  );
+  await client.query(
+    `UPDATE payments pm SET sold_students = ad.extra_students, sold_credits = ad.extra_credits
+       FROM addons ad
+      WHERE pm.id = $1 AND ad.id = pm.addon_id`,
+    [paymentId],
+  );
+}
+
+/**
  * Opens a payment inside the caller's transaction and returns its id.
  * p = { academyId, purpose, amountPaise, baseAmountPaise?, gstPaise?,
  *       creditsDelta?, packageId?, months?, addonId?, competitionId?,
@@ -129,6 +153,7 @@ export async function openPayment(client, p) {
       throw err;
     });
   const id = rows[0].id;
+  if (p.packageId || p.addonId) await writeSoldTerms(client, id);
   if (isPaid && p.settle !== false) {
     const { afterCommit } = await applyPayment(client, id, p.given);
     return { id, afterCommit };
@@ -171,6 +196,8 @@ export async function payByHand(client, paymentId, m, given) {
   if (!rows[0]) {
     throw new AppError(409, 'NOT_PENDING', 'This payment is no longer waiting. Refresh to see it.');
   }
+  // The owner picked another package or number of months just now.
+  if (m.packageId || m.months) await writeSoldTerms(client, paymentId);
   return (await applyPayment(client, paymentId, given)).afterCommit;
 }
 

@@ -18,6 +18,7 @@
 // The demo login password comes from DEMO_PASSWORD (default DemoPass123!).
 
 import { pathToFileURL } from 'node:url';
+import { writeSoldTerms } from '../models/payment.model.js';
 import { hashPassword } from '../services/password.service.js';
 import { gstFromBase, splitGstFromTotal } from './gst.js';
 import { planTriggerDue, usageTriggerDue, reminderMessage } from '../services/reminder.service.js';
@@ -425,6 +426,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
       };
       fillMethod(row, { method, paidBy, status, day, key });
       const [id] = await insertRows(client, 'payments', [row]);
+      await writeSoldTerms(client, id); // a waiting one can still be paid
       payments.push({ id, ...row });
       return id;
     }
