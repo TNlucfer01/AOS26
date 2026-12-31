@@ -79,6 +79,18 @@ test('an exam: the evening before, then the hour before the slot, once each', { 
     rows.map((r) => r.exam),
     [String(competitionId)],
   );
+
+  // The Owner moves the exam a week, the same Slot: both Reminders go again (review, card 7).
+  await world.query('UPDATE competitions SET exam_opens_at = $2, exam_closes_at = $3 WHERE id = $1', [
+    competitionId,
+    at('10:00', '2037-05-27'),
+    at('12:00', '2037-05-27'),
+  ]);
+  await sendExamReminders(at('18:00', '2037-05-26'));
+  await sendExamReminders(at('18:01', '2037-05-26'));
+  assert.deepEqual(told(), [[anu, 'Winter Cup is tomorrow']]);
+  await sendExamReminders(at('10:00', '2037-05-27'));
+  assert.deepEqual(told(), [[anu, 'Winter Cup starts soon']]);
 });
 
 test('a test that ends soon: only students who have not started, once', { skip }, async () => {
@@ -115,4 +127,15 @@ test('a test that ends soon: only students who have not started, once', { skip }
   assert.deepEqual(told(), [[anu, 'Weekly 14 ends soon']]);
   await sendClosingReminders(at('17:00'));
   assert.deepEqual(told(), []);
+
+  // Given two more days: they are reminded on the new last day.
+  await world.query('UPDATE assessments SET ends_at = $2 WHERE id = $1', [
+    assessmentId,
+    at('20:00', '2037-05-22'),
+  ]);
+  await world.query("UPDATE notification_logs SET created_at = $1 WHERE trigger = 'assessment_reminder'", [
+    at('16:00'),
+  ]);
+  await sendClosingReminders(at('17:00', '2037-05-22'));
+  assert.deepEqual(told(), [[anu, 'Weekly 14 ends soon']]);
 });

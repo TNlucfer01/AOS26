@@ -8,9 +8,9 @@
 // already (competitions and assessments), so `now` is passed in.
 
 import { query } from '../config/db.js';
-import { dateToIstDayHour, dayTimeWords } from '../utils/indiaTime.js';
+import { dateToIstDayHour, dayTimeWords, indiaDay } from '../utils/indiaTime.js';
 import { formatSlot } from './competition.rules.js';
-import { sendFamilyMessage } from './familyMessage.service.js';
+import { familyMessageKey, sendFamilyMessage } from './familyMessage.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** No Reminder that Markitech times itself rings a family's phone outside 8 am to 9 pm... */
@@ -38,6 +38,9 @@ async function entriesOn(at, slot = null) {
   return rows;
 }
 
+/** The day and the Slot are in the key: an exam that moves gets its Reminders again. */
+const onceFor = (r, kind) => ['comp', r.competition_id, kind, r.id, indiaDay(r.exam_opens_at), r.slot];
+
 /** One after another: a big competition must not take every database connection. */
 async function tell(rows, kind, words) {
   for (const r of rows) {
@@ -46,8 +49,7 @@ async function tell(rows, kind, words) {
       academyId: r.academy_id,
       studentId: r.student_id,
       about: r.competition_name,
-      // The Slot is in the key: moved to another one, they are reminded of that one.
-      once: ['comp', r.competition_id, kind, r.id, r.slot],
+      once: onceFor(r, kind),
       ...words(r),
     });
   }
@@ -56,7 +58,7 @@ async function tell(rows, kind, words) {
 /** Skips entries whose key is in the log already, so a clock that runs every minute asks once. */
 async function notTold(rows, kind) {
   if (!rows.length) return rows;
-  const key = (r) => `comp:${r.competition_id}:${kind}:${r.id}:${r.slot}:in_app`;
+  const key = (r) => familyMessageKey(onceFor(r, kind));
   const { rows: told } = await query(
     'SELECT period_key FROM notification_logs WHERE period_key = ANY($1::text[])',
     [rows.map(key)],
@@ -123,7 +125,8 @@ export async function sendClosingReminders(now = new Date()) {
         `Hello,\n\n${r.student_name} hasn't taken ${r.assessment_name} yet. ` +
         `It ends at ${dayTimeWords(r.ends_at)}.\n\n${r.academy_name}`,
       about: r.assessment_name,
-      once: ['assessment_reminder', r.assessment_id, 'closing', r.student_id],
+      // The day is in the key: given more days, they are reminded on the new last day.
+      once: ['assessment_reminder', r.assessment_id, 'closing', r.student_id, indiaDay(r.ends_at)],
     });
   }
 }
