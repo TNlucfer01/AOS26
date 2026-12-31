@@ -8,19 +8,22 @@
 //   store      findByLogin, findById, recordWrongPassword, recordLogin and,
 //              with a reset, setPassword (models/owner, academyLogin, studentLogin)
 //   words      wrongLogin() and locked(until): the refusals in its own words
-//   reset      { purpose, secret(account), email(account, token, minutes) },
+//   reset      { purpose, secret(account), email(account, token, minutes),
+//              withoutEmail: what to do while there is no email provider },
 //              or nothing: a student can't reset, only the academy sends a new login
 //
 // The caller makes the token or cookie, and adds its own checks (not paid,
 // paused, archived) after logIn has returned.
 
 import jwt from 'jsonwebtoken';
+import { config } from '../config/env.js';
 import { AppError } from '../utils/httpError.js';
 import { isLocked, lockedError } from './login.lock.js';
-import { mailer } from './mail.service.js';
 import { assertGoodNewPassword, checkPassword, hashPassword } from './password.service.js';
+import { transportFor } from './transport.js';
 
 export const RESET_MINUTES = 15;
+const MAX_LINKS = 5; // in those minutes, for one login
 
 /** The login name as typed, without spaces around it, or "Enter your email.". */
 export function loginName(value, field, label) {
@@ -32,6 +35,9 @@ export function loginName(value, field, label) {
 
 const resetExpired = () =>
   new AppError(400, 'RESET_LINK_EXPIRED', 'This link has expired. Ask for a new one.');
+
+const emailNotReady = (whatToDo) =>
+  new AppError(503, 'EMAIL_NOT_READY', `We can't send emails yet, so no link was sent. ${whatToDo}`);
 
 const wrongCurrentPassword = () =>
   new AppError(400, 'WRONG_PASSWORD', "That isn't your current password.", 'currentPassword');
@@ -74,15 +80,37 @@ export function accountLogin({ store, words, reset }) {
   // as soon as a new password is set, and a link made for one account can't be
   // turned into another's.
 
-  /** Emails a reset link, if this login exists. The caller answers the same either way. */
+  const linksSent = new Map(); // account id -> when each link of the last minutes went
+
+  /** False when this login has had enough links for now: one of them still works. */
+  function mayHaveLink(id) {
+    const since = Date.now() - RESET_MINUTES * 60_000;
+    const recent = (linksSent.get(id) ?? []).filter((at) => at > since);
+    if (recent.length >= MAX_LINKS) return false;
+    linksSent.set(id, [...recent, Date.now()]);
+    return true;
+  }
+
+  /**
+   * Emails a reset link, if this login exists. The caller answers the same either
+   * way, also when the email is refused, so nobody can find out which logins
+   * exist. Without an email provider it says so, to everybody (on a computer in
+   * development the link is in the server's log, and that is enough).
+   */
   async function sendResetLink(username) {
     const account = await store.findByLogin(username);
     // No link for a login that has no password yet.
-    if (!account?.password_hash) return;
+    if (account?.password_hash && mayHaveLink(account.id)) {
+      await emailLink(account).catch((err) => console.error('Reset link not sent:', err.message));
+    }
+    if (config.isProduction && !transportFor('email').ready) throw emailNotReady(reset.withoutEmail);
+  }
+
+  async function emailLink(account) {
     const token = jwt.sign({ sub: String(account.id), purpose: reset.purpose }, reset.secret(account), {
       expiresIn: `${RESET_MINUTES}m`,
     });
-    await mailer.send(reset.email(account, encodeURIComponent(token), RESET_MINUTES));
+    await transportFor('email').send(reset.email(account, encodeURIComponent(token), RESET_MINUTES));
   }
 
   async function resetPassword(token, password) {
