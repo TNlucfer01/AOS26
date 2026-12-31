@@ -50,6 +50,9 @@ export function channelReady(channel) {
   return transportFor(channel).ready;
 }
 
+// The log rows of the messages this server is sending right now.
+const busy = new Set();
+
 /** Sends on the right channel's transport. Returns { status: 'sent' | 'failed', error? }. */
 async function deliver(msg) {
   const transport = transportFor(msg.channel);
@@ -60,6 +63,19 @@ async function deliver(msg) {
     return { status: 'failed', error: err.message };
   }
   return transport.ready ? { status: 'sent' } : { status: 'failed', error: transport.notReady };
+}
+
+/** Delivers a message whose row is "sending", and writes how it went. */
+async function sendAndLog(msg) {
+  const id = msg.logId ? Number(msg.logId) : null;
+  if (id) busy.add(id);
+  try {
+    const result = await deliver(msg);
+    if (id) await logStep(() => notificationStore.finish(id, result));
+    return result;
+  } finally {
+    busy.delete(id);
+  }
 }
 
 /**
@@ -107,8 +123,7 @@ export async function sendMessage(input) {
     return { channel: msg.channel, to: msg.to, status: 'skipped', error: 'Already sent.' };
   }
   // The in-app transport links its inbox entry to the log row.
-  const result = await deliver({ ...msg, logId });
-  if (logId) await logStep(() => notificationStore.finish(logId, result));
+  const result = await sendAndLog({ ...msg, logId });
   return { channel: msg.channel, to: msg.to, ...result };
 }
 
@@ -142,7 +157,7 @@ export async function resendMessage(id, { recipient } = {}) {
     throw new AppError(409, 'NOT_FAILED', 'This message is already being sent again.');
   }
   const to = nextRecipient ?? row.recipient;
-  const result = await deliver({
+  const result = await sendAndLog({
     channel: row.channel,
     logId: Number(id),
     studentId: row.student_id === null ? null : Number(row.student_id),
@@ -152,6 +167,21 @@ export async function resendMessage(id, { recipient } = {}) {
     text: row.body,
     whatsappTemplate: row.whatsapp_template ?? undefined,
   });
-  await notificationStore.finish(id, result);
   return { id: Number(id), channel: row.channel, to, ...result };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * Gives messages the server stopped in the middle of a way back: they become
+ * failed, so the retries (D-34) and Resend see them. An in-app message from the
+ * last hour goes at once: its inbox entry is made once per row, so it can't
+ * arrive twice. An older one may be out of date ("is tomorrow"), so it waits
+ * for Resend. Runs every minute (startReminderTimer).
+ */
+export async function rescueStuckMessages(now = new Date()) {
+  for (const row of await notificationStore.failStuck([...busy])) {
+    if (row.channel !== IN_APP || now - new Date(row.created_at) > HOUR_MS) continue;
+    await resendMessage(row.id).catch((err) => console.error(`Message ${row.id} retry failed:`, err.message));
+  }
 }

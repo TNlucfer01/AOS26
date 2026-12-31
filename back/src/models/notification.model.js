@@ -63,6 +63,22 @@ export const notificationStore = {
     );
   },
 
+  /**
+   * Rows still "sending" after 2 minutes: the server stopped before it could
+   * finish them (every deploy restarts it). They become failed, so they are in the
+   * lists again and can be tried again. `busy` are the ones being sent right now.
+   */
+  async failStuck(busy) {
+    const { rows } = await query(
+      `UPDATE notification_logs
+          SET status = 'failed', error = 'The server stopped before this was sent.', tries = tries + 1
+        WHERE status = 'sending' AND created_at < now() - interval '2 minutes' AND id <> ALL($1::bigint[])
+        RETURNING id, channel, created_at`,
+      [busy],
+    );
+    return rows;
+  },
+
   /** Takes back a row from start(): there was nobody to send it to. */
   async remove(id) {
     await query('DELETE FROM notification_logs WHERE id = $1', [id]);
