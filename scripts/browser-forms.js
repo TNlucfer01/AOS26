@@ -158,12 +158,9 @@ export async function checkForms({
       }
     },
     'the card of academies not renewed opens the expired ones': async () => {
-      await go(
-        '/',
-        `[...document.querySelectorAll('main a')].some((a) => a.innerText.includes('Not renewed'))`,
-      );
+      await go('/', `[...document.querySelectorAll('main a')].some((a) => /not renewed/i.test(a.innerText))`);
       await run(
-        `[...document.querySelectorAll('main a')].find((a) => a.innerText.includes('Not renewed')).click()`,
+        `[...document.querySelectorAll('main a')].find((a) => /not renewed/i.test(a.innerText)).click()`,
       );
       await must(
         `location.pathname === '/academies' && location.search === '?status=expired'`,
