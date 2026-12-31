@@ -43,13 +43,12 @@ const typeLabel = (type) => TYPE_OPTIONS.find((o) => o.value === type)?.label ??
 const isWhole = (v) => /^-?\d{1,9}$/.test(v.trim());
 const isDecimal = (v) => /^-?\d{1,7}(\.\d{1,2})?$/.test(v.trim());
 
-/** The add / edit form. `editing` is the question being edited, or null. */
-function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
+/** The add / edit form. `editing` is the question being edited, or null; `guard` is the page's leave guard. */
+function QuestionForm({ level, editing, startType, guard, onSaved, onCancelEdit }) {
   const [form, setForm] = useState(() => (editing ? fromQuestion(editing) : emptyForm(startType)));
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit({
     mapField: (field) => (field === 'numbers' || field === 'answer' ? field : null),
   });
-  const guard = useLeaveGuard();
   const allowDecimal = level === 8 && form.type === 'add_sub';
   const formRef = useRef(null);
   const firstNumber = useRef(null);
@@ -204,7 +203,6 @@ function QuestionForm({ level, editing, startType, onSaved, onCancelEdit }) {
           </Button>
         )}
       </div>
-      {guard.question}
     </form>
   );
 }
@@ -214,6 +212,7 @@ export function QuestionLevelPage() {
   const [params, setParams] = useSearchParams();
   const type = TYPE_OPTIONS.some((o) => o.value === params.get('type')) ? params.get('type') : 'add_sub';
   const [editing, setEditing] = useState(null);
+  const guard = useLeaveGuard();
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
 
@@ -224,6 +223,11 @@ export function QuestionLevelPage() {
 
   if (!valid) return <Alert tone="danger" title="No such level." />;
 
+  function edit(q) {
+    // Already in the form: only go up to it, with what is typed.
+    if (q.id === editing?.id) setEditing({ ...editing });
+    else guard.ask(() => setEditing(q));
+  }
   async function remove(q) {
     setProblem(null);
     try {
@@ -286,7 +290,7 @@ export function QuestionLevelPage() {
       align: 'right',
       render: (q) => (
         <div className="flex justify-end gap-1">
-          <Button variant="tertiary" icon="edit" aria-label="Edit question" onClick={() => setEditing(q)} />
+          <Button variant="tertiary" icon="edit" aria-label="Edit question" onClick={() => edit(q)} />
           <Button variant="tertiary" icon="trash" aria-label="Delete question" onClick={() => remove(q)} />
         </div>
       ),
@@ -310,13 +314,16 @@ export function QuestionLevelPage() {
             : ''
         }
       />
+      {/* Before the form, so the cursor goes to the form when it closes. */}
+      {guard.question}
       <div className="flex flex-col gap-6">
         <QuestionForm
           key={editing?.id ?? 'new'}
           level={level}
           editing={editing}
           startType={type}
-          onCancelEdit={() => setEditing(null)}
+          guard={guard}
+          onCancelEdit={() => guard.ask(() => setEditing(null))}
           onSaved={(q, wasEdit) => {
             pageChanged();
             if (wasEdit) setEditing(null);
@@ -324,7 +331,7 @@ export function QuestionLevelPage() {
           }}
         />
         {problem && <Alert tone="danger" title={problem} />}
-        <QuestionsToCheck level={level} onEdit={setEditing} />
+        <QuestionsToCheck level={level} onEdit={edit} />
         <Tabs
           label="Question types"
           tabs={TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }))}
