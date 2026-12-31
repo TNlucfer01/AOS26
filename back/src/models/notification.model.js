@@ -174,13 +174,14 @@ export const notificationStore = {
     const { rows } = await query(
       `WITH found AS (
          -- Two announcements to the same families differ only in their text (app #140).
-         SELECT n.id, n.created_at, n.trigger, trim(coalesce(n.about, n.subject, '')) AS about,
+         SELECT n.id, n.created_at, n.trigger,
+                -- A login is about nobody else: each family's is a send of its own.
+                CASE WHEN n.trigger = 'login_details' THEN '' ELSE trim(coalesce(n.about, n.subject, '')) END AS about,
                 CASE WHEN n.trigger = 'announcement' THEN md5(coalesce(n.body, '')) END AS words
            FROM notification_logs n
            JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
           ${filter.where()}
        ), marked AS (
-         -- About nothing in particular (a login): each message is a send of its own.
          SELECT id, trigger, about, words, created_at,
                 (about = '' OR created_at - lag(created_at) OVER same > interval '${SEND_PAUSE}') IS NOT FALSE AS starts
            FROM found WINDOW same AS (PARTITION BY trigger, about, words ORDER BY created_at, id)

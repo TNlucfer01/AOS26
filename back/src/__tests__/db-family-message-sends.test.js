@@ -26,7 +26,7 @@ const log = (trigger, about, students, at) =>
   world.query(
     `INSERT INTO notification_logs
             (academy_id, student_id, trigger, channel, recipient, about, subject, body, status, created_at)
-     SELECT $1, id, $2, 'in_app', 'in_app', $3, $3, 'text', 'sent', $5
+     SELECT $1, id, $2, 'in_app', 'in_app', $3, coalesce($3, 'Your login'), 'text', 'sent', $5
        FROM unnest($4::bigint[]) AS id`,
     [academy, trigger, about, students, at],
   );
@@ -41,7 +41,7 @@ before(async () => {
   await log('assessment_sent', 'Weekly 14', twelve, '2026-12-01T04:30:00Z');
   await log('assessment_reminder', 'Weekly 14', twelve, '2026-12-02T04:30:00Z');
   await log('assessment_reminder', 'Weekly 14', twelve, '2026-12-02T09:30:00Z');
-  await log('login_details', null, families.slice(0, 1), '2026-12-02T10:00:00Z');
+  await log('login_details', null, families.slice(0, 2), '2026-12-02T10:00:00Z');
 });
 after(() => world?.close());
 
@@ -57,7 +57,11 @@ test(
       data.some((r) => r.about === 'Weekly 14'),
       'the older messages are gone from the list',
     );
-    assert.deepEqual(counts(data), [250, 1, 12, 12, 12], 'two Reminds on one day are two sends');
+    assert.deepEqual(
+      counts(data),
+      [250, 1, 1, 12, 12, 12],
+      'two Reminds on one day are two sends, and every login is one',
+    );
     assert.equal(older, null);
   },
 );
@@ -78,7 +82,7 @@ test('a longer list comes in parts that never cut a send', { skip }, async () =>
   const first = await list();
   assert.deepEqual(counts(first.data), [250, 250]);
   const rest = await list(`?olderThan=${first.older}`);
-  assert.deepEqual(counts(rest.data), [250, 1, 12, 12, 12]);
+  assert.deepEqual(counts(rest.data), [250, 1, 1, 12, 12, 12]);
   assert.equal(rest.older, null);
   const one = await list(`?studentId=${families[0]}`);
   assert.equal(one.data.length, 7, 'one student: every message about them');
