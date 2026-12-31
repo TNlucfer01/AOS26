@@ -48,6 +48,7 @@ import { sortParam } from '../utils/sort.js';
 import { levelName } from '../services/question.rules.js';
 import { levelCorrectionInput, studentEditInput, studentInput } from '../services/student.input.js';
 import { checkImport, importCheckOut, importStudents } from '../services/student.import.js';
+import { shownPercent } from '../utils/percent.js';
 
 // Kept so older imports still work; the rules live in services/question.rules.js.
 export { LEVELS, levelName } from '../services/question.rules.js';
@@ -149,7 +150,7 @@ export async function getStudent(req, res) {
       takenAt: r.taken_at,
       score: r.score,
       outOf: Number(r.out_of),
-      accuracyPercent: r.accuracy_percent === null ? null : Number(r.accuracy_percent),
+      accuracyPercent: shownPercent(r.accuracy_percent),
       timeTakenSeconds: r.time_taken_seconds,
       autoSubmitted: r.status === 'auto_submitted',
     })),

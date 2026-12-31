@@ -12,6 +12,7 @@ import { creditsLeftOf } from './credits.js';
 import { daysUntil, dayWords, inDaysWords } from '../utils/indiaTime.js';
 import { planState } from './academy.standing.js';
 import { levelName } from './question.rules.js';
+import { shownPercent } from '../utils/percent.js';
 
 export const WARN_DAYS = 7;
 
@@ -85,7 +86,7 @@ export function homeActivity({ waiting, unpaid, lastTest, top, recent }, statusW
             level: Number(r.level),
             levelName: levelName(Number(r.level)),
             took: Number(r.took),
-            averageAccuracy: num(r.average_accuracy),
+            averageAccuracy: shownPercent(r.average_accuracy),
           })),
         }
       : null,
@@ -94,7 +95,7 @@ export function homeActivity({ waiting, unpaid, lastTest, top, recent }, statusW
       levelName: levelName(Number(s.level)),
       studentId: Number(s.id),
       name: s.name,
-      averageAccuracy: num(s.average_accuracy),
+      averageAccuracy: shownPercent(s.average_accuracy),
       tests: Number(s.tests),
     })),
     recentAssessments: recent.map((t) => ({

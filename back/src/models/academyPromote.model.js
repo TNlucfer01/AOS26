@@ -43,11 +43,12 @@ export const academyPromoteStore = {
     filter.search(f.search, ['s.name', 's.roll_no']);
     const having =
       f.minAccuracy !== undefined
-        ? `HAVING avg(${accuracySql('t', 's')}) >= ${filter.place(f.minAccuracy)}`
+        ? // + 0.005, as in shownPercent(): whoever shows 80% is in "80% and up"
+          `HAVING avg(${accuracySql('t', 's')}) + 0.005 >= ${filter.place(f.minAccuracy)}`
         : '';
     const { rows } = await query(
       `SELECT s.id, s.name, s.roll_no, s.level,
-              round(avg(${accuracySql('t', 's')}), 2) AS avg_accuracy,
+              avg(${accuracySql('t', 's')}) AS avg_accuracy,
               round(avg(t.score) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_score,
               round(avg(paper.n) FILTER (WHERE paper.n > 0 AND t.score IS NOT NULL), 2) AS avg_out_of,
               count(t.id)::int AS tests

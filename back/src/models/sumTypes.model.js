@@ -7,6 +7,7 @@ import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { levelSatSql } from '../services/attempt.result.js';
 import { QUESTION_TYPES } from '../services/question.rules.js';
 import { QUESTION_TYPE_WORDS, wordsFor } from '../services/words.js';
+import { percentOf } from '../utils/percent.js';
 
 export const sumTypeStore = {
   /**
@@ -43,6 +44,6 @@ export function sumTypesOut(rows) {
       typeWords: wordsFor(QUESTION_TYPE_WORDS, r.type),
       right: r.right_count,
       total: r.total,
-      percent: Math.round((100 * r.right_count) / r.total),
+      percent: percentOf(r.right_count, r.total),
     }));
 }

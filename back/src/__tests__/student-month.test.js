@@ -10,8 +10,7 @@ const finished = (name, day, score) => ({
   list: 'finished',
   name,
   submitted_at: `${day}T18:00:00+05:30`,
-  score,
-  question_count: 50,
+  accuracy_percent: String(score * 2), // out of 50
 });
 const type = (words, percent) => ({ type: words, typeWords: words, right: percent, total: 100, percent });
 const report = (parts) => monthReport({ tests: [], types: [], changes: [], now: NOW, ...parts });

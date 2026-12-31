@@ -5,6 +5,7 @@
 import { AppError } from '../utils/httpError.js';
 import { levelName } from './question.rules.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from './words.js';
+import { averagePercent } from '../utils/percent.js';
 
 export const GROUP_DAYS = 30;
 const MAX_NAME = 40;
@@ -25,10 +26,7 @@ export function groupInput(body) {
   return { name, studentIds: ids };
 }
 
-function averageOf(tests) {
-  const marks = tests.filter((t) => t.taken && t.accuracy !== null).map((t) => Number(t.accuracy));
-  return marks.length ? Math.round(marks.reduce((sum, m) => sum + m, 0) / marks.length) : null;
-}
+const averageOf = (tests) => averagePercent(tests.filter((t) => t.taken).map((t) => t.accuracy));
 
 /** How these tests went: this period, and the average of the one before. */
 export function howTheyDo(tests, now) {

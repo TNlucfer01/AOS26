@@ -45,6 +45,7 @@ import {
 import { answerList, answerReplies } from '../services/answering.js';
 import { idParam, requiredText, wholeNumber } from '../utils/validate.js';
 import { publicStudent } from './studentAuth.controller.js';
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 const phoneKeyOf = (req) => requiredText(req.body?.phoneKey, 'phoneKey', { label: 'The phone key' });
 
@@ -79,6 +80,7 @@ function finishedOut(r) {
     endedAt: (missed ? r.closed_at : r.submitted_at) ?? null,
     score: missed ? null : num(r.score),
     outOf: num(r.question_count),
+    accuracyPercent: missed ? null : shownPercent(r.accuracy_percent),
     timeTakenSeconds: missed ? null : num(r.time_taken_seconds),
     // The Level of its paper, for Progress (student app #21); it can be lower
     // than the student's Level now.
@@ -111,6 +113,8 @@ export async function listTests(req, res) {
     student: publicStudent(student),
     toTake: rows.filter((r) => r.list === 'to_take').map((r) => toTakeOut(r, now)),
     finished: rows.filter((r) => r.list !== 'to_take').map(finishedOut),
+    // Over every finished test, for Progress.
+    averagePercent: averagePercent(rows.filter((r) => r.list === 'finished').map((r) => r.accuracy_percent)),
     levels: levelsOut(student, changes),
     limited: limitedWords(req.user.limitedTo),
   });
@@ -196,7 +200,7 @@ function marksOut(at) {
     outOf,
     wrong: answered - score,
     skipped: outOf - answered,
-    accuracyPercent: num(at.accuracy_percent) ?? 0,
+    accuracyPercent: shownPercent(at.accuracy_percent) ?? 0,
     timeTakenSeconds: num(at.time_taken_seconds) ?? 0,
   };
 }

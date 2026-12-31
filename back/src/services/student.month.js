@@ -4,6 +4,7 @@
 
 import { indiaDay, istHourToDate } from '../utils/indiaTime.js';
 import { levelName } from './question.rules.js';
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 const MONTHS = [
   'January',
@@ -31,12 +32,8 @@ export function monthStarts(now) {
   };
 }
 
-const percentOf = (t) => (t.question_count ? (100 * Number(t.score ?? 0)) / Number(t.question_count) : null);
-
-function averageOf(tests) {
-  const percents = tests.map(percentOf).filter((p) => p !== null);
-  return percents.length ? Math.floor(percents.reduce((a, b) => a + b, 0) / percents.length + 1e-9) : null;
-}
+const accuracyOf = (t) => (t.accuracy_percent === null ? null : Number(t.accuracy_percent));
+const averageOf = (tests) => averagePercent(tests.map(accuracyOf));
 
 /** The strongest and weakest type, only when there are two that differ. */
 function strongAndWeak(types) {
@@ -58,9 +55,9 @@ export function monthReport({ tests, types, changes, now }) {
   const mine = finished.filter(inMonth);
   const before = finished.filter((t) => when(t) >= lastMonth && !inMonth(t));
 
-  const best = mine.reduce((top, t) => (top && percentOf(top) >= percentOf(t) ? top : t), null);
-  const earlier = finished.filter((t) => !inMonth(t)).map(percentOf);
-  const isRecord = best && earlier.length > 0 && percentOf(best) > Math.max(...earlier);
+  const best = mine.reduce((top, t) => (top && accuracyOf(top) >= accuracyOf(t) ? top : t), null);
+  const earlier = finished.filter((t) => !inMonth(t)).map(accuracyOf);
+  const isRecord = best && earlier.length > 0 && accuracyOf(best) > Math.max(...earlier);
   const moved = changes.find((c) => new Date(c.created_at) >= thisMonth && c.to_level > c.from_level);
 
   return {
@@ -71,6 +68,6 @@ export function monthReport({ tests, types, changes, now }) {
     lastMonthPercent: averageOf(before),
     ...strongAndWeak(types),
     newLevelName: moved ? levelName(Number(moved.to_level)) : null,
-    bestYet: isRecord ? { testName: best.name, percent: Math.floor(percentOf(best) + 1e-9) } : null,
+    bestYet: isRecord ? { testName: best.name, percent: shownPercent(accuracyOf(best)) } : null,
   };
 }

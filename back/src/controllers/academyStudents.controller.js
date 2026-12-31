@@ -76,6 +76,7 @@ import { asAcademy, inAppWords } from '../services/academy.standing.js';
 import { channelsInput, studentLoginChannels } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { LEVELS, isLevel, levelName } from '../services/question.rules.js';
+import { averagePercent, shownPercent } from '../utils/percent.js';
 
 const MAX_ROWS = 500;
 
@@ -230,11 +231,12 @@ export async function getStudent(req, res) {
         levelName: levelName(level),
         score: r.score === null ? null : Number(r.score),
         outOf: Number(r.out_of),
-        accuracyPercent: r.accuracy_percent === null ? null : Number(r.accuracy_percent),
+        accuracyPercent: shownPercent(r.accuracy_percent),
         timeTakenSeconds: r.time_taken_seconds === null ? null : Number(r.time_taken_seconds),
         autoSubmitted: r.status === 'auto_submitted',
       };
     }),
+    averageAccuracyPercent: averagePercent(results.map((r) => r.accuracy_percent)),
     certificates: certificates.map((c) => ({
       id: Number(c.id),
       title:
