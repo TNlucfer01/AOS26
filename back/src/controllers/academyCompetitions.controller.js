@@ -22,7 +22,6 @@ import {
 } from '../services/competition.rules.js';
 import { EXAM_DAY_WORDS, examDayStatus } from '../services/academy.today.js';
 import { slotWindow } from '../services/competition.attempt.js';
-import { sendCompetitionExamDetails } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
 import { payCompetitionFee } from '../services/academyPay.service.js';
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
@@ -232,8 +231,8 @@ export async function academyMoveSlot(req, res) {
   const id = idParam(req.params.id, 'competition');
   const regId = idParam(req.params.regId, 'registration');
   const slot = Number(req.body?.slot);
-  const { comp, toTell } = await competitionStore.moveSlot(id, regId, slot, academyId);
-  if (toTell) await sendCompetitionExamDetails(comp, toTell, { changed: true }).catch(() => {});
+  const { tell } = await competitionStore.moveSlots(id, [regId], slot, academyId);
+  await tell();
   res.json({ ok: true, slot });
 }
 
@@ -246,10 +245,8 @@ export async function academyMoveSlots(req, res) {
     field: 'registrationIds',
   });
   const slot = Number(req.body?.slot);
-  const { comp, moved, toTell } = await competitionStore.moveSlots(id, regIds, slot, academyId);
-  for (const reg of toTell) {
-    await sendCompetitionExamDetails(comp, reg, { changed: true }).catch(() => {});
-  }
+  const { moved, tell } = await competitionStore.moveSlots(id, regIds, slot, academyId);
+  await tell();
   res.json({ ok: true, moved, slot });
 }
 

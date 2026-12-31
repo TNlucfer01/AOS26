@@ -10,7 +10,7 @@
 import { query } from '../config/db.js';
 import { dateToIstDayHour, dayTimeWords, indiaDay } from '../utils/indiaTime.js';
 import { formatSlot } from './competition.rules.js';
-import { familyMessageKey, sendFamilyMessage } from './familyMessage.service.js';
+import { sendFamilyMessages } from './familyMessage.service.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** No Reminder that Markitech times itself rings a family's phone outside 8 am to 9 pm... */
@@ -41,37 +41,25 @@ async function entriesOn(at, slot = null) {
 /** The day and the Slot are in the key: an exam that moves gets its Reminders again. */
 const onceFor = (r, kind) => ['comp', r.competition_id, kind, r.id, indiaDay(r.exam_opens_at), r.slot];
 
-/** One after another: a big competition must not take every database connection. */
-async function tell(rows, kind, words) {
-  for (const r of rows) {
-    await sendFamilyMessage({
+/** Tells these families. Those told already are skipped by the key. */
+const tell = (rows, kind, words) =>
+  sendFamilyMessages(
+    rows.map((r) => ({
       trigger: 'competition_exam_details',
       academyId: r.academy_id,
       studentId: r.student_id,
       about: r.competition_name,
+      competitionId: r.competition_id,
       once: onceFor(r, kind),
       ...words(r),
-    });
-  }
-}
-
-/** Skips entries whose key is in the log already, so a clock that runs every minute asks once. */
-async function notTold(rows, kind) {
-  if (!rows.length) return rows;
-  const key = (r) => familyMessageKey(onceFor(r, kind));
-  const { rows: told } = await query(
-    'SELECT period_key FROM notification_logs WHERE period_key = ANY($1::text[])',
-    [rows.map(key)],
+    })),
   );
-  const done = new Set(told.map((t) => t.period_key));
-  return rows.filter((r) => !done.has(key(r)));
-}
 
 export async function sendExamReminders(now = new Date()) {
   const { hour } = dateToIstDayHour(now);
   if (hour >= 18 && isFamilyTime(hour)) {
     const tomorrow = await entriesOn(new Date(now.getTime() + 24 * HOUR_MS));
-    await tell(await notTold(tomorrow, 'tomorrow'), 'tomorrow', (r) => ({
+    await tell(tomorrow, 'tomorrow', (r) => ({
       subject: `${r.competition_name} is tomorrow`,
       text:
         `Hello,\n\n${r.student_name}'s exam is tomorrow, ${formatSlot(Number(r.slot))}.\n` +
@@ -83,7 +71,7 @@ export async function sendExamReminders(now = new Date()) {
   const next = new Date(now.getTime() + HOUR_MS);
   if (isExamTime(hour)) {
     const soon = await entriesOn(next, dateToIstDayHour(next).hour);
-    await tell(await notTold(soon, 'soon'), 'soon', (r) => ({
+    await tell(soon, 'soon', (r) => ({
       subject: `${r.competition_name} starts soon`,
       text:
         `Hello,\n\n${r.student_name}'s exam is today, ${formatSlot(Number(r.slot))}.\n` +
@@ -110,13 +98,13 @@ export async function sendClosingReminders(now = new Date()) {
         -- The academy pressed Remind today: once is enough.
         AND NOT EXISTS (SELECT 1 FROM notification_logs n
                          WHERE n.student_id = s.id AND n.trigger = 'assessment_reminder'
-                           AND n.period_key LIKE 'assessment_reminder:' || t.id || ':%'
+                           AND n.assessment_id = t.id
                            AND n.created_at >= $1::timestamptz - interval '12 hours')
       ORDER BY t.id, s.id`,
     [now],
   );
-  for (const r of rows) {
-    await sendFamilyMessage({
+  await sendFamilyMessages(
+    rows.map((r) => ({
       trigger: 'assessment_reminder',
       academyId: r.academy_id,
       studentId: r.student_id,
@@ -125,8 +113,9 @@ export async function sendClosingReminders(now = new Date()) {
         `Hello,\n\n${r.student_name} hasn't taken ${r.assessment_name} yet. ` +
         `It ends at ${dayTimeWords(r.ends_at)}.\n\n${r.academy_name}`,
       about: r.assessment_name,
+      assessmentId: r.assessment_id,
       // The day is in the key: given more days, they are reminded on the new last day.
       once: ['assessment_reminder', r.assessment_id, 'closing', r.student_id, indiaDay(r.ends_at)],
-    });
-  }
+    })),
+  );
 }

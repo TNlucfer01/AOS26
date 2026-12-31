@@ -3,14 +3,17 @@
 // details. They go only in-app, to the family's inbox in the Student app;
 // only the Student login still goes by email or WhatsApp.
 //
-// This module owns the three rules every caller used to write for itself:
+// This module owns the rules every caller used to write for itself:
+//  - saved before it is sent, with the change it is about (queueFamilyMessages);
+//  - the pace: a few at a time, however many families there are;
 //  - the once-only key (periodKey), so a message is sent once per key;
 //  - never failing: a message that can't go is in the message log for the
 //    owner, and never undoes the step that sent it;
 //  - the one row shape of the app's Messages sent list.
 
-import { IN_APP, sendMessage } from './messaging.service.js';
-import { messageOut } from '../models/notification.model.js';
+import { IN_APP_RECIPIENT } from './inApp.service.js';
+import { IN_APP, sendSaved } from './messaging.service.js';
+import { messageOut, notificationStore } from '../models/notification.model.js';
 import { SEEN_WORDS } from './words.js';
 
 /**
@@ -23,35 +26,53 @@ export function familyMessageKey(once) {
 }
 
 /**
- * Sends one family message in-app and logs it. Never throws.
- * m = { trigger, academyId, studentId, subject, text, about?, once? }
- * Returns { status: 'sent' | 'failed' | 'skipped', error? }.
+ * A family message as the message log keeps it.
+ * m = { trigger, academyId, studentId, subject, text, about?, assessmentId?, competitionId?, once? }
  */
-export async function sendFamilyMessage({ trigger, academyId, studentId, subject, text, about, once }) {
+const entryOf = ({ text, once, ...m }) => ({
+  ...m,
+  channel: IN_APP,
+  recipient: IN_APP_RECIPIENT,
+  body: text,
+  periodKey: familyMessageKey(once),
+});
+
+/**
+ * Sends family messages (see entryOf), a few at a time. One whose once-only key is in
+ * the log already is skipped. Never throws. Returns { sent, failed }.
+ */
+export async function sendFamilyMessages(messages) {
+  if (!messages.length) return { sent: 0, failed: 0 };
+  let rows;
   try {
-    return await sendMessage({
-      channel: IN_APP,
-      trigger,
-      academyId: Number(academyId),
-      studentId: Number(studentId),
-      subject,
-      text,
-      about: about ?? null,
-      periodKey: familyMessageKey(once),
-    });
+    rows = await notificationStore.startAll(messages.map(entryOf));
   } catch (err) {
-    console.error('Family message failed:', err.message);
-    return { status: 'failed', error: err.message };
+    // Without its row a message can't reach the inbox.
+    console.error('Family messages failed:', err.message);
+    return { sent: 0, failed: messages.length };
   }
+  return sendSaved(rows);
 }
 
-/** Sends many family messages at once. Never throws. Returns { sent, failed }. */
-export async function sendFamilyMessages(messages) {
-  const results = await Promise.all(messages.map(sendFamilyMessage));
-  return {
-    sent: results.filter((r) => r.status === 'sent').length,
-    failed: results.filter((r) => r.status === 'failed').length,
-  };
+/**
+ * The same for messages about a change that is being saved: their rows are saved with
+ * it, inside its transaction, so a server that stops right after can't lose them.
+ * Returns `tell`: call it once the transaction is saved, and they go. It returns
+ * { sent, failed } and never throws.
+ */
+export async function queueFamilyMessages(client, messages) {
+  if (!messages.length) return async () => ({ sent: 0, failed: 0 });
+  // The savepoint: messages that can't be saved never undo the change itself.
+  await client.query('SAVEPOINT family_messages');
+  try {
+    const rows = await notificationStore.startAll(messages.map(entryOf), client);
+    await client.query('RELEASE SAVEPOINT family_messages');
+    return () => sendSaved(rows);
+  } catch (err) {
+    console.error('Saving family messages failed:', err.message);
+    await client.query('ROLLBACK TO SAVEPOINT family_messages');
+    return () => sendFamilyMessages(messages);
+  }
 }
 
 function iso(value) {

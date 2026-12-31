@@ -42,7 +42,6 @@ export async function setReminder(req, res) {
 
 export async function runRemindersNow(req, res) {
   const summary = await runRemindersSafely();
-  if (summary.busy) throw new AppError(409, 'BUSY', 'A check is already running. Try again in a minute.');
   if (summary.error) throw new AppError(500, 'CHECK_FAILED', 'The check failed. Try again later.');
   res.json({ summary });
 }

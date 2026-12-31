@@ -199,6 +199,33 @@ export function assessmentReminderMessage({ studentName, academyName, assessment
   };
 }
 
+const PARENT_MESSAGES = {
+  assessment_sent: assessmentSentMessage,
+  assessment_reminder: assessmentReminderMessage,
+};
+
+/**
+ * What each picked student's family is told about this Assessment (AD-20), for
+ * sendFamilyMessages: once per student per Send, or per Remind press (`pressedAt`).
+ */
+export function parentMessages(trigger, { assessment, academyName, students, pressedAt }) {
+  return students.map((s) => ({
+    ...PARENT_MESSAGES[trigger]({
+      studentName: s.name,
+      academyName,
+      assessmentName: assessment.name,
+      endsAt: assessment.ends_at,
+      minutes: Number(assessment.time_limit_minutes),
+    }),
+    trigger,
+    academyId: assessment.academy_id,
+    studentId: s.id,
+    about: assessment.name,
+    assessmentId: assessment.id,
+    once: [trigger, assessment.id, ...(pressedAt ? [pressedAt] : []), s.id],
+  }));
+}
+
 /**
  * Results grouped by level (app #18): within each level sorted by marks,
  * then time, with Rank in Level N (shared on a tie). Those who haven't taken

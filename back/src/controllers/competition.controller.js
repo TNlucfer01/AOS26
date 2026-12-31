@@ -23,7 +23,7 @@ import {
   validateCompetitionInput,
 } from '../services/competition.rules.js';
 import { openRegistration, setRelease } from '../services/competition.lifecycle.js';
-import { sendCompetitionExamDetails, sendRegistrationOpened } from '../services/competition.messages.js';
+import { sendRegistrationOpened } from '../services/competition.messages.js';
 import { registerEntries } from '../services/competition.register.js';
 import { levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
@@ -128,13 +128,8 @@ export async function updateCompetition(req, res) {
   const id = idParam(req.params.id, 'competition');
   const input = validateOrThrow(req.body);
   // The store re-checks the bank under its lock if the count goes up (D-79).
-  const { competition, toTell, nowPaid } = await competitionStore.update(id, input);
-  // The exam day changed: families told the old day get the new one.
-  for (const reg of toTell) {
-    await sendCompetitionExamDetails(competition, reg, { changed: true }).catch(() => {});
-  }
-  // The fee became 0, so these entries are paid now (#206): their first message.
-  for (const reg of nowPaid) await sendCompetitionExamDetails(competition, reg).catch(() => {});
+  const { competition, tell } = await competitionStore.update(id, input);
+  await tell();
   res.json({ competition: competitionOut(competition) });
 }
 
@@ -196,15 +191,13 @@ export async function markRegistrationsPaid(req, res) {
     field: 'registrationIds',
   });
   const paid = paidInput(req.body);
-  const { comp, regs, oldLinkIds } = await competitionStore.markRegistrationsPaid(id, regIds, {
+  const { count, oldLinkIds, tell } = await competitionStore.markRegistrationsPaid(id, regIds, {
     ...paid,
     ownerId: req.user.id,
   });
   await cancelRazorpayLinks(oldLinkIds);
-  for (const r of regs) {
-    await sendCompetitionExamDetails(comp, r).catch(() => {});
-  }
-  res.json({ paidCount: regs.length });
+  await tell();
+  res.json({ paidCount: count });
 }
 
 export async function withdrawRegistrationOwner(req, res) {

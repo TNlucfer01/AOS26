@@ -63,7 +63,7 @@ beforeEach(() => {
 // The same rules as the SQL in models/competition.model.js and payment.model.js.
 competitionStore.findById = async (id) => competitions.find((c) => c.id === id);
 competitionStore.findForAcademy = competitionStore.findById;
-competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
+competitionStore.moveSlots = async (competitionId, [regId], slot, academyId) => {
   const comp = competitions.find((c) => c.id === competitionId);
   assertCompetitionCan(comp, 'move');
   assertSlot(comp, slot);
@@ -72,7 +72,7 @@ competitionStore.moveSlot = async (competitionId, regId, slot, academyId) => {
   );
   if (!r) throw new AppError(404, 'NOT_FOUND', 'No such registration.');
   r.slot = slot;
-  return { comp, toTell: null };
+  return { moved: 1, tell: async () => {} };
 };
 competitionStore.withdrawRegistration = async (competitionId, regId, academyId) => {
   assertCompetitionCan(

@@ -71,7 +71,9 @@ test('a Registration follows the student, then keeps the Level it was locked at'
     as({ sub: String(studentId), role: 'student', academyId, studentId }, `/api/student${path}`);
 
   const { competitionStore } = await import('../models/competition.model.js');
-  const [reg] = await competitionStore.registerStudents(C, [{ studentId, slot: 10 }]);
+  const {
+    created: [reg],
+  } = await competitionStore.registerStudents(C, [{ studentId, slot: 10 }]);
 
   /** What every reader says now. */
   async function levels() {

@@ -12,6 +12,7 @@ import { transportFor } from './transport.js';
 import { IN_APP_RECIPIENT } from './inApp.service.js';
 import { notificationStore } from '../models/notification.model.js';
 import { AppError } from '../utils/httpError.js';
+import { atPace } from '../utils/atPace.js';
 import { email } from '../utils/validate.js';
 
 // The channels that send to an address (an email or a phone number). The
@@ -81,7 +82,7 @@ async function sendAndLog(msg) {
 /**
  * Sends one message on one channel and logs it.
  * msg = { channel, to, subject, text, secrets?, trigger, academyId?, studentId?,
- *         periodKey?, whatsappTemplate?: { name, params }, about? }
+ *         periodKey?, whatsappTemplate?: { name, params }, about?, assessmentId?, competitionId? }
  * An in-app message (channel 'in_app') has no `to`: it goes to the
  * student's inbox, so it needs studentId. `about` is what the message is
  * about (e.g. the assessment name), so Messages sent can search by it.
@@ -111,6 +112,8 @@ export async function sendMessage(input) {
       // WhatsApp has no subject; an in-app message keeps it as its title.
       subject: msg.channel === 'whatsapp' ? null : msg.subject,
       about: msg.about ?? null,
+      assessmentId: msg.assessmentId ?? null,
+      competitionId: msg.competitionId ?? null,
       periodKey: msg.periodKey ?? null,
       body: keepText ? msg.text : null,
       whatsappTemplate: keepText && msg.whatsappTemplate?.name ? msg.whatsappTemplate : null,
@@ -125,6 +128,20 @@ export async function sendMessage(input) {
   // The in-app transport links its inbox entry to the log row.
   const result = await sendAndLog({ ...msg, logId });
   return { channel: msg.channel, to: msg.to, ...result };
+}
+
+/** The message a log row holds, as the transports want it. */
+function messageOf(row) {
+  return {
+    channel: row.channel,
+    logId: Number(row.id),
+    studentId: row.student_id === null ? null : Number(row.student_id),
+    academyId: row.academy_id === null ? null : Number(row.academy_id),
+    to: row.recipient,
+    subject: row.subject,
+    text: row.body,
+    whatsappTemplate: row.whatsapp_template ?? undefined,
+  };
 }
 
 /**
@@ -157,17 +174,22 @@ export async function resendMessage(id, { recipient } = {}) {
     throw new AppError(409, 'NOT_FAILED', 'This message is already being sent again.');
   }
   const to = nextRecipient ?? row.recipient;
-  const result = await sendAndLog({
-    channel: row.channel,
-    logId: Number(id),
-    studentId: row.student_id === null ? null : Number(row.student_id),
-    academyId: row.academy_id === null ? null : Number(row.academy_id),
-    to,
-    subject: row.subject,
-    text: row.body,
-    whatsappTemplate: row.whatsapp_template ?? undefined,
-  });
+  const result = await sendAndLog({ ...messageOf(row), to });
   return { id: Number(id), channel: row.channel, to, ...result };
+}
+
+/**
+ * Delivers messages whose rows notificationStore.startAll() has just saved, a few at
+ * a time. If the server stops half way, rescueStuckMessages() finds the rest.
+ * Returns { sent, failed }. Never throws.
+ */
+export async function sendSaved(rows) {
+  for (const row of rows) busy.add(Number(row.id)); // also those still waiting for their turn
+  const results = await atPace(rows, (row) => sendAndLog(messageOf(row)));
+  return {
+    sent: results.filter((r) => r.status === 'sent').length,
+    failed: results.filter((r) => r.status === 'failed').length,
+  };
 }
 
 const HOUR_MS = 60 * 60 * 1000;

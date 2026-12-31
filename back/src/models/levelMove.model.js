@@ -6,7 +6,7 @@
 // reason, in the same transaction as the new Level.
 
 import { lockAcademyFor } from '../services/academy.standing.js';
-import { sendFamilyMessages } from '../services/familyMessage.service.js';
+import { queueFamilyMessages } from '../services/familyMessage.service.js';
 import { levelName } from '../services/question.rules.js';
 
 /**
@@ -28,7 +28,8 @@ export const LEVEL_MOVES = Object.freeze({
  * Moves these students. `pick` gives their rows, locked: it runs after the
  * Academy is locked, the lock order every caller uses. `toLevel` gives one
  * student's new Level; a student already in it is left as they are.
- * Returns those who moved: [{ id, name, fromLevel, toLevel }].
+ * Returns { moved: [{ id, name, fromLevel, toLevel }], tell }: call `tell` once this is
+ * saved, and the families get their message, when this kind of move sends one.
  */
 export async function moveLevels(client, kind, { academyId, pick, toLevel, reason }) {
   const move = LEVEL_MOVES[kind];
@@ -47,24 +48,16 @@ export async function moveLevels(client, kind, { academyId, pick, toLevel, reaso
     }
     await client.query(`UPDATE students SET level = $2, updated_at = now() WHERE id = $1`, [s.id, s.toLevel]);
   }
-  return moved;
+  const messages = move.tellFamily ? moved.map((m) => promotionMessage(academyId, m)) : [];
+  return { moved, tell: await queueFamilyMessages(client, messages) };
 }
 
-/**
- * Tells the families, when this kind of move does. Call it once the move is
- * saved: a message that fails never undoes it (#99). No certificate is
- * promised, as the Student app has none for now (SD-1).
- */
-export async function tellFamilies(kind, academyId, moved) {
-  if (!LEVEL_MOVES[kind].tellFamily) return;
-  await sendFamilyMessages(
-    moved.map((s) => ({
-      trigger: 'promotion',
-      academyId,
-      studentId: s.id,
-      subject: `Moved up to ${levelName(s.toLevel)}`,
-      text: `${s.name} has moved up to ${levelName(s.toLevel)}.`,
-      about: levelName(s.toLevel),
-    })),
-  );
-}
+/** No certificate is promised, as the Student app has none for now (SD-1). */
+export const promotionMessage = (academyId, s) => ({
+  trigger: 'promotion',
+  academyId,
+  studentId: s.id,
+  subject: `Moved up to ${levelName(s.toLevel)}`,
+  text: `${s.name} has moved up to ${levelName(s.toLevel)}.`,
+  about: levelName(s.toLevel),
+});

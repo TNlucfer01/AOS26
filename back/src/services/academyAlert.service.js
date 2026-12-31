@@ -19,6 +19,7 @@ export function isAlertTime(now) {
  * Sends one alert to every phone of the academy, with one row in the message log.
  * m = { trigger, academyId, subject, text, page, competitionId?, periodKey? }
  *   page       what pressing it opens: 'home', 'plan', 'competition' or 'competition_results'
+ *   competitionId  which Competition it is about
  *   periodKey  sent only once per key
  * Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
  */
@@ -30,6 +31,7 @@ export async function sendAcademyAlert({ page, competitionId, ...message }) {
     if (tokens.length === 0) return notSent('skipped', 'no phone gets its alerts yet.');
     return await sendMessage({
       ...message,
+      competitionId,
       channel: PHONE_ALERT,
       to: 'Academy app',
       tokens,

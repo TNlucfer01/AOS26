@@ -7,20 +7,13 @@ import { FormDialog } from '../../../components/FormDialog.jsx';
 import { GstPriceBreakdown } from '../../../components/GstPriceBreakdown.jsx';
 import { Select } from '../../../components/ui/Select.jsx';
 import { PaidFields } from '../../../components/PaidFields.jsx';
-import { emptyPaid, paidToBody } from '../../../lib/paid.js';
-import { api } from '../../../api/client.js';
 import { useApi } from '../../../lib/useApi.js';
-import { useFormSubmit } from '../../../lib/useFormSubmit.js';
-import { isPriceChanged, useQuote } from '../../../lib/quote.js';
+import { usePurchase } from '../../../lib/usePurchase.js';
 import { paysForChoices } from './paysFor.js';
 
 export function RecordPaymentDialog({ academies, onClose, onDone }) {
-  const { errors, setErrors, problem, saving, submit } = useFormSubmit({
-    mapField: (field) => (field === 'expectedAmountPaise' ? null : field),
-  });
   const [academyId, setAcademyId] = useState('');
   const [forWhat, setForWhat] = useState('');
-  const [paid, setPaid] = useState(emptyPaid);
 
   // What this academy could be paying for: its waiting payments, or an add-on.
   const payments = useApi(academyId ? `/api/owner/academies/${academyId}/payments` : null);
@@ -36,9 +29,16 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
   const [kind, pickedId] = forWhat.split(':');
   const {
     quote: addonQuote,
-    error: quoteError,
-    reload,
-  } = useQuote(kind === 'addon' && academyId ? { purchase: 'addon', academyId, addonId: pickedId } : null);
+    quoteError,
+    errors,
+    problem,
+    saving,
+    buy,
+    payment,
+  } = usePurchase(
+    kind === 'addon' && academyId ? { purchase: 'addon', academyId, addonId: pickedId } : null,
+    onDone,
+  );
   const waiting = kind === 'payment' ? choices?.find((c) => c.value === forWhat) : null;
   const shownPrice =
     kind === 'addon'
@@ -49,23 +49,16 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
         }
       : waiting;
 
-  async function save() {
-    const [paidBody, found] = paidToBody(paid);
-    if (!academyId) found.academyId = 'Choose an academy.';
-    if (!forWhat) found.for = 'Choose what it pays for.';
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    const body = { academyId: Number(academyId), ...paidBody };
-    if (kind === 'payment') body.paymentId = Number(pickedId);
-    else {
-      body.addonId = Number(pickedId);
-      body.expectedAmountPaise = addonQuote?.amountPaise;
-    }
-    const { error } = await submit(async () => {
-      await api('/api/owner/payments', { method: 'POST', body });
-      onDone();
-    });
-    if (isPriceChanged(error)) reload();
+  function save() {
+    const missing = {};
+    if (!academyId) missing.academyId = 'Choose an academy.';
+    if (!forWhat) missing.for = 'Choose what it pays for.';
+    const bought = kind === 'payment' ? { paymentId: Number(pickedId) } : { addonId: Number(pickedId) };
+    buy(
+      '/api/owner/payments',
+      { academyId: Number(academyId), ...bought },
+      { missing, recordsPayment: true }, // there is only a Quote for an add-on
+    );
   }
 
   return (
@@ -114,7 +107,7 @@ export function RecordPaymentDialog({ academies, onClose, onDone }) {
       <p className="text-xs text-secondary">
         To renew or change package, start it on the academy’s page first. It then shows here as Waiting.
       </p>
-      <PaidFields paid={paid} setPaid={setPaid} errors={errors} />
+      <PaidFields paid={payment.paid} setPaid={payment.setPaid} errors={errors} />
     </FormDialog>
   );
 }

@@ -12,6 +12,7 @@ import { Select } from '../../components/ui/Select.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useAddressFilters } from '../../lib/useAddressFilters.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
@@ -181,9 +182,9 @@ export function AcademiesPage({ initialAddOpen = false }) {
           setAdding(false);
           if (initialAddOpen) navigate('/academies', { replace: true });
         }}
-        onAdded={reload}
+        onAdded={pageChanged}
       />
-      {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={reload} />}
+      {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={pageChanged} />}
     </>
   );
 }

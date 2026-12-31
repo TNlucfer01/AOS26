@@ -13,20 +13,16 @@ import { sessionLookups } from '../services/session.service.js';
 import { assertCan } from '../services/academy.standing.js';
 import { AppError } from '../utils/httpError.js';
 import { notificationStore } from '../models/notification.model.js';
+import { promotionMessage } from '../models/levelMove.model.js';
+import { sendFamilyMessages } from '../services/familyMessage.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
+import { pretendMessageLog } from './helpers/messageLog.js';
 
 // Promote tells each family in-app (#99); messages go to memory here.
 let inApp = memoryTransport();
 let mail = memoryTransport();
 let whatsapp = memoryTransport();
-let logged = [];
-Object.assign(notificationStore, {
-  start: async (entry) => {
-    logged.push(entry);
-    return logged.length;
-  },
-  finish: async () => {},
-});
+const logged = pretendMessageLog();
 
 const FUTURE = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 const PAST = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -42,7 +38,7 @@ beforeEach(() => {
   inApp = memoryTransport();
   mail = memoryTransport();
   whatsapp = memoryTransport();
-  logged = [];
+  logged.length = 0;
   useTransports({ email: mail, whatsapp, in_app: inApp });
   students = new Map([
     [1, { id: 1, academy_id: 1, name: 'Asha', roll_no: 'R1', level: 0, status: 'active' }],
@@ -102,13 +98,14 @@ academyPromoteStore.promote = async (academyId, ids, reason) => {
   const atTop = rows.filter((s) => s.level >= 8);
   if (atTop.length)
     throw new AppError(409, 'TOP_LEVEL', `${atTop[0].name} is already at Level 8, the top level.`);
-  return rows.map((s) => {
+  const moved = rows.map((s) => {
     const from = s.level;
     promotions.push({ student_id: s.id, from_level: from, to_level: from + 1, note: reason });
     certificates.push({ promotion: promotions.length });
     s.level = from + 1;
     return { id: s.id, name: s.name, fromLevel: from, toLevel: from + 1 };
   });
+  return { moved, tell: () => sendFamilyMessages(moved.map((m) => promotionMessage(academyId, m))) };
 };
 // The same rules as the SQL: active students only, one level if asked (#129).
 academyPromoteStore.announcementAudience = async (academyId, level) => {

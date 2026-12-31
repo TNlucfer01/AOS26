@@ -45,6 +45,7 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `front/src/lib/useFormSubmit.js`, `useApi.js`, `useListQuery.js` | Shared form submit, loading, and list-page hooks. `useListQuery` hands back a ready `table`; its address rules are in `listAddress.js` |
 | `front/src/components/{FormDialog,ActionButton}.jsx` | `FormDialog` and `ConfirmDialog` for everything that saves; `ActionButton` for an action the server allows or refuses. A form on its own page uses `useLeaveGuard.jsx` and `lib/useShowRefusal.js` for what `FormDialog` does by itself |
 | `front/src/lib/pageChange.js` | `pageChanged()` after a save that more than one part of a page can show: every load on the page asks again, and no dialog has to know which |
+| `front/src/lib/usePurchase.js`, `purchase.js` | The one form behind every plan purchase on the website: Quote, paid now or later, save, and the new Quote when the price changed |
 | `front/src/lib/useAddressFilters.js`, `safeNext.js` | A page's filters in the address, for a table with no pages (`useListQuery` is for one with pages); where a login may go afterwards |
 | `front/src/components/LoginForm.jsx`, `front/src/pages/PageError.jsx` | The login, on its page or over the page when the session ended, so typed text stays; what shows when a page breaks |
 | `scripts/browser-forms.js` | Checks of the website's forms in a real Chrome (`npm run test:browser`). A website bug gets its test here |
@@ -62,6 +63,9 @@ An online test system for abacus academies, run as a **multi-academy SaaS** by M
 | `back/src/services/xlsx.reader.js` | Reads an uploaded `.xlsx` on its own thread with its own memory limit, so a bad file can't stop the API. Any new upload of a file goes this way |
 | `back/src/services/student.access.js` | What a Student login may do now (student app #13): Archived, Login paused, and finishing a running test. The login and every student request ask here |
 | `back/src/services/transport.js` | Message transport (D-73): one `{ ready, notReady, send }` per channel. Tests use `memoryTransport` with `useTransports`, not fetch fakes |
+| `back/src/services/familyMessage.service.js` | Messages to families (D-101). `queueFamilyMessages(client, messages)` saves them in the same transaction as the change and gives `tell`: call it after the commit to send them. `sendFamilyMessages` is for messages without a change |
+| `back/src/services/clock.js`, `back/src/utils/atPace.js` | `clock.js`: the minute clocks, one run at a time, shared by whoever asks while it runs. `atPace`: a few sends at once, never all together |
+| `back/src/__tests__/{academy,student}-app-examples.json` | A real answer for every route the apps call. Each app keeps a copy (`testing/server_examples.json`) and its GitHub check compares the two, so a changed answer means: write them again (top of `db-academy-app-examples.test.js`), merge here, then copy to the app |
 | `back/src/services/receipt.pdf.js`, `receipt.link.js` | The receipt PDF an Academy downloads, and the 10-minute address the app gets it from, with no login (D-91). `front/src/pages/payments/ReceiptPage.jsx` is the owner's printed one: change the two together |
 | `back/src/services/plan.quote.js`, `front/src/lib/quote.js` | The Quote (D-76): what a plan purchase costs and gives. The website shows it with `useQuote` and sends the total back; a changed price is refused with `PRICE_CHANGED` |
 | `back/src/services/plan.sale.js` | Selling an Add-on by hand, for "Buy add-on" and "Record payment" alike |

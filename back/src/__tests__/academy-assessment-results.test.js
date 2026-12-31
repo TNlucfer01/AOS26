@@ -8,10 +8,10 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { notificationStore } from '../models/notification.model.js';
 import { resultsByLevel } from '../services/academy.assessment.js';
 import { sessionLookups } from '../services/session.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
+import { pretendMessageLog } from './helpers/messageLog.js';
 
 const attempt = (id, name, level, status, score = null, time = null, rollNo = null) => ({
   id,
@@ -73,7 +73,7 @@ academyAssessmentStore.results = async (academyId, id) => {
   const d = data[id];
   return d && d.academyId === academyId ? d : null;
 };
-Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+const logged = pretendMessageLog();
 academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
@@ -134,7 +134,7 @@ test("Remind messages in-app only the families of students who haven't taken it"
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.reminded, 2);
   assert.deepEqual(
-    inApp.sent.map((m) => [m.channel, m.trigger, m.studentId, m.about]),
+    logged.map((m) => [m.channel, m.trigger, m.studentId, m.about]),
     [
       ['in_app', 'assessment_reminder', 105, 'Weekly 14'],
       ['in_app', 'assessment_reminder', 106, 'Weekly 14'],

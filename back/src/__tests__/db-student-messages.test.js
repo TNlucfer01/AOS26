@@ -14,7 +14,8 @@ let app;
 let query;
 let pool;
 let signToken;
-let sendCompetitionExamDetails;
+let examDetailsMessage;
+let sendFamilyMessages;
 let academyId;
 let anu;
 let ravi;
@@ -32,7 +33,8 @@ before(async () => {
   ({ query, pool } = await import('../config/db.js'));
   const { createApp } = await import('../app.js');
   ({ signToken } = await import('../middlewares/auth.js'));
-  ({ sendCompetitionExamDetails } = await import('../services/competition.messages.js'));
+  ({ examDetailsMessage } = await import('../services/competition.messages.js'));
+  ({ sendFamilyMessages } = await import('../services/familyMessage.service.js'));
   const { config } = await import('../config/env.js');
   const { sessionLookups } = await import('../services/session.service.js');
   config.fcm.serviceAccount = ''; // inbox only, no push
@@ -160,10 +162,15 @@ test('promotions and exam details have their own kind; a removed test has no id'
   const kid = await makeStudent('Kiran');
   const assessmentId = await sendTest('Removed', [kid, ravi]);
   await academy('post', '/promote', { studentIds: [kid], reason: 'Ready' });
-  const comp = { id: 7, name: 'State Open', exam_opens_at: '2027-01-20T04:30:00Z' };
+  const { rows } = await query(
+    `INSERT INTO competitions (public_code, name, exam_opens_at, exam_closes_at, time_limit_minutes, seats, question_count)
+     VALUES ($1, 'State Open', '2027-01-20T04:30:00Z', '2027-01-20T06:30:00Z', 30, 10, 1) RETURNING *`,
+    [`MSG${Date.now()}`],
+  );
+  const [comp] = rows;
   const reg = { id: 9, student_id: kid, student_name: 'Kiran', academy_id: academyId, slot: 10 };
-  await sendCompetitionExamDetails(comp, reg);
-  await sendCompetitionExamDetails(comp, reg, { changed: true });
+  await sendFamilyMessages([examDetailsMessage(comp, reg)]);
+  await sendFamilyMessages([examDetailsMessage(comp, reg, { changed: true })]);
   await query('DELETE FROM attempts WHERE assessment_id = $1 AND student_id = $2', [assessmentId, kid]);
 
   const messages = await messagesOf(kid);

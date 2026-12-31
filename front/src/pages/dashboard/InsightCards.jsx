@@ -8,6 +8,7 @@ import { Card } from '../../components/ui/Card.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { useSend } from '../../lib/useSend.js';
 import { sentToast } from '../../lib/sentToast.js';
@@ -118,14 +119,14 @@ function QuietAcademies({ academies, say }) {
   );
 }
 
-function FailedMessages({ messages, say, onSent }) {
+function FailedMessages({ messages, say }) {
   const { busyId, send } = useSend(say);
   const [editing, setEditing] = useState(null);
 
   // An email can go to a corrected address; the others go where they went before.
   async function resend(message) {
     if (message.channel === 'email') setEditing(message);
-    else if (await send(message.id, `/api/owner/messages/${message.id}/resend`)) onSent();
+    else await send(message.id, `/api/owner/messages/${message.id}/resend`);
   }
 
   const columns = [
@@ -178,7 +179,7 @@ function FailedMessages({ messages, say, onSent }) {
           onDone={(sent) => {
             setEditing(null);
             say(sentToast([sent]));
-            onSent();
+            pageChanged();
           }}
         />
       )}
@@ -197,7 +198,7 @@ export function InsightCards({ say }) {
       {failed}
       <Renewals renewals={data.renewals} />
       <QuietAcademies academies={data.quietAcademies} say={say} />
-      <FailedMessages messages={data.failedMessages} say={say} onSent={reload} />
+      <FailedMessages messages={data.failedMessages} say={say} />
     </>
   );
 }

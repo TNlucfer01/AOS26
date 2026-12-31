@@ -2,18 +2,18 @@
 // on the Students page, an academy's Students tab and the student's own page
 // (card 28).
 //
-//   const { start, dialogs } = useStudentActions({ reload, say: setToast });
+//   const { start, dialogs } = useStudentActions({ say: setToast });
 //   <StudentsTable students={data.students} onAction={start} /> … {dialogs}
 import { useRef, useState } from 'react';
 import { SendLoginDialog } from '../../../components/SendLoginDialog.jsx';
 import { api } from '../../../api/client.js';
+import { pageChanged } from '../../../lib/pageChange.js';
 import { StudentDialog } from './StudentDialog.jsx';
 import { ArchiveStudentDialog, DeleteStudentDialog, StudentApprovedDialog } from './StudentExtraDialogs.jsx';
 import { studentDone } from './studentActions.js';
 
 /**
  * @param {object} options
- * @param {() => void} options.reload loads the page's students again
  * @param {(message: string) => void} options.say shows the page's toast
  * @param {object[]} [options.academies] the academies a new student can join
  * @param {number} [options.academyId] or the one academy they join
@@ -23,13 +23,13 @@ import { studentDone } from './studentActions.js';
  * @returns {{ start: (kind: string, student?: object) => void, dialogs: import('react').ReactNode }}
  *   kind: 'add', 'edit', 'approve', 'login', 'archive' or 'delete'
  */
-export function useStudentActions({ reload, say, academies, academyId, onDeleted, archive }) {
+export function useStudentActions({ say, academies, academyId, onDeleted, archive }) {
   const [open, setOpen] = useState(null); // { kind, student, login }
   const close = () => setOpen(null);
   const done = (kind) => (student) => {
     close();
     say(studentDone(kind, student));
-    reload();
+    pageChanged();
   };
   const student = open?.student;
 
@@ -41,7 +41,7 @@ export function useStudentActions({ reload, say, academies, academyId, onDeleted
     say(`Approving ${waiting.name}…`); // making and sending a login takes a while
     try {
       const d = await api(`/api/owner/students/${waiting.id}/approve`, { method: 'POST' });
-      reload();
+      pageChanged();
       setOpen({ kind: 'approved', student: d.student, login: d.login });
     } catch (err) {
       say(err);

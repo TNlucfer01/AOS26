@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { api } from '../../../api/client.js';
 import { useAddressFilters } from '../../../lib/useAddressFilters.js';
+import { pageChanged } from '../../../lib/pageChange.js';
 import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
 import { formatCount, formatPaise } from '../../../lib/money.js';
@@ -223,8 +224,7 @@ export function LimitsTab({ academy, onAction }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex justify-end">
-        {/* The cards below come from the page's academy, so the page reloads too. */}
-        <RefreshButton loading={loading} disabled={badRange} onClick={() => onAction('reload')} />
+        <RefreshButton loading={loading} disabled={badRange} onClick={pageChanged} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel title="Students">
@@ -354,7 +354,7 @@ export function LimitsTab({ academy, onAction }) {
           onDone={() => {
             setConfirmUndo(null);
             setToast('Change undone.');
-            onAction('reload');
+            pageChanged();
           }}
           onClose={() => setConfirmUndo(null)}
         >
@@ -376,7 +376,7 @@ export function AssessmentsTab({ academyId }) {
     <div className="flex flex-col gap-4">
       {failed}
       <div className="flex justify-end">
-        <RefreshButton loading={loading} onClick={reload} />
+        <RefreshButton loading={loading} onClick={pageChanged} />
       </div>
       <AssessmentsTable assessments={data.assessments.map((a) => ({ ...a, academyId }))} />
     </div>
@@ -470,9 +470,9 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
 
 // ---- Payments ---------------------------------------------------------------------
 
-export function PaymentsTab({ academy, onChanged, say }) {
+export function PaymentsTab({ academy, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
-  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
+  const { start, dialogs } = usePaymentActions({ say });
   const failed = error && <LoadFailed what="payments" error={error} onRetry={reload} />;
   if (!data) return failed || <Loading what="payments" />;
 
@@ -484,7 +484,7 @@ export function PaymentsTab({ academy, onChanged, say }) {
           Paid so far:{' '}
           <span className="font-semibold text-primary tabular-nums">{formatPaise(data.paidPaise)}</span>
         </p>
-        <RefreshButton loading={loading} onClick={onChanged} />
+        <RefreshButton loading={loading} onClick={pageChanged} />
       </div>
       <PaymentsTable
         payments={data.payments}
@@ -499,19 +499,10 @@ export function PaymentsTab({ academy, onChanged, say }) {
 
 // ---- Students -----------------------------------------------------------------------
 
-export function StudentsTab({ academy, onChanged, say }) {
+export function StudentsTab({ academy, say }) {
   const navigate = useNavigate();
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/students`);
-  // The student count comes from the page's academy, so the page reloads too.
-  const reloadAll = () => {
-    reload();
-    onChanged();
-  };
-  const { start, dialogs } = useStudentActions({
-    reload: reloadAll,
-    say,
-    academyId: academy.id,
-  });
+  const { start, dialogs } = useStudentActions({ say, academyId: academy.id });
   const failed = error && <LoadFailed what="students" error={error} onRetry={reload} />;
   if (!data) return failed || <Loading what="students" />;
 
@@ -525,7 +516,7 @@ export function StudentsTab({ academy, onChanged, say }) {
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
           {!canAdd.ok && ` ${canAdd.reason}`}
         </p>
-        <RefreshButton loading={loading} onClick={reloadAll} />
+        <RefreshButton loading={loading} onClick={pageChanged} />
         <Button
           variant="secondary"
           icon="upload"
@@ -572,7 +563,7 @@ export function MessagesTab({ academyId }) {
       setToast(err);
     }
     setResending(null);
-    reload();
+    pageChanged();
   }
 
   const failed = error && <LoadFailed what="messages" error={error} onRetry={reload} />;
@@ -581,7 +572,7 @@ export function MessagesTab({ academyId }) {
     <div className="flex flex-col gap-4">
       {failed}
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <RefreshButton loading={loading} onClick={reload} />
+        <RefreshButton loading={loading} onClick={pageChanged} />
         <Button icon="plus" onClick={() => setComposing(true)}>
           Send message
         </Button>
@@ -594,7 +585,7 @@ export function MessagesTab({ academyId }) {
         onDone={(message) => {
           setComposing(false);
           setToast(message);
-          reload();
+          pageChanged();
         }}
       />
       {editingMessage && (
@@ -604,7 +595,7 @@ export function MessagesTab({ academyId }) {
           onDone={(sent) => {
             setEditingMessage(null);
             setToast(sentToast([sent]));
-            reload();
+            pageChanged();
           }}
         />
       )}

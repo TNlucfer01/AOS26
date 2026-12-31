@@ -30,7 +30,7 @@ export function StudentsPage() {
   const canAddTo = academies.filter((a) => a.actions.addStudent.ok);
   const canApprove = (s) => academies.find((a) => a.id === s.academyId)?.actions.approveStudent;
 
-  const { start, dialogs } = useStudentActions({ reload, say: setToast, academies: canAddTo });
+  const { start, dialogs } = useStudentActions({ say: setToast, academies: canAddTo });
 
   async function exportCsv() {
     try {

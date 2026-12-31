@@ -33,7 +33,6 @@ import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
 import { idParam, isoDate } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
-import { tellFamilies } from '../models/levelMove.model.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { levelName } from '../services/question.rules.js';
 import { ALL_FAMILIES_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
@@ -128,11 +127,11 @@ export async function promote(req, res) {
   if (reason.length > 300)
     throw new AppError(400, 'TOO_LONG', 'Keep the reason under 300 characters.', 'reason');
   const fromLevels = fromLevelsOf(b.fromLevels);
-  const moved = await asAcademy(
+  const { moved, tell } = await asAcademy(
     () => academyPromoteStore.promote(academyId, ids, reason, fromLevels),
     'promote students',
   );
-  await tellFamilies('promote', academyId, moved);
+  await tell();
   res.json({
     promoted: moved.map((s) => ({
       ...s,

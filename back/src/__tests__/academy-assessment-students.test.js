@@ -9,10 +9,12 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { notificationStore } from '../models/notification.model.js';
+import { parentMessages } from '../services/academy.assessment.js';
+import { sendFamilyMessages } from '../services/familyMessage.service.js';
 import { sessionLookups } from '../services/session.service.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
 import { AppError } from '../utils/httpError.js';
+import { pretendMessageLog } from './helpers/messageLog.js';
 
 let rows;
 let added;
@@ -50,7 +52,8 @@ academyAssessmentStore.addStudents = async (academyId, id, studentIds) => {
     level: 2,
     email: `parent${s}@test.local`,
   }));
-  return { assessment: t, academyName: 'Sri Abacus', students };
+  const messages = parentMessages('assessment_sent', { assessment: t, academyName: 'Sri Abacus', students });
+  return { assessment: t, tell: () => sendFamilyMessages(messages) };
 };
 academyAssessmentStore.removeStudent = async (academyId, id, studentId) => {
   const t = rows[id];
@@ -58,7 +61,7 @@ academyAssessmentStore.removeStudent = async (academyId, id, studentId) => {
   removed.push([academyId, id, studentId]);
   return { creditsReturned: 1 };
 };
-Object.assign(notificationStore, { start: async () => 1, finish: async () => {} });
+const logged = pretendMessageLog();
 academyAssessmentStore.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
@@ -77,7 +80,7 @@ test('adding sends the picked students once each and messages their families in-
   assert.deepEqual(added, [[1, 1, [7, 8]]]);
   assert.equal(res.body.added, 2);
   assert.deepEqual(
-    inApp.sent.map((m) => [m.channel, m.trigger, m.studentId]),
+    logged.map((m) => [m.channel, m.trigger, m.studentId]),
     [
       ['in_app', 'assessment_sent', 7],
       ['in_app', 'assessment_sent', 8],

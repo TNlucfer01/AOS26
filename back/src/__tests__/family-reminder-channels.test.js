@@ -6,26 +6,19 @@
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { notificationStore } from '../models/notification.model.js';
 import { memoryTransport, useTransports } from '../services/transport.js';
-import { sendCompetitionExamDetails } from '../services/competition.messages.js';
+import { examDetailsMessage } from '../services/competition.messages.js';
+import { sendFamilyMessages } from '../services/familyMessage.service.js';
 import { sendLogin } from '../services/login.service.js';
+import { pretendMessageLog } from './helpers/messageLog.js';
 
-let logged;
+const logged = pretendMessageLog();
 let mail;
 let whatsapp;
 let inApp;
 
-Object.assign(notificationStore, {
-  start: async (entry) => {
-    logged.push(entry);
-    return logged.length;
-  },
-  finish: async () => {},
-});
-
 beforeEach(() => {
-  logged = [];
+  logged.length = 0;
   mail = memoryTransport();
   whatsapp = memoryTransport();
   inApp = memoryTransport();
@@ -33,18 +26,17 @@ beforeEach(() => {
 });
 
 test('competition registration and slot details go in-app only', async () => {
-  await sendCompetitionExamDetails(
-    { id: 7, name: 'Winter Cup', exam_opens_at: '2027-01-20T04:30:00Z' },
-    {
-      id: 70,
-      academy_id: 1,
-      student_id: 11,
-      student_name: 'Anu',
-      student_email: 'anu@test.local',
-      student_whatsapp: '9876543210',
-      slot: 10,
-    },
-  );
+  const comp = { id: 7, name: 'Winter Cup', exam_opens_at: '2027-01-20T04:30:00Z' };
+  const reg = {
+    id: 70,
+    academy_id: 1,
+    student_id: 11,
+    student_name: 'Anu',
+    student_email: 'anu@test.local',
+    student_whatsapp: '9876543210',
+    slot: 10,
+  };
+  await sendFamilyMessages([examDetailsMessage(comp, reg)]);
   assert.deepEqual(
     logged.map((m) => [m.trigger, m.channel, m.studentId]),
     [['competition_exam_details', 'in_app', 11]],

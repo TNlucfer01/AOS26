@@ -18,6 +18,7 @@ import { api } from '../../api/client.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { listFilters } from '../../lib/listAddress.js';
 import { useAddressFilters } from '../../lib/useAddressFilters.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
@@ -116,12 +117,6 @@ export function CompetitionDetailPage() {
 
   // What may be done now is the server's answer, so nothing here offers what it would refuse.
   const { actions } = comp;
-
-  function refreshAll() {
-    compRes.reload();
-    if (isPostExam) resultsRes.reload();
-    else regsRes.reload();
-  }
 
   const toggleSelect = (regId) => {
     setSelected((prev) => (prev.includes(regId) ? prev.filter((x) => x !== regId) : [...prev, regId]));
@@ -353,8 +348,7 @@ export function CompetitionDetailPage() {
       </div>
 
       {namesFailed && <LoadFailed {...namesFailed} />}
-      {/* Asked again after each entry, so an academy leaves it once it has entered. */}
-      {actions.register.ok && <NotEnteredCard key={comp.seatsUsed} competitionId={id} say={setToast} />}
+      {actions.register.ok && <NotEnteredCard competitionId={id} say={setToast} />}
 
       {!isPostExam ? (
         <div className="flex flex-col gap-4">
@@ -393,7 +387,7 @@ export function CompetitionDetailPage() {
                 { value: 'false', label: 'Unpaid' },
               ]}
             />
-            <Button variant="secondary" icon="refresh" onClick={refreshAll}>
+            <Button variant="secondary" icon="refresh" onClick={pageChanged}>
               Refresh
             </Button>
             {picked.length > 0 && (
@@ -432,7 +426,7 @@ export function CompetitionDetailPage() {
               values={{ level, minMarks, academyId }}
               academyOptions={academyOptions}
               onApply={setFilters}
-              onRefresh={refreshAll}
+              onRefresh={pageChanged}
             />
           </div>
           {resultsRes.error && (
@@ -461,7 +455,7 @@ export function CompetitionDetailPage() {
           onClose={() => setDialog(null)}
           onOpened={() => {
             setDialog(null);
-            refreshAll();
+            pageChanged();
             setToast('Registration is now open.');
           }}
         />
@@ -474,7 +468,7 @@ export function CompetitionDetailPage() {
           onSaved={(count) => {
             setDialog(null);
             setSelected([]);
-            refreshAll();
+            pageChanged();
             setToast(`Marked ${count} registration${count === 1 ? '' : 's'} paid.`);
           }}
         />
@@ -486,7 +480,7 @@ export function CompetitionDetailPage() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
-            refreshAll();
+            pageChanged();
             setToast('Student registered.');
           }}
         />
@@ -497,7 +491,7 @@ export function CompetitionDetailPage() {
           onClose={() => setDialog(null)}
           onSaved={(now) => {
             setDialog(null);
-            refreshAll();
+            pageChanged();
             setToast(now ? 'Results released.' : 'Release time saved.');
           }}
         />
@@ -514,7 +508,7 @@ export function CompetitionDetailPage() {
           onDone={() => {
             setSelected((prev) => prev.filter((x) => x !== dialog.reg.id));
             setDialog(null);
-            refreshAll();
+            pageChanged();
             setToast(`${dialog.reg.studentName} withdrawn.`);
           }}
           onClose={() => setDialog(null)}

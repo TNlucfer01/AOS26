@@ -13,6 +13,8 @@ import { questionBank } from './questionBank.model.js';
 import { pickStudents } from './student.model.js';
 import { assertSlot, assertSlotsKept, REGISTRATION_LEVEL_SQL } from '../services/competition.rules.js';
 import { assertCompetitionCan, seatsLeft } from '../services/competition.standing.js';
+import { examDetailsMessage } from '../services/competition.messages.js';
+import { queueFamilyMessages } from '../services/familyMessage.service.js';
 
 const COMP_LIST_SQL = `
   SELECT c.*,
@@ -147,12 +149,12 @@ export const competitionStore = {
 
   /**
    * Saves an edit. Refused when new hours would drop a Slot a student is
-   * registered in. Returns the competition and the registrations whose families
-   * must be told: `toTell`, the paid ones, when the exam day changed, and
-   * `nowPaid`, the ones a fee changed to 0 has just made paid (#206).
+   * registered in. Returns the competition and `tell`, for the families who must be
+   * told: the paid ones when the exam day changed, and those a fee changed to 0 has
+   * just made paid (#206).
    */
   async update(id, c) {
-    const told = await inTransaction(async (client) => {
+    const tell = await inTransaction(async (client) => {
       // Bank lock first, then the row: the same order as openRegistration (competition.lifecycle.js, D-79).
       await questionBank.lock(client);
       const { rows } = await client.query(`SELECT * FROM competitions WHERE id = $1 FOR UPDATE`, [id]);
@@ -200,12 +202,12 @@ export const competitionStore = {
           'seats',
         );
       }
-      await client.query(
+      const { rows: saved } = await client.query(
         `UPDATE competitions
             SET name = $2, description = $3, question_count = $4,
                 exam_opens_at = $5, exam_closes_at = $6, time_limit_minutes = $7,
                 seats = $8, fee_per_student_paise = $9
-          WHERE id = $1`,
+          WHERE id = $1 RETURNING *`,
         [
           id,
           c.name,
@@ -219,9 +221,15 @@ export const competitionStore = {
         ],
       );
       const dayBefore = dateToIstDayHour(existing.exam_opens_at).day;
-      return { nowPaid, toTell: dayBefore === dateToIstDayHour(c.examOpensAt).day ? [] : paid };
+      const toTell = dayBefore === dateToIstDayHour(c.examOpensAt).day ? [] : paid;
+      return queueFamilyMessages(client, [
+        // Families told the old day get the new one.
+        ...toTell.map((r) => examDetailsMessage(saved[0], r, { changed: true })),
+        // The fee became 0, so these entries are paid now (#206): their first message.
+        ...nowPaid.map((r) => examDetailsMessage(saved[0], r)),
+      ]);
     });
-    return { competition: await this.findById(id), ...told };
+    return { competition: await this.findById(id), tell };
   },
 
   async removeDraft(id) {
@@ -308,9 +316,11 @@ export const competitionStore = {
             }
             throw err;
           });
-        inserted.push(rows[0]);
+        inserted.push({ ...rows[0], student_name: student.name });
       }
-      return inserted;
+      // At fee 0 a registration is paid at once, so its family gets the exam details now.
+      const messages = free ? inserted.map((r) => examDetailsMessage(comp, r)) : [];
+      return { created: inserted, tell: await queueFamilyMessages(client, messages) };
     });
   },
 
@@ -365,7 +375,8 @@ export const competitionStore = {
           [group.map((g) => g.id), paymentId],
         );
       }
-      return { comp, regs, oldLinkIds };
+      const messages = regs.map((r) => examDetailsMessage(comp, r));
+      return { count: regs.length, oldLinkIds, tell: await queueFamilyMessages(client, messages) };
     });
   },
 
@@ -400,16 +411,10 @@ export const competitionStore = {
     );
   },
 
-  /** moveSlots for one registration: toTell is that registration, or null. */
-  async moveSlot(competitionId, regId, slot, academyId) {
-    const { comp, toTell } = await this.moveSlots(competitionId, [regId], slot, academyId);
-    return { comp, toTell: toTell[0] ?? null };
-  },
-
   /**
    * Moves an academy's registrations to another Slot (D-66), all of them or
-   * none. Returns the competition, how many really moved, and the paid ones
-   * among them, whose families must be told.
+   * none. Returns how many really moved, and `tell` for the families of the paid
+   * ones among them.
    */
   async moveSlots(competitionId, regIds, slot, academyId) {
     return inTransaction(async (client) => {
@@ -430,11 +435,10 @@ export const competitionStore = {
           slot,
         ]);
       }
-      return {
-        comp,
-        moved: moving.length,
-        toTell: moving.filter((r) => r.paid).map((r) => ({ ...r, slot })),
-      };
+      const messages = moving
+        .filter((r) => r.paid)
+        .map((r) => examDetailsMessage(comp, { ...r, slot }, { changed: true }));
+      return { moved: moving.length, tell: await queueFamilyMessages(client, messages) };
     });
   },
 

@@ -11,7 +11,8 @@ import { query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { cancelPendingPayments, onPaid, openPayment } from './payment.model.js';
 import { competitionCan } from '../services/competition.standing.js';
-import { sendCompetitionExamDetails } from '../services/competition.messages.js';
+import { examDetailsMessage } from '../services/competition.messages.js';
+import { queueFamilyMessages } from '../services/familyMessage.service.js';
 
 const REG_WITH_STUDENT = `
   SELECT r.*, s.name AS student_name, s.email AS student_email,
@@ -32,11 +33,8 @@ onPaid('competition_fee', async (client, payment) => {
     };
   }
   await client.query(`UPDATE registrations SET paid = true WHERE payment_id = $1`, [payment.id]);
-  return {
-    afterCommit: async () => {
-      for (const reg of regs) await sendCompetitionExamDetails(comp, reg).catch(() => {});
-    },
-  };
+  const messages = regs.map((reg) => examDetailsMessage(comp, reg));
+  return { afterCommit: await queueFamilyMessages(client, messages) };
 });
 
 /**

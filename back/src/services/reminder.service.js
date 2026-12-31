@@ -26,6 +26,7 @@ import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { isAlertTime, sendAcademyAlert } from './academyAlert.service.js';
+import { everyMinute, sharedRun } from './clock.js';
 import {
   IN_APP,
   sendMessage,
@@ -179,21 +180,13 @@ export async function runReminders(now = new Date()) {
   return summary;
 }
 
-let running = false;
-
-/** Runs a check unless one is already running. Never throws. */
-export async function runRemindersSafely() {
-  if (running) return { busy: true };
-  running = true;
-  try {
-    return await runReminders();
-  } catch (err) {
+/** The check, one run at a time: "Check now" during a check gets that check's summary. Never throws. */
+export const runRemindersSafely = sharedRun(() =>
+  runReminders().catch((err) => {
     console.error('Reminder check failed:', err.message);
     return { error: err.message };
-  } finally {
-    running = false;
-  }
-}
+  }),
+);
 
 /**
  * Checks once a minute after the server starts, then every hour.
@@ -203,17 +196,8 @@ export async function runRemindersSafely() {
  * can call POST /api/public/reminders/run with the CRON_SECRET.
  */
 export function startReminderTimer() {
-  if (!config.reminders.autoCheck) return undefined;
-  const first = setTimeout(runRemindersSafely, 60 * 1000);
-  const every = setInterval(runRemindersSafely, 60 * 60 * 1000);
-  const rescue = setInterval(
-    () => rescueStuckMessages().catch((err) => console.error('Stuck messages error:', err.message)),
-    60 * 1000,
-  );
-  for (const timer of [first, every, rescue]) timer.unref();
-  return () => {
-    clearTimeout(first);
-    clearInterval(every);
-    clearInterval(rescue);
-  };
+  if (!config.reminders.autoCheck) return;
+  setTimeout(runRemindersSafely, 60 * 1000).unref();
+  setInterval(runRemindersSafely, 60 * 60 * 1000).unref();
+  everyMinute({ 'stuck messages': rescueStuckMessages });
 }

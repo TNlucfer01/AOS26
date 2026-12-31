@@ -86,10 +86,8 @@ competitionStore.registerStudents = async (competitionId, entries) => {
     });
   }
   registrations.push(...made.map((m) => ({ ...m, competition_id: competitionId, academy_id: 1 })));
-  return made;
+  return { created: made, tell: async () => {} };
 };
-// At fee 0 the controller sends exam details for the new entries; none here.
-competitionStore.listRegistrations = async () => [];
 clock.tick = async () => {};
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 

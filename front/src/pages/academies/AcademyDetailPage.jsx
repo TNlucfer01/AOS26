@@ -93,10 +93,6 @@ export function AcademyDetailPage() {
   if (!data) return failed || <Loading what="the academy" />;
   const academy = data.academy;
 
-  function onAction(kind) {
-    if (kind === 'reload') pageChanged();
-    else setDialog(kind);
-  }
   function done(kind) {
     return (result) => {
       setDialog(null);
@@ -196,10 +192,10 @@ export function AcademyDetailPage() {
         value={tab}
         onChange={(next) => setParams(next === 'limits' ? {} : { tab: next }, { replace: true })}
       />
-      {tab === 'limits' && <LimitsTab academy={academy} onAction={onAction} />}
+      {tab === 'limits' && <LimitsTab academy={academy} onAction={setDialog} />}
       {tab === 'assessments' && <AssessmentsTab academyId={academy.id} />}
-      {tab === 'payments' && <PaymentsTab academy={academy} onChanged={pageChanged} say={setToast} />}
-      {tab === 'students' && <StudentsTab academy={academy} onChanged={pageChanged} say={setToast} />}
+      {tab === 'payments' && <PaymentsTab academy={academy} say={setToast} />}
+      {tab === 'students' && <StudentsTab academy={academy} say={setToast} />}
       {tab === 'messages' && <MessagesTab academyId={academy.id} />}
 
       {dialog === 'renew' && actions.renew.ok && (

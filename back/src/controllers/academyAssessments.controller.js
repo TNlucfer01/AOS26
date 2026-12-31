@@ -7,13 +7,12 @@ import { academyOf } from '../middlewares/auth.js';
 import { academyAssessmentStore, assertRunning } from '../models/academyAssessment.model.js';
 import { archivedRefusal } from '../models/student.model.js';
 import {
-  assessmentReminderMessage,
-  assessmentSentMessage,
   attemptReview,
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
   MAX_TIME_LIMIT_MINUTES,
+  parentMessages,
   resultsByLevel,
   validateAddedStudents,
   validateDraft,
@@ -153,39 +152,6 @@ export async function updateDraft(req, res) {
 }
 
 /**
- * Messages each picked student's family in-app (the family's inbox in the
- * Student app, #98, AD-20) with the test name and end time: once per
- * student per Send, or per Remind press (`pressedAt`).
- * Never throws: a failed message is in the message log for the owner.
- */
-export async function messageParents(
-  students,
-  { assessment, academyName, academyId, trigger, format, pressedAt },
-) {
-  return sendFamilyMessages(
-    students.map((s) => {
-      const msg = format({
-        studentName: s.name,
-        academyName,
-        assessmentName: assessment.name,
-        endsAt: assessment.ends_at,
-        minutes: Number(assessment.time_limit_minutes),
-      });
-      return {
-        trigger,
-        academyId,
-        studentId: s.id,
-        subject: msg.subject,
-        text: msg.text,
-        about: assessment.name,
-        // The inbox finds the student's test by this id (inbox.model.js).
-        once: [trigger, assessment.id, ...(pressedAt ? [pressedAt] : []), s.id],
-      };
-    }),
-  );
-}
-
-/**
  * POST /api/academy/assessments/:id/send (#17): holds the credits, copies
  * the questions per level and messages each parent. Refuses when credits are
  * short, with how many are missing and the ways out.
@@ -193,17 +159,11 @@ export async function messageParents(
 export async function sendAssessment(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'assessment');
-  const { assessment, academyName, students } = await asAcademy(
+  const { assessment, tell } = await asAcademy(
     () => academyAssessmentStore.send(academyId, id),
     'send tests',
   );
-  const messages = await messageParents(students, {
-    assessment,
-    academyName,
-    academyId,
-    trigger: 'assessment_sent',
-    format: assessmentSentMessage,
-  });
+  const messages = await tell();
   res.json({
     assessment: await assessmentNow(academyId, id),
     creditsHeld: Number(assessment.credits_held),
@@ -259,16 +219,13 @@ export async function remindNotTaken(req, res) {
   assertRunning(t, req.now, 'This test has closed, so there is nothing to remind.');
   const notTaken = found.attempts.filter((a) => !HANDED_IN.includes(a.status));
   // Each press is its own key, so the academy can remind again later.
-  const messages = await messageParents(
-    notTaken.map((a) => ({ id: a.student_id, name: a.name })),
-    {
-      assessment: t,
+  const messages = await sendFamilyMessages(
+    parentMessages('assessment_reminder', {
+      assessment: { ...t, academy_id: academyId },
       academyName: t.academy_name ?? '',
-      academyId,
-      trigger: 'assessment_reminder',
-      format: assessmentReminderMessage,
+      students: notTaken.map((a) => ({ id: a.student_id, name: a.name })),
       pressedAt: Date.now(),
-    },
+    }),
   );
   res.json({ reminded: notTaken.length, messages });
 }
@@ -307,18 +264,12 @@ export async function addStudents(req, res) {
   const id = idParam(req.params.id, 'assessment');
   const { studentIds, error } = validateAddedStudents(req.body?.studentIds);
   if (error) throw new AppError(400, 'INVALID', error, 'studentIds');
-  const { assessment, academyName, students } = await asAcademy(
+  const { tell } = await asAcademy(
     () => academyAssessmentStore.addStudents(academyId, id, studentIds, req.now),
     'send tests',
   );
-  const messages = await messageParents(students, {
-    assessment,
-    academyName,
-    academyId,
-    trigger: 'assessment_sent',
-    format: assessmentSentMessage,
-  });
-  res.json({ assessment: await assessmentNow(academyId, id), added: students.length, messages });
+  const messages = await tell();
+  res.json({ assessment: await assessmentNow(academyId, id), added: studentIds.length, messages });
 }
 
 /**

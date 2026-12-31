@@ -106,7 +106,6 @@ export function StudentPortfolioPage() {
   // Archive or Unarchive (#95): the server's decisions, the same as the Academy app's.
   const archive = data && archiveButton(data.student, data.canArchive, data.canUnarchive);
   const { start, dialogs } = useStudentActions({
-    reload,
     say: setToast,
     archive,
     onDeleted: () => navigate('/students', { replace: true }),
