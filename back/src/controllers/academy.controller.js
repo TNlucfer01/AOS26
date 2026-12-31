@@ -59,7 +59,7 @@ import {
   openWithPaymentLink,
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
-import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
+import { assertCan, standingOut } from '../services/academy.standing.js';
 import { attemptReview } from '../services/academy.assessment.js';
 import { ownerResults } from '../services/assessment.results.js';
 
@@ -454,7 +454,7 @@ export async function exportAcademies(req, res) {
       ['Phone', (r) => r.phone],
       ['WhatsApp', (r) => r.whatsapp],
       ['Email', (r) => r.email],
-      ['Status', (r) => standingOf(r)],
+      ['Status', (r) => standingOut(r).standingWords],
       ['Package', (r) => r.package_name],
       ['Students', (r) => `${r.students_used ?? 0} / ${r.student_limit ?? 0}`],
       ['Credits left', (r) => creditsLeftOf(r)],

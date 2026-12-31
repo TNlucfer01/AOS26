@@ -3,7 +3,8 @@
 // Kept apart from the routes so the tests can swap these functions for
 // pretend ones and run without Postgres (same idea as owner.model.js).
 
-import { query } from '../config/db.js';
+import { inTransaction, query } from '../config/db.js';
+import { AppError } from '../utils/httpError.js';
 
 // "Academies using it" = academies with an active plan on that package or
 // add-on. Shown on the Packages page so the owner knows who an edit affects.
@@ -67,12 +68,22 @@ export const packageStore = {
    * keep it until their plan ends.
    */
   async setRetired(id, retired) {
-    const { rowCount } = await query(
-      `UPDATE packages SET retired_at = CASE WHEN $2 THEN coalesce(retired_at, now()) END, updated_at = now()
-        WHERE id = $1`,
-      [id, retired],
-    );
-    return rowCount ? this.findPackage(id) : undefined;
+    const found = await inTransaction(async (client) => {
+      // Locked, so two packages retired in the same moment can't both be "not the last one".
+      const { rows } = await client.query(
+        `SELECT id FROM packages WHERE retired_at IS NULL ORDER BY id FOR UPDATE`,
+      );
+      if (retired && rows.every((p) => Number(p.id) === id)) {
+        throw new AppError(409, 'LAST_PACKAGE', "You can't retire the last package. Add another one first.");
+      }
+      const { rowCount } = await client.query(
+        `UPDATE packages SET retired_at = CASE WHEN $2 THEN coalesce(retired_at, now()) END, updated_at = now()
+          WHERE id = $1`,
+        [id, retired],
+      );
+      return rowCount > 0;
+    });
+    return found ? this.findPackage(id) : undefined;
   },
 
   /** a = { name, pricePaise, extraStudents, extraCredits, isOffered } */

@@ -13,6 +13,7 @@ import { lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { levelName } from '../services/question.rules.js';
+import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import { dropNotStartedAttempt } from './assessmentPlace.model.js';
 import { releaseRegistrationPayments } from './competitionPayment.model.js';
 import { moveLevels } from './levelMove.model.js';
@@ -324,7 +325,11 @@ export const studentStore = {
       const s = rows[0];
       if (!s) throw new AppError(404, 'NOT_FOUND', 'No such student.');
       if (s.status !== 'waiting_approval') {
-        throw new AppError(409, 'INVALID_STATUS', `Cannot change student from ${s.status} to active.`);
+        throw new AppError(
+          409,
+          'INVALID_STATUS',
+          `Only a student waiting for approval can be approved. This one is ${wordsFor(STUDENT_STATUS_WORDS, s.status).toLowerCase()}.`,
+        );
       }
       await lockAcademyFor(client, s.academy_id, { action: 'approveStudent', lock: 'share' });
       await client.query(

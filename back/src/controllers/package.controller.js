@@ -134,12 +134,6 @@ export async function createPackage(req, res) {
 
 async function setRetired(req, res, retired) {
   const id = idParam(req.params.id, 'package');
-  if (retired) {
-    const others = (await packageStore.listPackages()).filter((p) => !p.retired_at && Number(p.id) !== id);
-    if (!others.length) {
-      throw new AppError(409, 'LAST_PACKAGE', "You can't retire the last package. Add another one first.");
-    }
-  }
   const pkg = await packageStore.setRetired(id, retired);
   if (!pkg) throw new AppError(404, 'NOT_FOUND', 'No such package.');
   res.json({ package: packageOut(pkg) });
