@@ -205,7 +205,8 @@ export async function asAcademy(action, words) {
 }
 
 /**
- * What the API sends to the website: the standing and every action's answer,
+ * What the API sends to the website: the standing, whether the plan has ended
+ * (read-only, D-26) and every action's answer,
  * so pages only show it and never work it out again.
  */
 export function standingOut(academy, now = new Date()) {
@@ -215,7 +216,9 @@ export function standingOut(academy, now = new Date()) {
     actions[action] = a.ok ? { ok: true } : { ok: false, reason: a.reason };
   }
   const standing = standingOf(academy, now);
-  return { standing, standingWords: STANDING_WORDS[standing], actions };
+  // A paused login hides "Expired" in the standing, so the plan's end is said apart.
+  const planEnded = planState(academy, now) === 'expired';
+  return { standing, standingWords: STANDING_WORDS[standing], planEnded, actions };
 }
 
 // ---- SQL fragments (the same rule, for lists and counts) ----------------------
