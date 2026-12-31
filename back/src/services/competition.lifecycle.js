@@ -62,47 +62,46 @@ let running = false;
 
 /** The first Slot opens: registration closes and the Papers are drawn. */
 async function closeRegistrationFor(compId, now) {
-  const linkIds = [];
-  await inTransaction(async (client) => {
-    const { rows } = await client.query(
-      `SELECT * FROM competitions WHERE id = $1 AND status = 'registration_open' FOR UPDATE`,
-      [compId],
-    );
-    const comp = rows[0];
-    if (!comp || new Date(comp.exam_opens_at) > now) return;
+  const linkIds = await inTransaction(
+    async (client) => {
+      const { rows } = await client.query(
+        `SELECT * FROM competitions WHERE id = $1 AND status = 'registration_open' FOR UPDATE`,
+        [compId],
+      );
+      const comp = rows[0];
+      if (!comp || new Date(comp.exam_opens_at) > now) return [];
 
-    // 1. Delete unpaid registrations with no message (D-53, D-56). Their
-    //    waiting payments and Razorpay links are cancelled too (decision Q5).
-    const unpaid = await client.query(`SELECT id FROM registrations WHERE competition_id = $1 AND NOT paid`, [
-      compId,
-    ]);
-    linkIds.push(
-      ...(await releaseRegistrationPayments(
+      // 1. Delete unpaid registrations with no message (D-53, D-56). Their
+      //    waiting payments and Razorpay links are cancelled too (decision Q5).
+      const unpaid = await client.query(
+        `SELECT id FROM registrations WHERE competition_id = $1 AND NOT paid`,
+        [compId],
+      );
+      const links = await releaseRegistrationPayments(
         client,
         unpaid.rows.map((r) => r.id),
         'Registration closed before this was paid.',
-      )),
-    );
-    await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
+      );
+      await client.query(`DELETE FROM registrations WHERE competition_id = $1 AND NOT paid`, [compId]);
 
-    // 2. Lock each paid student's current level at close time (D-60). Until now
-    //    readers follow the student's own Level (REGISTRATION_LEVEL_SQL).
-    await client.query(
-      `UPDATE registrations r
+      // 2. Lock each paid student's current level at close time (D-60). Until now
+      //    readers follow the student's own Level (REGISTRATION_LEVEL_SQL).
+      await client.query(
+        `UPDATE registrations r
           SET level = s.level
          FROM students s
         WHERE r.student_id = s.id AND r.competition_id = $1 AND r.paid`,
-      [compId],
-    );
+        [compId],
+      );
 
-    // 3. Draw one random paper per paid registration (D-67, D-68).
-    const { rows: regs } = await client.query(
-      `SELECT id, level FROM registrations WHERE competition_id = $1 AND paid ORDER BY id`,
-      [compId],
-    );
-    for (const reg of regs) {
-      await client.query(
-        `INSERT INTO competition_papers
+      // 3. Draw one random paper per paid registration (D-67, D-68).
+      const { rows: regs } = await client.query(
+        `SELECT id, level FROM registrations WHERE competition_id = $1 AND paid ORDER BY id`,
+        [compId],
+      );
+      for (const reg of regs) {
+        await client.query(
+          `INSERT INTO competition_papers
            (competition_id, registration_id, level, position, type, numbers, answer, copied_from_question_id)
          SELECT $1, $2, $3, row_number() OVER ()::smallint, q.type, q.numbers, q.answer, q.id
            FROM (
@@ -113,35 +112,38 @@ async function closeRegistrationFor(compId, now) {
               LIMIT $4
            ) q
          ON CONFLICT DO NOTHING`,
-        [compId, reg.id, reg.level, comp.question_count],
-      );
-    }
+          [compId, reg.id, reg.level, comp.question_count],
+        );
+      }
 
-    // Safety net (D-79): the bank guard should make this impossible, but if a
-    // level ran short anyway, the papers go out as drawn and are marked out of
-    // their own length. The competition page shows how many papers are short.
-    const { rows: short } = await client.query(
-      `SELECT r.level, count(p.id)::int AS drawn
+      // Safety net (D-79): the bank guard should make this impossible, but if a
+      // level ran short anyway, the papers go out as drawn and are marked out of
+      // their own length. The competition page shows how many papers are short.
+      const { rows: short } = await client.query(
+        `SELECT r.level, count(p.id)::int AS drawn
          FROM registrations r
          LEFT JOIN competition_papers p ON p.registration_id = r.id
         WHERE r.competition_id = $1 AND r.paid
         GROUP BY r.id, r.level
        HAVING count(p.id) < $2`,
-      [compId, comp.question_count],
-    );
-    if (short.length > 0) {
-      console.warn(
-        `[competition ${compId}] ${short.length} paper(s) drawn short of ${comp.question_count} questions`,
+        [compId, comp.question_count],
       );
-    }
+      if (short.length > 0) {
+        console.warn(
+          `[competition ${compId}] ${short.length} paper(s) drawn short of ${comp.question_count} questions`,
+        );
+      }
 
-    await client.query(
-      `UPDATE competitions
+      await client.query(
+        `UPDATE competitions
           SET status = 'exam_live', registration_closed_at = coalesce(registration_closed_at, $2)
         WHERE id = $1`,
-      [compId, now],
-    );
-  });
+        [compId, now],
+      );
+      return links;
+    },
+    { again: true },
+  );
   await cancelRazorpayLinks(linkIds);
 }
 

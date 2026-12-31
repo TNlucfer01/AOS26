@@ -76,12 +76,26 @@ export async function pingDatabase() {
   }
 }
 
+// Postgres stopped a transaction because two waited for each other (a deadlock).
+const STOPPED = '40P01';
+
 /**
  * Runs fn(client) in one transaction: all of it is saved, or none of it.
  * Why: a renewal writes the payment, the plan and the credit history. If
  * one of them fails half way, nothing should be left half done.
+ * With { again: true } a transaction Postgres stopped to end a deadlock runs once
+ * more: nothing of the first try was saved. Then fn must do nothing outside it.
  */
-export async function inTransaction(fn) {
+export async function inTransaction(fn, { again = false } = {}) {
+  try {
+    return await runTransaction(fn);
+  } catch (err) {
+    if (again && err.code === STOPPED) return runTransaction(fn);
+    throw err;
+  }
+}
+
+async function runTransaction(fn) {
   const client = await getClient();
   try {
     await client.query('BEGIN');
