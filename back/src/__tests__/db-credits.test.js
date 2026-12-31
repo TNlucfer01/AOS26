@@ -91,11 +91,33 @@ async function history(academyId) {
   return rows.map((h) => [h.reason, h.change, h.balance_after]);
 }
 
+/** Renews the Academy's plan on the package of 500 credits. */
+async function renew(academyId) {
+  const { renewPlan } = await import('../models/academyPlan.model.js');
+  const { id: paymentId } = await one(
+    `INSERT INTO payments (academy_id, purpose, package_id, months, amount_paise, status, method,
+                         recorded_by_owner_id, paid_at)
+   VALUES ($1, 'renew', $2, 1, 11800, 'paid', 'manual', $3, now()) RETURNING id`,
+    [academyId, packageId, ownerId],
+  );
+  await inTransaction((client) =>
+    renewPlan(client, {
+      id: paymentId,
+      academy_id: academyId,
+      package_id: packageId,
+      months: 1,
+      amount_paise: 11800,
+      sold_students: 100,
+      sold_credits: 500,
+      sold_price_per_month_paise: 10000,
+    }),
+  );
+}
+
 test(
   'a renewal: the warning and the history agree, and the new plan has all its credits',
   { skip },
   async () => {
-    const { renewPlan } = await import('../models/academyPlan.model.js');
     const { creditsEndWarning } = await import('../controllers/academyPlan.controller.js');
     const { academyAssessmentStore } = await import('../models/academyAssessment.model.js');
     const { academyId, assessmentId } = await academyWithHeldCredits();
@@ -104,24 +126,7 @@ test(
       'Your 140 credits left will end when the new plan starts.',
     );
 
-    const { id: paymentId } = await one(
-      `INSERT INTO payments (academy_id, purpose, package_id, months, amount_paise, status, method,
-                           recorded_by_owner_id, paid_at)
-     VALUES ($1, 'renew', $2, 1, 11800, 'paid', 'manual', $3, now()) RETURNING id`,
-      [academyId, packageId, ownerId],
-    );
-    await inTransaction((client) =>
-      renewPlan(client, {
-        id: paymentId,
-        academy_id: academyId,
-        package_id: packageId,
-        months: 1,
-        amount_paise: 11800,
-        sold_students: 100,
-        sold_credits: 500,
-        sold_price_per_month_paise: 10000,
-      }),
-    );
+    await renew(academyId);
 
     const afterRenewal = [
       ['assessment', -10, 140], // held by the running test: charged to the old plan
@@ -177,4 +182,46 @@ test('a close: 6 started and are charged, 4 come back', { skip }, async () => {
   assert.equal(creditsReturned, 4);
   assert.equal((await left(academyId)).creditsLeft, 144);
   assert.deepEqual(await history(academyId), [['assessment', -6, 144]]);
+});
+
+// Review of 31 Dec 2026, card 20: held credits belong to a student, not to a number.
+test('after a renewal only the students added since hold a credit of the new plan', { skip }, async () => {
+  const { academyAssessmentStore } = await import('../models/academyAssessment.model.js');
+  const added = async ({ academyId, assessmentId }) => {
+    const { id } = await one(
+      `INSERT INTO students (academy_id, name, level, roll_no, status)
+       VALUES ($1, 'New Kid', 1, $2, 'active') RETURNING id`,
+      [academyId, `CR${stamp}-${academies}-new`],
+    );
+    await query(
+      `INSERT INTO assessment_questions (assessment_id, level, position, type, numbers, answer)
+       VALUES ($1, 1, 1, 'add_sub', '{1,1}', 2)`,
+      [assessmentId],
+    );
+    await academyAssessmentStore.addStudents(academyId, assessmentId, [id]);
+    assert.equal((await left(academyId)).creditsLeft, 499);
+    return id;
+  };
+
+  // The new one starts, 4 of the others never do: 1 is used and none comes back.
+  const first = await academyWithHeldCredits();
+  await renew(first.academyId);
+  const kid = await added(first);
+  await query(`UPDATE attempts SET status = 'started', started_at = now() WHERE student_id = $1`, [kid]);
+  assert.equal((await academyAssessmentStore.close(first.academyId, first.assessmentId)).creditsReturned, 0);
+  assert.equal((await left(first.academyId)).creditsLeft, 499);
+
+  // Removing one of the others gives nothing back; removing the new one gives 1.
+  const second = await academyWithHeldCredits();
+  await renew(second.academyId);
+  const newKid = await added(second);
+  const other = await one(
+    `SELECT student_id FROM attempts WHERE assessment_id = $1 AND status = 'assigned' ORDER BY id LIMIT 1`,
+    [second.assessmentId],
+  );
+  const remove = async (studentId) =>
+    (await academyAssessmentStore.removeStudent(second.academyId, second.assessmentId, studentId))
+      .creditsReturned;
+  assert.deepEqual([await remove(other.student_id), await remove(newKid)], [0, 1]);
+  assert.equal((await left(second.academyId)).creditsLeft, 500);
 });

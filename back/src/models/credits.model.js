@@ -78,9 +78,10 @@ export async function holdCredits(client, { academyId, assessmentId, count }) {
 /**
  * Gives back the credit held for one student who hasn't started. Returns how
  * many came back: none when it belonged to a plan that has ended since
- * (endPlanCredits).
+ * (`settled`, their attempt's credit_settled; endPlanCredits).
  */
-export async function giveBackHeld(client, { academyId, assessmentId }) {
+export async function giveBackHeld(client, { academyId, assessmentId, settled }) {
+  if (settled) return 0;
   const { rowCount } = await client.query(
     `UPDATE assessments SET credits_held = credits_held - 1
       WHERE id = $1 AND academy_id = $2 AND credits_held > 0`,
@@ -101,7 +102,8 @@ async function spendHeld(client, { academyId, assessmentId, count }) {
 
 /**
  * An assessment closes (app #19): students who never started give their
- * credit back, the rest are used. Returns how many came back.
+ * credit back, the rest are used. notStarted leaves out the ones whose credit
+ * is settled already. Returns how many came back.
  */
 export async function settleHeld(client, { academyId, assessmentId, held, notStarted }) {
   const { returned, used } = closeCredits({ held, notStarted });
@@ -149,6 +151,8 @@ export async function endPlanCredits(client, { academyId, paymentId }) {
   for (const t of running) {
     // Nobody gives credits back here: what they'd give back would end with the plan anyway.
     await settleHeld(client, { academyId, assessmentId: t.id, held: t.credits_held, notStarted: 0 });
+    // Paid for: a student added from now on holds a credit of the new plan, they don't.
+    await client.query(`UPDATE attempts SET credit_settled = true WHERE assessment_id = $1`, [t.id]);
   }
   await grantCredits(client, {
     academyId,
