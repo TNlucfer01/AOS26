@@ -26,8 +26,10 @@ import {
   pickedIds,
   searchParam,
 } from '../utils/listParams.js';
+import { academyStore } from '../models/academy.model.js';
 import { studentStore } from '../models/student.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
+import { can } from '../services/academy.standing.js';
 import { channelsInput } from '../services/login.service.js';
 import { STUDENT_STATUS_WORDS, wordsFor } from '../services/words.js';
 import {
@@ -37,6 +39,7 @@ import {
   approveStudents as approveMany,
   archiveDecisions,
   archiveStudent as archive,
+  canSendLogin,
   unarchiveStudent as unarchive,
   deleteDecision,
   giveNewLogin,
@@ -74,6 +77,8 @@ export function studentOut(row) {
     statusWords: wordsFor(STUDENT_STATUS_WORDS, row.status),
     archivedAt: row.archived_at ?? null, // AD-21: when the student was archived
     createdAt: row.created_at,
+    // May they get a new login, and if not, why (D-70, D-72).
+    canSendLogin: canSendLogin(row),
   };
 }
 
@@ -130,7 +135,8 @@ export async function exportStudents(req, res) {
 export async function getStudent(req, res) {
   const id = idParam(req.params.id, 'student');
   const student = await studentOr404(id);
-  const [history, messages, results, counts, canDelete, archiveRules] = await Promise.all([
+  const [academy, history, messages, results, counts, canDelete, archiveRules] = await Promise.all([
+    academyStore.findById(Number(student.academy_id)),
     studentStore.levelHistory(id),
     notificationStore.listForStudent(id),
     studentStore.results(id),
@@ -154,6 +160,8 @@ export async function getStudent(req, res) {
       timeTakenSeconds: r.time_taken_seconds,
       autoSubmitted: r.status === 'auto_submitted',
     })),
+    // May this academy approve students now, and if not, why (D-70).
+    canApprove: can(academy, 'approveStudent'),
     // May this student be deleted, and if not, why (D-72). The dialog shows it as is.
     canDelete,
     // May this student be archived or unarchived, and if not, why (#95, D-72):
