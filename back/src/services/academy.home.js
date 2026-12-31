@@ -9,12 +9,11 @@
 // * Expired: the end date, shown on a banner with Renew on every tab.
 
 import { creditsLeftOf } from './credits.js';
-import { dayWords } from '../utils/indiaTime.js';
+import { daysUntil, dayWords, inDaysWords } from '../utils/indiaTime.js';
 import { planState } from './academy.standing.js';
 import { levelName } from './question.rules.js';
 
 export const WARN_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * @param {object} row  academies row plus students_used
@@ -23,12 +22,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function homeSummary(row, now = new Date()) {
   const plan = planState(row, now); // active | expired (pending never logs in)
   const ends = row.plan_ends_at ? new Date(row.plan_ends_at) : null;
-  const daysLeft = plan === 'active' && ends ? Math.max(0, Math.ceil((ends - now) / DAY_MS)) : 0;
+  const daysLeft = plan === 'active' && ends ? daysUntil(ends, now) : 0;
 
   let planWarning = null;
   if (plan === 'active' && ends && daysLeft <= WARN_DAYS) {
-    const when = daysLeft <= 1 ? 'tomorrow' : `in ${daysLeft} days`;
-    planWarning = `Your plan ends ${when}, on ${dayWords(ends)}. Renew to keep adding students and sending tests.`;
+    planWarning = `Your plan ends ${inDaysWords(daysLeft)}, on ${dayWords(ends)}. Renew to keep adding students and sending tests.`;
   }
   const expiredMessage =
     plan === 'expired'

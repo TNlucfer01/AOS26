@@ -21,7 +21,7 @@
 // button on the Settings page.
 
 import { config } from '../config/env.js';
-import { dayWords, indiaDay } from '../utils/indiaTime.js';
+import { daysUntil, dayWords, inDaysWords, indiaDay } from '../utils/indiaTime.js';
 import { creditsSpokenFor } from './credits.js';
 import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
@@ -52,7 +52,7 @@ export function usageTriggerDue(used, limit) {
  * The words for one reminder: { subject, text, template } for email and WhatsApp,
  * and `alert`, the text without greeting and sign-off, for a Phone alert.
  */
-export function reminderMessage(trigger, academy, detail = {}) {
+export function reminderMessage(trigger, academy, detail = {}, now = new Date()) {
   const ends = dayWords(academy.plan_ends_at);
   const letter = (alert) => ({ alert, text: `Hello ${academy.owner_name},\n\n${alert}\n\nMarkitech` });
   if (trigger.startsWith('usage_')) {
@@ -73,11 +73,12 @@ export function reminderMessage(trigger, academy, detail = {}) {
       template: { name: config.whatsapp.usageTemplate, params: [academy.owner_name, academy.name, usage] },
     };
   }
-  const days = { days_7: 7, days_3: 3, days_1: 1 }[trigger];
-  const subject = days
-    ? `Your Abacus Online plan ends in ${days} day${days === 1 ? '' : 's'}`
+  // The days really left: a Reminder can go late, such as when a plan is shortened.
+  const ending = trigger !== 'expired';
+  const subject = ending
+    ? `Your Abacus Online plan ends ${inDaysWords(daysUntil(academy.plan_ends_at, now))}`
     : 'Your Abacus Online plan has ended';
-  const words = days
+  const words = ending
     ? `${academy.name}'s Abacus Online plan ends on ${ends}. ` +
       'Please renew before then to keep adding students and running tests.'
     : `${academy.name}'s Abacus Online plan ended on ${ends}. ` +
@@ -108,7 +109,7 @@ export async function runReminders(now = new Date()) {
   async function send(academy, trigger, periodKey, detail) {
     const setting = settings.get(trigger);
     if (!setting?.enabled) return;
-    const words = reminderMessage(trigger, academy, detail);
+    const words = reminderMessage(trigger, academy, detail, now);
     for (const channel of setting.channels.filter((c) => ready.includes(c))) {
       count(
         await sendMessage({

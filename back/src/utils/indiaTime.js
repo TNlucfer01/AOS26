@@ -23,6 +23,23 @@ export function todayInIndia() {
   return indiaDay(Date.now());
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Days until a moment, counted by the calendar in India: 0 is today, 1 is
+ * tomorrow, -1 was yesterday. So the words always agree with the date beside
+ * them. (Days a plan is charged for are another sum: planStore.daysLeft.)
+ */
+export function daysUntil(value, now = new Date()) {
+  return Math.round((Date.parse(indiaDay(value)) - Date.parse(indiaDay(now))) / DAY_MS);
+}
+
+/** The same in words, for a day that is still to come: "today", "tomorrow", "in 3 days". */
+export function inDaysWords(days) {
+  if (days <= 0) return 'today';
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
+}
+
 /** The day and the whole hour (0 to 23) in India. */
 export function dateToIstDayHour(value) {
   return { day: indiaDay(value), hour: wallClock(value).getUTCHours() };

@@ -70,11 +70,11 @@ export function formatDayMonth(value) {
 }
 
 /**
- * How far away a plan end is, in whole days: "in 3 days", "today",
- * "2 days ago". Rounded so it doesn't flicker during the day.
+ * How far away a moment is, in days of the calendar in India: "in 3 days",
+ * "today", "2 days ago". It always agrees with the date shown beside it.
  */
-export function daysFromNow(value) {
-  const days = Math.ceil((new Date(value).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+export function daysFromNow(value, now = Date.now()) {
+  const days = Math.round((Date.parse(toDayBox(value)) - Date.parse(toDayBox(now))) / (24 * 60 * 60 * 1000));
   if (days === 0) return 'today';
   if (days === 1) return 'tomorrow';
   if (days > 0) return `in ${days} days`;
