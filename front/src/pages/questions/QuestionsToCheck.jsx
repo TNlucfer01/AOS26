@@ -11,8 +11,8 @@ import { questionText } from './questionText.js';
 
 export function QuestionsToCheck({ level, onEdit }) {
   const { data, error, reload } = useApi(`/api/owner/questions/to-check?level=${level}`, { keepOld: true });
-  if (error) return <LoadFailed what="the questions to check" error={error} onRetry={reload} />;
-  if (!data || data.questions.length === 0) return null; // nothing to check: no card
+  const failed = error && <LoadFailed what="the questions to check" error={error} onRetry={reload} />;
+  if (!data || data.questions.length === 0) return failed || null; // nothing to check: no card
 
   const columns = [
     {
@@ -54,6 +54,7 @@ export function QuestionsToCheck({ level, onEdit }) {
   ];
   return (
     <Card title="Questions to check">
+      {failed}
       <p className="mb-3 text-sm text-secondary">
         At least half of the students got these wrong or skipped them. Is the question right?
       </p>

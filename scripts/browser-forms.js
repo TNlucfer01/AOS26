@@ -379,6 +379,21 @@ export async function checkForms({
       await run(`button('Done').click()`);
       await must(`${rows} > rowsBefore`, 'the login is not in the list');
     },
+    'a new password stays on the screen when the page behind it cannot load again': async () => {
+      await go(`/academies/${academy}`, `!!button('Send login')`);
+      await run(`button('Send login').click()`);
+      await must(`!!button('Make new password')`, 'the dialog did not open');
+      await run(`window.realFetch = window.fetch;
+        window.fetch = (url, options) => (options?.method ?? 'GET') === 'GET'
+          ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(url, options);
+        button('Make new password').click()`);
+      await must(`document.body.innerText.includes("Couldn't load the academy.")`, 'it does not say so');
+      await must(`!!button('Done') && !!document.querySelector('main h1')`, 'the new password is gone');
+      await run(`window.fetch = realFetch; button('Done').click()`);
+      await must(`!document.querySelector('dialog[open]') && !!button('Try again')`, 'no Try again');
+      await run(`button('Try again').click()`);
+      await must(`!document.body.innerText.includes("Couldn't load the academy.")`, 'it did not load again');
+    },
     'a payment marked paid on the Dashboard is counted in every card': async () => {
       const asked = `performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/dashboard/insights')).length`;
       await go('/', `!!button('Mark as paid') && ${asked} > 0`);

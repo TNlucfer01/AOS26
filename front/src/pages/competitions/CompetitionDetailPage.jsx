@@ -109,9 +109,10 @@ export function CompetitionDetailPage() {
     },
   );
 
-  if (compRes.error)
-    return <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />;
-  if (!comp) return <Loading what="the competition" />;
+  const failed = compRes.error && (
+    <LoadFailed what="the competition" error={compRes.error} onRetry={compRes.reload} />
+  );
+  if (!comp) return failed || <Loading what="the competition" />;
 
   // What may be done now is the server's answer, so nothing here offers what it would refuse.
   const { actions } = comp;
@@ -282,6 +283,7 @@ export function CompetitionDetailPage() {
         <Icon name="chevron-left" size={16} />
         Competitions
       </Link>
+      {failed}
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">

@@ -147,10 +147,9 @@ export function AcademiesPage({ initialAddOpen = false }) {
         />
       </div>
 
-      {error ? (
-        <LoadFailed what="the academies" error={error} onRetry={reload} />
-      ) : !academies ? (
-        <Loading what="academies" />
+      {error && <LoadFailed what="the academies" error={error} onRetry={reload} />}
+      {!academies ? (
+        !error && <Loading what="academies" />
       ) : academies.length === 0 && status ? (
         <EmptyState
           icon="search"

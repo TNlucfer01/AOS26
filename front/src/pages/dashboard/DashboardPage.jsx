@@ -31,13 +31,14 @@ import { InsightCards } from './InsightCards.jsx';
 function WaitingPayments({ say }) {
   const { data, error, reload } = useApi('/api/owner/payments?status=pending');
   const { start, dialogs } = usePaymentActions({ reload: pageChanged, say });
-  if (error) return <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="the waiting payments" />;
+  const failed = error && <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="the waiting payments" />;
   if (data.payments.length === 0) return null;
 
   return (
     <Card title="Payments waiting">
       <div className="flex flex-col gap-3">
+        {failed}
         <PaymentsTable payments={data.payments} onAction={start} />
         {data.total > data.payments.length && (
           <Link to="/payments?status=pending" className="text-sm font-semibold text-brand hover:underline">
@@ -88,18 +89,12 @@ export function DashboardPage() {
   }
 
   const header = <PageHeader title="Dashboard" subtitle="What needs your attention today" />;
-  if (error)
-    return (
-      <>
-        {header}
-        <LoadFailed what="the dashboard" error={error} onRetry={reload} />
-      </>
-    );
+  const failed = error && <LoadFailed what="the dashboard" error={error} onRetry={reload} />;
   if (!data)
     return (
       <>
         {header}
-        <Loading what="the dashboard" />
+        {failed || <Loading what="the dashboard" />}
       </>
     );
 
@@ -163,6 +158,7 @@ export function DashboardPage() {
     <>
       {header}
       <div className="flex flex-col gap-6">
+        {failed}
         {data.paymentsNeedLook > 0 && <PaymentsToCheck count={data.paymentsNeedLook} />}
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard

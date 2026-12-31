@@ -188,10 +188,13 @@ function FailedMessages({ messages, say, onSent }) {
 
 export function InsightCards({ say }) {
   const { data, error, reload } = useApi('/api/owner/dashboard/insights');
-  if (error) return <LoadFailed what="the renewals and quiet academies" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="the renewals and quiet academies" />;
+  const failed = error && (
+    <LoadFailed what="the renewals and quiet academies" error={error} onRetry={reload} />
+  );
+  if (!data) return failed || <Loading what="the renewals and quiet academies" />;
   return (
     <>
+      {failed}
       <Renewals renewals={data.renewals} />
       <QuietAcademies academies={data.quietAcademies} say={say} />
       <FailedMessages messages={data.failedMessages} say={say} onSent={reload} />

@@ -112,8 +112,8 @@ export function StudentPortfolioPage() {
     onDeleted: () => navigate('/students', { replace: true }),
   });
 
-  if (error) return <LoadFailed what="the student" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="the student" />;
+  const failed = error && <LoadFailed what="the student" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="the student" />;
 
   const s = data.student;
   return (
@@ -125,6 +125,7 @@ export function StudentPortfolioPage() {
         <Icon name="chevron-left" size={16} />
         Students
       </Link>
+      {failed}
 
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
