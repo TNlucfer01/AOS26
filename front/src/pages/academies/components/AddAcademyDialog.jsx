@@ -16,6 +16,7 @@ import { Radio } from '../../../components/ui/Radio.jsx';
 import { TextField } from '../../../components/ui/TextField.jsx';
 import { emptyPlan, isReady } from '../plan.js';
 import { academyErrorField, academyToBody, EMPTY_ACADEMY } from '../academyForm.js';
+import { useAuth } from '../../../context/index.js';
 import { useApi, useFillOnce } from '../../../lib/useApi.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 import { LoginCreated } from './LoginCreated.jsx';
@@ -30,7 +31,8 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
   });
   const [paidNow, setPaidNow] = useState(true);
   const [plan, setPlan] = useState(null);
-  const [sendBy, setSendBy] = useState(['email', 'whatsapp']);
+  const { loginChannels } = useAuth().owner;
+  const [sendBy, setSendBy] = useState(loginChannels);
   const [created, setCreated] = useState(null); // { academy, login } after paid add
 
   const { data, error, reload } = useApi(open ? '/api/owner/packages' : null);
@@ -45,7 +47,7 @@ export function AddAcademyDialog({ open, onClose, onAdded }) {
     setProblem(null);
     setCreated(null);
     setPaidNow(true);
-    setSendBy(['email', 'whatsapp']);
+    setSendBy(loginChannels);
     onClose();
   }
 

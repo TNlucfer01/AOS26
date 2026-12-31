@@ -41,7 +41,12 @@ import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
-import { channelsInput, makeLogin, sendLogin as sendLoginOn } from '../services/login.service.js';
+import {
+  channelsInput,
+  makeLogin,
+  studentLoginChannels,
+  sendLogin as sendLoginOn,
+} from '../services/login.service.js';
 import { sendCsv } from '../utils/csv.js';
 import { indiaDay } from '../utils/indiaTime.js';
 import { creditsLeftOf } from '../services/credits.js';
@@ -233,9 +238,9 @@ async function planStarted(res, status, academy, login, channels) {
   });
 }
 
-/** sendBy on Add academy / first payment. Email when not given. */
+/** sendBy on Add academy / first payment. Every channel that is set up when not given. */
 function startChannels(body) {
-  return body?.sendBy === undefined ? ['email'] : channelsInput(body.sendBy);
+  return body?.sendBy === undefined ? studentLoginChannels() : channelsInput(body.sendBy);
 }
 
 // ---- routes --------------------------------------------------------------
