@@ -21,9 +21,10 @@ export class ApiError extends Error {
  * @param {string} [options.method]
  * @param {object} [options.body]
  * @param {string} options.otherwise what to say when the error has no words
- * @param {() => void} options.onLoggedOut called when the login has ended
+ * @param {() => Promise<void>} options.loginAgain asks for the login that has ended;
+ *   settles once the owner is logged in, and the same request goes again
  */
-export async function sendRequest(base, path, { method = 'GET', body, otherwise, onLoggedOut }) {
+export async function sendRequest(base, path, { method = 'GET', body, otherwise, loginAgain }) {
   let res;
   try {
     res = await fetch(`${base}${path}`, {
@@ -35,8 +36,12 @@ export async function sendRequest(base, path, { method = 'GET', body, otherwise,
   } catch {
     throw new ApiError(0, { code: 'OFFLINE', message: "Can't reach the server. Check your internet." });
   }
-  // The login ended while working (expired, or the password was changed elsewhere).
-  if (res.status === 401 && !path.startsWith('/api/owner/auth/')) onLoggedOut();
+  // The login ended while working (expired, or the password was changed
+  // elsewhere). The server did nothing, so the same request can simply go again.
+  if (res.status === 401 && !path.startsWith('/api/owner/auth/')) {
+    await loginAgain();
+    return sendRequest(base, path, { method, body, otherwise, loginAgain });
+  }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new ApiError(res.status, data?.error ?? { code: 'SERVER_ERROR', message: otherwise });

@@ -14,7 +14,9 @@ before(async () => {
     .replace('import.meta.env.VITE_API_URL', "''")
     .replace("'./request.js'", `'${new URL('./request.js', import.meta.url).href}'`);
   client = await import(`data:text/javascript,${encodeURIComponent(code)}`);
-  globalThis.window = { dispatchEvent: (event) => signals.push(event.type) };
+  const page = new EventTarget();
+  globalThis.window = page;
+  page.addEventListener('aos26:logged-out', () => signals.push('login asked'));
   globalThis.fetch = async () => answer();
 });
 beforeEach(() => {
@@ -28,10 +30,14 @@ const calls = {
 const json = (status, body) => () => new Response(JSON.stringify(body), { status });
 
 for (const [name, call] of Object.entries(calls)) {
-  test(`${name}: a login that has ended opens the login page`, async () => {
+  test(`${name}: a login that has ended is asked for, and the call goes again`, async () => {
     answer = json(401, { error: { code: 'SESSION_EXPIRED', message: 'Your session has ended.' } });
-    await assert.rejects(call(), { status: 401, message: 'Your session has ended.' });
-    assert.deepEqual(signals, ['aos26:logged-out']);
+    const outcome = assert.rejects(call(), { status: 409, message: 'The second answer.' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.deepEqual(signals, ['login asked']);
+    answer = json(409, { error: { code: 'X', message: 'The second answer.' } });
+    client.loggedInAgain();
+    await outcome;
   });
 
   test(`${name}: another error is shown and the page stays`, async () => {

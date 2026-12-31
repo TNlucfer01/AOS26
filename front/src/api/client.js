@@ -11,13 +11,23 @@ export { ApiError };
 const BASE = import.meta.env.VITE_API_URL || '';
 
 export const LOGGED_OUT_EVENT = 'aos26:logged-out';
+const LOGGED_IN_EVENT = 'aos26:logged-in';
 
-/** Tells the login code (context/AuthContext.jsx) to show the login page. */
-const onLoggedOut = () => window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+/** The login code says it here, so what waited for the login goes on. */
+export const loggedInAgain = () => window.dispatchEvent(new Event(LOGGED_IN_EVENT));
+
+/** Shows the login over the page, and waits until the owner has used it. */
+function loginAgain() {
+  const again = new Promise((resolve) => {
+    window.addEventListener(LOGGED_IN_EVENT, resolve, { once: true });
+  });
+  window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+  return again;
+}
 
 export async function api(path, { method, body } = {}) {
   const otherwise = 'Something went wrong.';
-  const res = await sendRequest(BASE, path, { method, body, otherwise, onLoggedOut });
+  const res = await sendRequest(BASE, path, { method, body, otherwise, loginAgain });
   return res.json().catch(() => null);
 }
 
@@ -27,7 +37,7 @@ export async function api(path, { method, body } = {}) {
  * every other call, even when the API is on another address.
  */
 export async function download(path, filename) {
-  const res = await sendRequest(BASE, path, { otherwise: 'Download failed.', onLoggedOut });
+  const res = await sendRequest(BASE, path, { otherwise: 'Download failed.', loginAgain });
   const url = URL.createObjectURL(await res.blob());
   const link = document.createElement('a');
   link.href = url;

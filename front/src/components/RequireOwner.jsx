@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/index.js';
 import { AuthLayout } from './AuthLayout.jsx';
+import { LoginForm } from './LoginForm.jsx';
 import { Button } from './ui/Button.jsx';
+import { Dialog } from './ui/Dialog.jsx';
 
 const SLOW_AFTER = 5000; // ms
 
@@ -40,8 +42,20 @@ export function ServerUnreachable({ onRetry }) {
   );
 }
 
+/** Over the page, not in place of it: what the owner typed there is still there. */
+function LoginOverPage() {
+  return (
+    <Dialog open locked title="Log in again" onClose={() => {}}>
+      <div className="flex flex-col gap-4">
+        <p>Your login has ended. Log in, and the page goes on where you were.</p>
+        <LoginForm onForgot={() => window.location.assign('/login')} />
+      </div>
+    </Dialog>
+  );
+}
+
 export function RequireOwner() {
-  const { status, expired, checkAgain } = useAuth();
+  const { status, checkAgain } = useAuth();
   const location = useLocation();
 
   if (status === 'checking') return <FullPageLoading />;
@@ -50,9 +64,13 @@ export function RequireOwner() {
     const next = location.pathname + location.search;
     const params = new URLSearchParams();
     if (next !== '/') params.set('next', next);
-    if (expired) params.set('expired', '1');
     const query = params.toString();
     return <Navigate to={`/login${query ? `?${query}` : ''}`} replace />;
   }
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      {status === 'ended' && <LoginOverPage />}
+    </>
+  );
 }
