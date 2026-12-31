@@ -161,18 +161,18 @@ export async function listRegistrations(req, res) {
   const comp = await competitionOr404(id);
   const slot = req.query.slot === undefined || req.query.slot === '' ? undefined : Number(req.query.slot);
   const paid = req.query.paid === 'true' ? true : req.query.paid === 'false' ? false : undefined;
-  const rows = await competitionStore.listRegistrations(id, {
+  // Every filter but the Slot, so the Slot filter (S-17) can show how many
+  // students each choice would give, whichever one is picked now.
+  const inAnySlot = await competitionStore.listRegistrations(id, {
     search: searchParam(req.query),
     academyId: academyParam(req.query),
     level: levelParam(req.query),
-    slot: Number.isInteger(slot) ? slot : undefined,
     paid,
   });
-
-  // Slot counts for S-17 filter dropdown.
   const slotCounts = {};
   for (const s of slotsFromCompetition(comp)) slotCounts[s.hour] = 0;
-  for (const r of rows) slotCounts[r.slot] = (slotCounts[r.slot] ?? 0) + 1;
+  for (const r of inAnySlot) slotCounts[r.slot] = (slotCounts[r.slot] ?? 0) + 1;
+  const rows = Number.isInteger(slot) ? inAnySlot.filter((r) => Number(r.slot) === slot) : inAnySlot;
 
   res.json({
     registrations: rows.map(registrationOut),

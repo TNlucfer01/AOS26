@@ -235,7 +235,6 @@ export const competitionStore = {
     filter.search(f.search, ['s.name', 's.roll_no', 'a.name']);
     filter.is('r.academy_id', f.academyId);
     filter.is(REGISTRATION_LEVEL_SQL, f.level);
-    filter.is('r.slot', f.slot);
     filter.is('r.paid', f.paid);
     const { rows } = await query(
       // The Level comes after r.*, so it replaces the saved one.
