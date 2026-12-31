@@ -268,6 +268,36 @@ test("another academy's token can't see this attempt", { skip }, async () => {
   assert.equal(res.body.questions, undefined);
 });
 
+test(
+  'the Owner sees the same answers, only at the right academy and assessment (D-98)',
+  { skip },
+  async () => {
+    const w = await world();
+    const { rows } = await query(
+      `INSERT INTO owners (name, email, password_hash) VALUES ('Owner', $1, 'x') RETURNING id`,
+      [`rev-owner${stamp}@test.local`],
+    );
+    const { sessionLookups } = await import('../services/session.service.js');
+    sessionLookups.owner = async () => new Date('2026-01-01T00:00:00Z');
+    const token = signToken({ sub: String(rows[0].id), role: 'owner' }, null);
+    const open = (academyId, assessmentId, attemptId, bearer = token) =>
+      request(app)
+        .get(`/api/owner/academies/${academyId}/assessments/${assessmentId}/attempts/${attemptId}`)
+        .set('Authorization', `Bearer ${bearer}`);
+
+    const res = await open(w.A, w.id, w.ashaAttempt);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, (await api(w.A).get(`/attempts/${w.ashaAttempt}`)).body);
+
+    assert.equal((await open(w.B, w.id, w.ashaAttempt)).status, 404, 'another academy');
+    assert.equal((await open(w.A, w.id + 1, w.ashaAttempt)).status, 404, 'another assessment');
+    assert.equal((await open(w.A, w.id, w.caraAttempt)).status, 404, 'not handed in yet');
+    assert.equal((await open(w.A, w.id, 'abc')).status, 404);
+    const academy = await open(w.A, w.id, w.ashaAttempt, tokenFor(w.A));
+    assert.ok([401, 403].includes(academy.status), "an academy's login can't use the Owner's address");
+  },
+);
+
 test('a bad or unknown attempt id is a 404', { skip }, async () => {
   const w = await world();
   assert.equal((await api(w.A).get('/attempts/abc')).status, 404);

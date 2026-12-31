@@ -39,6 +39,10 @@ academiesRouter.post('/academies/:id/limits', limitsController.changeLimits);
 academiesRouter.post('/academies/:id/limits/:changeId/undo', limitsController.undoLimitChange);
 academiesRouter.get('/academies/:id/assessments', academyController.listAssessments);
 academiesRouter.get('/academies/:id/assessments/:assessmentId', academyController.getAssessment);
+academiesRouter.get(
+  '/academies/:id/assessments/:assessmentId/attempts/:attemptId',
+  academyController.getAssessmentAttempt,
+);
 academiesRouter.get('/academies/:id/payments', paymentController.listAcademyPayments);
 academiesRouter.get('/academies/:id/students', academyController.listAcademyStudents);
 academiesRouter.get('/academies/:id/messages', academyController.listAcademyMessages);

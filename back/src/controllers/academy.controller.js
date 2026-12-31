@@ -11,6 +11,8 @@
 //   GET  /api/owner/academies/:id/assessments/:assessmentId
 //                                               one assessment's results: summary, levels,
 //                                               students (rank, marks, accuracy, time), notTaken
+//   GET  /api/owner/academies/:id/assessments/:assessmentId/attempts/:attemptId
+//                                               one student's answers, question by question
 //   GET  /api/owner/academies/export.csv        the Academies table as CSV
 //   GET  /api/owner/academies/names             id + name for pick lists
 //   POST /api/owner/academies/:id/new-login     Reset password / Send login
@@ -35,6 +37,7 @@ import { email, idParam, mobileNumber, optionalText, requiredText, wholeNumber }
 import { choiceParam, searchParam } from '../utils/listParams.js';
 import { academyStore, STATUS_FILTER_NAMES } from '../models/academy.model.js';
 import { packageStore } from '../models/package.model.js';
+import { academyAssessmentStore } from '../models/academyAssessment.model.js';
 import { assessmentStore } from '../models/assessment.model.js';
 import { notificationStore, messageOut } from '../models/notification.model.js';
 import { studentStore } from '../models/student.model.js';
@@ -57,6 +60,7 @@ import {
 } from '../services/paymentLink.service.js';
 import { studentOut } from './student.controller.js';
 import { assertCan, standingOf, standingOut } from '../services/academy.standing.js';
+import { attemptReview } from '../services/academy.assessment.js';
 import { ownerResults } from '../services/assessment.results.js';
 
 export { PLAN_MONTHS };
@@ -368,10 +372,20 @@ export async function getAssessment(req, res) {
       timeLimitMinutes: Number(assessment.time_limit_minutes),
       endsAt: assessment.ends_at,
     },
-    // summary, levels, students and notTaken. Each student's answers and time per
-    // question are stored too; the screen that shows them is planned for version 2.
+    // summary, levels, students and notTaken
     ...ownerResults(attempts, { closed: assessment.status === 'closed' }),
   });
+}
+
+/** One student's handed-in answers, the same as the Academy app's Attempt review (D-98). */
+export async function getAssessmentAttempt(req, res) {
+  const id = idParam(req.params.id, 'academy');
+  const assessmentId = idParam(req.params.assessmentId, 'assessment');
+  const attemptId = idParam(req.params.attemptId, 'attempt');
+  const found = await academyAssessmentStore.attemptReview(id, attemptId);
+  if (!found || Number(found.attempt.assessment_id) !== assessmentId)
+    throw new AppError(404, 'NOT_FOUND', 'No such attempt.');
+  res.json(attemptReview(found));
 }
 
 // ---- login: reset, send, pause ----------------------------------------------

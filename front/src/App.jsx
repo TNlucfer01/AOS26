@@ -19,6 +19,7 @@ import { AcademiesPage } from './pages/academies/AcademiesPage.jsx';
 import { AcademyFormPage } from './pages/academies/AcademyFormPage.jsx';
 import { AcademyDetailPage } from './pages/academies/AcademyDetailPage.jsx';
 import { AssessmentResultsPage } from './pages/academies/AssessmentResultsPage.jsx';
+import { AttemptAnswersPage } from './pages/academies/AttemptAnswersPage.jsx';
 import { PaymentsPage } from './pages/payments/PaymentsPage.jsx';
 import { ReceiptPage } from './pages/payments/ReceiptPage.jsx';
 import { QuestionBankPage } from './pages/questions/QuestionBankPage.jsx';
@@ -101,6 +102,11 @@ export const router = createBrowserRouter([
             path: 'academies/:id/assessments/:assessmentId',
             element: <AssessmentResultsPage />,
             handle: { crumb: 'Assessment results' },
+          },
+          {
+            path: 'academies/:id/assessments/:assessmentId/attempts/:attemptId',
+            element: <AttemptAnswersPage />,
+            handle: { crumb: 'Student answers' },
           },
           {
             path: 'academies/:id/edit',

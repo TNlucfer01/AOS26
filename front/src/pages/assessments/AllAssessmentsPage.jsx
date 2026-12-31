@@ -1,6 +1,6 @@
 // AOS26: Assessments (all academies). Every assessment any academy has sent,
-// newest first. Opening one shows the students who wrote it. No retakes;
-// viewing the questions inside comes in version 2 (agreed 12 Dec).
+// newest first. Opening one shows the students who wrote it, and a student's
+// name there opens their answers (D-98). No retakes.
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
