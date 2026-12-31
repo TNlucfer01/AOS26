@@ -12,6 +12,7 @@ import { Icon } from '../../components/ui/Icon.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { FieldMessage } from '../../components/ui/TextField.jsx';
+import { useRunningGuard } from '../../components/useLeaveGuard.jsx';
 import { api, download } from '../../api/client.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
@@ -42,6 +43,12 @@ export function ImportStudentsPage() {
   const checking = useFormSubmit();
   const adding = useFormSubmit({ mapField: () => null }); // every refusal on top
   const logins = useSendLogins();
+  const leaveQuestion = useRunningGuard(logins.running, {
+    title: 'Stop sending logins?',
+    text: 'Logins are still going out, a few at a time. If you leave now, the students not reached yet stay Waiting approval.',
+    stay: 'Stay here',
+    leave: 'Stop and leave',
+  });
 
   const academy = academies.find((a) => String(a.id) === academyId);
   const canAdd = academy?.actions.addStudent;
@@ -145,6 +152,7 @@ export function ImportStudentsPage() {
         />
       )}
       {result && <Result result={result} academyName={academy?.name} logins={logins} />}
+      {leaveQuestion}
     </div>
   );
 }
