@@ -67,8 +67,10 @@ export function CompetitionFormPage() {
   const comp = data?.competition ?? null;
   useFillOnce(data, () => setForm(fromCompetition(comp)));
 
-  if (loadError) return <LoadFailed what="the competition" error={loadError} onRetry={reload} />;
-  if (isEdit && !comp) return <Loading what="the competition" />;
+  if (isEdit && !comp) {
+    if (!loadError) return <Loading what="the competition" />;
+    return <LoadFailed what="the competition" error={loadError} onRetry={reload} />;
+  }
   if (comp && !comp.actions.edit.ok) return <Alert tone="warning" title={comp.actions.edit.reason} />;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });

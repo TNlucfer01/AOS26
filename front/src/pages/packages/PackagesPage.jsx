@@ -253,6 +253,7 @@ export function PackagesPage() {
       />
 
       <div className="flex flex-col gap-8">
+        {error && <LoadFailed what="the packages" error={error} onRetry={reload} />}
         {notSet.length > 0 && (
           <Alert tone="warning" title="Set every package price before adding academies.">
             Not set yet: {notSet.map((p) => p.name).join(', ')}.

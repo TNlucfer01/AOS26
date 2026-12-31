@@ -16,9 +16,9 @@ export function NotEnteredCard({ competitionId, say }) {
   const { busyId, send } = useSend(say);
   const [shown, setShown] = useState(false);
 
-  if (error) return <LoadFailed what="the academies not entered yet" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="the academies not entered yet" />;
-  if (!data.open || data.academies.length === 0) return null;
+  const failed = error && <LoadFailed what="the academies not entered yet" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="the academies not entered yet" />;
+  if (!data.open || data.academies.length === 0) return failed || null;
 
   const count = data.academies.length;
   const columns = [
@@ -70,6 +70,7 @@ export function NotEnteredCard({ competitionId, say }) {
         </Button>
       }
     >
+      {failed}
       {shown && (
         <Table
           caption="Academies not entered yet"

@@ -11,7 +11,13 @@ export function Loading({ what }) {
   );
 }
 
-/** `error` is the error that was caught, or its words. */
+/**
+ * `error` is the error that was caught, or its words. When only a reload failed,
+ * useApi still has the data: draw this above it and don't return it alone, or an
+ * open dialog and what is typed in it are gone.
+ *   const failed = error && <LoadFailed … />;
+ *   if (!data) return failed || <Loading … />;
+ */
 export function LoadFailed({ what, error, onRetry, ...rest }) {
   noOtherProps('LoadFailed', rest);
   return (

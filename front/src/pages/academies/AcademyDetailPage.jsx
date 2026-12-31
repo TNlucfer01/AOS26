@@ -89,8 +89,8 @@ export function AcademyDetailPage() {
     );
   }, [askedFor, setParams]);
 
-  if (error) return <LoadFailed what="the academy" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="the academy" />;
+  const failed = error && <LoadFailed what="the academy" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="the academy" />;
   const academy = data.academy;
 
   function onAction(kind) {
@@ -118,6 +118,7 @@ export function AcademyDetailPage() {
         <Icon name="chevron-left" size={16} />
         Academies
       </Link>
+      {failed}
 
       <div className="flex flex-wrap items-start gap-4">
         {academy.logo ? (

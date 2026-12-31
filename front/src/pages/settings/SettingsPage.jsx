@@ -80,19 +80,12 @@ export function SettingsPage() {
     />
   );
 
-  if (error) {
-    return (
-      <>
-        {header}
-        <LoadFailed what="settings" error={error} onRetry={reload} />
-      </>
-    );
-  }
+  const failed = error && <LoadFailed what="settings" error={error} onRetry={reload} />;
   if (!data) {
     return (
       <>
         {header}
-        <Loading what="settings" />
+        {failed || <Loading what="settings" />}
       </>
     );
   }
@@ -125,6 +118,7 @@ export function SettingsPage() {
     <>
       {header}
       <div className="flex flex-col gap-5">
+        {failed}
         {notReady.length > 0 && (
           <Alert
             tone="warning"

@@ -370,10 +370,11 @@ export function LimitsTab({ academy, onAction }) {
 
 export function AssessmentsTab({ academyId }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academyId}/assessments`);
-  if (error) return <LoadFailed what="assessments" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="assessments" />;
+  const failed = error && <LoadFailed what="assessments" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="assessments" />;
   return (
     <div className="flex flex-col gap-4">
+      {failed}
       <div className="flex justify-end">
         <RefreshButton loading={loading} onClick={reload} />
       </div>
@@ -472,11 +473,12 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
 export function PaymentsTab({ academy, onChanged, say }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies/${academy.id}/payments`);
   const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
-  if (error) return <LoadFailed what="payments" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="payments" />;
+  const failed = error && <LoadFailed what="payments" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="payments" />;
 
   return (
     <div className="flex flex-col gap-4">
+      {failed}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-secondary">
           Paid so far:{' '}
@@ -510,13 +512,14 @@ export function StudentsTab({ academy, onChanged, say }) {
     say,
     academyId: academy.id,
   });
-  if (error) return <LoadFailed what="students" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="students" />;
+  const failed = error && <LoadFailed what="students" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="students" />;
 
   const canAdd = academy.actions.addStudent;
 
   return (
     <div className="flex flex-col gap-4">
+      {failed}
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-secondary">
           {formatCount(academy.studentsUsed)} of {formatCount(academy.studentLimit)} students.
@@ -572,10 +575,11 @@ export function MessagesTab({ academyId }) {
     reload();
   }
 
-  if (error) return <LoadFailed what="messages" error={error} onRetry={reload} />;
-  if (!data) return <Loading what="messages" />;
+  const failed = error && <LoadFailed what="messages" error={error} onRetry={reload} />;
+  if (!data) return failed || <Loading what="messages" />;
   return (
     <div className="flex flex-col gap-4">
+      {failed}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <RefreshButton loading={loading} onClick={reload} />
         <Button icon="plus" onClick={() => setComposing(true)}>
