@@ -77,12 +77,12 @@ function limitValue(field, value) {
   return field === 'plan_ends_at' ? formatDate(value) : formatCount(Number(value));
 }
 
-export function LimitsTab({ academy, onAction, version }) {
+export function LimitsTab({ academy, onAction }) {
   // Credit history filters (Figma D-35): reason and a date range, in India time.
   const [reason, setReason] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const filters = new URLSearchParams({ v: String(version) });
+  const filters = new URLSearchParams();
   if (reason) filters.set('reason', reason);
   if (from) filters.set('from', from);
   if (to) filters.set('to', to);

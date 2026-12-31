@@ -15,6 +15,7 @@ import { Card } from '../../components/ui/Card.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { api } from '../../api/client.js';
+import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
@@ -27,9 +28,9 @@ import { useRevenue } from '../payments/components/useRevenue.js';
 import { InsightCards } from './InsightCards.jsx';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
-function WaitingPayments({ onChanged, say }) {
+function WaitingPayments({ say }) {
   const { data, error, reload } = useApi('/api/owner/payments?status=pending');
-  const { start, dialogs } = usePaymentActions({ reload, onChanged, say });
+  const { start, dialogs } = usePaymentActions({ reload: pageChanged, say });
   if (error) return <LoadFailed what="the waiting payments" error={error} onRetry={reload} />;
   if (!data) return <Loading what="the waiting payments" />;
   if (data.payments.length === 0) return null;
@@ -70,12 +71,6 @@ export function DashboardPage() {
   const revenue = useRevenue();
   const [reminding, setReminding] = useState(null);
   const [toast, setToast] = useState(null);
-
-  // A payment marked paid changes the cards and the chart.
-  function reloadMoney() {
-    reload();
-    revenue.reload();
-  }
 
   async function remind(row) {
     setReminding(row.academyId);
@@ -190,7 +185,7 @@ export function DashboardPage() {
           />
         </div>
         <RevenueChart {...revenue} />
-        {data.paymentsPending > 0 && <WaitingPayments onChanged={reloadMoney} say={setToast} />}
+        {data.paymentsPending > 0 && <WaitingPayments say={setToast} />}
         <Card title="Renewals due">
           <Table
             caption="Renewals due"

@@ -218,6 +218,7 @@ async function main() {
       pressEsc: () => press({ key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }),
       pressTab: () => press({ key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }),
       openCompetition: openComp,
+      academy: attempt.academy_id,
     });
     problems.forEach((p) => console.log(`       ${p}`));
     return failed || wrong || problems.length ? 1 : 0;

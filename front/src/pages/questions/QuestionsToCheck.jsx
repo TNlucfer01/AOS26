@@ -9,11 +9,8 @@ import { useApi } from '../../lib/useApi.js';
 import { formatCount } from '../../lib/money.js';
 import { questionText } from './questionText.js';
 
-/** `version` changes after an edit or a delete, so the list is asked for again. */
-export function QuestionsToCheck({ level, version, onEdit }) {
-  const { data, error, reload } = useApi(`/api/owner/questions/to-check?level=${level}&v=${version}`, {
-    keepOld: true,
-  });
+export function QuestionsToCheck({ level, onEdit }) {
+  const { data, error, reload } = useApi(`/api/owner/questions/to-check?level=${level}`, { keepOld: true });
   if (error) return <LoadFailed what="the questions to check" error={error} onRetry={reload} />;
   if (!data || data.questions.length === 0) return null; // nothing to check: no card
 
