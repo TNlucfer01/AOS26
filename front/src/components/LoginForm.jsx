@@ -39,6 +39,7 @@ export function LoginForm({ onForgot, onDone }) {
     if (busy || locked) return; // can't be clicked twice
     setBusy(true);
     setError(null);
+    setLockedUntil(null);
     try {
       await login(email, password);
       onDone?.();
@@ -72,7 +73,8 @@ export function LoginForm({ onForgot, onDone }) {
       {/* The wireframe puts the error line just above the button. */}
       {error && !error.field && (
         <p role="alert" className="text-sm text-danger">
-          {locked ? `Too many tries. Try again in ${minutesAndSeconds(lockSeconds)}.` : error.message}
+          {locked && `Too many tries. Try again in ${minutesAndSeconds(lockSeconds)}.`}
+          {!locked && (lockedUntil ? 'You can try again now.' : error.message)}
         </p>
       )}
       <Button type="submit" busy={busy} busyLabel="Logging in…" disabled={locked} className="w-full">
