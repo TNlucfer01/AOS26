@@ -19,19 +19,34 @@ function explainName(err) {
   throw err;
 }
 
-/** Puts exactly these students in the group. Inactive ones that were in it stay: nobody could see or tick them. */
-async function setMembers(client, academyId, groupId, studentIds) {
-  await pickStudents(client, {
+/** Locks these students of the academy; refused when one can't be in a group. */
+const lockStudents = (client, academyId, studentIds) =>
+  pickStudents(client, {
     academyId,
     studentIds,
     statuses: ['active', 'waiting_approval'],
     invalid: noStudent(),
   });
+
+/** Puts exactly these students in the group. Inactive ones that were in it stay: nobody could see or tick them. */
+async function setMembers(client, academyId, groupId, studentIds) {
+  await lockStudents(client, academyId, studentIds);
   await client.query(
     `UPDATE students SET group_id = CASE WHEN id = ANY($3::bigint[]) THEN $2::bigint END
       WHERE academy_id = $1 AND status <> 'archived'
         AND (id = ANY($3::bigint[]) OR group_id = $2)`,
     [academyId, groupId, studentIds],
+  );
+}
+
+/** Moves only these: in from wherever they are now, and out only while still in this group. */
+async function changeMembers(client, academyId, groupId, { add, remove }) {
+  await lockStudents(client, academyId, add);
+  await client.query(
+    `UPDATE students SET group_id = CASE WHEN id = ANY($3::bigint[]) THEN $2::bigint END
+      WHERE academy_id = $1 AND status <> 'archived'
+        AND (id = ANY($3::bigint[]) OR (id = ANY($4::bigint[]) AND group_id = $2))`,
+    [academyId, groupId, add, remove],
   );
 }
 
@@ -88,8 +103,8 @@ export const studentGroupStore = {
     }).catch(explainName);
   },
 
-  /** The new name and exactly these students. */
-  async update(academyId, id, { name, studentIds }) {
+  /** The new name, and the students who go in and out (or exactly `studentIds`, from an older app). */
+  async update(academyId, id, { name, studentIds, add, remove }) {
     return inTransaction(async (client) => {
       const { rows } = await client.query(
         `UPDATE student_groups SET name = $3, updated_at = now()
@@ -97,7 +112,8 @@ export const studentGroupStore = {
         [academyId, id, name],
       );
       if (!rows[0]) throw noGroup();
-      await setMembers(client, academyId, id, studentIds);
+      if (studentIds) await setMembers(client, academyId, id, studentIds);
+      else await changeMembers(client, academyId, id, { add, remove });
       return rows[0];
     }).catch(explainName);
   },
