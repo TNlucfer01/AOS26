@@ -5,13 +5,14 @@
 //     stays logged in and every other browser is logged out.
 // Why Figma says 8 characters but we ask for 10: the API's rule is 10, and
 // the screen must never promise less than the server will accept.
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
+import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { api } from '../../api/client.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { useAuth } from '../../context/index.js';
@@ -31,7 +32,7 @@ function useForm() {
   return { ...form, run };
 }
 
-function DetailsCard({ owner, setOwner, onSaved }) {
+function DetailsCard({ owner, setOwner, onTyped, onSaved }) {
   const formId = useId();
   const [name, setName] = useState(owner.name ?? '');
   const [email, setEmail] = useState(owner.email ?? '');
@@ -60,7 +61,7 @@ function DetailsCard({ owner, setOwner, onSaved }) {
 
   return (
     <Card title="Your details">
-      <form id={formId} onSubmit={save} className="flex flex-col gap-4" noValidate>
+      <form id={formId} onSubmit={save} onInput={onTyped} className="flex flex-col gap-4" noValidate>
         {problem && <Alert tone="danger">{problem}</Alert>}
         <TextField
           label="Name"
@@ -98,7 +99,7 @@ function DetailsCard({ owner, setOwner, onSaved }) {
   );
 }
 
-function PasswordCard({ onSaved }) {
+function PasswordCard({ onTyped, onSaved }) {
   const formId = useId();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -132,7 +133,16 @@ function PasswordCard({ onSaved }) {
 
   return (
     <Card title="Change password">
-      <form id={formId} onSubmit={save} className="flex flex-col gap-4" noValidate>
+      <form
+        id={formId}
+        onSubmit={save}
+        // The browser fills in the current password by itself: that isn't typing.
+        onInput={(e) => {
+          if (e.target.autocomplete === 'new-password') onTyped();
+        }}
+        className="flex flex-col gap-4"
+        noValidate
+      >
         {problem && <Alert tone="danger">{problem}</Alert>}
         <TextField
           label="Current password"
@@ -174,14 +184,32 @@ function PasswordCard({ onSaved }) {
 export function AccountPage() {
   const { owner, setOwner } = useAuth();
   const [toast, setToast] = useState(null);
+  // Two forms, one question on leaving: it stays until both are saved.
+  const guard = useLeaveGuard();
+  const typed = useRef(new Set());
+  const onTyped = (form) => {
+    typed.current.add(form);
+    guard.changed();
+  };
+  const onSaved = (form, words) => {
+    typed.current.delete(form);
+    if (!typed.current.size) guard.saved();
+    setToast(words);
+  };
 
   return (
     <>
       <PageHeader title="My account" subtitle="Your login for the Markitech admin website." />
       <div className="grid max-w-5xl gap-6 lg:grid-cols-2 lg:items-start">
-        <DetailsCard owner={owner} setOwner={setOwner} onSaved={setToast} />
-        <PasswordCard onSaved={setToast} />
+        <DetailsCard
+          owner={owner}
+          setOwner={setOwner}
+          onTyped={() => onTyped('details')}
+          onSaved={(words) => onSaved('details', words)}
+        />
+        <PasswordCard onTyped={() => onTyped('password')} onSaved={(words) => onSaved('password', words)} />
       </div>
+      {guard.question}
       {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>
   );
