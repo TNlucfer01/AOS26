@@ -88,6 +88,35 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
       await must(`window.closeSaid`, 'the question never closed');
       await must(`dialog('${QUESTION}')`, 'the question went away by itself');
     },
+    'a half-typed question and My account ask before they are left': async () => {
+      const students = `document.querySelector('nav a[href="/students"]').click()`;
+      for (const [page, box] of [
+        ['/questions/0', `document.querySelector('[aria-label="Number 1"]')`],
+        ['/account', `box('Name')`],
+      ]) {
+        await go(page, `!!${box}`);
+        await typeIn(box, '12');
+        await run(students);
+        await must(`dialog('${QUESTION}')`, `${page} did not ask`);
+        await run(`button('Discard').click()`);
+        await must(`location.pathname === '/students'`, `${page}: it did not leave`);
+      }
+    },
+    'a question that could not be sent says so on top, not under the answer': async () => {
+      await go('/questions/0', `!!box('Answer')`);
+      for (const n of [1, 2]) await typeIn(`document.querySelector('[aria-label="Number ${n}"]')`, '2');
+      await typeIn(`box('Answer')`, '4');
+      await run(`window.realFetch = window.fetch;
+        window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+        button('Save & next').click()`);
+      await must(`document.body.innerText.includes("Can't reach the server")`, 'it says nothing');
+      await run(`window.fetch = realFetch`);
+      await must(`box('Answer').getAttribute('aria-invalid') !== 'true'`, 'the answer is marked wrong');
+      await run(`button('Save & next').click()`);
+      await must(`box('Answer').value === ''`, 'it was not saved');
+      await run(`document.querySelector('nav a[href="/students"]').click()`);
+      await must(`location.pathname === '/students'`, 'it asked about a saved question');
+    },
     'Save & next keeps the number of boxes and starts at the first': async () => {
       const number = (n) => `document.querySelector('[aria-label="Number ${n}"]')`;
       await go('/questions/0', `!!button('Add number')`);
