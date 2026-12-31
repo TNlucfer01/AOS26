@@ -27,7 +27,25 @@ import { creditsSpokenFor } from '../services/credits.js';
 import { undoneValue } from '../services/limitUndo.js';
 import { onPaid, openPayment } from './payment.model.js';
 
-onPaid('renew', renewPlan);
+/**
+ * A renewal on another package needs the students to fit it, like a package
+ * change (it can be paid days later); on the same package it always goes through.
+ */
+onPaid('renew', async (client, payment) => {
+  await lockAcademy(client, payment.academy_id);
+  const now = await currentPackage(client, payment.academy_id);
+  const moves = now && Number(now.id) !== Number(payment.package_id);
+  if (
+    moves &&
+    (await studentsDontFit(client, payment.academy_id, await findPackage(client, payment.package_id)))
+  ) {
+    return {
+      needsLook:
+        'Paid after more students were added than the new package allows, so the plan was not renewed.',
+    };
+  }
+  await renewPlan(client, payment);
+});
 /**
  * A package change is settled only while the plan runs and the students
  * still fit the new package; otherwise the payment is flagged for a look

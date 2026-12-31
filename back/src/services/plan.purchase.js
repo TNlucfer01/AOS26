@@ -35,11 +35,15 @@ const WORDS = {
       `${academy.name} has ${used} students and ${to.name} allows ${to.student_limit}.`,
     dontFitNow: (academy, to, used) =>
       `${WORDS.owner.dontFit(academy, to, used)} Pick a bigger package, or make students inactive first.`,
+    dontFitRenewal: (academy, to, used) => WORDS.owner.dontFitNow(academy, to, used),
   },
   academy: {
     notStarted: "You don't have a plan yet. Contact Markitech.",
     same: (academy, to) => `You are already on ${to.name}.`,
     dontFitNow: (academy, to, used) => overLimitWarning(used, to),
+    dontFitRenewal: (academy, to, used) =>
+      `You have ${used} students and your next package, ${to.name}, allows ${to.student_limit}. ` +
+      'Contact Markitech to renew on another package, or make some students inactive first.',
   },
 };
 
@@ -86,11 +90,39 @@ export function assertFitsAtRenewal({ academy, to }) {
   if (used > to.student_limit) throw dontFit(WORDS.owner.dontFit(academy, to, used));
 }
 
+/**
+ * True when renewing on `pkg` moves the academy to another package, so its
+ * students must fit it, as in a Package change. Renewing on the package it has
+ * is always allowed: places from Add-ons end with the plan and are bought again.
+ */
+export function movesPackage(academy, pkg) {
+  return Boolean(pkg && academy.package_id) && Number(academy.package_id) !== Number(pkg.id);
+}
+
+/** Refuses a renewal that moves the academy to a package its students don't fit. */
+export function assertRenewalFits({ academy, pkg, audience = 'owner' }) {
+  const used = Number(academy.students_used ?? 0);
+  if (movesPackage(academy, pkg) && used > pkg.student_limit) {
+    throw dontFit(WORDS[audience].dontFitRenewal(academy, pkg, used));
+  }
+}
+
 /** Renewal on `pkg` for `months`, at the list price. */
-export function renewPurchase({ academyId, pkg, months, expectedAmountPaise }) {
+export function renewPurchase({ academyId, academy, pkg, months, expectedAmountPaise, audience = 'owner' }) {
   const quote = quoteRenew({ pkg, months });
+  assertRenewalFits({ academy, pkg, audience });
   assertSamePrice(quote, expectedAmountPaise);
-  return { academyId, purpose: 'renew', packageId: pkg.id, months: quote.months, ...amountsOf(quote) };
+  return {
+    academyId,
+    purpose: 'renew',
+    packageId: pkg.id,
+    months: quote.months,
+    ...amountsOf(quote),
+    // Checked again with the academy locked, so a student added meanwhile counts.
+    mustFit: movesPackage(academy, pkg)
+      ? { pkg, fail: (n) => dontFit(WORDS[audience].dontFitRenewal(academy, pkg, n)) }
+      : null,
+  };
 }
 
 /**

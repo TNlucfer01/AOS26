@@ -30,6 +30,7 @@ import {
 } from '../services/plan.quote.js';
 import {
   addonPurchase,
+  assertRenewalFits,
   assertStarted,
   changePurchase,
   overLimitWarning,
@@ -161,6 +162,7 @@ export async function renewQuote(req, res) {
   const academyId = academyOf(req);
   const academy = await academyOrSessionEnded(academyId);
   const pkg = await renewalPackage(academy);
+  assertRenewalFits({ academy, pkg, audience: 'academy' });
   const summary = await creditsLeftNow(academyId);
   const daysLeft = summary?.daysLeft ?? 0;
   const now = new Date();
@@ -182,9 +184,11 @@ export async function renew(req, res) {
   const pkg = await renewalPackage(academy);
   const purchase = renewPurchase({
     academyId,
+    academy,
     pkg,
     months: b.months,
     expectedAmountPaise: b.expectedAmountPaise,
+    audience: 'academy',
   });
   res.status(201).json(await payForPlan(academy, purchase, { inApp: b.inApp === true }));
 }

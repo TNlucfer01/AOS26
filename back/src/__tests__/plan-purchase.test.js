@@ -40,7 +40,13 @@ function refusal(fn) {
 
 test('a renewal is refused when the price shown is not the price now', () => {
   const buy = (expectedAmountPaise) =>
-    renewPurchase({ academyId: 5, pkg: basic, months: 3, expectedAmountPaise });
+    renewPurchase({
+      academyId: 5,
+      academy: { ...academy(10), package_id: 1 },
+      pkg: basic,
+      months: 3,
+      expectedAmountPaise,
+    });
   assert.equal(refusal(() => buy(1)).code, 'PRICE_CHANGED');
   assert.deepEqual(buy(354000), {
     academyId: 5,
@@ -50,7 +56,33 @@ test('a renewal is refused when the price shown is not the price now', () => {
     baseAmountPaise: 300000,
     gstPaise: 54000,
     amountPaise: 354000,
+    mustFit: null,
   });
+});
+
+test('a renewal on another package needs the students to fit it; on the same one it does not', () => {
+  const renew = (packageId, used, audience) =>
+    renewPurchase({
+      academyId: 5,
+      academy: { ...academy(used), package_id: packageId },
+      pkg: basic,
+      months: 1,
+      expectedAmountPaise: 118000,
+      audience,
+    });
+  const limit = basic.student_limit;
+  assert.equal(
+    refusal(() => renew(2, limit)),
+    null,
+  );
+  assert.equal(refusal(() => renew(2, limit + 1)).code, 'STUDENTS_DONT_FIT');
+  assert.match(refusal(() => renew(2, limit + 1, 'academy')).message, /Contact Markitech/);
+  assert.equal(renew(2, limit).mustFit.fail(99).code, 'STUDENTS_DONT_FIT');
+  // Add-on places end with the plan, so an academy may stay on its own package over its limit.
+  assert.equal(
+    refusal(() => renew(1, limit + 1)),
+    null,
+  );
 });
 
 test('a bigger package waits for payment; a smaller one is paid at once', () => {

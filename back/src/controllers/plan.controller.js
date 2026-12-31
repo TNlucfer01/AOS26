@@ -31,6 +31,7 @@ import {
   assertOtherPackage,
   assertStarted,
   changePurchase,
+  movesPackage,
   renewPurchase,
 } from '../services/plan.purchase.js';
 import { academyOr404 } from './academyOr404.js';
@@ -93,8 +94,13 @@ export async function getQuote(req, res) {
   }
   const academy = await academyOr404(idParam(q.academyId, 'academy'));
   if (q.purchase === 'renew') {
-    const quote = quoteRenew({ pkg: await packageFor(q.packageId), months });
-    res.json({ quote: quoteOut(quote, { daysLeft: await planStore.daysLeft(academy.id) }) });
+    const pkg = await packageFor(q.packageId);
+    const quote = quoteRenew({ pkg, months });
+    const studentsFit =
+      !movesPackage(academy, pkg) || Number(academy.students_used ?? 0) <= pkg.student_limit;
+    res.json({
+      quote: quoteOut({ ...quote, studentsFit }, { daysLeft: await planStore.daysLeft(academy.id) }),
+    });
     return;
   }
   if (q.purchase === 'addon') {
@@ -114,6 +120,7 @@ export async function renew(req, res) {
   // A discount can be given with Change limits.
   const purchase = renewPurchase({
     academyId: id,
+    academy,
     pkg,
     months: b.months,
     expectedAmountPaise: b.expectedAmountPaise,
