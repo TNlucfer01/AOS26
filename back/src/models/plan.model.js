@@ -239,7 +239,8 @@ export const planStore = {
 
   /**
    * Payments page and the academy's Payments tab.
-   * f = { search, academyId, method, status, purpose, sort, limit, offset }
+   * f = { search, academyId, method, status, purpose, sort, limit, offset }. Every
+   * payment, unless a limit is asked for; `total` counts them all either way.
    */
   async listPayments(f = {}) {
     const filter = listFilter();
@@ -258,11 +259,10 @@ export const planStore = {
          ${filter.where()}`,
       filter.params,
     );
-    const limit = f.limit ?? 1000;
     const rows = await query(
       `${PAYMENTS_SQL} ${filter.where()}
         ORDER BY ${orderBySql(f.sort, PAYMENT_SORT, 'coalesce(pm.paid_at, pm.created_at) DESC, pm.id DESC', 'pm.id DESC')}
-        LIMIT ${Number(limit)} OFFSET ${Number(f.offset ?? 0)}`,
+        LIMIT ${f.limit ?? 'ALL'} OFFSET ${Number(f.offset ?? 0)}`,
       filter.params,
     );
     return { rows: rows.rows, total: total.rows[0].n, paidPaise: Number(total.rows[0].paid) };
