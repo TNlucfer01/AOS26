@@ -25,7 +25,6 @@ beforeEach(() => {
     lastListFilter = f;
     return { rows: [], total: 0, paidPaise: 0 };
   };
-  planStore.moneyReceived = async () => 0;
   planStore.revenue = async (r) => {
     lastRevenueFilter = r;
     return {

@@ -110,9 +110,10 @@ export function PaymentsPage() {
           )}
         </div>
         {revenue.data && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <StatCard label="Packages" value={formatPaise(revenue.data.packagesPaise)} />
             <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} />
+            <StatCard label="Competition fees" value={formatPaise(revenue.data.competitionFeesPaise)} />
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
