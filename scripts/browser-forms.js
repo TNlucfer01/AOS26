@@ -20,7 +20,16 @@ const HELPERS = `
 const QUESTION = 'Discard what you typed?';
 
 /** @returns {Promise<number>} how many checks failed */
-export async function checkForms({ openPage, run, waitFor, type, pressEsc, pressTab, openCompetition }) {
+export async function checkForms({
+  openPage,
+  run,
+  waitFor,
+  type,
+  pressEsc,
+  pressTab,
+  openCompetition,
+  academy,
+}) {
   const must = async (expression, words) => {
     if (!(await waitFor(expression))) throw new Error(words);
   };
@@ -142,6 +151,28 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
           document.activeElement.matches('main a.shadow-card')`,
         'no ring',
       );
+    },
+    'a new login shows at once in the list of emails behind it': async () => {
+      const rows = `document.querySelectorAll('main tbody tr').length`;
+      await go(`/academies/${academy}`, `!!button('Send login')`);
+      await run(`[...document.querySelectorAll('[role="tab"]')]
+        .find((t) => t.innerText.startsWith('Emails')).click()`);
+      await must(`!!button('Send message') && !!document.querySelector('main table')`, 'no list of emails');
+      await run(`window.rowsBefore = ${rows}; button('Send login').click()`);
+      await must(`!!button('Make new password')`, 'the dialog did not open');
+      await run(`button('Make new password').click()`);
+      await must(`!!button('Done')`, 'no new login');
+      await run(`button('Done').click()`);
+      await must(`${rows} > rowsBefore`, 'the login is not in the list');
+    },
+    'a payment marked paid on the Dashboard is counted in every card': async () => {
+      const asked = `performance.getEntriesByType('resource').filter((r) => r.name.endsWith('/dashboard/insights')).length`;
+      await go('/', `!!button('Mark as paid') && ${asked} > 0`);
+      await run(`window.askedBefore = ${asked}; button('Mark as paid').click()`);
+      await must(`dialog('Mark as paid')`, 'the dialog did not open');
+      await run(`button('Mark as paid').click()`);
+      await must(`!document.querySelector('dialog[open]')`, 'it was not marked paid');
+      await must(`${asked} > askedBefore`, 'the Renewals cards were not asked again');
     },
   };
 
