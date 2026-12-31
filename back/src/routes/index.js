@@ -41,6 +41,7 @@ import {
   ownerCompetitionsRouter,
   studentCompetitionsRouter,
 } from './competitions.routes.js';
+import { oncePerPress } from '../middlewares/oncePerPress.js';
 import { onlyWhatIsOpen, requireAccess } from '../middlewares/studentAccess.js';
 import { requireCronSecret, runCompetitions, runReminders } from '../controllers/cron.controller.js';
 
@@ -71,7 +72,7 @@ ownerRouter.use(settingsRouter); // S-20 /account, S-21 /settings, M07 messages
 ownerRouter.use(ownerCompetitionsRouter); // M10: /competitions
 
 export const academyRouter = Router();
-academyRouter.use(requireRole('academy'), requireAcademy);
+academyRouter.use(requireRole('academy'), requireAcademy, oncePerPress);
 academyRouter.use(academyProfileRouter); // app #5: /profile
 academyRouter.use(academyHomeRouter); // app #6: /home
 academyRouter.use(academyStudentsRouter); // app #8: /students
