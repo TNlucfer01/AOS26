@@ -58,7 +58,9 @@ export function monthReport({ tests, types, changes, now }) {
   const best = mine.reduce((top, t) => (top && accuracyOf(top) >= accuracyOf(t) ? top : t), null);
   const earlier = finished.filter((t) => !inMonth(t)).map(accuracyOf);
   const isRecord = best && earlier.length > 0 && accuracyOf(best) > Math.max(...earlier);
-  const moved = changes.find((c) => new Date(c.created_at) >= thisMonth && c.to_level > c.from_level);
+  // The Level now against the one on the 1st: a move that was undone says nothing.
+  const moves = changes.filter((c) => new Date(c.created_at) >= thisMonth);
+  const moved = moves.length > 0 && moves[0].to_level > moves.at(-1).from_level ? moves[0] : null;
 
   return {
     name,
