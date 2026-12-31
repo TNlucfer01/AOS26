@@ -25,7 +25,7 @@ import {
 } from './academyPlan.model.js';
 import { creditsOf, setCreditsLeft } from './credits.model.js';
 import { creditsSpokenFor } from '../services/credits.js';
-import { assertCanUndo } from '../services/limitUndo.js';
+import { undoneValue } from '../services/limitUndo.js';
 import { onPaid, openPayment } from './payment.model.js';
 
 onPaid('renew', renewPlan);
@@ -66,6 +66,19 @@ const PAYMENTS_SQL = `
     LEFT JOIN packages p ON p.id = pm.package_id
     LEFT JOIN addons ad ON ad.id = pm.addon_id
     LEFT JOIN competitions c ON c.id = pm.competition_id`;
+
+// Each limit change with what the academy got after it: a new plan (first plan
+// or renewal), or any plan row at all (a Package change makes one too).
+const OVERRIDES_SQL = `
+  SELECT o.*,
+         EXISTS (SELECT 1 FROM subscriptions s LEFT JOIN payments pm ON pm.id = s.payment_id
+                  WHERE s.academy_id = o.academy_id AND s.starts_at > o.created_at
+                    AND coalesce(pm.purpose, 'renew') NOT IN ('upgrade', 'downgrade')) AS plan_since,
+         EXISTS (SELECT 1 FROM subscriptions s
+                  WHERE s.academy_id = o.academy_id AND s.starts_at > o.created_at) AS package_since
+    FROM limit_overrides o
+   WHERE o.academy_id = $1
+   ORDER BY o.created_at DESC, o.id DESC`;
 
 const PURPOSE_GROUPS = {
   packages: ['new', 'renew', 'upgrade', 'downgrade'],
@@ -303,11 +316,7 @@ export const planStore = {
 
   /** The owner's limit changes for an academy, newest first. */
   async listOverrides(academyId) {
-    return (
-      await query(`SELECT * FROM limit_overrides WHERE academy_id = $1 ORDER BY created_at DESC, id DESC`, [
-        academyId,
-      ])
-    ).rows;
+    return (await query(OVERRIDES_SQL, [academyId])).rows;
   },
 
   // ---- writing -----------------------------------------------------------
@@ -348,24 +357,30 @@ export const planStore = {
   },
 
   /**
-   * Undo one limit change: put the old value back, as a new change. The academy
-   * is locked first, so of two quick clicks the second one sees it is undone.
+   * Undo one limit change, as a new change: services/limitUndo.js says what the
+   * limit goes back to. The academy is locked first, so of two quick clicks the
+   * second one sees it is undone, and a payment settling now is counted.
    */
   async undoOverride(academyId, overrideId, ownerId) {
     await inTransaction(async (client) => {
       const academy = await lockAcademy(client, academyId);
-      const overrides = (
-        await client.query(`SELECT * FROM limit_overrides WHERE academy_id = $1`, [academyId])
-      ).rows;
+      const overrides = (await client.query(OVERRIDES_SQL, [academyId])).rows;
       const o = overrides.find((row) => Number(row.id) === Number(overrideId));
       if (!o) throw new AppError(404, 'NOT_FOUND', 'No such change.');
-      const spokenFor = creditsSpokenFor(await creditsOf(client, academyId));
-      assertCanUndo(o, { overrides, creditsSpokenFor: spokenFor });
+      const credits = await creditsOf(client, academyId);
+      const spokenFor = creditsSpokenFor(credits);
+      const value = undoneValue(o, {
+        overrides,
+        studentLimit: academy.student_limit,
+        studentsUsed: await studentsUsed(client, academyId),
+        creditsTotal: credits.credits_total,
+        creditsSpokenFor: spokenFor,
+      });
 
       const change = { reason: `Undo: ${o.reason}`.slice(0, 300), ownerId, undoes: o.id };
-      if (o.field === 'student_limit') change.studentLimit = Number(o.old_value);
-      if (o.field === 'credits_total') change.creditsLeft = Number(o.old_value) - spokenFor;
-      if (o.field === 'plan_ends_at') change.planEndsAt = o.old_value;
+      if (o.field === 'student_limit') change.studentLimit = value;
+      if (o.field === 'credits_total') change.creditsLeft = value - spokenFor;
+      if (o.field === 'plan_ends_at') change.planEndsAt = value;
       await applyLimits(client, academy, change);
       await client.query(`UPDATE limit_overrides SET undone_at = now() WHERE id = $1`, [o.id]);
     });
