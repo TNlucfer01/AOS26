@@ -133,6 +133,22 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         .find((s) => s.parentElement.innerText.includes('Payment')), 'true')`);
       await must(`!button('Mark paid')`, 'a hidden student is still counted');
     },
+    'a page that breaks says so in our words and keeps the menu': async () => {
+      await go('/', `!!document.querySelector('nav a[href="/packages"]')`);
+      // An answer the page can't draw. What React says about it is expected, so it isn't a problem here.
+      await run(`window.console.error = () => {};
+        window.realFetch = window.fetch;
+        window.fetch = (url, ...rest) => String(url).endsWith('/packages')
+          ? Promise.resolve(new Response('{"packages":7,"addons":7}')) : realFetch(url, ...rest);
+        document.querySelector('nav a[href="/packages"]').click()`);
+      await must(
+        `document.body.innerText.includes('Something went wrong on this page') && !!button('Try again')`,
+        'it does not say so',
+      );
+      await run(`window.fetch = realFetch; document.querySelector('nav a[href="/students"]').click()`);
+      await must(`!!document.querySelector('main h1')`, 'the menu is gone');
+      await go('/packages', `!!document.querySelector('main h1')`);
+    },
     'the focus ring shows on a card that has its own shadow': async () => {
       await go('/', `!!document.querySelector('main a.shadow-card')`);
       await pressTab(); // the ring is for the keyboard, so use it first
