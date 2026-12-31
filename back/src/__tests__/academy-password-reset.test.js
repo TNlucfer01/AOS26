@@ -12,6 +12,7 @@ import { academyLoginStore } from '../models/academyLogin.model.js';
 import { sessionLookups } from '../services/session.service.js';
 import { checkPassword, hashPassword } from '../services/password.service.js';
 import { mailer } from '../services/mail.service.js';
+import { memoryTransport, useTransports } from '../services/transport.js';
 
 const PASSWORD = 'academy pass 42';
 const NEW_PASSWORD = 'a brand new pass 7';
@@ -176,4 +177,38 @@ test("tenant isolation: academy 1's link can't set academy 2's password", async 
     await checkPassword(PASSWORD_2, academies.get(2).password_hash),
     "academy 2's password is untouched",
   );
+});
+
+// Review of 31 Dec 2026, card 15.
+test('a refused email gives the same answer as an email nobody has', async () => {
+  const { send } = mailer;
+  mailer.send = async () => {
+    throw new Error('Resend refused the email (HTTP 403)');
+  };
+  const [known, unknown] = [await forgot('academy1@test.local'), await forgot('nobody@test.local')];
+  mailer.send = send;
+  assert.deepEqual([known.status, known.body], [unknown.status, unknown.body]);
+  assert.equal(known.status, 200);
+});
+
+test('without an email provider nobody is told that a link was sent', async () => {
+  const undo = useTransports({ email: memoryTransport({ ready: false }) });
+  config.isProduction = true;
+  try {
+    for (const email of ['academy1@test.local', 'nobody@test.local']) {
+      const res = await forgot(email);
+      assert.equal(res.status, 503);
+      assert.equal(res.body.error.code, 'EMAIL_NOT_READY');
+      assert.match(res.body.error.message, /no link was sent\. Contact Markitech/);
+    }
+  } finally {
+    config.isProduction = false;
+    undo();
+  }
+});
+
+test('one login gets a few links, not hundreds', async () => {
+  academies.set(77, row(77));
+  for (let i = 0; i < 20; i += 1) assert.equal((await forgot('academy77@test.local')).status, 200);
+  assert.equal(sentMail.length, 5);
 });

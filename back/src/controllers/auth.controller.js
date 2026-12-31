@@ -50,6 +50,7 @@ const ownerLogin = accountLogin({
   },
   reset: {
     purpose: 'owner_password_reset',
+    withoutEmail: "The link is in the server's log on Render.",
     secret: (owner) => `${config.jwtSecret}.${owner.password_hash}`,
     email: (owner, token, minutes) => ({
       to: owner.email,

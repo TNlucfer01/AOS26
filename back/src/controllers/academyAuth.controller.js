@@ -31,6 +31,7 @@ const academyLogin = accountLogin({
   words: { wrongLogin: () => new AppError(401, 'WRONG_LOGIN', 'Wrong email or password.') },
   reset: {
     purpose: 'academy_password_reset',
+    withoutEmail: 'Contact Markitech for a new password.',
     secret: (academy) => `${config.jwtSecret}.academy.${academy.password_hash}`,
     // The link opens a page on the owner website (front/: /academy/reset-password),
     // because a phone opens email links in its browser. After it, the academy
