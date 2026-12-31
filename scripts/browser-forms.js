@@ -107,6 +107,20 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         'the cursor is not in the form',
       );
     },
+    'an answer with a comma is said to be wrong, not missing': async () => {
+      await go('/questions/0', `!!box('Answer')`);
+      for (const n of [1, 2]) await typeIn(`document.querySelector('[aria-label="Number ${n}"]')`, '617');
+      await typeIn(`box('Answer')`, '1,234');
+      await run(`button('Save & next').click()`);
+      await must(`document.body.innerText.includes('Use digits only')`, 'it says that there is no answer');
+    },
+    'an empty list of competitions names the status in words': async () => {
+      await go('/competitions', `!!document.querySelector('main select')`);
+      const page = `document.querySelector('main').innerText`;
+      await run(`choose(document.querySelector('main select'), 'exam_live')`);
+      await must(`${page}.includes('No compet')`, 'there is one at Exam live');
+      await must(`!${page}.includes('exam_live')`, 'it shows the code');
+    },
     'nobody is picked for the owner when registering a student': async () => {
       await go(`/competitions/${openCompetition}`, `!!button('Register student')`);
       await run(`button('Register student').click()`);
