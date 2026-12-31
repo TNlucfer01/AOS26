@@ -158,7 +158,7 @@ export function DashboardPage() {
             label="Active academies"
             value={formatCount(data.activeAcademies)}
             helper={`${formatCount(data.expiredAcademies)} expired · ${formatCount(data.waitingFirstPayment)} not paid yet`}
-            to="/academies"
+            to="/academies?status=active"
           />
           <StatCard
             label="Students"

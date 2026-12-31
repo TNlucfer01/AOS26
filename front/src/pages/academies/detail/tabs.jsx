@@ -13,6 +13,7 @@ import { ActionButton } from '../../../components/ActionButton.jsx';
 import { ConfirmDialog } from '../../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../../components/LoadState.jsx';
 import { api } from '../../../api/client.js';
+import { useAddressFilters } from '../../../lib/useAddressFilters.js';
 import { useApi } from '../../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../../lib/dates.js';
 import { formatCount, formatPaise } from '../../../lib/money.js';
@@ -79,16 +80,11 @@ function limitValue(field, value) {
 
 export function LimitsTab({ academy, onAction }) {
   // Credit history filters (Figma D-35): reason and a date range, in India time.
-  const [reason, setReason] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const filters = new URLSearchParams();
-  if (reason) filters.set('reason', reason);
-  if (from) filters.set('from', from);
-  if (to) filters.set('to', to);
+  const { values, query, filtered, setFilters } = useAddressFilters(['reason', 'from', 'to']);
+  const { reason, from, to } = values;
   const badRange = Boolean(from && to && from > to);
   const { data, error, loading, reload } = useApi(
-    badRange ? null : `/api/owner/academies/${academy.id}/limits?${filters}`,
+    badRange ? null : `/api/owner/academies/${academy.id}/limits?${query}`,
     { keepOld: true },
   );
   // The change the owner pressed Undo on, waiting for them to confirm.
@@ -109,12 +105,7 @@ export function LimitsTab({ academy, onAction }) {
     );
   }
 
-  const filtered = Boolean(reason || from || to);
-  const clearFilters = () => {
-    setReason('');
-    setFrom('');
-    setTo('');
-  };
+  const clearFilters = () => setFilters({ reason: '', from: '', to: '' });
 
   // The same credits left as the Academy app: held credits of running assessments don't count.
   const creditsLeft = academy.creditsLeft;
@@ -301,7 +292,7 @@ export function LimitsTab({ academy, onAction }) {
           <Select
             prefix="Reason"
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => setFilters({ reason: e.target.value })}
             options={CREDIT_REASONS}
           />
           <TextField
@@ -309,14 +300,14 @@ export function LimitsTab({ academy, onAction }) {
             type="date"
             value={from}
             max={to || undefined}
-            onChange={(e) => setFrom(e.target.value)}
+            onChange={(e) => setFilters({ from: e.target.value })}
           />
           <TextField
             label="To"
             type="date"
             value={to}
             min={from || undefined}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => setFilters({ to: e.target.value })}
             error={badRange ? "'To' must be on or after 'From'." : undefined}
           />
           {filtered && (
