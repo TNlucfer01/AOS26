@@ -21,7 +21,7 @@ const fromSettings = {
     // MAIL_PROVIDER=log still "sends": it prints the email in the server log.
     ready: config.mailProvider !== 'log',
     notReady: 'Not sent: no email provider set up yet.',
-    send: ({ to, subject, text, secrets }) => mailer.send({ to, subject, text, secrets }),
+    send: ({ to, subject, text, secrets, signal }) => mailer.send({ to, subject, text, secrets, signal }),
   }),
   whatsapp: () => {
     const ready = whatsapp.isOn();
@@ -29,7 +29,8 @@ const fromSettings = {
       ready,
       notReady: "Not sent: WhatsApp isn't set up yet.",
       send: ready
-        ? ({ to, text, whatsappTemplate }) => whatsapp.send({ to, text, template: whatsappTemplate })
+        ? ({ to, text, whatsappTemplate, signal }) =>
+            whatsapp.send({ to, text, template: whatsappTemplate, signal })
         : async () => {},
     };
   },
@@ -50,11 +51,44 @@ const fromSettings = {
 
 let swapped = {};
 
+const LIMIT_SECONDS = 20; // the apps give up after 60, and a login goes out on two channels
+
+/**
+ * The same transport, but a provider that never answers counts as refused. Without
+ * this, one email that hangs would hold up every reminder after it. `signal` also
+ * ends the call itself, where the adapter can, so it can't go out later after all.
+ */
+function withLimit(transport) {
+  return {
+    ...transport,
+    async send(message) {
+      const call = new AbortController();
+      let timer;
+      const limit = new Promise((_, refuse) => {
+        timer = setTimeout(() => {
+          refuse(new Error(`Not sent: no answer from the provider in ${LIMIT_SECONDS} seconds.`));
+          call.abort();
+        }, LIMIT_SECONDS * 1000);
+      });
+      try {
+        return await Promise.race([transport.send({ ...message, signal: call.signal }), limit]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
+// These go to a provider outside. In-app messages and phone alerts save a row
+// first, and each push has its own limit (push.service.js).
+const LIMITED = new Set(['email', 'whatsapp']);
+
 /** The transport for one channel ('email', 'whatsapp', 'in_app' or 'phone_alert'). */
 export function transportFor(channel) {
   const make = fromSettings[channel];
   if (!make) throw new Error(`Unknown message channel "${channel}".`);
-  return swapped[channel] ?? make();
+  const transport = swapped[channel] ?? make();
+  return LIMITED.has(channel) ? withLimit(transport) : transport;
 }
 
 /**
