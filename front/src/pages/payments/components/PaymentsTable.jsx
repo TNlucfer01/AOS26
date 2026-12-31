@@ -5,6 +5,7 @@
 import { Link } from 'react-router';
 import { Table } from '../../../components/ui/Table.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
+import { ActionButton } from '../../../components/ActionButton.jsx';
 import { formatDate } from '../../../lib/dates.js';
 import { formatPaise } from '../../../lib/money.js';
 import { PaymentStatusBadge } from './PaymentBadges.jsx';
@@ -87,16 +88,17 @@ export function PaymentsTable({
         <div className="flex flex-wrap justify-end gap-1">
           {paymentActions(p).map((kind) => {
             const { label, spoken, ...look } = BUTTONS[kind];
-            return (
-              <Button
-                key={kind}
-                variant="tertiary"
-                {...look}
-                onClick={() => onAction(kind, p)}
-                aria-label={spoken(p.description)}
-              >
-                {label}
-              </Button>
+            const button = {
+              variant: 'tertiary',
+              ...look,
+              onClick: () => onAction(kind, p),
+              'aria-label': spoken(p.description),
+              children: label,
+            };
+            return kind === 'details' ? (
+              <Button key={kind} {...button} />
+            ) : (
+              <ActionButton key={kind} action={p.actions[kind]} showReason={false} {...button} />
             );
           })}
         </div>

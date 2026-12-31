@@ -1,6 +1,7 @@
 // AOS26: a payment as the Owner website gets it, and its receipt number.
 
 import { CANCELLED_BY_OWNER } from '../models/payment.model.js';
+import { isOrder } from './razorpay.service.js';
 import { paymentWords } from './words.js';
 
 export function paymentOut(row) {
@@ -26,6 +27,29 @@ export function paymentOut(row) {
     razorpayLinkUrl: row.razorpay_link_url ?? null,
     paidAt: row.paid_at,
     createdAt: row.created_at,
+    actions: paymentActions(row),
+  };
+}
+
+/**
+ * What the owner may do with a waiting payment, each with the reason when it
+ * is refused (D-70). A paid or cancelled one has nothing left to do.
+ */
+export function paymentActions(row) {
+  if (row.status !== 'pending') return {};
+  return {
+    markPaid: { ok: true },
+    link: isOrder(row.razorpay_link_id)
+      ? {
+          ok: false,
+          // A link as well could be paid twice: Razorpay can't cancel an order.
+          code: 'PAID_IN_APP',
+          reason:
+            'The academy is paying this in the Academy app, so it has no link to send. They can pay it there, or you can mark it as paid.',
+        }
+      : { ok: true },
+    // A competition fee goes with its entries, so it isn't cancelled from here.
+    ...(row.purpose !== 'competition_fee' && { cancel: { ok: true } }),
   };
 }
 

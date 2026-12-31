@@ -32,7 +32,7 @@ import {
   makePaymentLink,
   settleFromRazorpay,
 } from '../services/paymentLink.service.js';
-import { paymentOut, receiptNumber } from '../services/payment.view.js';
+import { paymentActions, paymentOut, receiptNumber } from '../services/payment.view.js';
 import { sellAddon } from '../services/plan.sale.js';
 import { messageResultOut } from '../services/messageResult.js';
 import { paymentWords } from '../services/words.js';
@@ -256,14 +256,8 @@ export async function makeRazorpayLink(req, res) {
     res.json({ payment: paymentOut(payment), email: null }); // one link per payment
     return;
   }
-  if (isOrder(payment.razorpay_link_id)) {
-    // A link as well could be paid twice: Razorpay can't cancel an order.
-    throw new AppError(
-      409,
-      'PAID_IN_APP',
-      'The academy is paying this in the Academy app, so it has no link to send. They can pay it there, or you can mark it as paid.',
-    );
-  }
+  const { link: mayLink } = paymentActions(payment);
+  if (!mayLink.ok) throw new AppError(409, mayLink.code, mayLink.reason);
   if (payment.amount_paise < 100) throw new AppError(400, 'TOO_SMALL', 'Razorpay needs at least ₹1.');
   const academy = await academyOr404(Number(payment.academy_id));
   const what = paymentWords(payment);
