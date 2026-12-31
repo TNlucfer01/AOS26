@@ -25,6 +25,7 @@ const STATUS_OPTIONS = [
   { value: '', label: 'All' },
   { value: 'pending', label: 'Waiting' },
   { value: 'paid', label: 'Paid' },
+  { value: 'needs_look', label: 'Needs a look' },
   { value: 'failed', label: 'Failed' },
 ];
 const METHOD_OPTIONS = [

@@ -24,7 +24,7 @@ import { sortParam } from '../utils/sort.js';
 import { indiaDay, todayInIndia } from '../utils/indiaTime.js';
 import { paidInput } from '../utils/paymentInput.js';
 import { planStore } from '../models/plan.model.js';
-import { paymentStore } from '../models/payment.model.js';
+import { needsLookReason, paymentStore } from '../models/payment.model.js';
 import { isOrder, razorpayReady, webhookSignatureValid } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
@@ -45,7 +45,7 @@ function paymentFilters(q) {
     search: searchParam(q),
     academyId: academyParam(q),
     method: choiceParam(q.method, ['manual', 'razorpay']),
-    status: choiceParam(q.status, ['pending', 'paid', 'failed']),
+    status: choiceParam(q.status, ['pending', 'paid', 'needs_look', 'failed']),
     purpose: choiceParam(q.purpose, ['packages', 'addons', 'competition_fee']),
     sort: sortParam(q),
   };
@@ -127,7 +127,7 @@ export async function exportPayments(req, res) {
       // Saved as manual until it gets a link, so unpaid it says nothing.
       ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : r.method)],
       ['Paid by', (r) => r.paid_by],
-      ['Status', (r) => r.status],
+      ['Status', (r) => (needsLookReason(r) === null ? r.status : 'paid, needs a look')],
       ['Reference', (r) => r.razorpay_payment_id ?? r.reference],
       ['Note', (r) => r.note],
     ],

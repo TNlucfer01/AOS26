@@ -69,7 +69,12 @@ export function PaymentsTable({
       key: 'status',
       header: 'Status',
       sortValue: (r) => r.status,
-      render: (p) => <PaymentStatusBadge status={p.status} cancelled={p.cancelled} />,
+      render: (p) => (
+        <span className="flex flex-col items-start gap-1">
+          <PaymentStatusBadge status={p.status} cancelled={p.cancelled} needsLook={p.needsLook} />
+          {p.needsLook && <span className="text-xs text-secondary">{p.needsLook}</span>}
+        </span>
+      ),
     },
     {
       key: 'reference',

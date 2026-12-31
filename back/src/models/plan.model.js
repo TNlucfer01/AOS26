@@ -25,7 +25,7 @@ import {
 import { creditsOf, setCreditsLeft } from './credits.model.js';
 import { creditsSpokenFor } from '../services/credits.js';
 import { undoneValue } from '../services/limitUndo.js';
-import { onPaid, openPayment } from './payment.model.js';
+import { needsLookSql, onPaid, openPayment } from './payment.model.js';
 
 /**
  * A renewal on another package needs the students to fit it, like a package
@@ -249,7 +249,8 @@ export const planStore = {
     filter.is('pm.method', f.method);
     // Saved as manual until it gets a link, so only a paid one was paid by hand.
     if (f.method === 'manual') filter.add(`pm.status = 'paid'`);
-    filter.is('pm.status', f.status);
+    if (f.status === 'needs_look') filter.add(needsLookSql('pm'));
+    else filter.is('pm.status', f.status);
     if (PURPOSE_GROUPS[f.purpose]) filter.add('pm.purpose = ANY(?::text[])', PURPOSE_GROUPS[f.purpose]);
     const total = await query(
       `SELECT count(*)::int AS n,

@@ -2,6 +2,7 @@
 
 import { query } from '../config/db.js';
 import { planActiveSql, planExpiredSql } from '../services/academy.standing.js';
+import { needsLookSql } from './payment.model.js';
 import { holdsSeatSql } from './student.model.js';
 
 export const dashboardStore = {
@@ -13,6 +14,8 @@ export const dashboardStore = {
          (SELECT count(*)::int FROM academies WHERE status = 'pending_payment') AS waiting_first_payment,
          (SELECT count(*)::int FROM students s WHERE ${holdsSeatSql('s')}) AS students,
          (SELECT count(*)::int FROM payments WHERE status = 'pending') AS payments_pending,
+         (SELECT count(*)::int FROM payments pm
+           WHERE ${needsLookSql('pm')} AND pm.paid_at >= now() - interval '30 days') AS payments_need_look,
          -- money received since the 1st of this month, India time
          (SELECT coalesce(sum(amount_paise), 0)::bigint FROM payments
            WHERE status = 'paid'

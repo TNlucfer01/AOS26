@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Table } from '../../components/ui/Table.jsx';
+import { Alert } from '../../components/ui/Alert.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
@@ -45,6 +46,21 @@ function WaitingPayments({ onChanged, say }) {
       </div>
       {dialogs}
     </Card>
+  );
+}
+
+/** Money that came in but added nothing: only the owner can check it. */
+function PaymentsToCheck({ count }) {
+  return (
+    <Alert
+      tone="warning"
+      title={count === 1 ? '1 payment needs a look' : `${formatCount(count)} payments need a look`}
+    >
+      Paid in the last 30 days, but it added nothing or was paid twice.{' '}
+      <Link to="/payments?status=needs_look" className="font-semibold text-brand hover:underline">
+        See why
+      </Link>
+    </Alert>
   );
 }
 
@@ -152,6 +168,7 @@ export function DashboardPage() {
     <>
       {header}
       <div className="flex flex-col gap-6">
+        {data.paymentsNeedLook > 0 && <PaymentsToCheck count={data.paymentsNeedLook} />}
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
             label="Money this month"
