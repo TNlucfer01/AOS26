@@ -4,6 +4,7 @@
 // and from an academy's Students tab (?academyId=).
 import { useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { LoadFailed } from '../../components/LoadState.jsx';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -34,7 +35,7 @@ function readFile(file) {
 
 export function ImportStudentsPage() {
   const [params] = useSearchParams();
-  const { academies } = useAcademyNames();
+  const { academies, failed: namesFailed } = useAcademyNames();
   const [academyId, setAcademyId] = useState(params.get('academyId') ?? '');
   const [file, setFile] = useState(null); // { name, content }
   const [found, setFound] = useState(null); // what the server found in it
@@ -121,6 +122,7 @@ export function ImportStudentsPage() {
         }
       />
 
+      {namesFailed && <LoadFailed {...namesFailed} />}
       {!result && (
         <ChooseFile
           academies={academies}
