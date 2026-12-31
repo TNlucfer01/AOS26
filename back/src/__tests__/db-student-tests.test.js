@@ -106,6 +106,11 @@ test('to take, finished and Missed, with anything due handed in first', { skip }
     ],
   );
   assert.ok(new Date(body.toTake[0].endsAt) > new Date());
+  // Until each one ends, by the server's clock: a wrong clock on the phone changes nothing.
+  for (const [i, whole] of [3600, 3 * 86400].entries()) {
+    const seconds = body.toTake[i].secondsToChange;
+    assert.ok(seconds > whole - 60 && seconds <= whole, `${i}: ${seconds}`);
+  }
   const byName = Object.fromEntries(body.finished.map((t) => [t.name, t]));
   assert.deepEqual(Object.keys(byName).sort(), ['Monthly Nov', 'Weekly 14']);
   const { missed, score, outOf, timeTakenSeconds, levelName } = byName['Weekly 14'];
@@ -135,6 +140,7 @@ test('no question, answer or rank is sent', { skip }, async () => {
       'nextQuestion',
       'questionCount',
       'secondsLeft',
+      'secondsToChange',
     ]);
   }
   for (const t of body.finished) {
