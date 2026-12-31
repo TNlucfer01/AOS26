@@ -281,6 +281,7 @@ export async function releaseResults(req, res) {
 export async function printCertificates(req, res) {
   const id = idParam(req.params.id, 'competition');
   const comp = await competitionOr404(id);
+  assertCompetitionCan(comp, 'certificates');
   const minMarks =
     req.body?.minMarks === undefined || req.body?.minMarks === '' ? undefined : Number(req.body.minMarks);
   const rows = await competitionStore.listResults(id, {

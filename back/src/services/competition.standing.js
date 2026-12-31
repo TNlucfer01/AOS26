@@ -53,6 +53,11 @@ const RULES = {
   pay: whileOpen('Registration has closed, so you can no longer pay for students.'),
   viewPapers: (c) =>
     isDraft(c) || isOpen(c) ? no('NOT_DRAWN', 'The papers are drawn when registration closes.') : YES,
+  // They say the rank, so not before families may know it.
+  certificates: (c) =>
+    c.status === 'results_released'
+      ? YES
+      : no('NOT_RELEASED', 'Certificates can be printed after the results are released.'),
   releaseResults: (c) => {
     if (!isAfterExam(c)) {
       return no('NOT_MARKED', 'Results can only be released after the exam is marked.');

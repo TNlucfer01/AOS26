@@ -20,7 +20,7 @@ export const academyStudentStore = {
          JOIN competition_attempts ca ON ca.id = ce.competition_attempt_id
          JOIN registrations r ON r.id = ca.registration_id
          JOIN competitions c ON c.id = r.competition_id
-        WHERE r.student_id = $1 AND r.academy_id = $2
+        WHERE r.student_id = $1 AND r.academy_id = $2 AND c.status = 'results_released'
        UNION ALL
        SELECT ce.id, ce.file_url, ce.created_at, NULL, NULL, p.to_level, p.to_level
          FROM certificates ce
