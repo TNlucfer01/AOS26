@@ -555,6 +555,11 @@ test('payment settlement on a real database', { skip }, async (t) => {
     assert.equal((await buy(false)).body.error.code, 'PENDING_EXISTS', 'an older app has no checkout');
     const link = await owner.post(`/payments/${body.paymentId}/razorpay-link`);
     assert.equal(link.body.error.code, 'PAID_IN_APP', 'never an order and a link for one payment');
+    // The owner's list says so before anyone presses (D-70).
+    const [row] = (await owner.get(`/academies/${A}/payments`)).body.payments;
+    assert.equal(row.id, body.paymentId);
+    assert.deepEqual([row.actions.link.ok, row.actions.link.reason], [false, link.body.error.message]);
+    assert.deepEqual([row.actions.markPaid, row.actions.cancel], [{ ok: true }, { ok: true }]);
 
     const look = async () => (await academyApi(A).get(`/payments/${body.paymentId}`)).body.payment.state;
     assert.equal(await look(), 'waiting', 'a failed try is not a payment');

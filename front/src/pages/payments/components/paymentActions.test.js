@@ -4,17 +4,13 @@ import assert from 'node:assert/strict';
 import { PAYMENT_DONE, paymentActions } from './paymentActions.js';
 
 test('a waiting payment can be settled; a paid one only looked at', () => {
-  assert.deepEqual(paymentActions({ status: 'pending', purpose: 'renewal' }), [
-    'markPaid',
-    'link',
-    'cancel',
-    'details',
-  ]);
-  assert.deepEqual(paymentActions({ status: 'paid', purpose: 'renewal' }), ['details']);
-});
-
-test('a competition fee is not cancelled from the payments list', () => {
-  assert.ok(!paymentActions({ status: 'pending', purpose: 'competition_fee' }).includes('cancel'));
+  const actions = {
+    cancel: { ok: true },
+    link: { ok: false, reason: 'Paid in the app.' },
+    markPaid: { ok: true },
+  };
+  assert.deepEqual(paymentActions({ actions }), ['markPaid', 'link', 'cancel', 'details']);
+  assert.deepEqual(paymentActions({ actions: {} }), ['details']);
 });
 
 test('settling a payment always says so', () => {
