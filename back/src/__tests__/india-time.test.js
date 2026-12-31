@@ -5,8 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dateToIstDayHour,
+  daysUntil,
   dayTimeWords,
   dayWords,
+  inDaysWords,
   indiaDay,
   istHourToDate,
   todayInIndia,
@@ -26,6 +28,13 @@ test('a day and hour, and back to the same moment', () => {
   assert.deepEqual(dateToIstDayHour(lastMinute), { day: '2026-11-30', hour: 23 });
   assert.equal(istHourToDate('2026-12-01', 0).toISOString(), '2026-11-30T18:30:00.000Z');
   assert.equal(istHourToDate('2026-12-01', 9).toISOString(), '2026-12-01T03:30:00.000Z');
+});
+
+test('days until a moment are counted by the calendar, not in blocks of 24 hours', () => {
+  assert.equal(daysUntil(midnight, lastMinute), 1); // one minute later, but tomorrow
+  assert.equal(daysUntil(lastMinute, midnight), -1);
+  assert.equal(daysUntil('2026-12-01T18:29:59Z', midnight), 0); // the last second of today
+  assert.deepEqual([0, 1, 3].map(inDaysWords), ['today', 'tomorrow', 'in 3 days']);
 });
 
 test('the words in messages', () => {

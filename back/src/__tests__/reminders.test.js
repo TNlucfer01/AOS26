@@ -37,6 +37,10 @@ test('reminder words name the academy and the numbers', () => {
   const plan = reminderMessage('days_3', academy);
   assert.match(plan.text, /ends on 31 Dec 2026/);
   assert.deepEqual(plan.template.params, ['R. Kumar', 'Sri Abacus', '31 Dec 2026']);
+  // days_7 is due from 7 days before, so it can go out later: it says the days really left.
+  const subject = (now) => reminderMessage('days_7', academy, {}, new Date(now)).subject;
+  assert.equal(subject('2026-12-26T09:00:00+05:30'), 'Your Abacus Online plan ends in 5 days');
+  assert.equal(subject('2026-12-31T09:00:00+05:30'), 'Your Abacus Online plan ends today');
 });
 
 test('revenue ranges: 30 days by default, months for long ranges, custom checked', () => {

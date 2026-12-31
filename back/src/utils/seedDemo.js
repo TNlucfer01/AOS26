@@ -1282,7 +1282,7 @@ export async function seedDemo(client, { reset = false, now = new Date(), passwo
         recipient = null,
       },
     ) {
-      const words = subject ? { subject, text } : reminderMessage(trigger, academyFor(key), detail);
+      const words = subject ? { subject, text } : reminderMessage(trigger, academyFor(key), detail, at(day));
       const row = ac[key].row;
       logs.push({
         academy_id: ac[key].id,

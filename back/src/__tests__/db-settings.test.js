@@ -94,7 +94,7 @@ test('settings, account, messages, reminders and revenue on a real database', { 
     assert.deepEqual(first.body.summary.skippedChannels, ['whatsapp']);
     const mine = sent.filter((m) => m.to === `rem${stamp}@test.local`);
     assert.equal(mine.length, 1, 'only the 3-day plan reminder');
-    assert.match(mine[0].subject, /ends in 3 days/);
+    assert.match(mine[0].subject, /ends in 2 days/, 'the days really left');
     await post('/settings/reminders/run');
     assert.equal(sent.filter((m) => m.to === `rem${stamp}@test.local`).length, 1, 'not sent twice');
     await put('/settings/reminders/usage_80', { enabled: true });

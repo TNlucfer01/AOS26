@@ -164,7 +164,7 @@ export async function renewQuote(req, res) {
   const pkg = await renewalPackage(academy);
   assertRenewalFits({ academy, pkg, audience: 'academy' });
   const summary = await creditsLeftNow(academyId);
-  const daysLeft = summary?.daysLeft ?? 0;
+  const daysLeft = await planStore.daysLeft(academyId); // the days startPlan() carries over
   const now = new Date();
   res.json({
     packageId: Number(pkg.id),

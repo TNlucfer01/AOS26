@@ -107,6 +107,10 @@ planStore.createPayment = async (p) => {
   return id;
 };
 planStore.findPayment = async (id) => payments.find((p) => p.id === id);
+planStore.daysLeft = async (id) => {
+  const left = (new Date(academies[id].plan_ends_at) - Date.now()) / 864e5;
+  return Math.max(0, Math.ceil(left));
+};
 paymentStore.linkNotMade = async (id) => {
   payments.find((p) => p.id === id).status = 'failed';
 };

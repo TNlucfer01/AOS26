@@ -45,8 +45,22 @@ test('the plan warning starts 7 days before the end', () => {
   const seven = homeSummary(row({ plan_ends_at: days(7) }), NOW);
   assert.match(seven.planWarning, /^Your plan ends in 7 days, on 12 Jan 2027\./);
   assert.equal(seven.daysLeft, 7);
-  const last = homeSummary(row({ plan_ends_at: days(0.5) }), NOW);
-  assert.match(last.planWarning, /^Your plan ends tomorrow/);
+});
+
+test('the days left follow the calendar in India, like the date beside them', () => {
+  const at = (now, ends) => homeSummary(row({ plan_ends_at: new Date(ends) }), new Date(now));
+  const lastSecond = '2026-12-31T23:59:59+05:30';
+  const today = at('2026-12-31T09:00:00+05:30', lastSecond);
+  assert.match(today.planWarning, /^Your plan ends today, on 31 Dec 2026\./);
+  assert.equal(today.daysLeft, 0);
+  assert.match(
+    at('2026-12-30T23:59:00+05:30', lastSecond).planWarning,
+    /^Your plan ends tomorrow, on 31 Dec/,
+  );
+  assert.match(
+    at('2027-01-01T09:00:00+05:30', '2027-01-03T23:59:59+05:30').planWarning,
+    /ends in 2 days, on 3 Jan/,
+  );
 });
 
 test('after the end: expired, with the end date and no warning', () => {
