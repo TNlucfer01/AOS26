@@ -41,8 +41,8 @@ function Renewals({ renewals }) {
       <StatCard
         label="Not renewed, last 3 months"
         value={formatCount(renewals.lost)}
-        helper="See academies"
-        to="/academies"
+        helper="See expired academies"
+        to="/academies?status=expired"
       />
       <StatCard
         label="Expected in the next 30 days"

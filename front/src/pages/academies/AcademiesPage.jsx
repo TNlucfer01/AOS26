@@ -11,6 +11,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { useAddressFilters } from '../../lib/useAddressFilters.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
@@ -31,11 +32,9 @@ const notPaidYet = (academy) => academy.actions.recordFirstPayment.ok;
 
 export function AcademiesPage({ initialAddOpen = false }) {
   const navigate = useNavigate();
-  const [status, setStatus] = useState('');
-  const { data, error, loading, reload } = useApi(
-    `/api/owner/academies${status ? `?${new URLSearchParams({ status })}` : ''}`,
-    { keepOld: true },
-  );
+  const { values, query, setFilters } = useAddressFilters(['status']);
+  const { status } = values;
+  const { data, error, loading, reload } = useApi(`/api/owner/academies?${query}`, { keepOld: true });
   const [paying, setPaying] = useState(null);
   const [adding, setAdding] = useState(initialAddOpen);
   // Re-sync when the route changes initialAddOpen. Done during render (React's
@@ -123,9 +122,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
 
   // The rows of another status stay on the screen while the new ones load.
   const academies = data?.academies;
-  const clear = () => {
-    setStatus('');
-  };
+  const clear = () => setFilters({ status: '' });
 
   return (
     <>
@@ -145,7 +142,7 @@ export function AcademiesPage({ initialAddOpen = false }) {
         <Select
           prefix="Status"
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => setFilters({ status: e.target.value })}
           options={STATUS_OPTIONS}
         />
       </div>
