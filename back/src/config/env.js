@@ -75,8 +75,6 @@ export const config = {
     studentLoginTemplate: process.env.WHATSAPP_TEMPLATE_STUDENT_LOGIN || '',
     reminderTemplate: process.env.WHATSAPP_TEMPLATE_REMINDER || '',
     usageTemplate: process.env.WHATSAPP_TEMPLATE_USAGE || '',
-    // Temporary: send this gap-free template (e.g. hello_world) for every message.
-    testTemplate: process.env.WHATSAPP_TEST_TEMPLATE || '',
     templateLanguage: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
     // Added in front of 10-digit numbers saved without a country code.
     countryCode: process.env.WHATSAPP_COUNTRY_CODE || '91',

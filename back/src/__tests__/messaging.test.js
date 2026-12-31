@@ -354,14 +354,6 @@ test('Meta adapter: with no template it falls back to plain text', () => {
   assert.equal(body.text.body, 'Username: sunrise-academy');
 });
 
-test('Meta adapter: a test template replaces every message, with no gaps', () => {
-  const body = metaBody(
-    { to: '9876543210', text: 'x', template: { name: 'aos_login', params: ['a', 'b', 'c'] } },
-    { ...meta, testTemplate: 'hello_world' },
-  );
-  assert.deepEqual(body.template, { name: 'hello_world', language: { code: 'en_US' } });
-});
-
 test('Meta adapter: with no token nothing is called', async () => {
   const { fetch, calls } = fakeFetch();
   await assert.rejects(
