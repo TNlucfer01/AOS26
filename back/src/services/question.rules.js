@@ -24,7 +24,8 @@ const MAX_NUMBER = 999_999_999;
 function isValidOperand(n, allowDecimal) {
   if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > MAX_NUMBER) return false;
   if (!allowDecimal) return Number.isInteger(n);
-  return Math.abs(Math.round(n * 100) - n * 100) < 1e-9;
+  // Not n * 100: 1234567.89 * 100 is 123456788.99999999.
+  return Number(n.toFixed(2)) === n;
 }
 
 function numbersInput(type, numbers, level) {
