@@ -83,13 +83,19 @@ export function payCompetitionFee(academy, comp, regIds, { inApp }) {
   });
 }
 
-/** A Package change can wait as an upgrade or a downgrade; a renewal is never the same as a change. */
+/**
+ * A Package change can wait as an upgrade or a downgrade; a renewal is never the
+ * same as a change. It must also give the same: the Owner can edit what a Package
+ * or Add-on holds and leave its price, and the old link sells the old contents.
+ */
 function samePurchase(waiting, purchase) {
   return (
     (waiting.purpose === 'renew') === (purchase.purpose === 'renew') &&
     Number(waiting.package_id ?? 0) === Number(purchase.packageId ?? 0) &&
     Number(waiting.months ?? 0) === Number(purchase.months ?? 0) &&
-    Number(waiting.amount_paise) === purchase.amountPaise
+    Number(waiting.amount_paise) === purchase.amountPaise &&
+    waiting.sold_students === purchase.gives.students &&
+    waiting.sold_credits === purchase.gives.credits
   );
 }
 

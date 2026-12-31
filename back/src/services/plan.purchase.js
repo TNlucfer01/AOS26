@@ -118,6 +118,7 @@ export function renewPurchase({ academyId, academy, pkg, months, expectedAmountP
     packageId: pkg.id,
     months: quote.months,
     ...amountsOf(quote),
+    gives: { students: quote.studentLimit, credits: quote.credits },
     // Checked again with the academy locked, so a student added meanwhile counts.
     mustFit: movesPackage(academy, pkg)
       ? { pkg, fail: (n) => dontFit(WORDS[audience].dontFitRenewal(academy, pkg, n)) }
@@ -150,6 +151,7 @@ export function changePurchase({
     packageId: to.id,
     ...amountsOf(quote),
     creditsDelta: quote.credits,
+    gives: { students: quote.studentLimit, credits: quote.credits },
     // Checked again with the academy locked, so a student added meanwhile counts.
     mustFit: { pkg: to, fail },
     paid:
@@ -166,5 +168,11 @@ export function changePurchase({
 export function addonPurchase({ academyId, addon, typedTotalPaise, expectedAmountPaise }) {
   const quote = quoteAddon({ addon, typedTotalPaise });
   if (typedTotalPaise === undefined) assertSamePrice(quote, expectedAmountPaise);
-  return { academyId, purpose: 'addon', addonId: addon.id, ...amountsOf(quote) };
+  return {
+    academyId,
+    purpose: 'addon',
+    addonId: addon.id,
+    ...amountsOf(quote),
+    gives: { students: quote.extraStudents, credits: quote.credits },
+  };
 }

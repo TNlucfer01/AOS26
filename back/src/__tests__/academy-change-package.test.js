@@ -107,6 +107,8 @@ planStore.createPayment = async (p) => {
     addon_id: p.addonId ?? null,
     addon_name: ADDONS.find((x) => x.id === p.addonId)?.name,
     amount_paise: p.amountPaise,
+    sold_students: p.gives.students,
+    sold_credits: p.gives.credits,
     credits_delta: p.creditsDelta ?? null,
     status: p.paid ? 'paid' : 'pending',
     razorpay_link_url: null,
