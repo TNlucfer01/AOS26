@@ -8,8 +8,12 @@ import { query } from '../config/db.js';
 import { listFilter } from '../utils/listFilter.js';
 import { CHANNEL_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 
-// The Academy app's Messages sent list shows the newest rows only.
-const FAMILY_LOG_ROWS = 200;
+// The Academy app's Messages list comes in parts of about this many rows, and
+// never cuts a send in two: its count of families would be wrong.
+const FAMILY_LOG_ROWS = 500;
+// One send writes all its rows at once, so the same words about the same thing
+// after a longer pause are another send.
+const SEND_PAUSE = '1 minute';
 
 const LIST_SQL = `
   SELECT n.id, n.academy_id, n.student_id, s.name AS student_name, n.trigger, n.channel,
@@ -131,33 +135,71 @@ export const notificationStore = {
   },
 
   /**
-   * Messages sent to this academy's families (rows that name a student),
-   * newest first. An in-app row (#98) carries its inbox entry's seen_at.
-   * f = { search?, triggers?: string[], studentId? }
+   * Messages sent to this academy's families (rows that name a student), the
+   * newest send first. An in-app row (#98) carries its inbox entry's seen_at,
+   * every row its send_id: the same for all families one send went to.
+   * f = { search?, searchTriggers?: string[], triggers?: string[], from?: 'YYYY-MM-DD', studentId?, olderThan? }
    * search matches the student's name or what the message was about (the
-   * test name); triggers are the codes whose words match the search, worked
-   * out by the controller from the same words the rows show.
+   * test name); searchTriggers are the codes whose words match the search, worked
+   * out by the controller from the same words the rows show. from is a day in India.
+   * Returns { rows, older }: older is what to ask as olderThan for the next part, or null.
    */
   async familyMessages(academyId, f = {}) {
     const filter = listFilter();
     filter.is('n.academy_id', academyId);
     filter.is('n.student_id', f.studentId);
+    if (f.triggers) filter.add('n.trigger = ANY(?::text[])', f.triggers);
+    if (f.from) filter.add(`(n.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ?::date`, f.from);
     if (f.search) {
-      const triggers = filter.place(f.triggers ?? []);
+      const triggers = filter.place(f.searchTriggers ?? []);
       filter.search(f.search, ['s.name', 'n.about'], `n.trigger = ANY(${triggers}::text[])`);
     }
+    const olderThan = filter.place(f.olderThan ?? null);
     const { rows } = await query(
-      `SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
-              n.about, n.status, n.error, n.created_at, n.sent_at, i.seen_at, n.subject, n.body
-         FROM notification_logs n
-         JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
+      `WITH found AS (
+         -- Two announcements to the same families differ only in their text (app #140).
+         SELECT n.id, n.created_at, n.trigger, trim(coalesce(n.about, n.subject, '')) AS about,
+                CASE WHEN n.trigger = 'announcement' THEN md5(coalesce(n.body, '')) END AS words
+           FROM notification_logs n
+           JOIN students s ON s.id = n.student_id AND s.academy_id = n.academy_id
+          ${filter.where()}
+       ), marked AS (
+         -- About nothing in particular (a login): each message is a send of its own.
+         SELECT id, trigger, about, words, created_at,
+                (about = '' OR created_at - lag(created_at) OVER same > interval '${SEND_PAUSE}') IS NOT FALSE AS starts
+           FROM found WINDOW same AS (PARTITION BY trigger, about, words ORDER BY created_at, id)
+       ), numbered AS (
+         SELECT *, count(*) FILTER (WHERE starts) OVER (PARTITION BY trigger, about, words ORDER BY created_at, id) AS nth
+           FROM marked
+       ), sends AS (
+         SELECT id, min(id) OVER one AS send_id, max(id) OVER one AS last_id
+           FROM numbered WINDOW one AS (PARTITION BY trigger, about, words, nth)
+       ), counted AS (
+         SELECT *, rank() OVER (ORDER BY last_id DESC) - 1 AS rows_before
+           FROM sends WHERE ${olderThan}::bigint IS NULL OR last_id < ${olderThan}::bigint
+       )
+       SELECT n.id, n.student_id, s.name AS student_name, n.trigger, n.channel, n.recipient,
+              n.about, n.status, n.error, n.created_at, n.sent_at, i.seen_at, n.subject, n.body,
+              c.send_id, c.last_id,
+              EXISTS (SELECT 1 FROM counted WHERE rows_before >= ${FAMILY_LOG_ROWS}) AS has_older
+         FROM counted c
+         JOIN notification_logs n ON n.id = c.id
+         JOIN students s ON s.id = n.student_id
          LEFT JOIN inbox_entries i ON i.notification_log_id = n.id
-        ${filter.where()}
-        ORDER BY n.created_at DESC, n.id DESC
-        LIMIT ${FAMILY_LOG_ROWS}`,
+        WHERE c.rows_before < ${FAMILY_LOG_ROWS}
+        ORDER BY c.last_id DESC, n.id DESC`,
       filter.params,
     );
-    return rows;
+    return { rows, older: rows[0]?.has_older ? Number(rows.at(-1).last_id) : null };
+  },
+
+  /** The kinds of message (triggers) this academy's families have ever got, for the filter. */
+  async familyMessageTriggers(academyId) {
+    const { rows } = await query(
+      `SELECT DISTINCT trigger FROM notification_logs WHERE academy_id = $1 AND student_id IS NOT NULL`,
+      [academyId],
+    );
+    return rows.map((r) => r.trigger);
   },
 
   async listForStudent(studentId) {

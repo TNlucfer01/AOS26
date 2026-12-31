@@ -118,25 +118,28 @@ academyPromoteStore.announcementAudience = async (academyId, level) => {
   );
 };
 let lastMessageSearch;
+notificationStore.familyMessageTriggers = async () => ['assessment_sent'];
 notificationStore.familyMessages = async (academyId, f = {}) => {
   lastMessageSearch = f.search;
-  return academyId === 1
-    ? [
-        {
-          id: 5,
-          student_id: 1,
-          student_name: 'Asha',
-          trigger: 'assessment_sent',
-          channel: 'whatsapp',
-          recipient: '+919800000001',
-          subject: 'Weekly 13',
-          body: 'Asha has a new test, Weekly 13.',
-          status: 'sent',
-          created_at: new Date('2026-12-02T05:00:00Z'),
-          sent_at: new Date('2026-12-02T05:00:05Z'),
-        },
-      ]
-    : [];
+  const rows =
+    academyId === 1
+      ? [
+          {
+            id: 5,
+            student_id: 1,
+            student_name: 'Asha',
+            trigger: 'assessment_sent',
+            channel: 'whatsapp',
+            recipient: '+919800000001',
+            subject: 'Weekly 13',
+            body: 'Asha has a new test, Weekly 13.',
+            status: 'sent',
+            created_at: new Date('2026-12-02T05:00:00Z'),
+            sent_at: new Date('2026-12-02T05:00:05Z'),
+          },
+        ]
+      : [];
+  return { rows, older: null };
 };
 sessionLookups.academy = async () => new Date('2026-01-01T00:00:00Z');
 
@@ -281,6 +284,7 @@ test('the message log shows what was sent to families, with its words', async ()
   assert.deepEqual(res.body.data, [
     {
       id: 5,
+      sendId: 5,
       studentId: 1,
       studentName: 'Asha',
       trigger: 'assessment_sent',
@@ -387,24 +391,23 @@ test('an expired plan cannot send an announcement (#129, D-26)', async () => {
 
 test('announcements are listed with the other messages, in their words (#129)', async () => {
   const before = notificationStore.familyMessages;
-  notificationStore.familyMessages = async () => [
-    {
-      id: 7,
-      student_id: 1,
-      student_name: 'Asha',
-      trigger: 'announcement',
-      channel: 'in_app',
-      recipient: 'in_app',
-      about: 'All families',
-      status: 'sent',
-      created_at: new Date('2026-12-22T05:00:00Z'),
-      sent_at: new Date('2026-12-22T05:00:01Z'),
-    },
-  ];
+  const row = {
+    id: 7,
+    student_id: 1,
+    student_name: 'Asha',
+    trigger: 'announcement',
+    channel: 'in_app',
+    recipient: 'in_app',
+    about: 'All families',
+    status: 'sent',
+    created_at: new Date('2026-12-22T05:00:00Z'),
+    sent_at: new Date('2026-12-22T05:00:01Z'),
+  };
+  notificationStore.familyMessages = async () => ({ rows: [row], older: null });
   try {
     const res = await get(1, '/api/academy/promote/messages');
-    const row = res.body.data[0];
-    assert.deepEqual([row.triggerWords, row.about], ['Announcement', 'All families']);
+    const [shown] = res.body.data;
+    assert.deepEqual([shown.triggerWords, shown.about], ['Announcement', 'All families']);
   } finally {
     notificationStore.familyMessages = before;
   }

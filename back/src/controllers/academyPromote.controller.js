@@ -8,7 +8,13 @@
 //   GET  /api/academy/promote/messages   messages sent to this academy's families
 //        ?search=  student name, test name or what it was ("reminder")
 //        ?studentId=  one student's messages (the student page)
-//        Each row: { id, studentId, studentName, trigger, triggerWords,
+//        ?kind=  one kind, in the words of the rows ("Test sent")
+//        ?from=  YYYY-MM-DD, that day in India and later
+//        ?olderThan=  the next part of the list: the `older` of this one
+//        -> { data: rows, older: number | null, kinds: every kind there is }
+//        The newest sends first, each one whole: sendId is the same for every
+//        family one send went to.
+//        Each row: { id, sendId, studentId, studentName, trigger, triggerWords,
 //        channel (email | whatsapp | in_app), channelWords, recipient, about,
 //        status, seenAt, seenWords ('Seen' | 'Not seen' for in-app, else null),
 //        createdAt, sentAt, subject, text } (#98). text is what the family
@@ -24,12 +30,13 @@
 
 import { AppError } from '../utils/httpError.js';
 import { levelParam, pickedIds, searchParam } from '../utils/listParams.js';
+import { idParam, isoDate } from '../utils/validate.js';
 import { academyOf } from '../middlewares/auth.js';
 import { academyPromoteStore, TOP_LEVEL } from '../models/academyPromote.model.js';
 import { tellFamilies } from '../models/levelMove.model.js';
 import { asAcademy } from '../services/academy.standing.js';
 import { levelName } from '../services/question.rules.js';
-import { ALL_FAMILIES_WORDS, TRIGGER_WORDS } from '../services/words.js';
+import { ALL_FAMILIES_WORDS, TRIGGER_WORDS, wordsFor } from '../services/words.js';
 import { familyMessageOut, sendFamilyMessages } from '../services/familyMessage.service.js';
 import { notificationStore } from '../models/notification.model.js';
 
@@ -145,6 +152,12 @@ function triggersMatching(search) {
     .map(([code]) => code);
 }
 
+/** ?kind= holds the words a row shows ("Test sent"): the codes that have them. */
+function kindFilter(words) {
+  if (!words) return undefined;
+  return Object.keys(TRIGGER_WORDS).filter((code) => TRIGGER_WORDS[code] === words);
+}
+
 function studentFilter(raw) {
   if (raw === undefined || raw === '') return undefined;
   const n = Number(raw);
@@ -154,13 +167,21 @@ function studentFilter(raw) {
 }
 
 export async function familyMessages(req, res) {
+  const academyId = academyOf(req);
   const search = searchParam(req.query);
-  const rows = await notificationStore.familyMessages(academyOf(req), {
-    search: search || undefined,
-    triggers: search ? triggersMatching(search) : undefined,
-    studentId: studentFilter(req.query.studentId),
-  });
-  res.json({ data: rows.map(familyMessageOut) });
+  const [{ rows, older }, triggers] = await Promise.all([
+    notificationStore.familyMessages(academyId, {
+      search: search || undefined,
+      searchTriggers: search ? triggersMatching(search) : undefined,
+      triggers: kindFilter(req.query.kind),
+      from: req.query.from ? isoDate(req.query.from, 'from', { label: 'From date' }) : undefined,
+      studentId: studentFilter(req.query.studentId),
+      olderThan: req.query.olderThan ? idParam(req.query.olderThan, 'message') : undefined,
+    }),
+    notificationStore.familyMessageTriggers(academyId),
+  ]);
+  const kinds = [...new Set(triggers.map((t) => wordsFor(TRIGGER_WORDS, t)))].sort();
+  res.json({ data: rows.map(familyMessageOut), older, kinds });
 }
 
 const MAX_ANNOUNCEMENT = 500;
