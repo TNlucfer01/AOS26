@@ -1286,7 +1286,7 @@
         "paidAt": null,
         "payLink": {
           "paymentId": 1,
-          "url": "https://rzp.io/i/plink_AEX39013277_1",
+          "url": "https://rzp.io/i/plink_AEX_1",
           "amountPaise": 23600
         }
       }
