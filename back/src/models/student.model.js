@@ -9,7 +9,7 @@
 import { inTransaction, query } from '../config/db.js';
 import { AppError } from '../utils/httpError.js';
 import { listFilter } from '../utils/listFilter.js';
-import { lockAcademyFor } from '../services/academy.standing.js';
+import { assertCan, lockAcademyFor } from '../services/academy.standing.js';
 import { accuracySql, levelSatSql, paperLengthSql } from '../services/attempt.result.js';
 import { HANDED_IN_SQL } from '../services/assessment.attempt.js';
 import { levelName } from '../services/question.rules.js';
@@ -123,14 +123,7 @@ async function assertSeat(client, academyId) {
     `SELECT count(*)::int AS used FROM students s WHERE s.academy_id = $1 AND ${holdsSeatSql('s')}`,
     [academyId],
   );
-  if (rows[0].used >= a.student_limit) {
-    throw new AppError(
-      409,
-      'STUDENT_LIMIT',
-      `This academy has used all ${a.student_limit} student places. Raise the limit or change package first.`,
-      'academyId',
-    );
-  }
+  assertCan({ ...a, students_used: rows[0].used }, 'addStudent', { field: 'academyId' });
 }
 
 /**
