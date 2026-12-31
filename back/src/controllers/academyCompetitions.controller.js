@@ -28,7 +28,6 @@ import { payCompetitionFee } from '../services/academyPay.service.js';
 import { settleFromRazorpay } from '../services/paymentLink.service.js';
 import { LEVELS, levelName } from '../services/question.rules.js';
 import { COMPETITION_STATUS_WORDS, wordsFor } from '../services/words.js';
-import { competitionOr404 } from './competitionOr404.js';
 
 const UNPAID_NOTE = 'Unpaid students are removed when the first exam starts.';
 
@@ -210,7 +209,7 @@ export async function academyStudentsToRegister(req, res) {
 export async function academyRegisterStudents(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
+  const comp = await forAcademy(id, academyId);
   const entries = registrationEntries(comp, req.body?.registrations);
   const studentIds = entries.map((e) => e.studentId);
   if (!(await competitionStore.allStudentsOf(academyId, studentIds))) {
@@ -265,7 +264,7 @@ export async function academyWithdrawRegistration(req, res) {
 export async function academyPayRegistrations(req, res) {
   const academyId = academyOf(req);
   const id = idParam(req.params.id, 'competition');
-  const comp = await competitionOr404(id);
+  const comp = await forAcademy(id, academyId);
   assertCompetitionCan(comp, 'pay');
   const regIds = pickedIds(req.body?.registrationIds, { message: 'Pick at least one unpaid registration.' });
   const academy = await academyStore.findById(academyId);

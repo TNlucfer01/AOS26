@@ -115,7 +115,7 @@ test('formatExamDetailsMessage includes student, competition, date, slot, and St
   });
   assert.match(msg.subject, /Winter Cup 2026/);
   assert.match(msg.text, /Asha K\./);
-  assert.match(msg.text, /2026-12-20/);
+  assert.match(msg.text, /Date: 20 Dec 2026/); // as every other date a family reads
   assert.match(msg.text, /10:00–11:00/);
   assert.match(msg.text, /Student app/);
 });

@@ -35,7 +35,7 @@ import {
 import { paymentActions, paymentOut, receiptNumber } from '../services/payment.view.js';
 import { sellAddon } from '../services/plan.sale.js';
 import { messageResultOut } from '../services/messageResult.js';
-import { paymentWords } from '../services/words.js';
+import { PAID_BY_WORDS, paymentWords, wordsFor } from '../services/words.js';
 import { academyOr404 } from './academyOr404.js';
 
 const PAGE_SIZE = 25;
@@ -118,6 +118,10 @@ export async function revenue(req, res) {
   });
 }
 
+/** The same words as the badges on the Payments page (PaymentBadges.jsx, methodText). */
+const METHOD_WORDS = { manual: 'By hand', razorpay: 'Razorpay' };
+const PAYMENT_CSV_WORDS = { pending: 'Waiting', paid: 'Paid', failed: 'Failed' };
+
 export async function exportPayments(req, res) {
   const { rows } = await planStore.listPayments(paymentFilters(req.query));
   sendCsv(
@@ -131,9 +135,9 @@ export async function exportPayments(req, res) {
       ['GST 18% (Rs)', (r) => (r.gst_paise != null ? (r.gst_paise / 100).toFixed(2) : '')],
       ['Amount (Rs)', (r) => (r.amount_paise / 100).toFixed(2)],
       // Saved as manual until it gets a link, so unpaid it says nothing.
-      ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : r.method)],
-      ['Paid by', (r) => r.paid_by],
-      ['Status', (r) => (needsLookReason(r) === null ? r.status : 'paid, needs a look')],
+      ['Method', (r) => (r.method === 'manual' && r.status !== 'paid' ? '' : METHOD_WORDS[r.method])],
+      ['Paid by', (r) => wordsFor(PAID_BY_WORDS, r.paid_by)],
+      ['Status', (r) => (needsLookReason(r) === null ? PAYMENT_CSV_WORDS[r.status] : 'Paid, needs a look')],
       ['Reference', (r) => r.razorpay_payment_id ?? r.reference],
       ['Note', (r) => r.note],
     ],

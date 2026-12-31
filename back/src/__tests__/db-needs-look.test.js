@@ -40,7 +40,7 @@ test('the list, the filter, the file and the Dashboard all say which one', { ski
   assert.equal((await owner.get(`/payments?academyId=${academyId}&status=paid`)).body.total, 2);
 
   const file = (await owner.get(`/payments/export.csv?academyId=${academyId}`)).text;
-  assert.equal(file.match(/paid, needs a look/g)?.length, 1);
+  assert.equal(file.match(/Paid, needs a look/g)?.length, 1);
 
   assert.ok((await owner.get('/dashboard')).body.paymentsNeedLook >= 1);
 });
