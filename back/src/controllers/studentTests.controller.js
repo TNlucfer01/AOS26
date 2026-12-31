@@ -55,6 +55,8 @@ const num = (v) => (v == null ? null : Number(v));
 const secondsLeft = (deadline, now) => Math.max(0, Math.floor((new Date(deadline) - now) / 1000));
 
 function toTakeOut(r, now) {
+  // It leaves the list by itself when the student's minutes are up, or when it ends.
+  const until = r.deadline ?? r.ends_at;
   return {
     id: Number(r.id),
     name: r.name,
@@ -66,6 +68,8 @@ function toTakeOut(r, now) {
     secondsLeft: r.deadline ? secondsLeft(r.deadline, now) : null,
     // Where Continue opens (student app #9); null when only handing in is left.
     nextQuestion: r.deadline ? num(r.next_question) : null,
+    // As for a Competition: until then the app needs no new list.
+    secondsToChange: until ? Math.max(0, Math.ceil((new Date(until) - now) / 1000)) : null,
   };
 }
 
