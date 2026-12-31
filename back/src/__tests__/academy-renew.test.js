@@ -99,6 +99,8 @@ planStore.createPayment = async (p) => {
     package_name: PACKAGES[p.packageId].name,
     months: p.months,
     amount_paise: p.amountPaise,
+    sold_students: p.gives.students,
+    sold_credits: p.gives.credits,
     base_amount_paise: p.baseAmountPaise,
     gst_paise: p.gstPaise,
     status: 'pending',

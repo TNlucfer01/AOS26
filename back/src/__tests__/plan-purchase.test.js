@@ -56,6 +56,7 @@ test('a renewal is refused when the price shown is not the price now', () => {
     baseAmountPaise: 300000,
     gstPaise: 54000,
     amountPaise: 354000,
+    gives: { students: 50, credits: 1500 },
     mustFit: null,
   });
 });
