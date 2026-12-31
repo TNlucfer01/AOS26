@@ -218,6 +218,7 @@ test('pressing Pay twice gets the same link; a different renewal is refused in w
 
 test('the renewal is on the package Markitech set for the next renewal', async () => {
   academies[1].next_package_id = 4;
+  academies[1].students_used = '10'; // all of them fit it
   const q = await quote(1);
   assert.equal(q.body.packageName, 'Starter');
   assert.equal(q.body.options[0].amountPaise, 59000);

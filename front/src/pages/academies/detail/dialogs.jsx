@@ -64,6 +64,18 @@ function MarkPaidNow({ checked, onChange, paid, setPaid, errors, waitingText }) 
   );
 }
 
+/** The students don't fit the package picked: nothing to save until another is. */
+function DontFitAlert({ academy, pkg }) {
+  return (
+    <Alert
+      tone="warning"
+      title={`${academy.name} has ${academy.studentsUsed} students, more than ${pkg.name} allows.`}
+    >
+      Pick a bigger package, or make students inactive first.
+    </Alert>
+  );
+}
+
 // ---- D-22 Renew plan -----------------------------------------------------
 
 export function RenewDialog({ academy, onClose, onDone }) {
@@ -79,6 +91,8 @@ export function RenewDialog({ academy, onClose, onDone }) {
     reload,
   } = useQuote(pkg ? { purchase: 'renew', academyId: academy.id, packageId: pkg.id, months } : null);
   const { errors, setErrors, problem, saving, run } = useSave(onDone, reload);
+  // Moving to another package at a renewal needs the students to fit it, as a change does.
+  const blocked = quote?.studentsFit === false;
 
   function save() {
     const body = {
@@ -101,7 +115,7 @@ export function RenewDialog({ academy, onClose, onDone }) {
       saving={saving}
       label="Renew plan"
       onClose={onClose}
-      disabled={!pkg || !quote}
+      disabled={!pkg || !quote || blocked}
       problem={problem || error || quoteError}
       onSubmit={save}
     >
@@ -126,6 +140,7 @@ export function RenewDialog({ academy, onClose, onDone }) {
           />
         </div>
       )}
+      {blocked && <DontFitAlert academy={academy} pkg={pkg} />}
       {pkg && quote && (
         <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
           <dt>Starts</dt>
@@ -242,14 +257,7 @@ export function ChangePackageDialog({ academy, onClose, onDone }) {
           onChange={() => setWhen('next_renewal')}
         />
       </fieldset>
-      {blocked && (
-        <Alert
-          tone="warning"
-          title={`${academy.name} has ${academy.studentsUsed} students, more than ${to.name} allows.`}
-        >
-          Pick a bigger package, or make students inactive first.
-        </Alert>
-      )}
+      {blocked && <DontFitAlert academy={academy} pkg={to} />}
       {shown && when === 'now' && (
         <>
           <dl className="grid grid-cols-2 gap-3 rounded-md bg-subtle p-4 text-sm">
