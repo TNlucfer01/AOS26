@@ -1,7 +1,7 @@
-// AOS26: an assessment's state in words (never colour alone, Figma rule).
-// "sent" in the database means students can take it now, so it reads "Open".
+// AOS26: an assessment's state in the server's words (D-74), never colour alone (Figma rule).
 import { Badge } from '../../../components/ui/Badge.jsx';
 
-export function AssessmentStatusBadge({ status }) {
-  return status === 'sent' ? <Badge tone="brand">Open</Badge> : <Badge tone="neutral">Closed</Badge>;
+/** @param {{ assessment: { status: string, statusWords: string } }} props */
+export function AssessmentStatusBadge({ assessment }) {
+  return <Badge tone={assessment.status === 'sent' ? 'brand' : 'neutral'}>{assessment.statusWords}</Badge>;
 }

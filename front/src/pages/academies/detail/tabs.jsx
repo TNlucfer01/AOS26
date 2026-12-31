@@ -454,7 +454,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
       key: 'status',
       header: 'Status',
       sortValue: (r) => r.status,
-      render: (a) => <AssessmentStatusBadge status={a.status} />,
+      render: (a) => <AssessmentStatusBadge assessment={a} />,
     },
   ];
   return (

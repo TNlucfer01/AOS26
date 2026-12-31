@@ -56,7 +56,7 @@ import { planStore } from '../models/plan.model.js';
 import { paymentOut } from '../services/payment.view.js';
 import { academyOr404 } from './academyOr404.js';
 import { messageResultOut } from '../services/messageResult.js';
-import { paymentWords } from '../services/words.js';
+import { ASSESSMENT_STATUS_WORDS, paymentWords, wordsFor } from '../services/words.js';
 import { assertRazorpayReady } from '../services/razorpay.service.js';
 import {
   cancelLinkOrRefuse,
@@ -343,6 +343,7 @@ export function assessmentOut(row) {
     name: row.name,
     // sent = open for students now; closed = finished
     status: row.status,
+    statusWords: wordsFor(ASSESSMENT_STATUS_WORDS, row.status),
     sentAt: row.sent_at,
     closedAt: row.closed_at,
     levels: row.levels,

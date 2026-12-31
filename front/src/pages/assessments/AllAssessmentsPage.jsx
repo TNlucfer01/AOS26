@@ -5,14 +5,9 @@ import { PageHeader } from '../../components/PageHeader.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
+import { ASSESSMENT_STATUS_CHOICES } from '../../lib/statusChoices.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { AssessmentsTable } from '../academies/detail/tabs.jsx';
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'All' },
-  { value: 'sent', label: 'Open' },
-  { value: 'closed', label: 'Ended' },
-];
 
 export function AllAssessmentsPage() {
   const { data, error, reload, values, setFilter, table } = useListQuery('/api/owner/assessments', {
@@ -37,7 +32,7 @@ export function AllAssessmentsPage() {
             prefix="Status"
             value={status}
             onChange={(e) => setFilter('status', e.target.value)}
-            options={STATUS_OPTIONS}
+            options={ASSESSMENT_STATUS_CHOICES}
           />
         </div>
         {error && <LoadFailed what="assessments" error={error} onRetry={reload} />}
