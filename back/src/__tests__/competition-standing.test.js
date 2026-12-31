@@ -23,7 +23,7 @@ const ALLOWED = {
   registration_open: ['edit', 'changeFee', 'register', 'move', 'withdraw', 'pay'],
   exam_live: ['viewPapers'],
   marked: ['viewPapers', 'releaseResults'],
-  results_released: ['viewPapers'],
+  results_released: ['viewPapers', 'certificates'],
 };
 
 for (const [status, allowed] of Object.entries(ALLOWED)) {
