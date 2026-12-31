@@ -143,6 +143,26 @@ export async function checkForms({ openPage, run, waitFor, type, pressEsc, press
         'no ring',
       );
     },
+    'a page says when it could not read the academies, and tries again': async () => {
+      for (const page of ['students', 'payments', 'assessments']) {
+        const link = `nav a[href="/${page}"]`;
+        await go('/', `!!document.querySelector('${link}')`);
+        await run(`window.realFetch = window.fetch;
+          window.fetch = (url, ...rest) => String(url).endsWith('/academies/names')
+            ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(url, ...rest);
+          document.querySelector('${link}').click()`);
+        await must(
+          `document.body.innerText.includes("Couldn't load the academies.")`,
+          `${page} says nothing`,
+        );
+        await run(`window.fetch = realFetch; button('Try again').click()`);
+        await must(
+          `!document.body.innerText.includes("Couldn't load the academies.") &&
+            [...document.querySelectorAll('select')].some((s) => s.options[0].text === 'All academies' && s.options.length > 1)`,
+          `${page}: the academies are not in the list`,
+        );
+      }
+    },
   };
 
   let failed = 0;
