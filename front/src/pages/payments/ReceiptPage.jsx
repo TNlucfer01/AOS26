@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { GstPriceBreakdown } from '../../components/GstPriceBreakdown.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { LogoEmblem } from '../../components/Logo.jsx';
+import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { methodText } from '../../lib/paid.js';
@@ -26,6 +27,8 @@ function Line({ label, children }) {
 export function ReceiptPage() {
   const { id } = useParams();
   const { data, error, reload } = useApi(`/api/owner/payments/${id}`);
+  const receiptNo = data?.payment.status === 'paid' ? data.payment.receiptNo : null;
+  usePageTitle(receiptNo ? `Receipt ${receiptNo}` : 'Receipt');
 
   if (error) {
     return (

@@ -53,6 +53,8 @@ export function NotEnteredCard({ competitionId, say }) {
         <Button
           variant="tertiary"
           busy={busyId === r.academyId}
+          busyLabel="Sending…"
+          aria-label={`Remind ${r.academyName}`}
           onClick={() => send(r.academyId, `${path}/${r.academyId}/remind`, `${r.academyName}: `)}
         >
           Remind

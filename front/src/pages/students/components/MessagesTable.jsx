@@ -9,7 +9,7 @@ import { Table } from '../../../components/ui/Table.jsx';
 import { Badge } from '../../../components/ui/Badge.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
 import { Dialog } from '../../../components/ui/Dialog.jsx';
-import { formatDate } from '../../../lib/dates.js';
+import { formatDate, formatDateTime } from '../../../lib/dates.js';
 
 function StatusOf({ m }) {
   if (m.status === 'sent') return <Badge tone="success">Sent</Badge>;
@@ -75,6 +75,7 @@ export function MessagesTable({ messages, showStudent = true, onResend, resendin
                   variant="tertiary"
                   icon="refresh"
                   disabled={resending === m.id}
+                  aria-label={`Resend the message to ${m.studentName || m.recipient}, ${formatDateTime(m.createdAt)}`}
                   onClick={() => onResend(m)}
                 >
                   {resending === m.id ? 'Sending…' : 'Resend'}

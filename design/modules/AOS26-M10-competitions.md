@@ -297,7 +297,7 @@ flowchart TD
 |-------|-----------|
 | No registrations yet | "No students registered yet. Academies register from the Academy app" |
 | Exam live | Status "Exam live · slot 10:00 · 12 still inside"; Edit hidden; Slot filter shows the count per slot |
-| Results time set | Status "Results out on 22 Dec 18:00" + `[Change]` |
+| Results time set | Status "Results out on 22 Dec 18:00" + `[Change release time]` |
 | Results released | Status "Results out ✓"; the Release button is gone |
 | Nobody sat | "No results to print"; Print disabled |
 

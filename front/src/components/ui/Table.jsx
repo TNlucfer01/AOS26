@@ -3,6 +3,9 @@
 // info summary, and full_numbers pagination. React renders each cell via portals so
 // links, badges, progress bars, and row actions keep full React state/context/router support.
 //
+// `loading`: other rows are on their way (useListQuery). The old ones fade and the
+// table says "Loading…", but only when it takes a moment, so a quick answer doesn't flash.
+//
 // Every row needs its own id: row.id, or the field named by rowKey.
 //
 // Two modes:
@@ -15,6 +18,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import DataTables from 'datatables.net-dt';
 import { EmptyState } from './EmptyState.jsx';
+import { useDebounced } from '../../lib/useDebounced.js';
 import { rowIds } from '../../lib/rowIds.js';
 import { compareSortKeys, nextSort, sortKey } from '../../lib/sortRows.js';
 
@@ -49,7 +53,8 @@ function buildPageList(current, totalPages) {
 }
 
 export function Table(props) {
-  const { rows, empty, server } = props;
+  const { rows, empty, server, loading = false } = props;
+  const waiting = useDebounced(loading, 200) && loading;
   // Keep the table while a server search is on, and after it is cleared until its
   // rows are back: without the table the Search box would go away while typing.
   const [searched, setSearched] = useState(false);
@@ -58,10 +63,18 @@ export function Table(props) {
   if (searched && !searching && rows.length > 0) setSearched(false);
 
   if (rows.length === 0 && !searching && !searched) {
-    return <EmptyState {...empty} />;
+    return waiting ? <Waiting /> : <EmptyState {...empty} />;
   }
 
-  return <Grid key={props.columns.map((c) => c.key).join('|')} {...props} />;
+  return <Grid key={props.columns.map((c) => c.key).join('|')} {...props} waiting={waiting} />;
+}
+
+function Waiting({ className = 'py-10 text-center' }) {
+  return (
+    <p role="status" className={`text-sm font-medium text-secondary ${className}`}>
+      Loading…
+    </p>
+  );
 }
 
 /** The DOM nodes DataTables manages. React only fills the cells via portals. */
@@ -105,6 +118,7 @@ function Grid({
   onSortChange,
   pageLength = 10,
   server,
+  waiting,
 }) {
   const hostRef = useRef(null);
   const apiRef = useRef(null);
@@ -304,8 +318,15 @@ function Grid({
   });
 
   return (
-    <div className="aos-dt overflow-hidden rounded-lg border border-subtle bg-surface shadow-card">
+    <div
+      aria-busy={waiting || undefined}
+      className={`aos-dt relative overflow-hidden rounded-lg border border-subtle bg-surface shadow-card ${waiting ? 'aos-dt-waiting' : ''}`}
+    >
       <div ref={hostRef} />
+      {waiting && (
+        // Over the rows, so nothing below moves.
+        <Waiting className="pointer-events-none absolute top-28 left-1/2 -translate-x-1/2 rounded-md border border-subtle bg-surface px-4 py-2 shadow-raised" />
+      )}
       {columns.map((c, i) => {
         if (!titles[i]) return null;
         if (isServer && isSortable(c)) {

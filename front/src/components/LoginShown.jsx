@@ -16,8 +16,8 @@ function CopyRow({ label, value }) {
   }
   return (
     <div className="flex items-center gap-3">
-      <span className="w-20 text-sm text-secondary">{label}</span>
-      <code className="flex-1 rounded-sm bg-subtle px-3 py-2 font-mono text-sm text-primary select-all">
+      <span className="w-20 shrink-0 text-sm text-secondary">{label}</span>
+      <code className="min-w-0 flex-1 rounded-sm bg-subtle px-3 py-2 font-mono text-sm break-all text-primary select-all">
         {value}
       </code>
       <Button

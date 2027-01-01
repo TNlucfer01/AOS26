@@ -19,8 +19,10 @@ import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { listFilters } from '../../lib/listAddress.js';
 import { useAddressFilters } from '../../lib/useAddressFilters.js';
 import { pageChanged } from '../../lib/pageChange.js';
+import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi } from '../../lib/useApi.js';
-import { formatDate } from '../../lib/dates.js';
+import { useTypedFilter } from '../../lib/useTypedFilter.js';
+import { formatDate, formatTime } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
@@ -37,45 +39,48 @@ import {
 const pad = (n) => String(n).padStart(2, '0');
 const slotLabel = (h) => `${pad(h)}:00–${pad(h + 1)}:00`;
 
-/** The results' filters: picked first, then all used at once with Apply. */
-function ResultFilters({ values, academyOptions, onApply, onRefresh }) {
-  const [picked, setPicked] = useState(values);
-  const set = (key) => (e) => setPicked({ ...picked, [key]: e.target.value });
+/** The results' filters. Each is used at once, like on every other page. */
+function ResultFilters({ values, academyOptions, onChange }) {
+  const { level, minMarks, academyId } = values;
+  const wrong = (marks) => !/^\d*$/.test(marks); // "-5", "7.5"
+  const [marks, setMarks] = useTypedFilter(minMarks, (typed) => {
+    if (!wrong(typed)) onChange({ minMarks: typed });
+  });
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        onApply(picked);
-      }}
-      className="flex flex-wrap items-end gap-3"
-    >
+    <>
       <Select
         prefix="Level"
-        value={picked.level}
-        onChange={set('level')}
+        value={level}
+        onChange={(e) => onChange({ level: e.target.value })}
         options={[{ value: '', label: 'All levels' }, ...LEVEL_OPTIONS]}
       />
       <TextField
-        label="Marks >="
-        type="number"
-        min={0}
-        value={picked.minMarks}
-        onChange={set('minMarks')}
-        className="w-28"
+        label="Marks at least"
+        inputMode="numeric"
+        value={marks}
+        onChange={(e) => setMarks(e.target.value)}
+        error={wrong(marks.trim()) ? 'Enter a whole number.' : undefined}
+        className="w-36"
       />
       <Select
         prefix="Academy"
-        value={picked.academyId}
-        onChange={set('academyId')}
+        value={academyId}
+        onChange={(e) => onChange({ academyId: e.target.value })}
         options={academyOptions}
       />
-      <Button type="submit" variant="secondary">
-        Apply
-      </Button>
-      <Button variant="secondary" icon="refresh" onClick={onRefresh}>
+    </>
+  );
+}
+
+/** Loads the page again, and says how old what it shows is (U-15). */
+function Refresh({ loadedAt }) {
+  return (
+    <div className="flex items-center gap-3">
+      <Button variant="secondary" icon="refresh" onClick={pageChanged}>
         Refresh
       </Button>
-    </form>
+      {loadedAt && <p className="text-sm text-secondary">Updated {formatTime(loadedAt)}</p>}
+    </div>
   );
 }
 
@@ -95,6 +100,7 @@ export function CompetitionDetailPage() {
 
   const comp = compRes.data?.competition;
   const isPostExam = Boolean(comp?.afterExam);
+  usePageTitle(comp?.name);
 
   const regParams = listFilters({ values: { academyId, level, slot, paid } });
   const resParams = listFilters({ values: { academyId, level, minMarks } });
@@ -192,12 +198,20 @@ export function CompetitionDetailPage() {
       render: (r) => (
         <div className="flex justify-end gap-1">
           {actions.viewPapers.ok && (
-            <Button variant="tertiary" onClick={() => setDialog({ kind: 'paper', regId: r.id })}>
+            <Button
+              variant="tertiary"
+              aria-label={`Paper of ${r.studentName}`}
+              onClick={() => setDialog({ kind: 'paper', regId: r.id })}
+            >
               Paper
             </Button>
           )}
           {!r.paid && actions.withdraw.ok && (
-            <Button variant="tertiary" onClick={() => setDialog({ kind: 'withdraw', reg: r })}>
+            <Button
+              variant="tertiary"
+              aria-label={`Withdraw ${r.studentName}`}
+              onClick={() => setDialog({ kind: 'withdraw', reg: r })}
+            >
               Withdraw
             </Button>
           )}
@@ -262,7 +276,11 @@ export function CompetitionDetailPage() {
       header: <span className="sr-only">Paper</span>,
       align: 'right',
       render: (r) => (
-        <Button variant="tertiary" onClick={() => setDialog({ kind: 'paper', regId: r.registrationId })}>
+        <Button
+          variant="tertiary"
+          aria-label={`View paper of ${r.studentName}`}
+          onClick={() => setDialog({ kind: 'paper', regId: r.registrationId })}
+        >
           View paper
         </Button>
       ),
@@ -321,7 +339,7 @@ export function CompetitionDetailPage() {
           )}
           {actions.releaseResults.ok && (
             <Button onClick={() => setDialog({ kind: 'release' })}>
-              {comp.resultsReleaseAt ? 'Change' : 'Release results'}
+              {comp.resultsReleaseAt ? 'Change release time' : 'Release results'}
             </Button>
           )}
         </div>
@@ -387,9 +405,7 @@ export function CompetitionDetailPage() {
                 { value: 'false', label: 'Unpaid' },
               ]}
             />
-            <Button variant="secondary" icon="refresh" onClick={pageChanged}>
-              Refresh
-            </Button>
+            <Refresh loadedAt={regsRes.loadedAt} />
             {picked.length > 0 && (
               <Button onClick={() => setDialog({ kind: 'markPaid', regs: picked })}>
                 Mark paid ({picked.length})
@@ -405,6 +421,7 @@ export function CompetitionDetailPage() {
               caption="Registered students"
               columns={regColumns}
               rows={registrations}
+              loading={regsRes.loading}
               empty={
                 String(regParams)
                   ? { icon: 'search', title: 'No students match these filters' }
@@ -420,14 +437,9 @@ export function CompetitionDetailPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <ResultFilters
-              key={String(resParams)}
-              values={{ level, minMarks, academyId }}
-              academyOptions={academyOptions}
-              onApply={setFilters}
-              onRefresh={pageChanged}
-            />
+          <div className="flex flex-wrap items-end gap-3">
+            <ResultFilters values={values} academyOptions={academyOptions} onChange={setFilters} />
+            <Refresh loadedAt={resultsRes.loadedAt} />
           </div>
           {resultsRes.error && (
             <LoadFailed what="results" error={resultsRes.error} onRetry={resultsRes.reload} />
@@ -438,6 +450,7 @@ export function CompetitionDetailPage() {
               caption="Competition results"
               columns={resultColumns}
               rows={results}
+              loading={resultsRes.loading}
               rowKey="registrationId"
               empty={
                 String(resParams)

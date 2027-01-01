@@ -12,8 +12,9 @@ import { onPageChanged, pageChanges } from './pageChange.js';
  * @param {boolean} [options.keepOld] show the old data while another address
  *   loads; for a table whose filter, sort or page changes
  * @param {object} [options.body] for the few addresses that are read with POST
- * @returns {{ data: object | null, error: string | null, loading: boolean, reload: () => void }}
- *   data is never another address's, unless keepOld asks for it
+ * @returns {{ data: object | null, error: string | null, loading: boolean,
+ *   loadedAt: number | null, reload: () => void }}
+ *   data is never another address's, unless keepOld asks for it; loadedAt is when it came
  */
 export function useApi(path, { keepOld = false, body } = {}) {
   const [settled, setSettled] = useState(NOTHING_YET);
@@ -29,7 +30,7 @@ export function useApi(path, { keepOld = false, body } = {}) {
   }, [path, sent, key, attempt]);
 
   const reload = useCallback(() => setReloads((n) => n + 1), []);
-  return { ...deriveApiState(settled, key, attempt, { keepOld }), reload };
+  return { ...deriveApiState(settled, key, attempt, { keepOld }), loadedAt: settled.at, reload };
 }
 
 /**

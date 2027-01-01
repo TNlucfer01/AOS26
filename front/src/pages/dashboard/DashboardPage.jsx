@@ -142,10 +142,20 @@ export function DashboardPage() {
       align: 'right',
       render: (r) => (
         <div className="flex justify-end gap-1">
-          <Button variant="tertiary" busy={reminding === r.academyId} onClick={() => remind(r)}>
+          <Button
+            variant="tertiary"
+            busy={reminding === r.academyId}
+            busyLabel="Sending…"
+            aria-label={`Remind ${r.academyName}`}
+            onClick={() => remind(r)}
+          >
             Remind
           </Button>
-          <Button variant="secondary" onClick={() => navigate(`/academies/${r.academyId}?dialog=renew`)}>
+          <Button
+            variant="secondary"
+            aria-label={`Renew ${r.academyName}`}
+            onClick={() => navigate(`/academies/${r.academyId}?dialog=renew`)}
+          >
             Renew
           </Button>
         </div>

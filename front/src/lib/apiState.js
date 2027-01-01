@@ -1,10 +1,10 @@
 // AOS26: the loading rules behind useApi, without React, so they can be tested.
 //
 // What is settled = the last answer that arrived: { data, dataKey, error, key,
-// attempt }. `key` is the address it was for, `dataKey` the address the data
-// came from (a failed load keeps the data it had).
+// attempt, at }. `key` is the address it was for, `dataKey` the address the data
+// came from, `at` when it came, in ms (a failed load keeps the data it had).
 
-export const NOTHING_YET = { data: null, dataKey: null, error: null, key: null, attempt: -1 };
+export const NOTHING_YET = { data: null, dataKey: null, error: null, key: null, attempt: -1, at: null };
 
 /**
  * Starts one load. Returns a function that drops its answer: a slow, older
@@ -12,15 +12,19 @@ export const NOTHING_YET = { data: null, dataKey: null, error: null, key: null, 
  * closed) it forgets what was settled, so opening it again starts empty.
  * @param {() => Promise<object>} get
  * @param {(update: (s: object) => object) => void} setSettled
+ * @param {() => number} [now] the clock, so a test can have its own
  */
-export function startLoad(get, { key, attempt }, setSettled) {
+export function startLoad(get, { key, attempt }, setSettled, now = Date.now) {
   if (!key) {
     setSettled(() => NOTHING_YET);
     return () => {};
   }
   let current = true;
   get().then(
-    (data) => current && setSettled(() => ({ data, dataKey: key, error: null, key, attempt })),
+    (data) => {
+      const at = now();
+      if (current) setSettled(() => ({ data, dataKey: key, error: null, key, attempt, at }));
+    },
     (err) => current && setSettled((s) => ({ ...s, error: err.message, key, attempt })),
   );
   return () => {

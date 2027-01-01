@@ -14,6 +14,7 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { SendLoginDialog } from '../../components/SendLoginDialog.jsx';
 import { pageChanged } from '../../lib/pageChange.js';
+import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { ActionButton } from '../../components/ActionButton.jsx';
@@ -66,6 +67,7 @@ export function AcademyDetailPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'limits';
   const { data, error, reload } = useApi(`/api/owner/academies/${id}`);
+  usePageTitle(data?.academy.name);
   // Opened from the Dashboard's Renew (?dialog=renew): start with the Renew dialog open.
   const [dialog, setDialog] = useState(() => (params.get('dialog') === 'renew' ? 'renew' : null));
   // Starts with the message passed from Edit academy, e.g. "Sri Abacus saved."
@@ -182,7 +184,11 @@ export function AcademyDetailPage() {
           tone="info"
           title={`${academy.paymentsPending} payment${academy.paymentsPending === 1 ? '' : 's'} waiting`}
         >
-          See the Payments tab to mark it paid or send a Razorpay link.
+          See the{' '}
+          <Link to="?tab=payments" className="font-semibold text-brand hover:underline">
+            Payments tab
+          </Link>{' '}
+          to mark it paid or send a Razorpay link.
         </Alert>
       )}
 

@@ -27,6 +27,17 @@ export function formatDateTime(value) {
   return value ? dayTime.format(new Date(value)) : '';
 }
 
+const clock = new Intl.DateTimeFormat('en-IN', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Kolkata',
+});
+
+/** "2027-03-11T13:20:17Z" -> "6:50 pm", for something of today. Empty -> "". */
+export function formatTime(value) {
+  return value ? clock.format(new Date(value)) : '';
+}
+
 // The rest of India time for date and time boxes. The server has the same
 // rules in back/src/utils/indiaTime.js.
 

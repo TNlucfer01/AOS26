@@ -9,12 +9,18 @@ function page(options) {
   let attempt = 0;
   let drop = () => {};
   const requests = [];
+  let clock = 0;
   function load() {
     drop();
     const get = () => new Promise((resolve, reject) => requests.push({ key, resolve, reject }));
-    drop = startLoad(get, { key, attempt }, (update) => {
-      settled = update(settled);
-    });
+    drop = startLoad(
+      get,
+      { key, attempt },
+      (update) => {
+        settled = update(settled);
+      },
+      () => clock,
+    );
   }
   return {
     requests,
@@ -26,6 +32,8 @@ function page(options) {
       attempt += 1;
       load();
     },
+    clockSays: (time) => (clock = time),
+    loadedAt: () => settled.at,
     shows: () => deriveApiState(settled, key, attempt, options),
   };
 }
@@ -99,4 +107,23 @@ test('a dialog that is closed and opened again starts empty, also after a failed
   p.requests[1].reject(new Error('No internet.'));
   await settle();
   assert.deepEqual(p.shows(), { data: null, error: 'No internet.', loading: false });
+});
+
+test('it remembers when the data came, and a failed reload does not change that', async () => {
+  const p = page();
+  p.open('/a');
+  assert.equal(p.loadedAt(), null);
+  p.clockSays(1000);
+  p.requests[0].resolve('A');
+  await settle();
+  assert.equal(p.loadedAt(), 1000);
+  p.clockSays(2000);
+  p.reload();
+  p.requests[1].reject(new Error('No internet.'));
+  await settle();
+  assert.equal(p.loadedAt(), 1000);
+  p.reload();
+  p.requests[2].resolve('A, newer');
+  await settle();
+  assert.equal(p.loadedAt(), 2000);
 });

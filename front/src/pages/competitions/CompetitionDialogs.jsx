@@ -182,7 +182,8 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
     <FormDialog
       title={`Release results · ${competition.name}`}
       onClose={onClose}
-      label="Save"
+      label={when === 'now' ? 'Release now' : 'Save time'}
+      busyLabel={when === 'now' ? 'Releasing…' : undefined}
       saving={saving}
       problem={problem}
       onSubmit={save}
@@ -225,6 +226,16 @@ export function ReleaseResultsDialog({ competition, onClose, onSaved }) {
   );
 }
 
+/** What opening registration means, for the two places that ask. `seats` and `slots` are numbers. */
+export function OpenRegistrationWords({ name, seats, slots }) {
+  return (
+    <p>
+      Academies will be able to register students for {name} ({seats} seat{seats === 1 ? '' : 's'} across{' '}
+      {slots} slot{slots === 1 ? '' : 's'}).
+    </p>
+  );
+}
+
 export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
   return (
     <ConfirmDialog
@@ -235,11 +246,11 @@ export function OpenRegistrationDialog({ competition, onClose, onOpened }) {
       onDone={onOpened}
       onClose={onClose}
     >
-      <p>
-        Academies will be able to register students for {competition.name} ({competition.seats} seat
-        {competition.seats === 1 ? '' : 's'} across {competition.slots.length} slot
-        {competition.slots.length === 1 ? '' : 's'}).
-      </p>
+      <OpenRegistrationWords
+        name={competition.name}
+        seats={competition.seats}
+        slots={competition.slots.length}
+      />
     </ConfirmDialog>
   );
 }

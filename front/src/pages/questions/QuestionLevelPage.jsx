@@ -16,6 +16,7 @@ import { Radio } from '../../components/ui/Radio.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Tabs } from '../../components/ui/Tabs.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
+import { ConfirmDialog } from '../../components/FormDialog.jsx';
 import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
@@ -27,7 +28,7 @@ import { isTypedBox } from '../../lib/typedBox.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { LEVELS, levelName } from '../../lib/levels.js';
 import { QuestionsToCheck } from './QuestionsToCheck.jsx';
-import { TYPE_OPTIONS } from './questionText.js';
+import { questionText, TYPE_OPTIONS } from './questionText.js';
 
 /** `boxes`: how many numbers, so the next sum can be as long as the last one. */
 function emptyForm(type = 'add_sub', boxes = 2) {
@@ -215,6 +216,7 @@ export function QuestionLevelPage() {
   const guard = useLeaveGuard();
   const [toast, setToast] = useState(null); // { message, undo? }
   const [problem, setProblem] = useState(null);
+  const [deleting, setDeleting] = useState(null); // the question asked about
 
   const filters = new URLSearchParams({ level: String(level) });
   filters.set('type', type);
@@ -228,18 +230,9 @@ export function QuestionLevelPage() {
     if (q.id === editing?.id) setEditing({ ...editing });
     else guard.ask(() => setEditing(q));
   }
-  async function remove(q) {
-    setProblem(null);
-    try {
-      const d = await api(`/api/owner/questions/${q.id}`, { method: 'DELETE' });
-      pageChanged();
-      setToast({ message: 'Question deleted.', undo: d.question });
-    } catch (err) {
-      setProblem(err.message);
-    }
-  }
   async function undo(q) {
     setToast(null);
+    setProblem(null);
     try {
       await api('/api/owner/questions', {
         method: 'POST',
@@ -290,8 +283,19 @@ export function QuestionLevelPage() {
       align: 'right',
       render: (q) => (
         <div className="flex justify-end gap-1">
-          <Button variant="tertiary" icon="edit" aria-label="Edit question" onClick={() => edit(q)} />
-          <Button variant="tertiary" icon="trash" aria-label="Delete question" onClick={() => remove(q)} />
+          <Button
+            variant="tertiary"
+            icon="edit"
+            aria-label={`Edit question ${questionText(q)}`}
+            onClick={() => edit(q)}
+          />
+          <Button
+            variant="danger-quiet"
+            icon="trash"
+            className="ml-3"
+            aria-label={`Delete question ${questionText(q)}`}
+            onClick={() => setDeleting(q)}
+          />
         </div>
       ),
     },
@@ -349,6 +353,26 @@ export function QuestionLevelPage() {
           />
         )}
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this question?"
+          label="Delete"
+          busyLabel="Deleting…"
+          danger
+          send={() => api(`/api/owner/questions/${deleting.id}`, { method: 'DELETE' })}
+          onDone={({ question }) => {
+            setDeleting(null);
+            pageChanged();
+            setToast({ message: 'Question deleted.', undo: question });
+          }}
+          onClose={() => setDeleting(null)}
+        >
+          <p className="font-mono text-base text-primary tabular-nums">
+            {questionText(deleting)} = {deleting.answer}
+          </p>
+          <p>It won&apos;t be used in new tests. You can undo this straight after.</p>
+        </ConfirmDialog>
+      )}
       {toast && (
         <Toast
           message={toast.message}
