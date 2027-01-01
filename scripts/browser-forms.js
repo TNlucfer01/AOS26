@@ -1,6 +1,7 @@
 // AOS26: what the owner website's forms do, tried in a real Chrome by
 // test-browser.js: the cursor goes to the first mistake, typed text is not lost
-// without a question, and nobody is registered or marked paid by surprise.
+// without a question, and nobody is registered or marked paid by surprise. Also what
+// the pages say on their own: the tab's name, where the cursor is, what is loading.
 
 // Runs in the page: small helpers to find what the owner sees, in the dialog on top if one is open.
 const HELPERS = `
@@ -202,8 +203,8 @@ export async function checkForms({
       await must(`document.activeElement === ${number(1)}`, 'the cursor is not in the first number');
     },
     'Edit in the list goes up to the form': async () => {
-      await go('/questions/0', `!!document.querySelector('[aria-label="Edit question"]')`);
-      await run(`[...document.querySelectorAll('[aria-label="Edit question"]')].at(-1).click()`);
+      await go('/questions/0', `!!document.querySelector('[aria-label^="Edit question"]')`);
+      await run(`[...document.querySelectorAll('[aria-label^="Edit question"]')].at(-1).click()`);
       await must(
         `document.activeElement?.getAttribute('aria-label') === 'Number 1' && !!button('Save changes')`,
         'the cursor is not in the form',
@@ -211,8 +212,8 @@ export async function checkForms({
     },
     'Edit and Cancel ask before a half-typed question goes': async () => {
       const first = `document.querySelector('[aria-label="Number 1"]')`;
-      const edit = (n) => `document.querySelectorAll('main [aria-label="Edit question"]')[${n}].click()`;
-      await go('/questions/0', `document.querySelectorAll('[aria-label="Edit question"]').length > 1`);
+      const edit = (n) => `document.querySelectorAll('main [aria-label^="Edit question"]')[${n}].click()`;
+      await go('/questions/0', `document.querySelectorAll('[aria-label^="Edit question"]').length > 1`);
       await typeIn(first, '4321');
       await run(edit(0));
       await must(`dialog('${QUESTION}')`, 'Edit did not ask');
@@ -325,6 +326,85 @@ export async function checkForms({
         await run(`window.old = true; location.reload()`);
         await must(`!window.old && ${list(words)}?.value === '${value}'`, `${page} forgot it`);
       }
+    },
+    'another page names itself in the tab and gets the cursor on its title': async () => {
+      await go('/', `document.title === 'Dashboard · Abacus Online'`);
+      await run(`document.querySelector('nav a[href="/students"]').click()`);
+      await must(`document.title === 'Students · Abacus Online'`, 'the tab has another name');
+      await must(`document.activeElement?.matches('main h1')`, 'the cursor is not on the title');
+      const student = `document.querySelector('main tbody a[href^="/students/"]')`;
+      await must(`!!${student}`, 'no students');
+      await run(`window.studentName = ${student}.innerText; ${student}.click()`);
+      await must(`document.title === studentName + ' · Abacus Online'`, 'the tab does not say which student');
+      await run(`document.querySelector('a[href="#page"]').click()`);
+      await must(
+        `document.activeElement?.tagName === 'MAIN' && location.hash === ''`,
+        'Skip to the page does not go there',
+      );
+    },
+    'a table says so while other rows are on their way': async () => {
+      const waiting = `[...document.querySelectorAll('main [role="status"]')]
+        .some((e) => seen(e) && e.innerText.startsWith('Loading'))`;
+      await go('/students', `document.querySelectorAll('main tbody tr a').length > 0 && !${waiting}`);
+      await run(`window.realFetch = window.fetch;
+        window.held = new Promise((resolve) => (window.letGo = resolve));
+        window.fetch = async (url, ...rest) => {
+          if (String(url).includes('status=archived')) await held;
+          return realFetch(url, ...rest);
+        };
+        choose([...document.querySelectorAll('select')]
+          .find((s) => s.parentElement.innerText.includes('Status')), 'archived')`);
+      await must(waiting, 'it says nothing');
+      await run(`letGo()`);
+      await must(`!${waiting}`, 'it still says Loading');
+    },
+    'a question is deleted only after a yes, and Undo brings it back': async () => {
+      const last = `[...document.querySelectorAll('main [aria-label^="Delete question"]')].at(-1)`;
+      await go('/questions/0', `!!${last}`);
+      await run(`${last}.click()`);
+      await must(`dialog('Delete this question?')`, 'it did not ask');
+      await run(`button('Cancel').click()`);
+      await must(`!document.querySelector('dialog[open]')`, 'the question stayed open');
+      await must(`!document.body.innerText.includes('Question deleted.')`, 'it was deleted after Cancel');
+      await run(`${last}.click()`);
+      await must(`dialog('Delete this question?')`, 'it did not ask again');
+      await run(`button('Delete').click()`);
+      await must(`document.body.innerText.includes('Question deleted.') && !!button('Undo')`, 'no Undo');
+      await run(`button('Undo').click()`);
+      await must(`!document.body.innerText.includes('Question deleted.')`, 'Undo did nothing');
+      await must(`!document.querySelector('main [role="alert"]')`, 'it did not come back');
+    },
+    'Open registration on a new competition asks first': async () => {
+      await go('/competitions/new', `!!button('Open registration')`);
+      await run(`button('Open registration').click()`);
+      await must(`document.activeElement === box('Name')`, 'it asked before the mistakes were shown');
+      await typeIn(`box('Name')`, 'Spring cup');
+      await run(`button('Open registration').click()`);
+      await must(`dialog('Open registration · Spring cup')`, 'it did not ask');
+      await run(`button('Cancel').click()`);
+      await must(
+        `!document.querySelector('dialog[open]') && location.pathname === '/competitions/new'`,
+        'it went on after Cancel',
+      );
+    },
+    'a competition opens from its name, and says when its list was loaded': async () => {
+      const link = `document.querySelector('main tbody a[href="/competitions/${openCompetition}"]')`;
+      await go('/competitions', `!!${link}`);
+      await run(`${link}.click()`);
+      await must(
+        `/Updated \\d{1,2}:\\d{2}/.test(document.querySelector('main').innerText)`,
+        'it does not say when',
+      );
+    },
+    'the arrow keys read the revenue chart': async () => {
+      const chart = `document.querySelector('[role="group"][aria-label*="received from"]')`;
+      const press = (key) =>
+        `${chart}.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }))`;
+      await go('/', `!!${chart}`);
+      await run(`${chart}.focus(); ${press('End')}`);
+      await must(`/\\d payment/.test(${chart}.innerText)`, 'the last bar says nothing');
+      await run(press('Escape'));
+      await must(`!/\\d payment/.test(${chart}.innerText)`, 'Esc does not close it');
     },
     'the card of academies not renewed opens the expired ones': async () => {
       await go('/', `[...document.querySelectorAll('main a')].some((a) => /not renewed/i.test(a.innerText))`);

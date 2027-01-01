@@ -7,15 +7,17 @@ import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
-import { ConfirmDialog } from '../../components/FormDialog.jsx';
+import { ConfirmDialog, FormDialog } from '../../components/FormDialog.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useLeaveGuard } from '../../components/useLeaveGuard.jsx';
 import { api } from '../../api/client.js';
+import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { useShowRefusal } from '../../lib/useShowRefusal.js';
 import { formatDate, todayInIndia, tomorrowInIndia } from '../../lib/dates.js';
 import { paiseToInput } from '../../lib/money.js';
+import { OpenRegistrationWords } from './CompetitionDialogs.jsx';
 import { competitionToBody } from './competitionForm.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -63,9 +65,12 @@ export function CompetitionFormPage() {
   // A new competition that was saved, but couldn't be opened: saved again, not twice.
   const [draftId, setDraftId] = useState(null);
   const [deleting, setDeleting] = useState(false); // asked to delete the draft
+  const [opening, setOpening] = useState(false); // asked to open registration
   const { data, error: loadError, reload } = useApi(isEdit ? `/api/owner/competitions/${id}` : null);
   const comp = data?.competition ?? null;
   useFillOnce(data, () => setForm(fromCompetition(comp)));
+  const title = isEdit ? comp && `Edit ${comp.name}` : 'New competition';
+  usePageTitle(title);
 
   if (isEdit && !comp) {
     if (!loadError) return <Loading what="the competition" />;
@@ -81,12 +86,18 @@ export function CompetitionFormPage() {
   const isDraft = !comp || comp.actions.deleteDraft.ok;
   const fee = comp ? comp.actions.changeFee : { ok: true };
 
-  async function submit(openNow) {
+  /** The boxes as the API takes them, or null with the mistakes shown. */
+  function checked() {
     pressed();
     const [body, found] = competitionToBody(form);
     setErrors(found);
     setProblem(null);
-    if (Object.keys(found).length) return;
+    return Object.keys(found).length ? null : body;
+  }
+
+  async function submit(openNow) {
+    const body = checked();
+    if (!body) return;
     await send(async () => {
       const savedId = id ?? draftId;
       const saved = savedId
@@ -113,9 +124,7 @@ export function CompetitionFormPage() {
         {isEdit ? comp.name : 'Competitions'}
       </Link>
 
-      <h1 className="text-xl font-semibold text-primary">
-        {isEdit ? `Edit ${comp.name}` : 'New competition'}
-      </h1>
+      <h1 className="text-xl font-semibold text-primary">{title}</h1>
 
       <Card>
         <form
@@ -234,7 +243,7 @@ export function CompetitionFormPage() {
                 {isDraft ? 'Save draft' : 'Save changes'}
               </Button>
               {isDraft && (
-                <Button type="button" busy={saving} onClick={() => submit(true)}>
+                <Button type="button" busy={saving} onClick={() => checked() && setOpening(true)}>
                   Open registration
                 </Button>
               )}
@@ -243,6 +252,20 @@ export function CompetitionFormPage() {
         </form>
       </Card>
 
+      {opening && (
+        <FormDialog
+          title={`Open registration · ${form.name.trim()}`}
+          label="Open registration"
+          // A refusal belongs to the boxes, so the question goes first.
+          onSubmit={() => {
+            setOpening(false);
+            submit(true);
+          }}
+          onClose={() => setOpening(false)}
+        >
+          <OpenRegistrationWords name={form.name.trim()} seats={Number(form.seats)} slots={slotCount} />
+        </FormDialog>
+      )}
       {deleting && (
         <ConfirmDialog
           title={`Delete ${comp.name}?`}

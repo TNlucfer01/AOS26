@@ -158,13 +158,15 @@ export function PackagesPage() {
           <Button
             variant="tertiary"
             busy={offering === p.id}
+            aria-label={p.retiredAt ? `Offer ${p.name} again` : `Retire ${p.name}`}
             onClick={() => (p.retiredAt ? offerAgain(p) : setRetiring(p))}
           >
             {p.retiredAt ? 'Offer again' : 'Retire'}
           </Button>
           <Button
-            variant="tertiary"
+            variant="danger-quiet"
             icon="trash"
+            className="ml-3"
             onClick={() => setDeleting({ kind: 'package', item: p })}
             aria-label={`Delete ${p.name}`}
           >
@@ -229,8 +231,9 @@ export function PackagesPage() {
             Edit
           </Button>
           <Button
-            variant="tertiary"
+            variant="danger-quiet"
             icon="trash"
+            className="ml-3"
             onClick={() => setDeleting({ kind: 'addon', item: a })}
             aria-label={`Delete ${a.name}`}
           >

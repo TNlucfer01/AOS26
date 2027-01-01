@@ -15,6 +15,7 @@ import { Table } from '../../components/ui/Table.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi } from '../../lib/useApi.js';
 import { formatDate } from '../../lib/dates.js';
 import { formatDuration, formatMark, formatPercent } from '../../lib/format.js';
@@ -102,6 +103,7 @@ export function StudentPortfolioPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useApi(`/api/owner/students/${id}`);
+  usePageTitle(data?.student.name);
   const [toast, setToast] = useState(null);
   // Archive or Unarchive (#95): the server's decisions, the same as the Academy app's.
   const archive = data && archiveButton(data.student, data.canArchive, data.canUnarchive);

@@ -1,5 +1,5 @@
 // AOS26: S-15 Competitions list (M10).
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Select } from '../../components/ui/Select.jsx';
@@ -17,10 +17,10 @@ const statusWords = (status) => COMPETITION_STATUS_CHOICES.find((c) => c.value =
 
 export function CompetitionsPage() {
   const navigate = useNavigate();
-  const { data, error, reload, values, setFilter, clearFilters } = useListQuery('/api/owner/competitions', {
-    filters: ['status'],
-    paged: false,
-  });
+  const { data, error, loading, reload, values, setFilter, clearFilters } = useListQuery(
+    '/api/owner/competitions',
+    { filters: ['status'], paged: false },
+  );
   const { status } = values;
 
   const columns = [
@@ -30,7 +30,9 @@ export function CompetitionsPage() {
       sortValue: (r) => r.name,
       render: (c) => (
         <span className="flex flex-col">
-          <span className="font-semibold text-primary">{c.name}</span>
+          <Link to={`/competitions/${c.id}`} className="font-semibold text-brand hover:underline">
+            {c.name}
+          </Link>
           <span className="text-xs text-secondary">{c.code}</span>
         </span>
       ),
@@ -100,6 +102,7 @@ export function CompetitionsPage() {
             caption="Competitions"
             columns={columns}
             rows={data.competitions}
+            loading={loading}
             onRowClick={(c) => navigate(`/competitions/${c.id}`)}
             empty={
               status

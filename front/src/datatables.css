@@ -22,9 +22,9 @@
   --dt-header_padding: 10px 12px;
   --dt-footer_padding: 10px 12px;
   --dt-body_padding: 10px 12px;
-  --dt-order-arrow_color: var(--color-text-muted);
+  --dt-order-arrow_color: var(--color-text-secondary);
   --dt-order-arrow_color-current: var(--color-text-brand);
-  --dt-order-arrow_opacity: 0.35;
+  --dt-order-arrow_opacity: 0.7; /* over 3:1 on the grey header */
   --dt-order-arrow_opacity-current: 1;
   --dt-order-header_outline-hover: none;
   --dt-input_border: 1px solid var(--color-border-input);
@@ -277,6 +277,12 @@ div.dt-button-collection .dt-button.dt-button-active {
   box-shadow:
     0 0 0 1px var(--color-border-focus),
     var(--focus-ring);
+}
+
+/* Other rows are on their way (Table's `loading`): the old ones step back. */
+.aos-dt.aos-dt-waiting table.dataTable > tbody {
+  opacity: 0.45;
+  transition: opacity 120ms ease;
 }
 
 /* Table header, body, footer */

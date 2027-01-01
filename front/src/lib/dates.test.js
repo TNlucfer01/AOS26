@@ -1,7 +1,7 @@
 // AOS26: India time on the website, around midnight in India (18:30 UTC).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daysFromNow, formatDayMonth, fromBoxes, toDayBox, toTimeBox } from './dates.js';
+import { daysFromNow, formatDayMonth, formatTime, fromBoxes, toDayBox, toTimeBox } from './dates.js';
 
 const midnight = '2026-11-30T18:30:00.000Z'; // 1 December, 00:00 in India
 
@@ -16,6 +16,11 @@ test('no date is an empty box', () => {
   assert.equal(toDayBox(null), '');
   assert.equal(toTimeBox(null), '');
   assert.equal(formatDayMonth(null), '');
+});
+
+test('a time of the day, in India', () => {
+  assert.match(formatTime('2026-12-01T05:12:00Z'), /^10:42\sam$/i);
+  assert.equal(formatTime(null), '');
 });
 
 test('chart labels', () => {

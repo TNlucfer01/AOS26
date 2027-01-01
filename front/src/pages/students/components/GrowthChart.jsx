@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../../components/ui/Icon.jsx';
 import { buildBarSeries, computeChartScale, togglePinnedIndex } from './growthChartModel.js';
 
+// The dark gold: the button gold is too light to see well on white (2.6:1).
+const TIME_COLOR = 'var(--color-text-accent)';
+
 const HEIGHT = 180;
 const PAD = { top: 14, right: 44, bottom: 26, left: 44 };
 
@@ -63,7 +66,7 @@ export function GrowthChart({ results }) {
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block h-2.5 w-2.5 rounded-sm"
-              style={{ backgroundColor: 'var(--color-bg-accent)' }}
+              style={{ backgroundColor: TIME_COLOR }}
               aria-hidden="true"
             />
             Time (min)
@@ -133,7 +136,7 @@ export function GrowthChart({ results }) {
               {timeH > 0 && (
                 <path
                   d={barPath(groupX + barW + gap, base, barW, timeH)}
-                  fill="var(--color-bg-accent)"
+                  fill={TIME_COLOR}
                   opacity={opacity}
                 />
               )}
@@ -195,7 +198,7 @@ export function GrowthChart({ results }) {
               type="button"
               onClick={() => setSelectedIndex(null)}
               aria-label="Close annotation"
-              className="rounded p-1 text-secondary hover:bg-surface hover:text-primary"
+              className="rounded-sm p-1 text-secondary hover:bg-surface hover:text-primary"
             >
               <Icon name="x" size={16} />
             </button>

@@ -30,7 +30,7 @@ export function LogoPicker({ value, onChange, error }) {
 
   return (
     <div className="flex items-center gap-4">
-      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-default bg-subtle">
+      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-dashed border-default bg-subtle">
         {value ? (
           <img src={value} alt="Academy logo" className="size-full object-contain" />
         ) : (

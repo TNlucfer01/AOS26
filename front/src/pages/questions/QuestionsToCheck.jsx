@@ -48,7 +48,12 @@ export function QuestionsToCheck({ level, onEdit }) {
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (q) => (
-        <Button variant="tertiary" icon="edit" aria-label="Edit question" onClick={() => onEdit(q)} />
+        <Button
+          variant="tertiary"
+          icon="edit"
+          aria-label={`Edit question ${questionText(q)}`}
+          onClick={() => onEdit(q)}
+        />
       ),
     },
   ];

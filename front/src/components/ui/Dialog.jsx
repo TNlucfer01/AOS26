@@ -13,7 +13,7 @@ import { Icon } from './Icon.jsx';
 
 const widths = {
   md: 'w-[min(480px,calc(100%-32px))] rounded-lg',
-  lg: 'w-[min(520px,calc(100%-32px))] rounded-xl',
+  lg: 'w-[min(520px,calc(100%-32px))] rounded-lg',
 };
 
 /** `locked`: it can't be closed now (not with × or Esc), because something is being saved. */

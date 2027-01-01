@@ -155,7 +155,11 @@ export function LimitsTab({ academy, onAction }) {
       align: 'right',
       render: (h) =>
         h.canUndo ? (
-          <Button variant="tertiary" onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}>
+          <Button
+            variant="tertiary"
+            aria-label={`Undo ${h.reasonText}, ${formatDate(h.createdAt)}`}
+            onClick={() => setConfirmUndo({ id: h.changeId, what: h.reasonText })}
+          >
             Undo
           </Button>
         ) : null,
@@ -384,7 +388,15 @@ export function AssessmentsTab({ academyId }) {
 }
 
 /** Also used by the all-academies Assessments page (showAcademy). */
-export function AssessmentsTable({ assessments, showAcademy = false, empty, sort, onSortChange, server }) {
+export function AssessmentsTable({
+  assessments,
+  showAcademy = false,
+  empty,
+  sort,
+  onSortChange,
+  server,
+  loading,
+}) {
   // The results page's back link returns here (this tab or the Assessments page).
   const here = useLocation();
   const from = { from: `${here.pathname}${here.search}`, fromLabel: showAcademy ? 'Assessments' : null };
@@ -457,6 +469,7 @@ export function AssessmentsTable({ assessments, showAcademy = false, empty, sort
       sort={sort}
       onSortChange={onSortChange}
       server={server}
+      loading={loading}
       empty={
         empty ?? {
           icon: 'book',

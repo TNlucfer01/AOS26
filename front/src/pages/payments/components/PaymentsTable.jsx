@@ -27,6 +27,7 @@ export function PaymentsTable({
   sort,
   onSortChange,
   server,
+  loading,
 }) {
   const columns = [
     {
@@ -119,6 +120,7 @@ export function PaymentsTable({
       sort={sort}
       onSortChange={onSortChange}
       server={server}
+      loading={loading}
     />
   );
 }

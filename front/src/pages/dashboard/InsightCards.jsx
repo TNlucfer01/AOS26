@@ -93,6 +93,8 @@ function QuietAcademies({ academies, say }) {
         <Button
           variant="tertiary"
           busy={busyId === r.academyId}
+          busyLabel="Sending…"
+          aria-label={`Remind ${r.academyName}`}
           onClick={() =>
             send(r.academyId, `/api/owner/academies/${r.academyId}/quiet-reminder`, `${r.academyName}: `)
           }
@@ -158,7 +160,13 @@ function FailedMessages({ messages, say }) {
       align: 'right',
       render: (r) =>
         r.canResend && (
-          <Button variant="tertiary" busy={busyId === r.id} onClick={() => resend(r)}>
+          <Button
+            variant="tertiary"
+            busy={busyId === r.id}
+            busyLabel="Sending…"
+            aria-label={`Resend ${r.triggerWords} to ${r.studentName ?? r.recipient ?? r.academyName}`}
+            onClick={() => resend(r)}
+          >
             Resend
           </Button>
         ),

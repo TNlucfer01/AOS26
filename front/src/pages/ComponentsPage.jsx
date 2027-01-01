@@ -48,6 +48,7 @@ export function ComponentsPage() {
             <Button variant="secondary">Secondary</Button>
             <Button variant="tertiary">Tertiary</Button>
             <Button variant="danger">Danger</Button>
+            <Button variant="danger-quiet">Danger quiet</Button>
             <Button variant="danger-solid">Danger solid</Button>
           </Row>
           <div className="mt-3">

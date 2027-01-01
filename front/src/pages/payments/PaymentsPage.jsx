@@ -20,6 +20,7 @@ import { PaymentsTable } from './components/PaymentsTable.jsx';
 import { usePaymentActions } from './components/usePaymentActions.jsx';
 import { RecordPaymentDialog } from './components/RecordPaymentDialog.jsx';
 import { RevenueChart } from './components/RevenueChart.jsx';
+import { rangeWords } from './components/revenueChartModel.js';
 import { useRevenue } from './components/useRevenue.js';
 
 const STATUS_OPTIONS = [
@@ -51,6 +52,7 @@ export function PaymentsPage() {
   const { academies, options: academyOptions, failed: namesFailed } = useAcademyNames();
 
   const revenue = useRevenue(academyId);
+  const dates = revenue.data && rangeWords(revenue.data); // the cards follow the chart's range
 
   const { start, dialogs } = usePaymentActions({ say: setToast });
 
@@ -101,9 +103,13 @@ export function PaymentsPage() {
         </div>
         {revenue.data && (
           <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Packages" value={formatPaise(revenue.data.packagesPaise)} />
-            <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} />
-            <StatCard label="Competition fees" value={formatPaise(revenue.data.competitionFeesPaise)} />
+            <StatCard label="Packages" value={formatPaise(revenue.data.packagesPaise)} helper={dates} />
+            <StatCard label="Add-ons" value={formatPaise(revenue.data.addonsPaise)} helper={dates} />
+            <StatCard
+              label="Competition fees"
+              value={formatPaise(revenue.data.competitionFeesPaise)}
+              helper={dates}
+            />
           </div>
         )}
         {namesFailed && <LoadFailed {...namesFailed} />}

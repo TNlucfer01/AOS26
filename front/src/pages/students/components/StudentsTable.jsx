@@ -26,6 +26,7 @@ export function StudentsTable({
   sort,
   onSortChange,
   server,
+  loading,
 }) {
   const columns = [
     {
@@ -114,8 +115,9 @@ export function StudentsTable({
             aria-label={`Edit ${s.name}`}
           />
           <Button
-            variant="tertiary"
+            variant="danger-quiet"
             icon="trash"
+            className="ml-3"
             onClick={() => onAction('delete', s)}
             aria-label={`Delete ${s.name}`}
           />
@@ -132,6 +134,7 @@ export function StudentsTable({
       sort={sort}
       onSortChange={onSortChange}
       server={server}
+      loading={loading}
     />
   );
 }

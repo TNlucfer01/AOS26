@@ -7,12 +7,14 @@
 //
 // How it's drawn: plain SVG, no chart library (nothing extra to install).
 // One series, so one colour (the brand blue) and no legend. Hovering or
-// tapping a bar shows its date and amount. (The "Show as table" switch was
+// tapping a bar shows its date and amount; so do the arrow keys, once Tab is on
+// the chart, and a screen reader says it. (The "Show as table" switch was
 // removed, owner's ask 12 Dec.)
 import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../../components/ui/Card.jsx';
 import { LoadFailed } from '../../../components/LoadState.jsx';
 import { formatPaise } from '../../../lib/money.js';
+import { barAfterKey, bucketLabel, rangeWords, revenueSentence } from './revenueChartModel.js';
 
 const RANGES = [
   { id: '7d', label: '7 days' },
@@ -25,19 +27,6 @@ const RANGES = [
 // but is only 96px tall, so the payments table stays near the top.
 const HEIGHT = 96;
 const PAD = { top: 8, right: 8, bottom: 22, left: 56 };
-
-/** "2026-12-05" -> "5 Dec" (days) or "Dec 2026" (months). */
-function bucketLabel(start, bucket, long = false) {
-  const d = new Date(`${start}T00:00:00Z`);
-  return bucket === 'month'
-    ? d.toLocaleDateString('en-IN', { month: long ? 'long' : 'short', year: 'numeric', timeZone: 'UTC' })
-    : d.toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        ...(long ? { year: 'numeric' } : {}),
-        timeZone: 'UTC',
-      });
-}
 
 /** A round top for the axis: 0, 1, 2, 2.5 or 5 times a power of 10. */
 function niceMax(value) {
@@ -83,8 +72,21 @@ function Bars({ data }) {
   const shown = hover === null ? null : points[hover];
 
   return (
-    <div ref={ref} className="relative">
-      <svg width={width} height={HEIGHT} role="img" aria-label="Money received over time">
+    <div
+      ref={ref}
+      role="group"
+      tabIndex={0}
+      aria-label={`${revenueSentence(data)} Left and right arrow keys go through the ${data.bucket === 'month' ? 'months' : 'days'}.`}
+      onKeyDown={(e) => {
+        const next = barAfterKey(e.key, hover, points.length);
+        if (next === undefined) return;
+        e.preventDefault();
+        setHover(next);
+      }}
+      onBlur={() => setHover(null)}
+      className="relative rounded-sm"
+    >
+      <svg width={width} height={HEIGHT} aria-hidden="true">
         {ticks.map((t) => (
           <g key={t}>
             <line
@@ -142,21 +144,24 @@ function Bars({ data }) {
           );
         })}
       </svg>
-      {shown && (
-        <div
-          className="pointer-events-none absolute top-0 rounded-md border border-subtle bg-surface px-3 py-2 text-xs shadow-card"
-          style={{
-            left: Math.min(width - 160, Math.max(0, PAD.left + hover * slot + slot / 2 - 80)),
-            width: 160,
-          }}
-        >
-          <p className="text-secondary">{bucketLabel(shown.start, data.bucket, true)}</p>
-          <p className="text-sm font-semibold text-primary">{formatPaise(shown.paise)}</p>
-          <p className="text-muted">
-            {shown.count} payment{shown.count === 1 ? '' : 's'}
-          </p>
-        </div>
-      )}
+      {/* Always there, so a screen reader says what comes in it. */}
+      <div aria-live="polite">
+        {shown && (
+          <div
+            className="pointer-events-none absolute top-0 rounded-md border border-subtle bg-surface px-3 py-2 text-xs shadow-card"
+            style={{
+              left: Math.min(width - 160, Math.max(0, PAD.left + hover * slot + slot / 2 - 80)),
+              width: 160,
+            }}
+          >
+            <p className="text-secondary">{bucketLabel(shown.start, data.bucket, true)}</p>
+            <p className="text-sm font-semibold text-primary">{formatPaise(shown.paise)}</p>
+            <p className="text-muted">
+              {shown.count} payment{shown.count === 1 ? '' : 's'}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -194,8 +199,7 @@ export function RevenueChart({ range, onRangeChange, data, error, reload }) {
           <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
             <p className="text-xl font-semibold text-primary">{formatPaise(data.totalPaise)}</p>
             <p className="text-sm text-secondary">
-              from {data.count} payment{data.count === 1 ? '' : 's'}, {bucketLabel(data.from, 'day', true)} to{' '}
-              {bucketLabel(data.to, 'day', true)}
+              from {data.count} payment{data.count === 1 ? '' : 's'}, {rangeWords(data)}
             </p>
           </div>
           <Bars data={data} />

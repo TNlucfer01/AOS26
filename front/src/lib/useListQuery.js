@@ -8,11 +8,11 @@
 //
 //   const { data, error, reload, values, setFilter, table } = useListQuery(path, { filters });
 //   <StudentsTable students={data.students} {...table} />
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
 import { changeList, listFilters, pageInstead, readList } from './listAddress.js';
 import { useApi } from './useApi.js';
-import { useDebounced } from './useDebounced.js';
+import { useTypedFilter } from './useTypedFilter.js';
 
 /**
  * @param {string} path API address of the list, e.g. '/api/owner/students'
@@ -21,7 +21,8 @@ import { useDebounced } from './useDebounced.js';
  * @param {boolean} [options.paged] true when the list has pages
  * @returns {object} the loaded list (see useApi), `values` and `setFilter` for the
  *   pick lists, `filters` for the CSV export, `clearFilters`, and `table`: the
- *   sorting, paging and search of a server-paged table, ready to spread
+ *   sorting, paging and search of a server-paged table, and if other rows are on
+ *   their way, ready to spread
  */
 export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
   const [params, setParams] = useSearchParams();
@@ -32,19 +33,7 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
   const list = useApi(`${path}?${address}`, { keepOld: true });
   const change = (what, options) => setParams(changeList(params, what), options);
 
-  // The search box, and the address it was last in step with.
-  const [text, setText] = useState(now.search);
-  const [inStepWith, setInStepWith] = useState(now.search);
-  const typed = useDebounced(text.trim(), 300);
-  if (inStepWith !== now.search) {
-    setInStepWith(now.search);
-    // Not our own typing that arrived, but Back or a link: show that search.
-    if (now.search !== typed) setText(now.search);
-  }
-  useEffect(() => {
-    if (typed !== now.search) change({ search: typed }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [typed]);
+  const [text, setText] = useTypedFilter(now.search, (search) => change({ search }, { replace: true }));
 
   // The last row of the last page was deleted: show the page before it.
   const { data } = list;
@@ -61,6 +50,7 @@ export function useListQuery(path, { filters: keys = [], paged = true } = {}) {
     setFilter: (key, value) => change({ [key]: value }, { replace: true }),
     clearFilters: () => setParams({}, { replace: true }),
     table: {
+      loading: list.loading,
       sort: now.sort,
       /** { key, dir }, or null for the normal order. */
       onSortChange: (sort) => change({ sort }, { replace: true }),
