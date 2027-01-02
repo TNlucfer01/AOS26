@@ -235,6 +235,13 @@ test('right answers ready: once, and only when a sum was not right', { skip }, a
   await sendAnswersReady(at('20:17'));
   assert.deepEqual(told().map(Number).sort(), [students[0], students[2]].sort());
 
+  // The tests' in-app transport only remembers; the real one fills the inbox.
+  const { inboxStore } = await import('../models/inbox.model.js');
+  const [log] = await only(
+    `SELECT id FROM notification_logs WHERE trigger = 'answers_ready' AND student_id = $1`,
+    students[0],
+  );
+  await inboxStore.add({ logId: log.id, studentId: students[0], academyId });
   const { messages } = ok(await world.asStudent(academyId, students[0]).get('/messages'));
   assert.deepEqual(
     [messages[0].kind, messages[0].title],
@@ -261,11 +268,14 @@ test('the link in the login message logs in, until there is a newer login', { sk
   const me = await request(world.app).get('/api/student/auth/me').set('Authorization', `Bearer ${token}`);
   assert.equal(ok(me).student.id, studentId);
 
-  await world.query(`UPDATE students SET status = 'archived' WHERE id = $1`, [studentId]);
-  assert.equal((await press({ key })).body.error.code, 'STUDENT_ARCHIVED');
-  await world.query(`UPDATE students SET status = 'active', password_hash = 'second' WHERE id = $1`, [
+  await world.query(`UPDATE students SET status = 'archived', archived_at = now() WHERE id = $1`, [
     studentId,
   ]);
+  assert.equal((await press({ key })).body.error.code, 'STUDENT_ARCHIVED');
+  await world.query(
+    `UPDATE students SET status = 'active', archived_at = NULL, password_hash = 'second' WHERE id = $1`,
+    [studentId],
+  );
   const old = await press({ key });
   assert.deepEqual([old.status, old.body.error.code], [401, 'LOGIN_LINK_ENDED']);
   assert.equal((await press({})).status, 401);

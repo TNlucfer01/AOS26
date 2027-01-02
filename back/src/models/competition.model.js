@@ -462,7 +462,7 @@ export const competitionStore = {
    */
   async studentsForCompetition(academyId, competitionId) {
     const { rows } = await query(
-      `SELECT s.id, s.name, s.roll_no, s.level, s.group_id, r.id AS registration_id
+      `SELECT s.id, s.name, s.roll_no, s.level, r.id AS registration_id
          FROM students s
          LEFT JOIN registrations r ON r.student_id = s.id AND r.competition_id = $2
         WHERE s.academy_id = $1 AND s.status = 'active'

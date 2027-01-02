@@ -192,7 +192,6 @@ export async function academyStudentsToRegister(req, res) {
         rollNo: s.roll_no,
         level: Number(s.level),
         levelName: levelName(Number(s.level)),
-        groupId: s.group_id == null ? null : Number(s.group_id),
         registered: s.registration_id != null,
       })),
     levelChoices: LEVELS.map((value) => ({ value, words: levelName(value) })),
