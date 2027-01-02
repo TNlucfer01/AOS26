@@ -1,4 +1,5 @@
 // AOS26: the boxes of New competition and Edit competition -> the API's body.
+import { fromBoxes } from '../../lib/dates.js';
 import { inputToPaise } from '../../lib/money.js';
 
 /**
@@ -17,6 +18,12 @@ export function competitionToBody(form) {
   if (feePerStudentPaise === null) {
     found.feePerStudentPaise = 'Enter a valid fee in rupees (0 for free).';
   }
+  // When results go out (D-104): by themselves at a set time, or null, the owner decides.
+  const timed = form.release === 'timed';
+  if (timed && !form.releaseDay) found.releaseDay = 'Enter the date.';
+  if (timed && !form.releaseTime) found.releaseTime = 'Enter the time.';
+  const resultsReleaseAt =
+    timed && form.releaseDay && form.releaseTime ? fromBoxes(form.releaseDay, form.releaseTime) : null;
   const body = {
     name: form.name,
     description: form.description,
@@ -27,6 +34,7 @@ export function competitionToBody(form) {
     timeLimitMinutes: Number(form.timeLimitMinutes),
     seats: Number(form.seats),
     feePerStudentPaise,
+    resultsReleaseAt,
   };
   return [body, found];
 }

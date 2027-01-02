@@ -124,7 +124,7 @@ export const notificationStore = {
         `SELECT id FROM notification_logs
           WHERE status = 'failed' AND tries < 3 AND body IS NOT NULL
             AND trigger IN ('usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired',
-                            'competition_results')
+                            'competition_results', 'owner_morning')
             AND created_at >= now() - interval '2 days' AND channel = ANY($1)
           ORDER BY id`,
         [channels],

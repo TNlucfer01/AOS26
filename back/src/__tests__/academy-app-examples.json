@@ -387,6 +387,7 @@
         "maxTimeLimitMinutes": 120
       },
       "creditsLeft": 100,
+      "suggestedName": "Test 1",
       "students": [
         {
           "id": 1,
@@ -1059,6 +1060,7 @@
           "rollNo": "AEX43667544-3",
           "level": 2,
           "levelName": "Level 2",
+          "groupId": null,
           "registered": true
         },
         {
@@ -1067,6 +1069,7 @@
           "rollNo": "AEX43667544-4",
           "level": 2,
           "levelName": "Level 2",
+          "groupId": null,
           "registered": true
         },
         {
@@ -1075,6 +1078,7 @@
           "rollNo": "AEX43667544-5",
           "level": 2,
           "levelName": "Level 2",
+          "groupId": null,
           "registered": true
         },
         {
@@ -1083,6 +1087,7 @@
           "rollNo": "AEX43667544-6",
           "level": 2,
           "levelName": "Level 2",
+          "groupId": null,
           "registered": false
         },
         {
@@ -1091,6 +1096,7 @@
           "rollNo": "AB10005",
           "level": 3,
           "levelName": "Level 3",
+          "groupId": null,
           "registered": false
         }
       ],
@@ -1567,6 +1573,7 @@
     "body": {
       "packageId": 1,
       "packageName": "Starter AEX43667544",
+      "lastMonths": 1,
       "options": [
         {
           "months": 1,

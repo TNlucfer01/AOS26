@@ -184,6 +184,19 @@ export async function registerStudentsOwner(req, res) {
   res.status(201).json({ count: created.length });
 }
 
+/** Another exam time for these students, of any academy (D-105). Paid families are told. */
+export async function moveRegistrationsOwner(req, res) {
+  const id = idParam(req.params.id, 'competition');
+  const regIds = pickedIds(req.body?.registrationIds, {
+    message: 'Choose at least one student.',
+    field: 'registrationIds',
+  });
+  const slot = Number(req.body?.slot);
+  const { moved, tell } = await competitionStore.moveSlots(id, regIds, slot);
+  await tell();
+  res.json({ moved, slot });
+}
+
 export async function markRegistrationsPaid(req, res) {
   const id = idParam(req.params.id, 'competition');
   const regIds = pickedIds(req.body?.registrationIds, {

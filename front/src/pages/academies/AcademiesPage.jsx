@@ -1,14 +1,17 @@
 // AOS26: S-06 Academies (M04). Every academy in one data table, with its
 // students and assessment credits as bars (amber at 80%, red at 100%), so
-// the owner spots who is near a limit or an expiry.
+// the owner spots who is near a limit or an expiry. Tick academies to send them all
+// one message (D-103).
 // "Add academy" is the main action: there is no public sign-up.
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Button } from '../../components/ui/Button.jsx';
+import { Checkbox } from '../../components/ui/Checkbox.jsx';
 import { ProgressBar } from '../../components/ui/ProgressBar.jsx';
 import { Select } from '../../components/ui/Select.jsx';
+import { Toast } from '../../components/ui/Toast.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
 import { useAddressFilters } from '../../lib/useAddressFilters.js';
@@ -18,6 +21,7 @@ import { daysFromNow, formatDate } from '../../lib/dates.js';
 import { AddAcademyDialog } from './components/AddAcademyDialog.jsx';
 import { MarkPaidDialog } from './components/MarkPaidDialog.jsx';
 import { StatusBadge } from './components/StatusBadge.jsx';
+import { SendMessageDialog } from './detail/SendMessageDialog.jsx';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -38,6 +42,9 @@ export function AcademiesPage({ initialAddOpen = false }) {
   const { data, error, loading, reload } = useApi(`/api/owner/academies?${query}`, { keepOld: true });
   const [paying, setPaying] = useState(null);
   const [adding, setAdding] = useState(initialAddOpen);
+  const [ticked, setTicked] = useState([]);
+  const [writing, setWriting] = useState(false); // one message to the ticked ones
+  const [toast, setToast] = useState(null);
   // Re-sync when the route changes initialAddOpen. Done during render (React's
   // "adjust state when a prop changes" pattern), not in an effect, to skip an extra render.
   const [prevInitialAddOpen, setPrevInitialAddOpen] = useState(initialAddOpen);
@@ -46,7 +53,26 @@ export function AcademiesPage({ initialAddOpen = false }) {
     setAdding(initialAddOpen);
   }
 
+  // The rows of another status stay on the screen while the new ones load.
+  const academies = data?.academies;
+  // Only academies still in the list: one the Status filter hides gets nothing by surprise.
+  const picked = (academies ?? []).filter((a) => ticked.includes(a.id));
+  const allTicked = picked.length > 0 && picked.length === academies.length;
+  const tick = (id) =>
+    setTicked(ticked.includes(id) ? ticked.filter((other) => other !== id) : [...ticked, id]);
+
   const columns = [
+    {
+      key: 'tick',
+      header: <span className="sr-only">Message</span>,
+      render: (a) => (
+        <Checkbox
+          aria-label={`Select ${a.name}`}
+          checked={ticked.includes(a.id)}
+          onChange={() => tick(a.id)}
+        />
+      ),
+    },
     {
       key: 'name',
       header: 'Academy',
@@ -121,8 +147,6 @@ export function AcademiesPage({ initialAddOpen = false }) {
     },
   ];
 
-  // The rows of another status stay on the screen while the new ones load.
-  const academies = data?.academies;
   const clear = () => setFilters({ status: '' });
 
   return (
@@ -146,6 +170,12 @@ export function AcademiesPage({ initialAddOpen = false }) {
           onChange={(e) => setFilters({ status: e.target.value })}
           options={STATUS_OPTIONS}
         />
+        {academies?.length > 1 && (
+          <Button variant="secondary" onClick={() => setTicked(allTicked ? [] : academies.map((a) => a.id))}>
+            {allTicked ? 'Clear all' : `Select all (${academies.length})`}
+          </Button>
+        )}
+        {picked.length > 0 && <Button onClick={() => setWriting(true)}>Message ({picked.length})</Button>}
       </div>
 
       {error && <LoadFailed what="the academies" error={error} onRetry={reload} />}
@@ -185,6 +215,19 @@ export function AcademiesPage({ initialAddOpen = false }) {
         onAdded={pageChanged}
       />
       {paying && <MarkPaidDialog academy={paying} onClose={() => setPaying(null)} onPaid={pageChanged} />}
+      {writing && (
+        <SendMessageDialog
+          open
+          academies={picked}
+          onClose={() => setWriting(false)}
+          onDone={(message) => {
+            setWriting(false);
+            setTicked([]);
+            setToast(message);
+          }}
+        />
+      )}
+      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
     </>
   );
 }

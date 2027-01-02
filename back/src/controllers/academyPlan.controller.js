@@ -169,6 +169,8 @@ export async function renewQuote(req, res) {
   res.json({
     packageId: Number(pkg.id),
     packageName: pkg.name,
+    // How long it renewed for last time: the app starts on it. Null when that isn't sold.
+    lastMonths: PLAN_MONTHS.find((months) => months === Number(academy.months)) ?? null,
     options: PLAN_MONTHS.map((months) => renewOption(quoteRenew({ pkg, months }), { now, daysLeft })),
     daysLeft,
     creditsLeft: summary?.creditsLeft ?? 0,

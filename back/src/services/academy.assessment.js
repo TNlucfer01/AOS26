@@ -48,6 +48,26 @@ export function usualMix(bank = {}) {
   return { mix: Object.fromEntries(QUESTION_TYPES.map((t, i) => [t, floors[i]])), types };
 }
 
+// "Weekly 14": some words, a space or #, then a short number. Not "Level 2": its
+// next one isn't a Level up.
+const NUMBERED = /^(.*[ #])(\d{1,3})$/;
+const ABOUT_A_LEVEL = /level[ #]*$/i;
+
+/**
+ * A name for the academy's next test (D-107): the number after its last one
+ * ("Weekly 14" -> "Weekly 15"), else "Test 15" when it has made 14. Never one it has
+ * used already. `names` are its tests' names, the newest first.
+ */
+export function nextTestName(names = []) {
+  const used = new Set(names.map((name) => name.trim().toLowerCase()));
+  const [, words, number] = NUMBERED.exec(names[0]?.trim() ?? '') ?? [];
+  const goesOn = words && !ABOUT_A_LEVEL.test(words);
+  const start = goesOn ? words : 'Test ';
+  let next = goesOn ? Number(number) + 1 : names.length + 1;
+  while (used.has(`${start}${next}`.toLowerCase())) next += 1;
+  return `${start}${next}`;
+}
+
 /** Every level's usual mix and which types it offers, for the New assessment form. */
 export function levelMixes(levelCountRows = []) {
   const byLevel = Object.fromEntries(levelCountRows.map((r) => [Number(r.level), r]));

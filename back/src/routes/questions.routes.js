@@ -17,6 +17,7 @@ questionsRouter.delete('/questions/:id', questionController.deleteQuestion);
 
 export const overviewRouter = Router();
 overviewRouter.get('/dashboard', overviewController.getDashboard);
+overviewRouter.get('/dashboard/needs-you', overviewController.getNeedsYou);
 overviewRouter.get('/dashboard/insights', insightController.getInsights);
 overviewRouter.post('/academies/:id/quiet-reminder', insightController.remindQuietAcademy);
 overviewRouter.get('/assessments', overviewController.listAllAssessments);

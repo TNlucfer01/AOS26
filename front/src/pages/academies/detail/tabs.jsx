@@ -593,7 +593,7 @@ export function MessagesTab({ academyId }) {
       <MessagesTable messages={data.messages} onResend={resend} resending={resending} />
       <SendMessageDialog
         open={composing}
-        academyId={academyId}
+        academies={[{ id: academyId }]}
         onClose={() => setComposing(false)}
         onDone={(message) => {
           setComposing(false);

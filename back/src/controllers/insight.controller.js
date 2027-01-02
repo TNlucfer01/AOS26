@@ -12,6 +12,7 @@ import { dayTimeWords, dayWords } from '../utils/indiaTime.js';
 import { idParam } from '../utils/validate.js';
 import { insightStore } from '../models/insight.model.js';
 import { messageOut, notificationStore } from '../models/notification.model.js';
+import { FAILED_DAYS } from '../models/ownerToday.model.js';
 import { sendAcademyAlert } from '../services/academyAlert.service.js';
 import { assertCompetitionCan, competitionCan, seatsLeft } from '../services/competition.standing.js';
 import { creditsLeftOf } from '../services/credits.js';
@@ -22,7 +23,6 @@ import { competitionOr404 } from './competitionOr404.js';
 import { questionOut } from './question.controller.js';
 import { percentOf } from '../utils/percent.js';
 
-const FAILED_DAYS = 7;
 const EXPECTED_DAYS = 30;
 
 export async function getInsights(req, res) {

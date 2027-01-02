@@ -1,13 +1,14 @@
 // AOS26: the Dashboard's cards for what could become a problem (D-94): renewals
 // kept and lost, academies that have gone quiet, and messages that didn't
 // arrive. They load on their own, so a slow answer never holds up the rest.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { RemindAll } from '../../components/RemindAll.jsx';
 import { pageChanged } from '../../lib/pageChange.js';
 import { useApi } from '../../lib/useApi.js';
 import { useSend } from '../../lib/useSend.js';
@@ -15,6 +16,9 @@ import { sentToast } from '../../lib/sentToast.js';
 import { daysFromNow, formatDate, formatDateTime } from '../../lib/dates.js';
 import { formatCount, formatPaise } from '../../lib/money.js';
 import { ResendMessageDialog } from '../academies/detail/ResendMessageDialog.jsx';
+
+/** In the address of "See messages" (services/owner.today.js on the server). */
+const NOT_ARRIVED = 'not-arrived';
 
 const academyColumn = {
   key: 'academy',
@@ -105,7 +109,17 @@ function QuietAcademies({ academies, say }) {
     },
   ];
   return (
-    <Card title="Academies that have gone quiet">
+    <Card
+      title="Academies that have gone quiet"
+      actions={
+        <RemindAll
+          rows={academies}
+          path={(id) => `/api/owner/academies/${id}/quiet-reminder`}
+          about="that their test credits are waiting"
+          say={say}
+        />
+      }
+    >
       <Table
         caption="Academies that have gone quiet"
         columns={columns}
@@ -124,6 +138,11 @@ function QuietAcademies({ academies, say }) {
 function FailedMessages({ messages, say }) {
   const { busyId, send } = useSend(say);
   const [editing, setEditing] = useState(null);
+
+  // The morning email leads here, before this card is there to jump to.
+  useEffect(() => {
+    if (window.location.hash === `#${NOT_ARRIVED}`) document.getElementById(NOT_ARRIVED)?.scrollIntoView();
+  }, []);
 
   // An email can go to a corrected address; the others go where they went before.
   async function resend(message) {
@@ -173,7 +192,7 @@ function FailedMessages({ messages, say }) {
     },
   ];
   return (
-    <Card title="Messages that didn't arrive, last 7 days">
+    <Card id={NOT_ARRIVED} title="Messages that didn't arrive, last 7 days">
       <Table
         caption="Messages that didn't arrive"
         columns={columns}

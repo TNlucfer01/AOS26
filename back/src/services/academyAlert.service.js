@@ -17,13 +17,13 @@ export function isAlertTime(now) {
 
 /**
  * Sends one alert to every phone of the academy, with one row in the message log.
- * m = { trigger, academyId, subject, text, page, competitionId?, periodKey? }
- *   page       what pressing it opens: 'home', 'plan', 'competition' or 'competition_results'
- *   competitionId  which Competition it is about
+ * m = { trigger, academyId, subject, text, page, competitionId?, assessmentId?, periodKey? }
+ *   page       what pressing it opens: 'home', 'plan', 'competition', 'competition_results' or 'assessment'
+ *   competitionId, assessmentId  which one it is about
  *   periodKey  sent only once per key
  * Returns { channel, to, status: 'sent' | 'failed' | 'skipped', error? }.
  */
-export async function sendAcademyAlert({ page, competitionId, ...message }) {
+export async function sendAcademyAlert({ page, competitionId, assessmentId, ...message }) {
   const notSent = (status, error) => ({ channel: PHONE_ALERT, to: null, status, error });
   try {
     if (!channelReady(PHONE_ALERT)) return notSent('skipped', "phone alerts aren't set up yet.");
@@ -32,10 +32,15 @@ export async function sendAcademyAlert({ page, competitionId, ...message }) {
     return await sendMessage({
       ...message,
       competitionId,
+      assessmentId,
       channel: PHONE_ALERT,
       to: 'Academy app',
       tokens,
-      data: { page, ...(competitionId && { competitionId: String(competitionId) }) },
+      data: {
+        page,
+        ...(competitionId && { competitionId: String(competitionId) }),
+        ...(assessmentId && { assessmentId: String(assessmentId) }),
+      },
     });
   } catch (err) {
     console.error('Phone alert failed:', err.message);

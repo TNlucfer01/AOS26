@@ -8,6 +8,7 @@ import { hashPassword } from './password.service.js';
 import { channelReady, sendMessage, CHANNELS } from './messaging.service.js';
 import { AppError } from '../utils/httpError.js';
 import { config } from '../config/env.js';
+import { studentLoginLink } from './login.link.js';
 
 // No 0/O or 1/l/I, so it can be read out over the phone without mistakes.
 const PASSWORD_LETTERS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -71,12 +72,14 @@ export function studentLoginChannels() {
 
 /**
  * Sends a login on each channel. who = { greeting, label, email, whatsapp,
- * academyId, studentId }. A student's message also says where to get the app,
- * once it can be downloaded.
+ * academyId, studentId }. A student's message also has a link, once the app can be
+ * downloaded: it gets the app, and logs them in with one press (D-106).
  */
 export async function sendLogin(who, login, channels) {
   const results = [];
-  const appPage = who.studentId ? config.studentApp.downloadUrl : '';
+  const withApp = Boolean(who.studentId && config.studentApp.downloadUrl);
+  const link = withApp && login.passwordHash ? studentLoginLink(who.studentId, login.passwordHash) : null;
+  const appPage = link?.url ?? (withApp ? config.studentApp.downloadUrl : '');
   const params = [who.label, login.username, login.password];
   // Meta refuses a gap too many, so the link needs a template of its own.
   const { loginTemplate, studentLoginTemplate } = config.whatsapp;
@@ -88,7 +91,9 @@ export async function sendLogin(who, login, channels) {
     const text =
       `Hello ${who.greeting},\n\nHere is the Abacus Online login for ${who.label}.\n\n` +
       `Username: ${login.username}\nPassword: ${login.password}\n\n` +
-      (appPage ? `Get the Student app: ${appPage}\n\n` : '') +
+      (appPage
+        ? `${link ? 'Open this to log in with one press, or to get' : 'Get'} the Student app: ${appPage}\n\n`
+        : '') +
       `Please keep it safe. Any older password no longer works.\n\nMarkitech`;
     results.push(
       await sendMessage({
@@ -96,7 +101,7 @@ export async function sendLogin(who, login, channels) {
         to: channel === 'email' ? who.email : who.whatsapp,
         subject: 'Your Abacus Online login',
         text,
-        secrets: [login.password],
+        secrets: [login.password, ...(link ? [link.key] : [])],
         trigger: 'login_details',
         academyId: who.academyId,
         studentId: who.studentId,

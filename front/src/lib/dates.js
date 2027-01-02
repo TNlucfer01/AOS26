@@ -69,6 +69,11 @@ export function tomorrowInIndia() {
   return toDayBox(Date.now() + 24 * 60 * 60 * 1000);
 }
 
+/** The day after one in a date box, also as YYYY-MM-DD. Empty -> "". */
+export function dayAfter(day) {
+  return day ? toDayBox(Date.parse(`${day}T12:00:00+05:30`) + 24 * 60 * 60 * 1000) : '';
+}
+
 const dayMonth = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',

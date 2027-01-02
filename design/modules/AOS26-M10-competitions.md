@@ -88,7 +88,7 @@ flowchart TD
 | Exam closes before it opens, or opens in the past | "Exam must close after it opens" | Can't save |
 | Not enough questions in any level | Message with the level and the numbers (every level is always included, D-59) | Lower the count or add questions first |
 | Raise the count while registration is open | Same message if any level is short *(D-79)* | Lower the count or add questions first |
-| New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
+| New hours would drop a slot students are registered in | "1 student is registered in 11:00–12:00. Keep that slot, or move them first." *(D-82)* | Owner keeps the hours, or the academy moves the students |
 | Edit after someone paid | Fee box is locked: "Fee can't change after payments" *(agreed, D-58)* | Other fields still editable until the exam opens |
 | Change the fee to ₹0 with unpaid entries | The entries show as Paid *(#206)* | Each family gets the exam details once. The fee is locked from then on |
 | Lower seats below registered | "140 students are already registered" *(agreed, D-58)* | Can't save that number |
@@ -238,7 +238,7 @@ flowchart TD
 |-------|-----------|
 | Wrong time order | Red message under the bad time; buttons still visible, save blocked |
 | Not enough questions | Under the questions box: "Only 12 questions in L8" |
-| New hours would drop a slot students are registered in | Under the From or To box: "1 student is registered in 11:00–12:00. Keep that slot, or ask the academy to move them first." *(D-82)* |
+| New hours would drop a slot students are registered in | Under the From or To box: "1 student is registered in 11:00–12:00. Keep that slot, or move them first." *(D-82)* |
 | Editing after payments | Fee box locked with "Fee can't change after payments" *(agreed, D-58)* |
 | Saving | "Opening…" and buttons disabled |
 

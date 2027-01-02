@@ -84,7 +84,13 @@ export const academyAssessmentStore = {
            FROM questions GROUP BY level`,
       )
     ).rows;
-    return { academy, students, levelCounts, archived };
+    // For the next name, such as "Test 15": the newest first.
+    const names = (
+      await query(`SELECT name FROM assessments WHERE academy_id = $1 ORDER BY id DESC LIMIT 500`, [
+        academyId,
+      ])
+    ).rows.map((t) => t.name);
+    return { academy, students, levelCounts, archived, names };
   },
 
   /** One assessment and the students picked for it. Null if not this academy's. */

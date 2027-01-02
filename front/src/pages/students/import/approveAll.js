@@ -1,6 +1,7 @@
 // AOS26: approves many students and sends their logins, a few in each call,
 // because the server makes each password slowly. When a call fails or the page
-// closes, the students not reached yet stay Waiting approval.
+// closes, the students not reached yet stay Waiting approval. Students of several
+// academies (Approve all, D-103) must be in order of their academy: one call is for one.
 
 /** The most the server takes in one call (services/student.lifecycle.js). */
 export const APPROVE_AT_ONCE = 5;
@@ -11,7 +12,8 @@ const hasLogin = (answer) => answer.ok || answer.code === 'ALREADY_APPROVED';
 /**
  * @param {object[]} students
  * @param {object} options
- * @param {(ids: number[]) => Promise<object[]>} options.approve one call to the server
+ * @param {(ids: number[], academyId?: number) => Promise<object[]>} options.approve one call to
+ *   the server; academyId is the students' own, when they have one
  * @param {object[]} [options.done] what an earlier go already did, to go on from there
  * @param {(done: object[]) => void} [options.onProgress] after each call
  * @param {() => boolean} [options.isClosed] stop after the call under way
@@ -24,15 +26,27 @@ export async function approveAll(
 ) {
   let done = before;
   while (done.length < students.length && !isClosed()) {
-    const batch = students.slice(done.length, done.length + APPROVE_AT_ONCE);
+    const { academyId } = students[done.length];
+    const theirs = students.slice(done.length).filter((s) => s.academyId === academyId);
+    const batch = theirs.slice(0, APPROVE_AT_ONCE);
     let answers;
     try {
-      answers = await approve(batch.map((s) => s.id));
+      answers = await approve(
+        batch.map((s) => s.id),
+        academyId,
+      );
     } catch (err) {
       return { done, stopped: err.message };
     }
     // An ended plan refuses everyone: stop there, and count nobody it refused.
     const ended = answers.find((a) => a.code === 'NOT_ACTIVE');
+    if (ended && done.length + theirs.length < students.length) {
+      // The other academies still go: only this one's students are told about.
+      const answerOf = (s) => answers.find((a) => a.id === s.id) ?? { ok: false, message: ended.message };
+      done = [...done, ...theirs.map((s) => outcome(s, answerOf(s)))];
+      onProgress(done);
+      continue;
+    }
     const reached = ended ? batch.slice(0, answers.indexOf(ended)) : batch;
     done = [
       ...done,

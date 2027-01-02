@@ -170,6 +170,15 @@ async function useTheApp() {
   const login = await logIn('anu password');
   // A login token never goes into the saved examples.
   real['login'] = { ...login, body: { ...login.body, token: 'a-login-token' } };
+  const { studentLoginLink } = await import('../services/login.link.js');
+  const saved = await query('SELECT password_hash FROM students WHERE id = $1', [studentId]);
+  const { key } = studentLoginLink(studentId, saved.rows[0].password_hash);
+  const byLink = await call('post', 'auth/link', { key });
+  real['login: by the link in the message'] = {
+    ...byLink,
+    body: { ...byLink.body, token: 'a-login-token' },
+  };
+  real['login: a link that no longer works'] = await call('post', 'auth/link', { key: 'an-old-key' });
   real['me'] = await call('get', 'auth/me');
   real['phone: register'] = await call('put', 'phone', { token: `phone-${stamp}` });
   const { config } = await import('../config/env.js');

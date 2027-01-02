@@ -11,6 +11,7 @@ import {
   countsOut,
   DEFAULT_TIME_LIMIT_MINUTES,
   levelMixes,
+  nextTestName,
   MAX_TIME_LIMIT_MINUTES,
   parentMessages,
   resultsByLevel,
@@ -78,14 +79,16 @@ export async function listAssessments(req, res) {
 
 /**
  * GET /api/academy/assessments/new: what the 4 steps start from. Credits
- * left, active students with level chips, and each level's usual mix with the
+ * left, a name for the next test, active students with level chips, and each level's usual mix with the
  * types it offers (AD-11). No questions.
  */
 export async function newAssessmentForm(req, res) {
-  const { academy, students, levelCounts } = await academyAssessmentStore.formFacts(academyOf(req));
+  const { academy, students, levelCounts, names } = await academyAssessmentStore.formFacts(academyOf(req));
   res.json({
     defaults: { timeLimitMinutes: DEFAULT_TIME_LIMIT_MINUTES, maxTimeLimitMinutes: MAX_TIME_LIMIT_MINUTES },
     creditsLeft: creditsLeftOf(academy),
+    // The app fills it in, so a new test needs no typing (D-107).
+    suggestedName: nextTestName(names),
     students: students.map((s) => ({
       id: Number(s.id),
       name: s.name,

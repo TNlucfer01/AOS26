@@ -12,6 +12,7 @@ import { download } from '../../api/client.js';
 import { useAcademyNames } from '../../lib/useAcademyNames.js';
 import { useListQuery } from '../../lib/useListQuery.js';
 import { LEVEL_OPTIONS } from '../../lib/levels.js';
+import { ApproveAll } from './components/ApproveAll.jsx';
 import { StudentsTable } from './components/StudentsTable.jsx';
 import { useStudentActions } from './components/useStudentActions.jsx';
 import { STUDENT_STATUS_CHOICES } from '../../lib/statusChoices.js';
@@ -85,6 +86,13 @@ export function StudentsPage() {
             options={STUDENT_STATUS_CHOICES}
           />
         </div>
+        <ApproveAll
+          shown={status === 'waiting_approval'}
+          filters={filters}
+          total={data?.total ?? 0}
+          canApprove={canApprove}
+          say={setToast}
+        />
         {error && <LoadFailed what="students" error={error} onRetry={reload} />}
         {!data && !error && <Loading what="students" />}
         {data && (

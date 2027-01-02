@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Alert } from '../../components/ui/Alert.jsx';
 import { Icon } from '../../components/ui/Icon.jsx';
+import { Radio } from '../../components/ui/Radio.jsx';
 import { TextField } from '../../components/ui/TextField.jsx';
 import { Select } from '../../components/ui/Select.jsx';
 import { ConfirmDialog, FormDialog } from '../../components/FormDialog.jsx';
@@ -15,7 +16,7 @@ import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi, useFillOnce } from '../../lib/useApi.js';
 import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { useShowRefusal } from '../../lib/useShowRefusal.js';
-import { formatDate, todayInIndia, tomorrowInIndia } from '../../lib/dates.js';
+import { dayAfter, formatDate, toDayBox, todayInIndia, tomorrowInIndia, toTimeBox } from '../../lib/dates.js';
 import { paiseToInput } from '../../lib/money.js';
 import { OpenRegistrationWords } from './CompetitionDialogs.jsx';
 import { competitionToBody } from './competitionForm.js';
@@ -34,6 +35,9 @@ function emptyForm() {
     timeLimitMinutes: '15',
     seats: '200',
     feeRupees: '0',
+    release: 'later', // the owner decides after the exam
+    releaseDay: '',
+    releaseTime: '10:00',
   };
 }
 
@@ -48,12 +52,23 @@ function fromCompetition(c) {
     timeLimitMinutes: String(c.timeLimitMinutes),
     seats: String(c.seats),
     feeRupees: paiseToInput(c.feePerStudentPaise),
+    release: c.resultsReleaseAt ? 'timed' : 'later',
+    releaseDay: toDayBox(c.resultsReleaseAt),
+    releaseTime: toTimeBox(c.resultsReleaseAt) || '10:00',
   };
 }
 
 export function CompetitionFormPage() {
   // `submit` below is this page's own save, so the hook's is named `send`.
-  const { errors, setErrors, problem, setProblem, saving, setSaving, submit: send } = useFormSubmit();
+  const {
+    errors,
+    setErrors,
+    problem,
+    setProblem,
+    saving,
+    setSaving,
+    submit: send,
+  } = useFormSubmit({ mapField: (field) => (field === 'resultsReleaseAt' ? 'releaseDay' : field) });
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
@@ -84,6 +99,7 @@ export function CompetitionFormPage() {
   const slotCount = Number.isInteger(fromH) && Number.isInteger(toH) && toH > fromH ? toH - fromH : 0;
   // A new competition has no answers from the server yet: everything is open.
   const isDraft = !comp || comp.actions.deleteDraft.ok;
+  const timed = form.release === 'timed' && form.releaseDay && form.releaseTime;
   const fee = comp ? comp.actions.changeFee : { ok: true };
 
   /** The boxes as the API takes them, or null with the mistakes shown. */
@@ -223,10 +239,49 @@ export function CompetitionFormPage() {
             />
           </div>
 
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium text-primary">Results</legend>
+            <Radio
+              name="release"
+              label="I release them after the exam"
+              checked={form.release === 'later'}
+              onChange={() => setForm({ ...form, release: 'later' })}
+            />
+            <Radio
+              name="release"
+              label="They go out by themselves at a set time"
+              checked={form.release === 'timed'}
+              // The morning after the exam, until another is picked.
+              onChange={() =>
+                setForm({ ...form, release: 'timed', releaseDay: form.releaseDay || dayAfter(form.examDay) })
+              }
+            />
+            {form.release === 'timed' && (
+              <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+                <TextField
+                  label="Date"
+                  type="date"
+                  min={form.examDay || todayInIndia()}
+                  value={form.releaseDay}
+                  onChange={set('releaseDay')}
+                  error={errors.releaseDay}
+                />
+                <TextField
+                  label="Time (IST)"
+                  type="time"
+                  value={form.releaseTime}
+                  onChange={set('releaseTime')}
+                  error={errors.releaseTime}
+                />
+              </div>
+            )}
+          </fieldset>
+
           {slotCount > 0 && form.examDay && (
             <Alert tone="info" title={`${pad(fromH)}:00 to ${pad(toH)}:00 → ${slotCount} one-hour slots`}>
               Registration + payment until {formatDate(form.examDay)} {pad(fromH)}:00 → Exam{' '}
-              {formatDate(form.examDay)} {pad(fromH)}:00–{pad(toH)}:00 → Results: you decide later
+              {formatDate(form.examDay)} {pad(fromH)}:00–{pad(toH)}:00 → Results:{' '}
+              {timed ? `${formatDate(form.releaseDay)} ${form.releaseTime}` : 'you decide later'}
             </Alert>
           )}
 
