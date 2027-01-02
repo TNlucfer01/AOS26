@@ -13,6 +13,9 @@ const FILLED = {
   timeLimitMinutes: '15',
   seats: '200',
   feeRupees: '150',
+  release: 'later',
+  releaseDay: '',
+  releaseTime: '18:00',
 };
 
 test('a filled form: numbers for the API and the fee in paise', () => {
@@ -28,7 +31,15 @@ test('a filled form: numbers for the API and the fee in paise', () => {
     timeLimitMinutes: 15,
     seats: 200,
     feePerStudentPaise: 15000,
+    resultsReleaseAt: null,
   });
+});
+
+test('results at a set time: in India time, and both boxes are needed', () => {
+  const timed = { ...FILLED, release: 'timed', releaseDay: '2027-03-02' };
+  assert.equal(competitionToBody(timed)[0].resultsReleaseAt, '2027-03-02T12:30:00.000Z');
+  const [, found] = competitionToBody({ ...timed, releaseDay: '', releaseTime: '' });
+  assert.deepEqual(Object.keys(found), ['releaseDay', 'releaseTime']);
 });
 
 test('every empty box is named at once', () => {

@@ -1,6 +1,6 @@
-// AOS26: Settings (Figma S-21): the automatic reminders that go to academies,
-// each switched on or off. Ticking a box saves at once (no Save button), the
-// same as in Figma. Login details and the owner's own messages always go out;
+// AOS26: Settings (Figma S-21): the automatic reminders that go to academies, and the
+// owner's own in the morning (D-102), each switched on or off. Ticking a box saves at
+// once (no Save button), the same as in Figma. Login details and the owner's own messages always go out;
 // these switches only stop the automatic ones.
 //
 // The API sends reminders by itself every hour. "Check now" runs the same
@@ -19,9 +19,10 @@ import { useApi } from '../../lib/useApi.js';
 
 const CHANNEL_NAMES = { email: 'Email', whatsapp: 'WhatsApp' };
 
-/** "Email, WhatsApp and Phone alert": each reminder also goes as a Phone alert. */
-function sentBy(channels) {
-  return `${channels.map((c) => CHANNEL_NAMES[c] ?? c).join(', ')} and Phone alert`;
+/** "Email, WhatsApp and Phone alert": each one to an academy also goes as a Phone alert. */
+function sentBy({ trigger, channels }) {
+  const ways = channels.map((c) => CHANNEL_NAMES[c] ?? c).join(', ');
+  return trigger === 'owner_morning' ? `${ways}, to you` : `${ways} and Phone alert`;
 }
 
 /** "3 sent, 1 not sent." from the check's summary. */
@@ -70,7 +71,7 @@ export function SettingsPage() {
   const header = (
     <PageHeader
       title="Settings"
-      subtitle="Automatic messages that go to academies by email, WhatsApp and Phone alert."
+      subtitle="Automatic messages that go to academies, and the one that goes to you in the morning."
       actions={
         data && (
           <Button variant="secondary" icon="refresh" busy={checking} busyLabel="Checking…" onClick={checkNow}>
@@ -95,7 +96,7 @@ export function SettingsPage() {
   const columns = [
     { key: 'name', header: 'Reminder', sortValue: (r) => r.name, render: (r) => r.name },
     { key: 'when', header: 'Sent when', sortValue: (r) => r.when, render: (r) => r.when ?? '' },
-    { key: 'by', header: 'Sent by', sortValue: (r) => sentBy(r.channels), render: (r) => sentBy(r.channels) },
+    { key: 'by', header: 'Sent by', sortValue: sentBy, render: (r) => sentBy(r) },
     {
       key: 'on',
       header: 'Switched on',

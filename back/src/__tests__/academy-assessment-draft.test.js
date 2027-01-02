@@ -8,7 +8,7 @@ import request from 'supertest';
 import { createApp } from '../app.js';
 import { signToken } from '../middlewares/auth.js';
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
-import { levelMixes, usualMix, validateDraft } from '../services/academy.assessment.js';
+import { levelMixes, nextTestName, usualMix, validateDraft } from '../services/academy.assessment.js';
 import { assertCan } from '../services/academy.standing.js';
 import { sessionLookups } from '../services/session.service.js';
 import { AppError } from '../utils/httpError.js';
@@ -22,6 +22,15 @@ const BANK = [
   { level: 2, add_sub: 300, multiply: 0, divide: 0 },
   { level: 5, add_sub: 120, multiply: 40, divide: 40 },
 ];
+
+test('a name for the next test: the number after the last one, never a used one (D-107)', () => {
+  assert.equal(nextTestName([]), 'Test 1');
+  assert.equal(nextTestName(['Weekly 14', 'Weekly 13']), 'Weekly 15');
+  assert.equal(nextTestName(['Weekly 14', 'weekly 15', 'Weekly 13']), 'Weekly 16');
+  assert.equal(nextTestName(['Diwali test', 'Test 3']), 'Test 4');
+  assert.equal(nextTestName(['Level 2', 'Warm up']), 'Test 3', 'not a Level up');
+  assert.equal(nextTestName(['Holidays 2026']), 'Test 2', 'a year is not a count');
+});
 
 test('the usual mix is the bank share of a 100-question paper, adding up to 100', () => {
   assert.deepEqual(usualMix({ add_sub: 120, multiply: 40, divide: 40 }).mix, {

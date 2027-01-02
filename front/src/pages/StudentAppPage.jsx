@@ -1,7 +1,10 @@
 // AOS26: where families download the Student app (student app #17, SD-16). Open
-// to everyone; the Student login message and "A new version is ready" lead here.
+// to everyone; the Student login message and "A new version is ready" lead here. The
+// link in a login message also logs in with one press (loginLink.js, D-106).
+import { useState } from 'react';
 import { AuthLayout } from '../components/AuthLayout.jsx';
 import { Icon } from '../components/ui/Icon.jsx';
+import { loginKeyIn, openAppAddress } from '../lib/loginLink.js';
 
 // Always the newest release (SD-20).
 const APK_URL = 'https://github.com/TNlucfer01/AOS26/releases/latest/download/AOS26-student.apk';
@@ -19,23 +22,40 @@ const steps = [
   ],
   ['Log in', 'Use the login message you got. The username in it is the roll number.'],
 ];
+const withLink = ['Log in', 'Press the link in the login message again, then Open the app and log in.'];
+
+const bigButton = 'flex h-12 items-center justify-center gap-2 rounded-md px-3 text-base font-semibold';
+const strong = `${bigButton} bg-brand text-on-brand transition-colors hover:bg-brand-hover`;
 
 export function StudentAppPage() {
+  const [loginKey] = useState(() => loginKeyIn(window.location.hash));
+  const howTo = loginKey ? [...steps.slice(0, -1), withLink] : steps;
   return (
     <AuthLayout
       title="Get the Student app"
       subtitle="Abacus Online for students and parents. For Android phones."
     >
+      {loginKey && (
+        <div className="mb-6 flex flex-col gap-2">
+          <a href={openAppAddress(loginKey, `${window.location.origin}/student-app`)} className={strong}>
+            Open the app and log in
+          </a>
+          <p className="text-sm text-secondary">
+            Nothing happens? Then the newest app is not on this phone yet: get it below. The link works for 7
+            days. If another child is logged in there, log out first.
+          </p>
+        </div>
+      )}
       <a
         href={APK_URL}
-        className="flex h-12 items-center justify-center gap-2 rounded-md bg-brand px-3 text-base font-semibold text-on-brand transition-colors hover:bg-brand-hover"
+        className={loginKey ? `${bigButton} border border-input text-primary hover:bg-subtle` : strong}
       >
         <Icon name="download" />
         Download the app
       </a>
       <h2 className="mt-8 text-base font-semibold text-primary">How to install it</h2>
       <ol className="mt-3 flex list-decimal flex-col gap-3 pl-5 text-sm text-secondary">
-        {steps.map(([title, body]) => (
+        {howTo.map(([title, body]) => (
           <li key={title}>
             <p className="font-semibold text-primary">{title}</p>
             <p>{body}</p>

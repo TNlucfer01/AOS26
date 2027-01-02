@@ -12,4 +12,5 @@ import * as studentAuthController from '../controllers/studentAuth.controller.js
 export const studentAuthRouter = Router();
 
 studentAuthRouter.post('/login', studentAuthController.login);
+studentAuthRouter.post('/link', studentAuthController.loginByLink);
 studentAuthRouter.get('/me', requireRole('student'), requireAccess, studentAuthController.me);

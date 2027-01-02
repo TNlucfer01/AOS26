@@ -1,11 +1,12 @@
 // AOS26: while registration is open, the academies that could still enter
-// students and have entered none (D-94), with Remind on each.
+// students and have entered none (D-94), with Remind on each and on all.
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Table } from '../../components/ui/Table.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { RemindAll } from '../../components/RemindAll.jsx';
 import { useApi } from '../../lib/useApi.js';
 import { useSend } from '../../lib/useSend.js';
 import { formatCount } from '../../lib/money.js';
@@ -67,9 +68,17 @@ export function NotEnteredCard({ competitionId, say }) {
     <Card
       title={`${formatCount(count)} ${count === 1 ? 'academy has' : 'academies have'} not entered yet · ${formatCount(data.seatsLeft)} ${data.seatsLeft === 1 ? 'seat' : 'seats'} left`}
       actions={
-        <Button variant="secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
-          {shown ? 'Hide' : 'Show'}
-        </Button>
+        <>
+          <RemindAll
+            rows={data.academies}
+            path={(academyId) => `${path}/${academyId}/remind`}
+            about="that registration is open and how many seats are left"
+            say={say}
+          />
+          <Button variant="secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
+            {shown ? 'Hide' : 'Show'}
+          </Button>
+        </>
       }
     >
       {failed}

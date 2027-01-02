@@ -24,6 +24,9 @@ export const TRIGGER_WORDS = {
   assessment_sent: 'Test sent',
   assessment_reminder: 'Test reminder',
   promotion: 'Level change', // #99: a promotion and its certificate, in-app
+  owner_morning: 'What needs you today', // to the Owner (D-102)
+  assessment_ended: 'Test ended', // to an academy's phones (D-108)
+  answers_ready: 'Right answers ready', // to a family, once they may see them (D-108)
   announcement: 'Announcement', // #129: written by the academy, to all families or one level
 };
 
@@ -38,6 +41,7 @@ export const REMINDER_WHEN = {
   days_3: '3 days before the end date',
   days_1: '1 day before the end date',
   expired: 'On the day the plan ends',
+  owner_morning: 'Every morning from 7, when something needs you',
 };
 
 /** How a message went (Messages sent, app #98). */

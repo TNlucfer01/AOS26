@@ -1,6 +1,6 @@
 // AOS26: Settings page (S-21) and messages (M07).
 //
-//   GET  /api/owner/settings/reminders            the six automatic reminders + which channels are set up
+//   GET  /api/owner/settings/reminders            the automatic reminders + which channels are set up
 //   PUT  /api/owner/settings/reminders/:trigger   { enabled }  switch one on or off
 //   POST /api/owner/settings/reminders/run        "Check now": send what is due
 //   POST /api/owner/academies/:id/messages        { channels, subject, text }  the owner writes a message

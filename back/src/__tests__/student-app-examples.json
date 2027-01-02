@@ -559,6 +559,32 @@
       }
     }
   },
+  "login: by the link in the message": {
+    "status": 200,
+    "body": {
+      "token": "a-login-token",
+      "student": {
+        "id": 1,
+        "name": "Anu Kumar",
+        "rollNumber": "EX379176",
+        "level": 2,
+        "levelName": "Level 2",
+        "academyName": "Sri Abacus Academy",
+        "academyPhone": "5333379176",
+        "academyWhatsapp": "5333379176"
+      }
+    }
+  },
+  "login: a link that no longer works": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "LOGIN_LINK_ENDED",
+        "message": "This link no longer works. Log in with the roll number and password in your newest login message.",
+        "field": null
+      }
+    }
+  },
   "me": {
     "status": 200,
     "body": {

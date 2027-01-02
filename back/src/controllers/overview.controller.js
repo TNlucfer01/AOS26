@@ -1,6 +1,7 @@
 // AOS26: owner pages that look across every academy.
 //
 //   GET  /api/owner/dashboard                    M03 Dashboard
+//   GET  /api/owner/dashboard/needs-you          what waits for the Owner, each with its page (D-102)
 //   POST /api/owner/academies/:id/reminder       Dashboard "Remind" (email and Phone alert)
 //   GET  /api/owner/assessments?search=&academyId=&status=&sort=&dir=&page=
 //                                                Assessments page (all academies)
@@ -18,6 +19,8 @@ import { sendAcademyAlert } from '../services/academyAlert.service.js';
 import { sortParam } from '../utils/sort.js';
 import { assessmentOut } from './academy.controller.js';
 import { standingOut } from '../services/academy.standing.js';
+import { ownerTodayStore } from '../models/ownerToday.model.js';
+import { needsOwner } from '../services/owner.today.js';
 
 const PAGE_SIZE = 25;
 
@@ -45,6 +48,10 @@ export async function getDashboard(req, res) {
       };
     }),
   });
+}
+
+export async function getNeedsYou(req, res) {
+  res.json({ items: needsOwner(await ownerTodayStore.facts()) });
 }
 
 /**

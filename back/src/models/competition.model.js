@@ -86,6 +86,16 @@ export async function lockCompetition(client, id) {
   return rows[0];
 }
 
+/**
+ * The release time to save with an edit. An older website doesn't send it: then it
+ * stays, unless the exam now ends after it. Then the Owner decides again.
+ */
+function releaseTimeKept(c, existing) {
+  if (c.resultsReleaseAt !== undefined) return c.resultsReleaseAt;
+  const at = existing.results_release_at;
+  return at && new Date(at) > new Date(c.examClosesAt) ? at : null;
+}
+
 export const competitionStore = {
   async list({ search, status } = {}) {
     const filter = listFilter();
@@ -129,8 +139,8 @@ export const competitionStore = {
     const { rows } = await query(
       `INSERT INTO competitions (public_code, name, description, question_count,
                                  exam_opens_at, exam_closes_at, time_limit_minutes,
-                                 seats, fee_per_student_paise, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft')
+                                 seats, fee_per_student_paise, results_release_at, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'draft')
        RETURNING id`,
       [
         makeCode(),
@@ -142,6 +152,7 @@ export const competitionStore = {
         c.timeLimitMinutes,
         c.seats,
         c.feePerStudentPaise,
+        c.resultsReleaseAt ?? null,
       ],
     );
     return this.findById(rows[0].id);
@@ -206,7 +217,7 @@ export const competitionStore = {
         `UPDATE competitions
             SET name = $2, description = $3, question_count = $4,
                 exam_opens_at = $5, exam_closes_at = $6, time_limit_minutes = $7,
-                seats = $8, fee_per_student_paise = $9
+                seats = $8, fee_per_student_paise = $9, results_release_at = $10
           WHERE id = $1 RETURNING *`,
         [
           id,
@@ -218,6 +229,7 @@ export const competitionStore = {
           c.timeLimitMinutes,
           c.seats,
           c.feePerStudentPaise,
+          releaseTimeKept(c, existing),
         ],
       );
       const dayBefore = dateToIstDayHour(existing.exam_opens_at).day;
@@ -412,18 +424,19 @@ export const competitionStore = {
   },
 
   /**
-   * Moves an academy's registrations to another Slot (D-66), all of them or
-   * none. Returns how many really moved, and `tell` for the families of the paid
-   * ones among them.
+   * Moves registrations to another Slot (D-66), all of them or none: an academy's
+   * own, or anyone's when the Owner does it (academyId null, D-105). Returns how many
+   * really moved, and `tell` for the families of the paid ones among them.
    */
-  async moveSlots(competitionId, regIds, slot, academyId) {
+  async moveSlots(competitionId, regIds, slot, academyId = null) {
     return inTransaction(async (client) => {
       const comp = await lockCompetition(client, competitionId);
       assertCompetitionCan(comp, 'move');
       assertSlot(comp, slot);
       const { rows } = await client.query(
         `SELECT r.*, s.name AS student_name FROM registrations r JOIN students s ON s.id = r.student_id
-          WHERE r.id = ANY($1::bigint[]) AND r.competition_id = $2 AND r.academy_id = $3
+          WHERE r.id = ANY($1::bigint[]) AND r.competition_id = $2
+            AND ($3::bigint IS NULL OR r.academy_id = $3)
           ORDER BY r.id FOR UPDATE OF r`,
         [regIds, competitionId, academyId],
       );

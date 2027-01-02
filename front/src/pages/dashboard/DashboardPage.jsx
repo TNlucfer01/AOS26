@@ -1,4 +1,4 @@
-// AOS26: S-01 Dashboard (M03). What needs the owner today: plans that end in
+// AOS26: S-01 Dashboard (M03). What needs the owner today (NeedsYou.jsx), plans that end in
 // the next 14 days (or have ended), the payments still waiting (each one
 // named, with Mark as paid), money this month and the revenue chart, and how
 // many academies and students there are. Renew opens the academy with its Renew
@@ -10,10 +10,10 @@ import { PageHeader } from '../../components/PageHeader.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { Table } from '../../components/ui/Table.jsx';
-import { Alert } from '../../components/ui/Alert.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Loading, LoadFailed } from '../../components/LoadState.jsx';
+import { RemindAll } from '../../components/RemindAll.jsx';
 import { api } from '../../api/client.js';
 import { useApi } from '../../lib/useApi.js';
 import { daysFromNow, formatDate } from '../../lib/dates.js';
@@ -25,6 +25,7 @@ import { RevenueChart } from '../payments/components/RevenueChart.jsx';
 import { usePaymentActions } from '../payments/components/usePaymentActions.jsx';
 import { useRevenue } from '../payments/components/useRevenue.js';
 import { InsightCards } from './InsightCards.jsx';
+import { NeedsYou } from './NeedsYou.jsx';
 
 /** The payments still waiting, by name, so the owner sees which ones they are. */
 function WaitingPayments({ say }) {
@@ -47,21 +48,6 @@ function WaitingPayments({ say }) {
       </div>
       {dialogs}
     </Card>
-  );
-}
-
-/** Money that came in but added nothing: only the owner can check it. */
-function PaymentsToCheck({ count }) {
-  return (
-    <Alert
-      tone="warning"
-      title={count === 1 ? '1 payment needs a look' : `${formatCount(count)} payments need a look`}
-    >
-      Paid in the last 30 days, but it added nothing or was paid twice.{' '}
-      <Link to="/payments?status=needs_look" className="font-semibold text-brand hover:underline">
-        See why
-      </Link>
-    </Alert>
   );
 }
 
@@ -168,7 +154,7 @@ export function DashboardPage() {
       {header}
       <div className="flex flex-col gap-6">
         {failed}
-        {data.paymentsNeedLook > 0 && <PaymentsToCheck count={data.paymentsNeedLook} />}
+        <NeedsYou />
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
             label="Money this month"
@@ -191,7 +177,17 @@ export function DashboardPage() {
         </div>
         <RevenueChart {...revenue} />
         {data.paymentsPending > 0 && <WaitingPayments say={setToast} />}
-        <Card title="Renewals due">
+        <Card
+          title="Renewals due"
+          actions={
+            <RemindAll
+              rows={data.renewalsDue}
+              path={(id) => `/api/owner/academies/${id}/reminder`}
+              about="when their plan ends, or that it has ended"
+              say={setToast}
+            />
+          }
+        >
           <Table
             caption="Renewals due"
             columns={columns}

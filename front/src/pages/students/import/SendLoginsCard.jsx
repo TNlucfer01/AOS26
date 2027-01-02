@@ -1,4 +1,4 @@
-// AOS26: the logins going out after an import: how far it is, a way to go on
+// AOS26: the logins going out after an import or Approve all: how far it is, a way to go on
 // when it stopped, and at the end whose login did not go.
 import { Alert } from '../../../components/ui/Alert.jsx';
 import { Button } from '../../../components/ui/Button.jsx';
@@ -18,11 +18,19 @@ const columns = [
   { key: 'words', header: 'What happened' },
 ];
 
+const academyColumn = {
+  key: 'academy',
+  header: 'Academy',
+  sortValue: (r) => r.student.academyName,
+  render: (r) => r.student.academyName,
+};
+
 /** `logins` is what useSendLogins gives. */
 export function SendLoginsCard({ logins }) {
   const { students, done, running, stopped, resume } = logins;
   const left = students.length - done.length;
   const approved = done.filter((d) => d.approved).length;
+  const severalAcademies = new Set(students.map((s) => s.academyId)).size > 1;
   const toTell = done.filter((d) => d.words).map((d) => ({ ...d, id: d.student.id }));
 
   return (
@@ -61,7 +69,11 @@ export function SendLoginsCard({ logins }) {
             first 4 letters of the child&apos;s name in small letters, then the last 4 digits of the
             parent&apos;s phone.
           </Alert>
-          <Table caption="Logins that need you" columns={columns} rows={toTell} />
+          <Table
+            caption="Logins that need you"
+            columns={severalAcademies ? [columns[0], academyColumn, ...columns.slice(1)] : columns}
+            rows={toTell}
+          />
         </>
       )}
     </div>

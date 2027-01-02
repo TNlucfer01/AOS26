@@ -1,18 +1,23 @@
-// AOS26: "Send message" on the academy's Emails and history tab (Figma S-07 F).
+// AOS26: "Send message" on the academy's Emails and history tab (Figma S-07 F), and
+// "Message" on the Academies page, where it goes to every academy ticked (D-103).
 // The owner writes a message and picks email, WhatsApp or both. Each channel
 // is logged as its own row, so a failed one can be resent from the table.
 // Why the subject only for email: WhatsApp messages have no subject line.
 import { useId, useState } from 'react';
 import { FormDialog } from '../../../components/FormDialog.jsx';
+import { AcademyNames } from '../../../components/RemindAll.jsx';
 import { Checkbox } from '../../../components/ui/Checkbox.jsx';
 import { TextField, FieldMessage, fieldBox } from '../../../components/ui/TextField.jsx';
 import { api } from '../../../api/client.js';
+import { sendToAll, sentToAllToast } from '../../../lib/sendToAll.js';
 import { sentToast } from '../../../lib/sentToast.js';
 import { useFormSubmit } from '../../../lib/useFormSubmit.js';
 
 const MAX_TEXT = 2000;
 
-export function SendMessageDialog({ open, academyId, onClose, onDone }) {
+/** `academies`: who it goes to, each { id, name }. With one, its name isn't shown: it is its own page. */
+export function SendMessageDialog({ open, academies, onClose, onDone }) {
+  const many = academies.length > 1;
   const { errors, setErrors, problem, setProblem, saving, setSaving, submit } = useFormSubmit();
   const textId = useId();
   const [email, setEmail] = useState(true);
@@ -43,26 +48,29 @@ export function SendMessageDialog({ open, academyId, onClose, onDone }) {
     if (Object.keys(found).length) return;
 
     await submit(async () => {
-      const { sent } = await api(`/api/owner/academies/${academyId}/messages`, {
-        method: 'POST',
-        body: { channels, subject: email ? subject : undefined, text },
-      });
+      const body = { channels, subject: email ? subject : undefined, text };
+      const sendOne = async (academy) =>
+        (await api(`/api/owner/academies/${academy.id}/messages`, { method: 'POST', body })).sent;
+      const toast = many
+        ? sentToAllToast(await sendToAll(academies, sendOne))
+        : sentToast(await sendOne(academies[0]));
       reset();
-      onDone(sentToast(sent));
+      onDone(toast);
     });
   }
 
   return (
     <FormDialog
       open={open}
-      title="Send message"
+      title={many ? `Message ${academies.length} academies` : 'Send message'}
       onClose={close}
-      label="Send"
+      label={many ? 'Send to all' : 'Send'}
       saving={saving}
       busyLabel="Sending…"
       problem={problem}
       onSubmit={send}
     >
+      {many && <AcademyNames academies={academies} />}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium text-primary">Send by</legend>
         <div className="flex gap-6">
@@ -95,7 +103,7 @@ export function SendMessageDialog({ open, academyId, onClose, onDone }) {
         />
         <FieldMessage
           error={errors.text}
-          hint={`${text.length} of ${MAX_TEXT} characters. It goes to the academy's email and WhatsApp number on file.`}
+          hint={`${text.length} of ${MAX_TEXT} characters. It goes to ${many ? "each academy's" : "the academy's"} email and WhatsApp number on file.`}
         />
       </div>
     </FormDialog>

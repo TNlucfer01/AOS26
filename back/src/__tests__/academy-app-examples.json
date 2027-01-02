@@ -387,6 +387,7 @@
         "maxTimeLimitMinutes": 120
       },
       "creditsLeft": 100,
+      "suggestedName": "Test 1",
       "students": [
         {
           "id": 1,
@@ -1567,6 +1568,7 @@
     "body": {
       "packageId": 1,
       "packageName": "Starter AEX43667544",
+      "lastMonths": 1,
       "options": [
         {
           "months": 1,

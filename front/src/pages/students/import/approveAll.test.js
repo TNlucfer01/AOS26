@@ -99,3 +99,36 @@ test('closing the page stops after the call under way', async () => {
   });
   assert.equal(calls, 1);
 });
+
+test('several academies: one call is for one of them, and an ended plan stops only its own', async () => {
+  const of = (academyId, ids) => ids.map((id) => ({ id, academyId, name: `S${id}` }));
+  const calls = [];
+  const { done, stopped } = await approveAll(
+    [...of(7, [1, 2]), ...of(8, [3, 4, 5, 6, 9, 10]), ...of(9, [11])],
+    {
+      approve: async (ids, academyId) => {
+        calls.push([academyId, ids]);
+        return ids.map((id) =>
+          academyId === 8
+            ? { id, ok: false, code: 'NOT_ACTIVE', message: 'Plan ended.' }
+            : { id, ok: true, sent: [{ status: 'sent' }] },
+        );
+      },
+    },
+  );
+  assert.deepEqual(calls, [
+    [7, [1, 2]],
+    [8, [3, 4, 5, 6, 9]],
+    [9, [11]],
+  ]);
+  assert.equal(stopped, null);
+  assert.deepEqual(
+    done.map((d) => [d.student.id, d.approved, d.words]),
+    [
+      [1, true, null],
+      [2, true, null],
+      ...[3, 4, 5, 6, 9, 10].map((id) => [id, false, 'Plan ended.']),
+      [11, true, null],
+    ],
+  );
+});

@@ -78,7 +78,7 @@ test('settings, account, messages, reminders and revenue on a real database', { 
     assert.equal(list.status, 200, JSON.stringify(list.body));
     assert.deepEqual(
       list.body.reminders.map((r) => r.trigger),
-      ['usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired'],
+      ['usage_80', 'usage_100', 'days_7', 'days_3', 'days_1', 'expired', 'owner_morning'],
     );
     assert.deepEqual(list.body.channelsReady, { email: true, whatsapp: false });
     assert.equal((await put('/settings/reminders/days_7', { enabled: false })).body.reminder.enabled, false);

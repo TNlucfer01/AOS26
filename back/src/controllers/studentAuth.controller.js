@@ -1,6 +1,7 @@
 // AOS26: Student app login (student app #3).
 //
 //   POST /api/student/auth/login  { rollNumber, password } -> { token, student }
+//   POST /api/student/auth/link   { key } -> the same, from the link in the login message (D-106)
 //   GET  /api/student/auth/me     the logged-in student, or 401
 //
 // The student and their parent share this login (D-17), on as many phones as
@@ -18,6 +19,7 @@ import { requiredText } from '../utils/validate.js';
 import { signToken, studentOf } from '../middlewares/auth.js';
 import { studentLoginStore } from '../models/studentLogin.model.js';
 import { accountLogin } from '../services/account.login.js';
+import { studentOfLoginKey } from '../services/login.link.js';
 import { studentLockedError } from '../services/login.lock.js';
 import { levelName } from '../services/question.rules.js';
 import { assertAccess, studentAccess } from '../services/student.access.js';
@@ -53,7 +55,24 @@ const studentLogin = accountLogin({
 
 export async function login(req, res) {
   const rollNumber = requiredText(req.body?.rollNumber, 'rollNumber', { label: 'Roll number' });
-  const student = await studentLogin.logIn(rollNumber, req.body?.password);
+  res.json(await openLogin(await studentLogin.logIn(rollNumber, req.body?.password)));
+}
+
+/** The link in the login message: no typing. A newer login, or a week, ends it. */
+export async function loginByLink(req, res) {
+  const student = await studentOfLoginKey(req.body?.key, (id) => studentLoginStore.findById(id));
+  if (!student) {
+    throw new AppError(
+      401,
+      'LOGIN_LINK_ENDED',
+      'This link no longer works. Log in with the roll number and password in your newest login message.',
+    );
+  }
+  res.json(await openLogin(student));
+}
+
+/** Their token, when this login may be used now. */
+async function openLogin(student) {
   const facts = await studentLoginStore.accessFacts(student.id, new Date());
   if (!facts) throw wrongLogin(); // deleted a moment ago
   assertAccess(studentAccess({ ...facts, inside: [] }));
@@ -61,7 +80,7 @@ export async function login(req, res) {
   const studentId = Number(student.id);
   const academyId = Number(student.academy_id);
   const token = signToken({ sub: String(studentId), role: 'student', academyId, studentId }, null);
-  res.json({ token, student: publicStudent(student) });
+  return { token, student: publicStudent(student) };
 }
 
 // The app calls this when it opens with a saved token: 200 = still logged in.

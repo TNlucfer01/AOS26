@@ -30,6 +30,7 @@ ownerCompetitionsRouter.delete('/competitions/:id', owner.deleteCompetition);
 ownerCompetitionsRouter.post('/competitions/:id/open', owner.openCompetition);
 ownerCompetitionsRouter.get('/competitions/:id/registrations', owner.listRegistrations);
 ownerCompetitionsRouter.post('/competitions/:id/registrations', owner.registerStudentsOwner);
+ownerCompetitionsRouter.put('/competitions/:id/registrations', owner.moveRegistrationsOwner);
 ownerCompetitionsRouter.post('/competitions/:id/registrations/mark-paid', owner.markRegistrationsPaid);
 ownerCompetitionsRouter.delete('/competitions/:id/registrations/:regId', owner.withdrawRegistrationOwner);
 ownerCompetitionsRouter.get('/competitions/:id/registrations/:regId/paper', owner.getRegistrationPaper);

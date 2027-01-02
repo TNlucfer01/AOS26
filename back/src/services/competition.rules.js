@@ -77,7 +77,7 @@ export function assertSlotsKept(newTimes, heldSlots) {
   throw new AppError(
     409,
     'SLOTS_TAKEN',
-    `${who} registered in ${slots.map(formatSlot).join(', ')}. Keep ${slots.length === 1 ? 'that slot' : 'those slots'}, or ask the academy to move them first.`,
+    `${who} registered in ${slots.map(formatSlot).join(', ')}. Keep ${slots.length === 1 ? 'that slot' : 'those slots'}, or move them first.`,
     slots[0] < (kept[0] ?? 24) ? 'fromHour' : 'toHour',
   );
 }
@@ -144,6 +144,18 @@ export function validateCompetitionInput(b = {}, now = new Date()) {
     errors.feePerStudentPaise = 'Fee cannot be negative.';
   }
 
+  // When results go out by themselves (D-104): empty means the Owner releases them
+  // after the exam. Not sent at all (an older website) leaves it as it is.
+  let resultsReleaseAt = b.resultsReleaseAt || null;
+  if (b.resultsReleaseAt === undefined) resultsReleaseAt = undefined;
+  else if (resultsReleaseAt !== null) {
+    const at = new Date(resultsReleaseAt);
+    if (Number.isNaN(at.getTime())) errors.resultsReleaseAt = 'Choose a valid date and time.';
+    else if (examClosesAt && at <= examClosesAt) {
+      errors.resultsReleaseAt = 'Results can only go out after the exam ends.';
+    } else resultsReleaseAt = at.toISOString();
+  }
+
   return {
     errors,
     value: {
@@ -158,6 +170,7 @@ export function validateCompetitionInput(b = {}, now = new Date()) {
       timeLimitMinutes,
       seats,
       feePerStudentPaise,
+      resultsReleaseAt,
     },
   };
 }

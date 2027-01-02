@@ -22,13 +22,15 @@ import { pageChanged } from '../../lib/pageChange.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useApi } from '../../lib/useApi.js';
 import { useTypedFilter } from '../../lib/useTypedFilter.js';
-import { formatDate, formatTime } from '../../lib/dates.js';
+import { formatDate, formatDateTime, formatTime } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/format.js';
 import { formatPaise } from '../../lib/money.js';
 import { LEVEL_OPTIONS, levelName } from '../../lib/levels.js';
 import { COMP_STATUS_TONE } from './competitionStatus.js';
 import { NotEnteredCard } from './NotEnteredCard.jsx';
+import { tickAcademy, unpaidByAcademy } from './unpaidByAcademy.js';
 import {
+  ChangeExamTimeDialog,
   MarkRegistrationsPaidDialog,
   OpenRegistrationDialog,
   RegisterStudentDialog,
@@ -131,6 +133,7 @@ export function CompetitionDetailPage() {
   const registrations = regsRes.data?.registrations ?? [];
   // Only students still in the list: one a filter hides is not marked paid by surprise.
   const picked = registrations.filter((r) => !r.paid && selected.includes(r.id));
+  const unpaid = unpaidByAcademy(registrations);
   const slotCounts = regsRes.data?.slotCounts ?? {};
   const results = resultsRes.data?.results ?? [];
 
@@ -145,6 +148,15 @@ export function CompetitionDetailPage() {
             className="text-xs font-semibold text-brand hover:underline"
           >
             Clear
+          </button>
+        ) : actions.pay.ok && unpaid.length > 0 ? (
+          <button
+            type="button"
+            aria-label="Select all unpaid"
+            onClick={() => setSelected(unpaid.flatMap((a) => a.ids))}
+            className="text-xs font-semibold text-brand hover:underline"
+          >
+            All
           </button>
         ) : (
           <span className="sr-only">Select</span>
@@ -205,6 +217,18 @@ export function CompetitionDetailPage() {
             >
               Paper
             </Button>
+          )}
+          {/* Stays after registration has closed, and says why not then. */}
+          {!isPostExam && comp.slots.length > 1 && (
+            <ActionButton
+              action={actions.move}
+              showReason={false}
+              variant="tertiary"
+              aria-label={`Change exam time of ${r.studentName}`}
+              onClick={() => setDialog({ kind: 'move', reg: r })}
+            >
+              Change exam time
+            </ActionButton>
           )}
           {!r.paid && actions.withdraw.ok && (
             <Button
@@ -310,6 +334,11 @@ export function CompetitionDetailPage() {
             {comp.questionCount} Qs ·{' '}
             {comp.feePerStudentPaise === 0 ? 'Free' : formatPaise(comp.feePerStudentPaise)}
           </p>
+          {!isPostExam && comp.resultsReleaseAt && (
+            <p className="text-sm text-secondary">
+              Results go out by themselves on {formatDateTime(comp.resultsReleaseAt)}.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {/* Still a draft: Open registration is its next step, or the reason why not yet. */}
@@ -412,6 +441,19 @@ export function CompetitionDetailPage() {
               </Button>
             )}
           </div>
+          {actions.pay.ok && unpaid.length > 0 && (
+            <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <legend className="mb-2 text-sm font-medium text-primary">Unpaid, by academy</legend>
+              {unpaid.map((a) => (
+                <Checkbox
+                  key={a.academyId}
+                  label={`${a.academyName} (${a.ids.length})`}
+                  checked={a.ids.every((regId) => selected.includes(regId))}
+                  onChange={() => setSelected(tickAcademy(selected, a.ids))}
+                />
+              ))}
+            </fieldset>
+          )}
           {regsRes.error && (
             <LoadFailed what="registrations" error={regsRes.error} onRetry={regsRes.reload} />
           )}
@@ -506,6 +548,18 @@ export function CompetitionDetailPage() {
             setDialog(null);
             pageChanged();
             setToast(now ? 'Results released.' : 'Release time saved.');
+          }}
+        />
+      )}
+      {dialog?.kind === 'move' && (
+        <ChangeExamTimeDialog
+          competition={comp}
+          registration={dialog.reg}
+          onClose={() => setDialog(null)}
+          onSaved={(slot) => {
+            setDialog(null);
+            pageChanged();
+            setToast(`${dialog.reg.studentName}'s exam is at ${slotLabel(slot)} now.`);
           }}
         />
       )}

@@ -4,6 +4,8 @@
 //   usage_80 / usage_100  students or credits reach 80% / 100% of the limit
 //   days_7 / days_3 / days_1  the plan ends in 7, 3 or 1 days
 //   expired               the plan has ended (read-only at once, D-26)
+// and to the Owner:
+//   owner_morning         what needs them today, in the morning (owner.today.js, D-102)
 // Each one goes once per plan: the message log's period_key holds the plan
 // end date, and the database refuses a second row with the same key.
 //
@@ -27,6 +29,7 @@ import { reminderStore } from '../models/reminder.model.js';
 import { notificationStore } from '../models/notification.model.js';
 import { isAlertTime, sendAcademyAlert } from './academyAlert.service.js';
 import { everyMinute, sharedRun } from './clock.js';
+import { isMorning, sendMorningEmail } from './owner.today.js';
 import {
   IN_APP,
   sendMessage,
@@ -98,7 +101,7 @@ export function reminderMessage(trigger, academy, detail = {}, now = new Date())
 }
 
 /**
- * Checks every academy once and sends what is due.
+ * Checks every academy once and sends what is due, and the Owner's morning email.
  * Returns a summary: { sent, failed, retried, skippedChannels }.
  */
 export async function runReminders(now = new Date()) {
@@ -164,6 +167,11 @@ export async function runReminders(now = new Date()) {
       const trigger = usageTriggerDue(u.used, u.limit);
       if (trigger) await send(academy, trigger, `${u.kind}:${key}`, u);
     }
+  }
+
+  // Needs the whole list first, so it is not one of the academies' above.
+  if (settings.get('owner_morning')?.enabled && ready.includes('email') && isMorning(now)) {
+    for (const r of await sendMorningEmail(sendMessage, now)) count(r);
   }
 
   // Try failed reminders again, up to 3 tries in all, also ones a restart cut off.

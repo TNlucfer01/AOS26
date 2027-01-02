@@ -20,7 +20,7 @@ import { useFormSubmit } from '../../lib/useFormSubmit.js';
 import { ImportRowsTable } from './import/ImportRowsTable.jsx';
 import { SendLoginsCard } from './import/SendLoginsCard.jsx';
 import { MAX_FILE_BYTES, importRows } from './import/importRows.js';
-import { useSendLogins } from './import/useSendLogins.js';
+import { STOP_SENDING, useSendLogins } from './import/useSendLogins.js';
 
 const count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -44,12 +44,7 @@ export function ImportStudentsPage() {
   const checking = useFormSubmit();
   const adding = useFormSubmit({ mapField: () => null }); // every refusal on top
   const logins = useSendLogins();
-  const leaveQuestion = useRunningGuard(logins.running, {
-    title: 'Stop sending logins?',
-    text: 'Logins are still going out, a few at a time. If you leave now, the students not reached yet stay Waiting approval.',
-    stay: 'Stay here',
-    leave: 'Stop and leave',
-  });
+  const leaveQuestion = useRunningGuard(logins.running, STOP_SENDING);
 
   const academy = academies.find((a) => String(a.id) === academyId);
   const canAdd = academy?.actions.addStudent;

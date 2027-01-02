@@ -4,9 +4,10 @@
 // The work is academyAssessmentStore.tick(now), which tests call with their
 // own time; this file only runs it on a timer, one run at a time (clock.js). Then the
 // families of students who still haven't started a test that ends soon are
-// reminded (D-95).
+// reminded (D-95), and what goes out once a test has ended goes (assessment.ended.js).
 
 import { academyAssessmentStore } from '../models/academyAssessment.model.js';
+import { sendAnswersReady, sendEndedAlerts } from './assessment.ended.js';
 import { everyMinute, sharedRun } from './clock.js';
 import { sendClosingReminders } from './family.reminders.js';
 
@@ -25,4 +26,9 @@ export const tickAssessmentsSafely = sharedRun(async (now = new Date()) => {
 export const assessmentsBehind = () => Date.now() - lastRun > MINUTE;
 
 export const startAssessmentTimer = () =>
-  everyMinute({ assessments: tickAssessmentsSafely, 'closing Reminders': sendClosingReminders });
+  everyMinute({
+    assessments: tickAssessmentsSafely,
+    'closing Reminders': sendClosingReminders,
+    'ended alerts': sendEndedAlerts,
+    'right answers': sendAnswersReady,
+  });

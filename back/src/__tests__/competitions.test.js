@@ -80,6 +80,27 @@ test('validateCompetitionInput checks times, limits, and allows ₹0 fee (#8)', 
   assert.ok(past.errors.fromHour);
 });
 
+test('results go out by themselves at a time after the exam, or when the Owner decides (D-104)', () => {
+  const now = new Date('2026-12-10T08:00:00+05:30');
+  const check = (resultsReleaseAt) => {
+    const body = {
+      name: 'Cup',
+      examDay: '2026-12-20',
+      fromHour: 9,
+      toHour: 12,
+      timeLimitMinutes: 15,
+      seats: 5,
+    };
+    const { errors, value } = validateCompetitionInput({ ...body, resultsReleaseAt }, now);
+    return errors.resultsReleaseAt ?? value.resultsReleaseAt;
+  };
+  assert.equal(check('2026-12-20T18:00:00+05:30'), '2026-12-20T12:30:00.000Z');
+  assert.equal(check('2026-12-20T12:00:00+05:30'), 'Results can only go out after the exam ends.');
+  assert.equal(check('soon'), 'Choose a valid date and time.');
+  assert.equal(check(null), null);
+  assert.equal(check(undefined), undefined, 'not sent: the time there is stays');
+});
+
 test('computeAttemptDeadline caps at slotEndAt (#15)', () => {
   const deadline = computeAttemptDeadline({
     startedAt: '2026-12-20T10:50:00+05:30',

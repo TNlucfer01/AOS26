@@ -16,6 +16,7 @@ import { idParam } from '../utils/validate.js';
 const KINDS = {
   assessment_sent: 'test',
   assessment_reminder: 'reminder',
+  answers_ready: 'answers',
   competition_exam_details: 'competition',
   competition_results: 'result',
   promotion: 'level',

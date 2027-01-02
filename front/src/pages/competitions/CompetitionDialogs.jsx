@@ -1,4 +1,4 @@
-// AOS26: Dialogs for S-17 CompetitionDetailPage (Mark Paid, Register Student, Release Results, View Paper).
+// AOS26: Dialogs for S-17 CompetitionDetailPage (Mark Paid, Register Student, Change Exam Time, Release Results, View Paper).
 import { useState } from 'react';
 import { ConfirmDialog, FormDialog } from '../../components/FormDialog.jsx';
 import { Dialog } from '../../components/ui/Dialog.jsx';
@@ -148,6 +148,45 @@ export function RegisterStudentDialog({ competition, academies, onClose, onSaved
         value={slot}
         onChange={(e) => setSlot(e.target.value)}
         options={competition.slots.map((s) => ({ value: String(s.hour), label: s.label }))}
+      />
+    </FormDialog>
+  );
+}
+
+/** Another exam time for one student (D-105). `registration`: { id, studentName, slot, paid }. */
+export function ChangeExamTimeDialog({ competition, registration, onClose, onSaved }) {
+  const [slot, setSlot] = useState(String(registration.slot));
+  const { problem, saving, submit } = useFormSubmit({ mapField: () => null }); // every refusal on top
+
+  const save = () =>
+    submit(async () => {
+      await api(`/api/owner/competitions/${competition.id}/registrations`, {
+        method: 'PUT',
+        body: { registrationIds: [registration.id], slot: Number(slot) },
+      });
+      onSaved(Number(slot));
+    });
+
+  return (
+    <FormDialog
+      title={`Change exam time · ${registration.studentName}`}
+      onClose={onClose}
+      label="Change exam time"
+      saving={saving}
+      disabled={Number(slot) === registration.slot}
+      problem={problem}
+      onSubmit={save}
+    >
+      <Select
+        label="Exam slot"
+        value={slot}
+        onChange={(e) => setSlot(e.target.value)}
+        options={competition.slots.map((s) => ({ value: String(s.hour), label: s.label }))}
+        hint={
+          registration.paid
+            ? 'The family gets the new time in the Student app.'
+            : 'Not paid yet: the family is told the time once it is paid.'
+        }
       />
     </FormDialog>
   );
