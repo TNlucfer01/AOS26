@@ -37,12 +37,12 @@ export function StudentAppPage() {
     >
       {loginKey && (
         <div className="mb-6 flex flex-col gap-2">
-          <a href={openAppAddress(loginKey)} className={strong}>
+          <a href={openAppAddress(loginKey, `${window.location.origin}/student-app`)} className={strong}>
             Open the app and log in
           </a>
           <p className="text-sm text-secondary">
             Nothing happens? Then the newest app is not on this phone yet: get it below. The link works for 7
-            days.
+            days. If another child is logged in there, log out first.
           </p>
         </div>
       )}

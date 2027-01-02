@@ -12,7 +12,12 @@ export function loginKeyIn(hash) {
 /**
  * Opens the Student app with the key. An Android intent address names the app, so no
  * other app can take the key (aos_student_app's AndroidManifest.xml has the same words).
+ * Without the app the phone stays on `page`, and not on a Play Store page that isn't there.
  */
-export function openAppAddress(key) {
-  return `intent://login?key=${key}#Intent;scheme=aos26student;package=com.markitech.aos_student_app;end`;
+export function openAppAddress(key, page) {
+  const back = encodeURIComponent(`${page}#login=${key}`);
+  return (
+    `intent://login?key=${key}#Intent;scheme=aos26student;` +
+    `package=com.markitech.aos_student_app;S.browser_fallback_url=${back};end`
+  );
 }

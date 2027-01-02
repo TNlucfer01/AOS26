@@ -11,7 +11,9 @@ test('finds the key after the #, and nothing else', () => {
 });
 
 test('opens the Student app, and only that one', () => {
-  const address = openAppAddress('a.b.c');
+  const address = openAppAddress('a.b.c', 'https://aos26.test/student-app');
   assert.match(address, /^intent:\/\/login\?key=a\.b\.c#Intent;/);
-  assert.match(address, /;scheme=aos26student;package=com\.markitech\.aos_student_app;end$/);
+  assert.match(address, /;scheme=aos26student;package=com\.markitech\.aos_student_app;/);
+  const back = address.match(/;S\.browser_fallback_url=([^;]+);end$/)[1];
+  assert.equal(decodeURIComponent(back), 'https://aos26.test/student-app#login=a.b.c', 'without the app');
 });
